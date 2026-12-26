@@ -47,11 +47,8 @@
  *                 data. The elements stay what is pointed at and pressed.
  *
  * The examples the prompts used to carry (twelve for the planner, ten for
- * the picture reader, five more for the connected apps and two for "This computer") are in
- * evals/ask_planner.jsonl and evals/ask_vision.jsonl, where they cost nothing
- * until someone runs them. A small fast model follows a line protocol far
- * better from four examples than from forty rules; the fixtures are how that
- * is measured now, instead of being paid for on every step.
+ * the picture reader, five more for the connected apps and two for "This computer")
+ * are gone from them: they were paid for on every step.
  */
 import { VOICE_NOTE } from "./voiceTags.js";
 import { beganLately } from "./openers.js";

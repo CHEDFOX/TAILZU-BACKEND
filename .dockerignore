@@ -39,14 +39,16 @@ Thumbs.db
 
 # One-off scripts the runtime doesn't need.
 tulmi/scripts/
-# Except the checks DEPLOY.md runs inside the container
+# Except what DEPLOY.md and docs/ run inside the container
 # (docker compose exec backend node dist/tulmi/scripts/<name>.js): left out,
-# they were never built, and both documented commands answered "Cannot find
+# they were never built, and the documented commands answered "Cannot find
 # module". They need nothing the server does not already have.
 !tulmi/scripts/live-check.ts
 !tulmi/scripts/speech-check.ts
 !tulmi/scripts/apple-signin-check.ts
 !tulmi/scripts/song-check.ts
+!tulmi/scripts/revoke-github-oauth.ts
+!tulmi/scripts/seed-web-index.ts
 # Supabase SQL is not in the image. The migrations, their runner and LIVE_MIGRATION are in the build context for the Dockerfile's
 # migrate stage, which runs the new ones on the database during a deploy build (none of it reaches the runtime image).
 tulmi/supabase/

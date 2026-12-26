@@ -119,7 +119,7 @@ const ASKED_FOR: Partial<Record<SystemAct, RegExp>> = {
   signout: /\b(?:sign|log)(?:ging|ing)? ?(?:me )?(?:out|off)\b(?=\s*(?:$|[,.!?]|(?:of |from )?(?:the |my |this )?(?:pc|computer|laptop|desktop|system|mac\w*|windows)\b|and\b|then\b|when\b|after\b|now\b|please\b))|\bswitch users?\b/i,
 };
 /** "Don't shut down, just close Chrome" asks for no shutdown. */
-const NOT_THAT = /\b(?:don[’']?t|do not|never|without|instead of)\b[^,.;]{0,40}|\b\w+ (?:mat|nahi|nahin|na) (?:kar\w*|karo)\b/gi;
+export const NOT_THAT = /\b(?:don[’']?t|do not|never|without|instead of)\b[^,.;]{0,40}|\b\w+ (?:mat|nahi|nahin|na) (?:kar\w*|karo)\b/gi;
 /** Whether an act may run on their words alone. Emptying the trash cannot be taken back, and always asks. */
 export function systemRisk(act: SystemAct, said: string): "free" | "confirm" | "always" {
   if (act === "emptytrash") return "always";

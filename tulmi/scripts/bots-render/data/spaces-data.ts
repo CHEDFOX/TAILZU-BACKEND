@@ -1,8 +1,7 @@
 /**
  * The boards' day for Spaces (Aanya's Home with Mom and Rohan, and Dev's Studio), as routes/bots/botsSpaces.ts answers it: the spaces, one
  * space whole, shared things, payment requests, tasks, invites, the chats and one chat; and the new Spaces' reads (GET /spaces?full=1,
- * a space's feed, Work in space). Used by tests/bots-bots-data.ts (sampleApi), tests/spaces-screens.test.ts and
- * tests/spaces-family-screens.test.ts, and so by the render check.
+ * a space's feed, Work in space). Used by bots-bots-data.ts (sampleApi), and so by the render check.
  *
  * There are no roles: the server answers every member with the same fixed set (MEMBER), its admin (the maker) with ALL, `roles: []`.
  */

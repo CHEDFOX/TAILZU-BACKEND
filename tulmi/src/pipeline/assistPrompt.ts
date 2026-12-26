@@ -396,10 +396,8 @@ function portraitBlock(personality: Personality | undefined, tone?: string): str
  * fence or pass for a rule. The stable block says what each fence is.
  *
  * Each sentence below is the same words the system prompt had when it carried
- * them, and the history of why is the history of the role's text: found in
- * tests/ (held-stop, language-detection, transcript-fusion, surroundings,
- * field-awareness and the rest), each of which names the failure it holds
- * down.
+ * them, and holds down a failure that was seen: a held full stop, the wrong
+ * language, two transcripts at odds, what is around the field, the field itself.
  */
 export interface WriterCall {
   tone?: string;

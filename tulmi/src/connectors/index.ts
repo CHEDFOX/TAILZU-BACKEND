@@ -13,7 +13,6 @@
  * message (CONNECTOR_ADDENDUM, then DEVICE_ADDENDUM for "This computer"),
  * identical for everyone, and after it the varying part: the tool cards and
  * any results so far, beside the screen, fenced as data like the screen is.
- * The addendum's five worked examples are in evals/ask_planner.jsonl.
  *
  * A USE whose arguments did not fit its tool (validate.ts) is asked again with
  * one more of Tailzu's own lines at the top of <tools>, "fix: connector.tool —

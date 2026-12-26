@@ -39,8 +39,8 @@ const EDIT_TAGS = fenceTags("text|instruction");
  *
  * It is still their writing, so it still sounds like them: the tone, voice and
  * portrait are handled exactly as assist() handles them, as fenced data, with
- * anything the user wrote in <voice>. Exported so it can be read
- * (`npm run prompts`) and tested like the others.
+ * anything the user wrote in <voice>. Exported so it can be read and tested
+ * like the others.
  */
 /** How the selection's instruction arrived. `spoken`: said out loud while the
  *  text was selected (dictation), so it may be new words for its place rather

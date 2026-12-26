@@ -11,8 +11,8 @@
  *
  *   learned     the model answered that exact 400 in this process (`learnReasoningRequired`): it is never sent "none" again, whatever else says
  *   catalog     OpenRouter's model list says it: `reasoning.mandatory` and `reasoning.supported_efforts` beside `supported_parameters` (which says only that the
- *               model takes a reasoning setting at all). The product has no catalog of its own; the harness (e2e/catalog.ts) and anything that reads the list
- *               hand it in with `registerReasoningCatalog`
+ *               model takes a reasoning setting at all). The product has no catalog of its own; anything that reads the list hands it in with
+ *               `registerReasoningCatalog`
  *   known       the short list below, for the models the first real test found refusing, and the Gemini rule (3 and later, and 2.5 Pro, cannot think "none")
  *
  * A model that requires reasoning is sent its LOWEST allowed effort: the lowest of the efforts the catalog lists for it, else "low" (a model that lists no

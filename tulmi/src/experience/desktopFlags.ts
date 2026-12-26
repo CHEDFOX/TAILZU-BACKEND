@@ -7,9 +7,9 @@
  * text box (desktop.dictation.peek), and a window of his own over the pill while a question listens
  * (desktop.guide.companion), its card closed until he is pressed (desktop.agent.cardOnDemand), the thread from his
  * antenna to the card with it. They were held off here from Dec 12, after a Windows desktop showed those windows
- * drawing nothing. The desktop's own screen check (TAILZU-DESKTOP scripts/guideDraws.js, CI's Windows job) read Blip,
- * the card and the peek off the real screen at 100%, 125% and 150% and saw every one, so they are on for everyone
- * again. Off again here, or for one account with a console rule, if he goes missing on a real machine.
+ * drawing nothing. A check on a Windows machine then read Blip, the card and the peek off the real screen at 100%, 125%
+ * and 150% and saw every one, so they are on for everyone again. Off again here, or for one account with a console rule,
+ * if he goes missing on a real machine.
  */
 export const DESKTOP_FLAGS: Readonly<Record<string, boolean | number>> = {
   "desktop.dictation.peek": true,
@@ -46,8 +46,8 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean | number>> = {
  * ON WINDOWS, WHAT ASK DRAWS IS SEEN. A drawing or a lesson (the board, agent/sketch.ts and lesson.ts) has a window of its own
  * whose shape was its × alone, so that every other click went to the app below; on Windows a shape cuts away what is drawn
  * outside it as well, so a person who asked for a star was shown a round × and nothing else. Without the shape the window lets
- * every click through and takes them only while the pointer is on its ×, as on a Mac. Looked at on a real Windows screen by
- * TAILZU-DESKTOP scripts/boardDraws.js. A window already open keeps the shape it was made with: it holds from the next start.
+ * every click through and takes them only while the pointer is on its ×, as on a Mac. Looked at on a real Windows screen.
+ * A window already open keeps the shape it was made with: it holds from the next start.
  *
  * Not on Linux, where a window that lets clicks through is never told where the pointer is: the tasks card, a surface too,
  * would lose its buttons.

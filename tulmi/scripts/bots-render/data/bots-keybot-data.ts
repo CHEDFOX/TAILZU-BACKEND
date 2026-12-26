@@ -3,8 +3,7 @@
  * stats, the meter's month, the allowance and the personality, shaped as the reads give them. The week ends on the
  * keybot sample's (Mon 1,012, Tue 944, today 1,284 words), and the words are its words (Sharvari, Aanya, PRD…).
  *
- * Used by tests/bots-keybot*.test.ts and by scripts/bots-render/samples/index.ts (the preview and the showcase), which
- * serve the views made from it.
+ * Used by scripts/bots-render/samples/index.ts (the preview and the showcase), which serves the views made from it.
  */
 import type { Personality, UsageSummary } from "../../../../shared/types/api.js";
 import type { DayDetail, StatsForUser } from "../../../src/history/stats.js";

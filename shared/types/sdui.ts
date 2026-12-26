@@ -2341,7 +2341,6 @@ export type ActionSpec =
        *
        * One action object reachable from both a card's Continue and an
        * unexplained trigger is two actions: split it, and mark only the card's.
-       * tests/primed.test.ts walks the built screens and refuses the rest.
        *
        * The window ignores it: TAILZU-DESKTOP's renderer has no card of its own
        * (sdui/actions.js goes straight to askMic / askCam), so a window-only ask

@@ -24,8 +24,7 @@ import { layOut } from "../../principles/rule.js";
  * one (principles/roles.ts has the rules and what to notice).
  *
  * Exported because this is the product's memory of a person and it should be
- * readable and testable without instrumenting a live request. `npm run prompts`
- * prints it.
+ * readable and testable without instrumenting a live request.
  */
 export function portraitContext(
   trainingTone?: string,
@@ -100,7 +99,7 @@ export function transcriptContext(current?: Personality["stylePortrait"]): strin
  * What the `portrait_usage` role is told about THESE messages: how much
  * evidence is behind the portrait it is given, and whether the lines carry the
  * local time they were written, so a rhythm can be seen. Exported so it can be
- * read (`npm run prompts`) and tested like the other two.
+ * read and tested like the other two.
  */
 export function usageContext(
   current?: Personality["stylePortrait"],

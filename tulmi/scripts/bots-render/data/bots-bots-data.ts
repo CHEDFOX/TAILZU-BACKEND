@@ -1,7 +1,7 @@
 /**
  * The boards' day for the bots area's screens (Aanya, her Gym bot, her week, her Pune trip, her spaces), as the routes answer it.
- * Used by tests/bots-bots.test.ts, and for the render check:
- *   npx tsx -e 'import("./tests/bots-bots-data.ts").then(async (m) => console.log(JSON.stringify(await m.sampleApi())))' > /tmp/api.json
+ * For the render check:
+ *   npx tsx -e 'import("./scripts/bots-render/data/bots-bots-data.ts").then(async (m) => console.log(JSON.stringify(await m.sampleApi())))' > /tmp/api.json
  */
 import { FIXED_NOW, IST } from "../../../src/experience/bots/fixtures.js";
 import { PlanDays, type PlanEvent, type PlanReader } from "../../../src/botsBots/plan.js";
@@ -155,7 +155,7 @@ export async function sampleApi(): Promise<Record<string, unknown>> {
       { id: "f-1", name: "Hotel_Shanti_Residency_booking.pdf", mime: "application/pdf", bytes: 96_000, createdAt: FIXED_NOW - DAY, pages: 1 },
       { id: "f-2", name: "GST_Q2_draft.xlsx", mime: "application/vnd.ms-excel", bytes: 48_000, createdAt: FIXED_NOW - 2 * DAY },
     ] },
-    // Spaces (tests/spaces-data.ts): Home with Mom and Rohan, Dev's Studio, one space whole, the chats.
+    // Spaces (spaces-data.ts): Home with Mom and Rohan, Dev's Studio, one space whole, the chats.
     ...spacesApi(),
     "GET /v1/files/f-9": {
       file: { id: "f-9", name: "Ticket_BLR-GOI_14Nov.pdf", mime: "application/pdf", bytes: 182_000, createdAt: FIXED_NOW - 5 * MIN, pages: 1 },

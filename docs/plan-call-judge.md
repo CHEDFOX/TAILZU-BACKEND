@@ -119,6 +119,6 @@ as always. Failure never costs a call the rules would make.
 2. `PLAN_CALL_JUDGE=true` and `PLAN_CALL_JUDGE_ALLOW=<team ids>` for a week.
 3. Watch the `[judge]` lines: the share of judged items that get `call` (expected 5 to 20 percent), judged rings per person per day
    (median 2 or fewer), the `none` mix, `failed` under 2 percent, and `usd` per judgement.
-4. Run `npx tsx scripts/plan-call-judge-eval.ts` on a dev box with the key in `.env` after any prompt change: it passes at 28 of 30
-   clear items right and 13 of 15 call times inside their window, with every answer parsing. It prints counts only.
+4. After any prompt change, try it on a dev box with the key in `.env` on 30 clear items and 15 call times: the bar is 28 of 30 clear
+   items right and 13 of 15 call times inside their window, with every answer parsing. Keep counts only.
 5. Then `PLAN_CALL_JUDGE_ALLOW=*`.

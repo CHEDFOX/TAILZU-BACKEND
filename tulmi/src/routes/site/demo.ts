@@ -305,7 +305,7 @@ export function registerDemoRoutes(app: FastifyInstance, opts: {
     [...cfg.DEMO_ORIGINS.split(","), process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"].map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean),
   );
   app.post("/v1/demo/transcribe", {
-    config: { rateLimit: { max: Math.max(1, cfg.DEMO_PER_MINUTE), timeWindow: 60_000, keyGenerator: demoVisitor } },
+    config: { rateLimit: { max: Math.max(1, cfg.DEMO_PER_MINUTE), timeWindow: 60_000, keyGenerator: demoVisitor }, uploadMax: DEMO_MAX_BYTES },
   }, async (req, reply) => {
     if (!getConfig().DEMO_ENABLED) {
       return reply.code(404).send({ code: "demo_off", message: "The live demo is off." });
@@ -322,9 +322,9 @@ export function registerDemoRoutes(app: FastifyInstance, opts: {
     let format: AudioFormat | null = null;
     // The byte cap is enforced WHILE reading, not after: an anonymous upload
     // is otherwise buffered whole, up to the server's 50 MB multipart ceiling,
-    // before it can be refused.
+    // before it can be refused. Its text fields, which nothing here reads, are held to a line each.
     try {
-      for await (const part of req.parts({ limits: { fileSize: DEMO_MAX_BYTES, files: 1 } })) {
+      for await (const part of req.parts({ limits: { fileSize: DEMO_MAX_BYTES, files: 1, fieldSize: 1024 } })) {
         if (part.type !== "file") continue;
         const ext = part.filename?.split(".").pop()?.toLowerCase() as AudioFormat | undefined;
         format = ext && FORMATS.includes(ext) ? ext : "webm";

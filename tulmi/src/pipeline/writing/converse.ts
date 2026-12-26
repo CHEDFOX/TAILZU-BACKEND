@@ -40,7 +40,7 @@ const CONVERSE_WINDOW = 24;
  * exactly the sample we do not want.
  */
 /** The spoken training partner's prompt. Exported so it can be read and
- *  tested; `npm run prompts` prints it. */
+ *  tested. */
 /**
  * The user's language, as a name the model can follow. The hint is a code
  * ("hi", "hinglish", "es"), and "Speak in hi" is not an instruction anyone

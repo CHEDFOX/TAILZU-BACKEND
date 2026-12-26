@@ -239,6 +239,6 @@ The `design` phase sits between `verify` and `commit`, and only for a job with a
 
 ### What to check live
 
-* Browser Rendering's `html` host page with a real token: that the sandboxed iframe loads the shot viewer, `ready` and `load` cross, and `waitForSelector("#done")` fires. (The page and the viewer are tested together in a local Chrome, `viewer/e2e/shot.spec.ts`; Cloudflare's browser is not reachable from here.)
+* Browser Rendering's `html` host page with a real token: that the sandboxed iframe loads the shot viewer, `ready` and `load` cross, and `waitForSelector("#done")` fires. (The page and the viewer were tried together in a local Chrome; Cloudflare's browser is not reachable from here.)
 * That Browser Rendering can fetch a preview address (it must be public; the token in the address is the credential) and that a dev server's pages are drawn before the shot is taken.
 * The vision tier's real answer: the prompt asks for JSON only; check that the real model keeps to it, and tune the `artifact_compare` role (`src/principles/roles.ts`) from a few real pairs.
