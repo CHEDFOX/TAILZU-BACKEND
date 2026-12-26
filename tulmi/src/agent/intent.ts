@@ -77,18 +77,22 @@ const ORDER_FIRST = /^(?:open|launch|play|pause|start|stop|go to|click|press|tap
  */
 const MONEY = String.raw`(?:(?:rs\.? ?|₹ ?|inr ?|\$ ?)\d|\d{4,}\b|\d+ ?k\b|\d{1,3}(?:,\d{2,3})+)`;
 const BARE = new RegExp([
-  String.raw`^(?:(?:the|some|a|any) )?(?:top \d+|good|cheap(?:est)?|affordable|decent|latest|popular|budget|highest|lowest|fastest)\s+(?!(?:morning|night|evening|afternoon|day|luck|job|work|bye|one|quality)\b)(?:[\w-]+\s+){1,5}?(?:under|below|within|near|for|in|to|of|from|\d{4})\b(?!\s+(?:here|this|it|that|these|those|my|the (?:doc|sheet|page|file|list|table))\b)`,
+  String.raw`^(?:(?:the|some|a|any) )?(?:top(?: \d+)?|good|cheap(?:est)?|affordable|decent|latest|popular|budget|highest|lowest|fastest)\s+(?!(?:morning|night|evening|afternoon|day|luck|job|work|bye|one|quality|right|left|bar|corner|half|margin|border)\b)(?!(?:\w+\s+)?(?:messages?|mails?|e-?mails?|files?|photos?|pictures?|screenshots?|downloads?|notes?|rows?|columns?|cells?|lines?|slides?|paragraphs?|pages?|tabs?|windows?|versions?|students)\b)(?:[\w-]+\s+){1,5}?(?:under|below|within|near|for|in|to|of|from|\d{4})\b(?!\s+(?:here|this|it|that|these|those|my|the (?:doc|sheet|page|file|list|table)|bold|italics?|caps|capitals|red|green|blue)\b)(?!(?<=\bin)\s+an?\b)`,
   String.raw`^(?:suggest|recommend)\s+(?!to\b)(?!.*\b(?:edits?|changes?|corrections?|improvements?)\b)\S`,
   String.raw`\b(?:under|below|less than|within)\s+${MONEY}`,
-  String.raw`\b(?:near me|nearby|mere (?:paas|aas ?paas))\b`,
-  String.raw`^(?:the |today'?s |tomorrow'?s )?(?:weather|forecast)\b`,
-  String.raw`^[\w .&+'-]+ (?:price|cost|reviews?|ratings?|specs|specifications|age|net worth|meaning|weather|forecast|score|timings?|opening hours|population|release date|exchange rate|vs\.?|versus)(?: (?:in|of|for|today|tomorrow|now|tonight|this week|india|\d{4})\b.*)?$`,
+  String.raw`^(?:the |today'?s |tomorrow'?s )?(?:weather|forecast)\b(?!\s+(?:app|widget|channel|page|tab|icon|site)\b)`,
+  String.raw`^[\w .&+'-]+ (?:price|cost|reviews?|ratings?|specs|specifications|age|net worth|meaning|weather|forecast|score|timings?|opening hours|population|release date|exchange rate|rate|distance|vs\.?|versus)(?: (?:in|of|for|today|tomorrow|now|tonight|this week|india|\d{4})\b.*)?$`,
   String.raw`^[\w .&+'-]+ (?:vs\.?|versus) [\w .&+'-]+$`,
+  String.raw`^(?:sab ?se )?(?:acch?[aei]|achh?[aei]|sast[aei]|badhiya) (?:[\w-]+ ){1,5}?(?:ke (?:liye|andar|neeche|niche)|me|mein)\b|^sab ?se (?:acch?[aei]|achh?[aei]|sast[aei]|badhiya|tez) [\w ]{3,40}$`,
 ].join("|"), "i");
+/** Around them: answered, or a map opened for it, whichever serves. */
+const AROUND = /\b(?:near me|nearby|nearest|mere (?:paas|aas ?paas))\b/i;
+/** Said last, as an order often is: "swiggy best biryani near me order", "latest song of arijit chalao", "bluetooth on". */
+const DO_LAST = /\b(?<!\b(?:an?|the|good|best|great|nice|new) )(?:install|download|order|book|buy|send|share|set|save|apply|open|play|call|navigate|add|on|off)(?: (?:it|this|that|them|one|now|please|karo|kar ?do|karna|kijiye))*$|\b(?:chal(?:ao|a ?do)|baj(?:ao|a ?do)|mang(?:ao|a ?do|wao|wa ?do|ana)|khol(?:o| ?do)|lag(?:ao|a ?do)|bhej\w*|daal\w*|dal ?do|rakh\w*|hata\w*|bana(?:o| ?do))\b/i;
 /** What opens as something to do, beyond VERBS. */
-const TO_DO = /^(?:(?:please|now|just|and|then|ok(?:ay)?|can you|could you) )*(?:sort|filter|group|order|track|watch|monitor|alert|notify|set|change|edit|update|fix|increase|decrease|raise|lower|reduce|insert|apply|use|keep|mark|hide|highlight|calculate|convert|git|diff|compare|merge|search|find|show|look|check|get|note|log|enter|write|draft|compose|tell|ask|text|message|mail|email|whatsapp|navigate|directions?|take|give)\b|\b(?:by|the|this|column|row|cell|field|line) (?:price|cost|reviews?|ratings?|age|score)\b/i;
+const TO_DO = /^(?:(?:please|now|just|and|then|ok(?:ay)?|can you|could you) )*(?:sort|filter|group|order|track|watch|monitor|alert|notify|set|change|edit|update|fix|increase|decrease|raise|lower|reduce|insert|apply|use|keep|mark|hide|highlight|calculate|convert|git|diff|compare|merge|search|find|show|look|check|get|note|log|enter|write|draft|compose|tell|ask|text|message|mail|email|whatsapp|navigate|maps?|directions?|take|give)\b|\b(?:by|the|this|column|row|cell|field|line) (?:price|cost|reviews?|ratings?|age|score)\b/i;
 const wantsAFact = (clean: string): boolean => {
-  if (!(BARE.test(clean) || PICK.test(clean) || PICK_HI.test(clean)) || TO_DO.test(clean) || ORDER_FIRST.test(clean)) return false;
+  if (!(BARE.test(clean) || AROUND.test(clean) || PICK.test(clean) || PICK_HI.test(clean)) || TO_DO.test(clean) || ORDER_FIRST.test(clean) || DO_LAST.test(clean)) return false;
   // "The best place to buy a laptop" orders nothing, and "bata do" is only "tell me".
   const rest = clean.replace(/\bto \w+/g, " ").replace(/\bbata(?:o| ?do|na)\b|बता(?:ओ| ?दो)/gu, " ");
   return !ORDERS.test(rest) && !ORDERS_HI.test(rest);
@@ -116,7 +120,7 @@ export function intentOf(first: string, names: string[] = [], on: IntentOn = {})
   const task = decided === "task" && !WRITTEN.test(clean);
   // Words asked for with nowhere to put them (a poem, three names) are the answer itself.
   if (!task && wantsWords(first, names) && !on.textWaiting) return "look";
-  if (!task && !on.textWaiting && !on.acted && wantsAFact(clean) && !orderIn(first, names)) return MINE.test(clean) ? "either" : "look";
+  if (!task && !on.textWaiting && !on.acted && wantsAFact(clean) && !orderIn(first, names)) return MINE.test(clean) || AROUND.test(clean) ? "either" : "look";
   const orders = modeOf(first, names) === "do";
   // ("Has Priya sent the invoice" is asked, though it may open like nothing the mode rules know.)
   if (orders && decided !== "answer") return ASKED.test(clean) && MINE.test(clean) ? "either" : "act";
