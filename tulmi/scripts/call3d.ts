@@ -4,7 +4,8 @@
  *
  *   BLENDER=/path/to/blender npx tsx scripts/call3d.ts [colour …]        every colour when none is named
  *
- * Each colour is one run of Blender for its set and every pose, then a loop per thing he does. What is there already is left alone.
+ * Each colour is one run of Blender for every pose, then a loop per thing he does, on nothing: what is behind him is a picture of its own
+ * (scripts/backdrops.ts), and any of the one goes with any of the other. What is there already is left alone.
  * THREADS: the cores it may use. SMALL=1: a quick look, a third of the size, into the folder OUT.
  */
 import { spawn } from "node:child_process";
@@ -74,7 +75,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const small = !!process.env.SMALL;
 const dir = process.env.OUT || path.join(here, "..", "faces", "call"), scene = path.join(here, "..", "..", "shared", "bots", "wall3d");
 const bin = process.env.BLENDER || "blender", threads = Number(process.env.THREADS) || 4;
-const size = small ? { width: 240, height: 480, samples: 6, set_samples: 6 } : { width: 640, height: 1280, samples: 8, set_samples: 16 };
+const size = small ? { width: 240, height: 480, samples: 6 } : { width: 640, height: 1280, samples: 8 };
 
 const poses: Pose[] = [], index = new Map<string, number>();
 const at = (p: Pose): number => {
@@ -115,10 +116,12 @@ for (const name of names) {
     await writeFile(path.join(work, "job.json"), JSON.stringify({ here: scene, out: work, threads, nice: 10, ...size, colours: CALL_COLOURS[name], frames }));
     await blender(["--background", "--factory-startup", "--disable-autoexec", "--python", path.join(scene, "xobe.py"), "--", path.join(work, "job.json")]);
   }
-  await ff(["-i", shot(0), "-c:v", "libwebp", "-q:v", "82", "-compression_level", "6"], path.join(dir, callPictureName(name, "rest")));
+  // Made up to the whole tall frame, so he and what is behind him are cut the same by any phone's screen.
+  const whole = `pad=${size.width}:${size.height}:0:oh-ih:color=black@0,format=bgra`;
+  await ff(["-i", shot(0), "-vf", whole, "-c:v", "libwebp", "-q:v", "82", "-compression_level", "6"], path.join(dir, callPictureName(name, "rest")));
   for (const l of CALL_LOOPS) {
     await Promise.all(ticks[l].map((i, n) => copyFile(shot(i), path.join(work, `${l}-${String(n).padStart(3, "0")}.png`))));
-    await ff(["-framerate", "12", "-i", path.join(work, `${l}-%03d.png`), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
+    await ff(["-framerate", "12", "-i", path.join(work, `${l}-%03d.png`), "-vf", whole, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
   }
   if (!process.env.WORK) await rm(work, { recursive: true, force: true });
   console.log(`${name}: ${Math.round((Date.now() - t) / 1000)}s`);

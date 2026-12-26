@@ -1,12 +1,11 @@
 """
 XOBE ON THE VIDEO CALL, PHOTOGRAPHED (docs/wall3d.md "Xobe on the call"): the soft toy the call is with, head and chest, in one of
-eight colours, in front of a set that goes with it. Each picture is the whole scene and nothing is see-through, so a phone that can show a
-picture can show the call. Made ahead by tulmi/scripts/call3d.ts and shipped (tulmi/faces/call), never made by the server.
+eight colours and a knitted jumper, on nothing: what is behind him is a picture of its own (backdrops.py), and any goes with any.
+Made ahead by tulmi/scripts/call3d.ts and shipped (tulmi/faces/call), never made by the server.
 
   JOB: {"here": dir, "out": dir, "width": 720, "height": 1440, "samples": 16, "threads": 4,
-        "colours": {"skin", "knob", "shirt", "dots", "set": [sky, low sky, sun, far hill, near hill]},
-        "set": true                      the empty set -> set.png (kept, and laid behind every frame after)
-        "frames": [{"id": "talk-03", ...a pose}]}
+        "colours": {"skin", "knob", "shirt", "dots"},
+        "frames": [{"id": "talk-03", ...a pose}]}      -> x-<id>.png, the frame's lower PART
 """
 import os
 JOB_X = JOB if "JOB" in globals() else None
@@ -14,12 +13,11 @@ if JOB_X is None:
     import json, sys
     JOB_X = json.load(open(sys.argv[-1]))
 HERE = JOB_X["here"]
-JOB = {"here": HERE, "sets": []}
-exec(open(os.path.join(HERE, "set.py")).read())
+JOB = {"bots": []}
+exec(open(os.path.join(HERE, "bot.py")).read())
 
 W_, H_ = JOB_X.get("width", 720), JOB_X.get("height", 1440)
-# He is photographed in this band of the frame only: under it he has sunk into the colour of the ground, and over it is sky.
-LOW, PART = .13, .88
+PART = .88                     # he is photographed in this much of the frame, from its foot: over him there is only wall
 TALLX = 8.2                    # the whole frame's height, in heads' radii
 SX, SY, SZ = 1.32, 1.16, 1.14  # his head
 C = JOB_X["colours"]
@@ -40,8 +38,9 @@ class Xobe:
     def __init__(s, root):
         s.skin = material(C["skin"], rough=.42, coat=.25, coat_rough=.35, sss=.28, grain=.0016, grain_scale=70)
         s.knob = material(C["knob"], rough=.35, coat=.4, coat_rough=.2, sss=.25)
-        s.shirt = material(C["shirt"], rough=.55, coat=.1, coat_rough=.4, sss=.25, emit=.10, grain=.0016, grain_scale=70)
-        s.dot = material(C["dots"], rough=.6, sss=.1)
+        s.shirt = knit(C["shirt"], 6.5)
+        s.band = knit(C["dots"], 6.5)
+        s.edge = rib(lin(C["shirt"]) * .93)
         s.black = material("#140a0c", rough=.05, coat=1, coat_rough=0, spec=.8)
         s.ink = material(mix(C["skin"], "#1c0a0a", .86), rough=.5)
         s.spark = material("#ffffff", rough=.2, emit=1.6)
@@ -56,7 +55,7 @@ class Xobe:
         s.head()
 
     def torso(s):
-        P = [(0, -3.4), (1.2, -3.35), (1.42, -2.6), (1.50, -1.9), (1.42, -1.15), (1.18, -.50), (.90, -.10), (.52, .10), (.0, .14)]
+        P = [(0, -4.8), (1.50, -4.7), (1.60, -3.6), (1.57, -2.6), (1.50, -1.9), (1.42, -1.15), (1.18, -.50), (.90, -.10), (.52, .10), (.0, .14)]
         t = np.linspace(0, 1, 60)
         xs = np.interp(t, np.linspace(0, 1, len(P)), [p[0] for p in P])
         ys = np.interp(t, np.linspace(0, 1, len(P)), [p[1] for p in P])
@@ -64,20 +63,20 @@ class Xobe:
         xs, ys = (np.convolve(np.pad(a, 4, "edge"), k, "valid") for a in (xs, ys))
         xs[-1] = xs[0] = 0
 
-        def fn(U, W):
+        def fn(U, W, y0=None, y1=None, off=0):
             a = U * 2 * PI
-            r, y = np.interp(W, t, xs), np.interp(W, t, ys)
+            if y0 is None:
+                r, y = np.interp(W, t, xs), np.interp(W, t, ys)
+            else:
+                y = y0 + (y1 - y0) * W
+                r = np.interp(-y, -ys[::-1], xs[::-1]) + off
             return np.sin(a) * r, y, np.cos(a) * r * .86
-        obj(grid(fn, 120, 90, True), s.shirt, s.B)
-        # the little holes his voice comes out of, sunk into his chest and coloured inside
-        for j in range(3):
-            n = 6 if j == 1 else 5
-            for i in range(n):
-                x, y = (i - (n - 1) / 2) * .25, -.62 - j * .25
-                r = np.interp(-y, -ys[::-1], xs[::-1])
-                z = math.sqrt(max(.01, r * r - x * x)) * .86
-                m = facing(Vector((x, y, z - .004)), Vector((x / r, .30, z / r)))
-                obj(ball(1, 10), s.dot, s.B, m @ xf(None, None, (.072, .080, .018)))
+        # a knitted jumper: two bands of his own colour round it, and a collar rolled over
+        obj(grid(fn, 160, 120, True), s.shirt, s.B)
+        for y0, y1 in ((-1.42, -1.12), (-1.86, -1.56)):
+            obj(grid(lambda U, W: fn(U, W, y0, y1, .012 * np.sin(np.clip(W, 0, 1) * PI) ** .3), 160, 12, True), s.band, s.B)
+        for y, R, q in ((-.06, .74, .150), (.10, .66, .135)):
+            obj(torus(R, q, nu=120, nv=24), s.edge, s.B, xf((0, y, 0), (PI / 2, 0, 0), (1, .92, 1)), fuzz=(4000, .010))
 
     def head(s):
         obj(ball(1, 40), s.skin_blush(), s.H, xf(None, None, (SX, SY, SZ)))
@@ -212,8 +211,8 @@ class Xobe:
                 h.matrix_basis = xf((x, y, z), (0, 0, at_[2]))
 
 
-def frame_camera(part):
-    """The camera over the whole tall frame, or over the lower part of it that he is in."""
+def frame_camera(part=1):
+    """The camera over the whole tall frame, or over the lower part of it that he is in. (backdrops.py looks from the same place.)"""
     S = bpy.context.scene
     cam = S.camera
     mid = Vector((0, 0, TALLX / 2 - 3.55))
@@ -223,51 +222,7 @@ def frame_camera(part):
     cam.data.sensor_fit, cam.data.clip_end = "VERTICAL", 200
     S.render.resolution_x, S.render.resolution_y = W_, H_
     S.render.use_border = S.render.use_crop_to_border = part < 1
-    S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = 0, 1, (LOW if part < 1 else 0), part
-    return dist
-
-
-def make_set(path):
-    """The same world as the Wall's, for a tall frame: a big low sun behind his head and hills at his shoulders."""
-    sky, low, sun, far, near = C["set"]
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    _tile.clear()
-    studio(W_, H_, JOB_X.get("set_samples", 32))
-    S = bpy.context.scene
-    S.render.threads_mode, S.render.threads = "FIXED", int(JOB_X.get("threads", 4))
-    S.render.film_transparent = False
-    S.view_settings.view_transform, S.view_settings.look, S.view_settings.exposure = "Standard", "None", 0
-    for o in list(S.collection.objects):
-        if o.type == "LIGHT":
-            o.data.energy *= .86
-    dist = frame_camera(1)
-    d = S.camera.data.dof
-    d.use_dof, d.focus_distance, d.aperture_fstop = True, dist, .09
-    root = group(None, Matrix.Rotation(PI / 2, 4, "X"), "root")
-    c = Canvas("#ffffff", 64, 512, 1)
-    t = np.clip(np.linspace(0, 1, 512) * 1.15, 0, 1)[:, None, None]
-    c.a = np.broadcast_to(lin(sky) * (1 - t) + lin(low) * t, (512, 64, 3)).astype(np.float32).copy()
-    m = bpy.data.materials.new("sky")
-    m.use_nodes = True
-    nt = m.node_tree
-    nt.nodes.clear()
-    tex, em, out, uv = (nt.nodes.new(n) for n in ("ShaderNodeTexImage", "ShaderNodeEmission", "ShaderNodeOutputMaterial", "ShaderNodeUVMap"))
-    tex.image, tex.extension, uv.uv_map = c.image(), "EXTEND", "uv"
-    nt.links.new(uv.outputs[0], tex.inputs[0]), nt.links.new(tex.outputs[0], em.inputs[0]), nt.links.new(em.outputs[0], out.inputs[0])
-    obj(grid(lambda U, W: ((U - .5) * 30, -2.6 + W * 11.2, -13 + 0 * U), 2, 24), m, root)
-    for r, k, z in ((2.55, .22, -12.6), (2.0, 1.0, -12.2)):
-        g = material(mix(low, sun, .35 + .65 * k), rough=1, emit=1)
-        put(next(n for n in g.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), (0, 0, 0, 1), "Base Color")
-        obj(cyl(r * 1.25, r * 1.25, .05, 120, .01), g, root, xf((0, 1.75, z), (PI / 2, 0, 0)))
-    cloud(root, -1.75, 2.15, -6.5, .62, 3, sun)
-    cloud(root, 2.05, 1.15, -7.5, .60, 8, sun)
-    cloud(root, 1.35, 4.35, -9, .50, 5, sun)
-    hill(root, far, -4.6, -7.8, 2.55, 1.3, .24, -2.40, 30000)
-    hill(root, mix(far, near, .55), -1.8, -5.4, 1.95, 4.4, .18, -2.90, 30000)
-    hill(root, near, 6.0, -3.6, .95, 1.9, .42, -3.05, 40000)
-    S.render.image_settings.color_mode = "RGB"
-    S.render.filepath = path
-    bpy.ops.render.render(write_still=True)
+    S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = 0, 1, 0, part
 
 
 def pixels(path):
@@ -282,12 +237,8 @@ def pixels(path):
 
 def main_xobe():
     out = JOB_X["out"]
-    back = os.path.join(out, "set.png")
     if JOB_X.get("nice"):
         os.nice(int(JOB_X["nice"]))
-    if JOB_X.get("set") or not os.path.exists(back):
-        make_set(back)
-        print("call3d: the set", flush=True)
     if not JOB_X.get("frames"):
         return
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -299,8 +250,6 @@ def main_xobe():
     frame_camera(PART)
     root = group(None, Matrix.Rotation(PI / 2, 4, "X"), "root")
     bot = Xobe(root)
-    bg = pixels(back)[..., :3]
-    near = np.clip(lin(C["set"][4]), 0, 1) ** (1 / 2.2)
     for f in JOB_X["frames"]:
         t0 = time.time()
         bot.pose(**f)
@@ -310,18 +259,10 @@ def main_xobe():
         a = pixels(p)
         grey = a[..., :3] @ np.array([.3, .55, .15], np.float32)
         a[..., :3] = np.clip(grey[..., None] + (a[..., :3] - grey[..., None]) * 1.18, 0, 1)
-        lo = int(H_ * LOW + .5)
-        h = lo + a.shape[0]
-        px = np.ones((H_, W_, 4), np.float32)
-        px[..., :3] = bg
-        # his foot of the picture sinks into the hill's colour: the words and the keys go there
-        y = (np.arange(H_) + .5)[:, None, None] / H_
-        px[lo:h, :, :3] = px[lo:h, :, :3] * (1 - a[..., 3:]) + a[..., :3] * a[..., 3:]
-        k = np.clip((.42 - y) / .28, 0, 1)
-        k = k * k * (3 - 2 * k)
-        px[..., :3] = px[..., :3] * (1 - k) + near * k
-        im = bpy.data.images.new("o", W_, H_, alpha=False)
-        im.pixels.foreach_set(px.ravel())
+        h, w = a.shape[:2]
+        im = bpy.data.images.new("o", w, h, alpha=True)
+        im.alpha_mode = "STRAIGHT"
+        im.pixels.foreach_set(a.ravel())
         im.filepath_raw, im.file_format = p, "PNG"
         im.save()
         bpy.data.images.remove(im)

@@ -8,6 +8,7 @@ as the last argument:
   {"out": "/dir", "width": 720, "height": 960, "samples": 48,
    "bots": [{"id": "milo", "look": {"colour": "moss", ...}, "frames": [{"wave": 0, "blink": 0}]}]}
 
+"view": "call" photographs it as xobe.py does Xobe, for the video call: a tall frame, on nothing, with no shadow.
 "threads", "nice": how much of the machine it may have. "face": a square of the head is wanted too, cut from the first frame.
 
 and gets <out>/<id>-<n>.png, one for each frame asked for (and <id>-face.png). Lengths: the head's radius is about 1 and the feet stand on y = 0; x is
@@ -24,11 +25,15 @@ OUT = JOB.get("out") or os.environ.get("CINEMA_OUT") or "."
 
 COLOURS = dict(moss="#5fa03c", clay="#d9562a", ochre="#e09a12", sea="#2f86c6", pine="#1f8568", plum="#a0489a", sand="#c39243", stone="#7b929b",
                coral="#f2543c", rose="#e34d85", teal="#12a8a4", navy="#3355b4", lilac="#9a7bf0", mint="#3cc48c", olive="#93a82a", night="#44445a")
-# face: head, eyes, mouth, ears, antennae
-FACE = dict(classic=("round", "one", "smile", "", "bl"), happy=("round", "two", "smile", "", "bl"), cutie=("square", "two", "smile", "round", "s"),
-            chill=("round", "dots", "smile", "", ""), speedy=("oval", "visor", "line", "bolt", "bb"), cyclops=("round", "big", "o", "point", "l"),
-            owl=("round", "owl", "o", "point", ""), robo=("square", "visor", "line", "bolt", "m"), grin=("round", "two", "open", "round", "bl"),
-            shy=("oval", "dots", "smile", "", "l"), star=("round", "one", "smile", "", "ss"), boxy=("square", "two", "line", "", "bl"))
+# face: head, mouth, ears, antennae
+FACE = dict(classic=("round", "smile", "", "bl"), happy=("round", "smile", "", "bl"), cutie=("square", "smile", "round", "s"),
+            chill=("round", "smile", "", ""), speedy=("oval", "line", "bolt", "bb"), cyclops=("round", "o", "point", "l"),
+            owl=("round", "o", "point", ""), robo=("square", "line", "bolt", "m"), grin=("round", "open", "round", "bl"),
+            shy=("oval", "smile", "", "l"), star=("round", "smile", "", "ss"), boxy=("square", "line", "", "bl"))
+# every bot has one eye, and it is what tells them apart: how high it sits, how wide, how tall, how far its lid is down
+EYE = dict(classic=(.12, .44, .45, 0), happy=(.13, .42, .47, 0), cutie=(.10, .47, .47, 0), chill=(.10, .42, .42, .40), speedy=(.13, .46, .38, .22),
+           cyclops=(.10, .50, .50, 0), owl=(.09, .54, .54, 0), robo=(.10, .45, .41, .14), grin=(.16, .40, .41, 0), shy=(.08, .35, .37, .16),
+           star=(.12, .43, .45, 0), boxy=(.10, .42, .42, .26))
 # body: neck radius, base radius, dots, dot size, dot strength
 BODY = dict(classic=(.46, .74, "hex", .085, .95), smooth=(.46, .76, "", 0, 0), slim=(.40, .60, "grid", .07, .9), chunky=(.56, .86, "hex", .095, .95),
             round=(.52, .92, "hex", .075, .95), grid=(.46, .74, "grid", .08, .95), speckled=(.46, .74, "hex", .045, .95), spotted=(.46, .76, "ink", .11, .5))
@@ -538,8 +543,8 @@ class Bot:
         s.deep = skin_of(s.col * .62)
         s.paper = mix(s.col, "#fff6e6", .74)
         s.bt, s.bb, s.dots, s.ds, s.da = BODY[look["body"]]
-        s.hs, s.es, s.ms, s.er, s.an = FACE[look["face"]]
-        s.lids, s.eyes, s.pupils, s.ants, s.sparks, s.shut = [], [], [], [], [], []
+        s.hs, s.ms, s.er, s.an = FACE[look["face"]]
+        s.lids, s.pupils, s.ants, s.sparks, s.shut = [], [], [], [], []
         s.body()
         s.clothes()
         s.limbs()
@@ -943,12 +948,12 @@ class Bot:
         return grid(fn, 120, 40, True)
 
     def head(s):
-        hs, es, ms = s.hs, s.es, s.ms
+        hs, ms = s.hs, s.ms
         s.H = group(s.g, xf((0, 2.92, 0)), "head")
         s.n = 4.6 if hs == "square" else 2.15
         s.sx, s.sy, s.sz = {"oval": (.90, 1.05, .92), "square": (.95, .86, .84)}.get(hs, (1, .94, .92))
         H, M, sx, sy = s.H, s.M, s.sx, s.sy
-        my = {"big": -.56, "one": -.50, "owl": -.42, "visor": -.44}.get(es, -.36)
+        my = min(-.42, EYE[s.look["face"]][0] - EYE[s.look["face"]][2] - (.16 if ms != "open" else .14))
         s.my = my
         # the head, its cheeks warmed
         v, f = ball(1, 72)[:2]
@@ -961,7 +966,7 @@ class Bot:
         uv = np.where(v[:, 2:3] > .02, v[:, :2] * [.45, .45] + .5, 0)[np.asarray(f)].reshape(-1, 2)
         k = 256
         X, Y = np.meshgrid(((np.arange(k) + .5) / k - .5) / .45, (.5 - (np.arange(k) + .5) / k) / .45)
-        cx, cy = (.66 if es == "owl" else .60) * sx, my + (.08 if es in ("two", "dots") else .13)
+        cx, cy = .62 * sx, my + .13
         c = Canvas.__new__(Canvas)
         warm = sum(np.exp(-(((X - q * cx) / .17) ** 2 + ((Y - cy) / .14) ** 2)) for q in (-1, 1)) * .55
         warm[0, :] = warm[-1, :] = warm[:, 0] = warm[:, -1] = 0
@@ -970,25 +975,14 @@ class Bot:
         s.dark = material("#0d0508", rough=.03, coat=1, coat_rough=.0, spec=.8)
         s.white = material("#fbf8f4", rough=.08, coat=1, coat_rough=.01, sss=.08)
         s.spark = material("#ffffff", rough=1, emit=2.2)
-        ex = .36 if hs == "square" else .345
-        if es in ("one", "big"):
-            s.eye(0, .10 if es == "big" else .12, .50 if es == "big" else .44, .50 if es == "big" else .45, True)
-        elif es == "two":
-            for q in (-1, 1):
-                s.eye(q * ex, .06, .165, .215)
-        elif es == "owl":
-            for q in (-1, 1):
-                s.eye(q * .37, .10, .315, .325, True)
-        elif es == "dots":
-            shy = s.look["face"] == "shy"
-            for q in (-1, 1):
-                s.eye(q * .33, .04, .10 if shy else .12, .125 if shy else .15)
-        else:
-            s.visor()
-        lip = material(s.col * .10, rough=.45)
-        inside = material("#4a0a18", rough=.25, coat=.6)
+        y, rx, ry, s.heavy = EYE[s.look["face"]]
+        s.eye(0, y, rx, ry)
+        had = set(H.children)
+        s.tongue = material("#f0606e", rough=.35, coat=.5, sss=.1)
+        s.lip = lip = material(s.col * .10, rough=.45)
+        s.inside = inside = material("#4a0a18", rough=.25, coat=.6)
         if ms == "smile":
-            w = .13 if es == "dots" else .17
+            w = .13 if s.look["face"] == "shy" else .17
             s.on([(q * w, my + q * q * .075 - .03) for q in np.linspace(-1, 1, 9)], .025, lip, -.004)
         elif ms == "line":
             s.on([(-.17, my), (0, my - .012), (.17, my)], .026, lip, -.004)
@@ -998,12 +992,9 @@ class Bot:
         else:
             P = bez((-.24, .09), (-.10, .035), (.10, .035), (.24, .09)) + bez((.24, .09), (.22, -.20), (-.22, -.20), (-.24, .09), 24)
             flat(P, inside, H, s.lay(0, my, -.02), .015, .012)
-            obj(ball(1, 14), material("#f0606e", rough=.35, coat=.5, sss=.1), H, s.lay(0, my) @ xf((0, -.062, .012), None, (.115, .052, .030)))
+            obj(ball(1, 14), s.tongue, H, s.lay(0, my) @ xf((0, -.062, .012), None, (.115, .052, .030)))
             obj(rbox(.27, .055, .03, .02), s.white, H, s.lay(0, my) @ xf((0, .045, .015)))
-        if es in ("two", "dots"):
-            t = .03 if s.look["face"] == "shy" else 0
-            for q in (-1, 1):
-                s.on([(q * ex - .085, .385 + q * t), (q * ex, .41), (q * ex + .085, .385 - q * t)], .021, lip, 0)
+        s.lips, s.now = [o for o in H.children if o not in had], []
         s.phones = s.look["hat"] == "headphones"
         inner = skin_of(mix(s.col, "#ff9aa2", .55))
         if not s.phones:
@@ -1028,80 +1019,61 @@ class Bot:
                         M(rbox(.03, .15, .03, .008), rubber("#2a2a30"), (q * (sx + .188), 0, 0), None, None, H)
         s.antennae()
 
-    def eye(s, x, y, rx, ry, big=False):
+    def say(s, smile, o, w):
+        """Its mouth as it talks, in place of the one it has. smile: -1 to 1. o: how far open, 0 to 1. w: how wide, 0 (an "oo") to 1."""
+        W, y = .085 + .11 * w, s.my
+        if o < .08:
+            s.now.append(s.on([(q * W, y + (q * q - .4) * .10 * smile) for q in np.linspace(-1, 1, 9)], .025, s.lip, -.004))
+            return
+        h = .038 + .115 * o
+        m = s.lay(0, y - h * .25)
+        s.now.append(obj(ball(1, 14), s.inside, s.H, m @ xf(None, None, (W, h, .025))))
+        s.now.append(obj(torus(1, .20), s.skin, s.H, m @ xf(None, None, (W + .012, h + .012, .10))))
+        if o > .45:
+            s.now.append(obj(ball(1, 12), s.tongue, s.H, m @ xf((0, -h * .55, .014), None, (W * .62, h * .36, .022))))
+
+    def eye(s, x, y, rx, ry):
         """An eye set in the head: a ball under a clear skin, an iris with a grain to it, and lids of its own that close."""
         m = s.lay(x, y)
-        if big:
-            z = .17
-            e = group(s.H, m @ xf(None, None, (rx, ry, z)), "eye")
-            obj(ball(1, 26), s.white, e)
-            p = group(e, None, "pupil")
-            # the iris and the pupil are laid on the ball as caps of it, so they turn with a look
-            c = Canvas("#000000", 256, 256, 2)
-            X, Y = np.meshgrid(np.linspace(-1, 1, 512), np.linspace(-1, 1, 512))
-            R, A = np.hypot(X, Y), np.arctan2(Y, X)
-            rng = np.random.RandomState(s.seed)
-            ray = sum(rng.rand() * np.cos(A * int(rng.randint(8, 60)) + rng.rand() * 6) for _ in range(14)) / 5
-            hue, k = mix(s.col, "#5a2c12", .45), np.clip((R - .70) / .28, 0, 1)
-            iris = (hue[None, None] * (.45 + 1.1 * k[..., None])) * (1 + .35 * ray[..., None])
-            iris *= np.clip((1.02 - R) / .10, .12, 1)[..., None]
-            c.a = np.where(R[..., None] < .72, .0035, np.clip(iris, 0, 1)).astype(np.float32)
+        z = .17
+        e = group(s.H, m @ xf(None, None, (rx, ry, z)), "eye")
+        obj(ball(1, 26), s.white, e)
+        p = group(e, None, "pupil")
+        # the iris and the pupil are laid on the ball as caps of it, so they turn with a look
+        c = Canvas("#000000", 256, 256, 2)
+        X, Y = np.meshgrid(np.linspace(-1, 1, 512), np.linspace(-1, 1, 512))
+        R, A = np.hypot(X, Y), np.arctan2(Y, X)
+        rng = np.random.RandomState(s.seed)
+        ray = sum(rng.rand() * np.cos(A * int(rng.randint(8, 60)) + rng.rand() * 6) for _ in range(14)) / 5
+        hue, k = mix(s.col, "#5a2c12", .45), np.clip((R - .70) / .28, 0, 1)
+        iris = (hue[None, None] * (.45 + 1.1 * k[..., None])) * (1 + .35 * ray[..., None])
+        iris *= np.clip((1.02 - R) / .10, .12, 1)[..., None]
+        c.a = np.where(R[..., None] < .72, .0035, np.clip(iris, 0, 1)).astype(np.float32)
 
-            def cap(U, W, A0=.62):
-                a, t = U * 2 * PI, W * A0
-                return np.sin(t) * np.cos(a) * 1.012, np.sin(t) * np.sin(a) * 1.012, np.cos(t) * 1.012
-            g = grid(cap, 64, 14, True)
-            v = g[0][np.asarray(g[1])].reshape(-1, 3)
-            q = math.sin(.62) * 1.012 * 2
-            obj((g[0], g[1], v[:, :2] / q + .5, None), material("#ffffff", rough=.04, coat=1, coat_rough=0, tex=c.image(), spec=.7), p)
-            for a, b, r in ((-.24, .27, .115), (.20, -.22, .055)):
-                s.sparks.append(obj(ball(1, 10), s.spark, p, xf((a, b, math.sqrt(1 - a * a - b * b) * 1.01), None, (r, r, .10))))
-            s.pupils.append(p)
+        def cap(U, W, A0=.62):
+            a, t = U * 2 * PI, W * A0
+            return np.sin(t) * np.cos(a) * 1.012, np.sin(t) * np.sin(a) * 1.012, np.cos(t) * 1.012
+        g = grid(cap, 64, 14, True)
+        v = g[0][np.asarray(g[1])].reshape(-1, 3)
+        q = math.sin(.62) * 1.012 * 2
+        obj((g[0], g[1], v[:, :2] / q + .5, None), material("#ffffff", rough=.04, coat=1, coat_rough=0, tex=c.image(), spec=.7), p)
+        for a, b, r in ((-.24, .27, .115), (.20, -.22, .055)):
+            s.sparks.append(obj(ball(1, 10), s.spark, p, xf((a, b, math.sqrt(1 - a * a - b * b) * 1.01), None, (r, r, .10))))
+        s.pupils.append(p)
 
-            def lid(U, W, a0, a1, k):
-                b, f = (U - .5) * PI * .985, a0 + W * (a1 - a0)
-                return np.sin(b) * k, np.cos(b) * np.sin(f) * k, np.cos(b) * np.cos(f) * k
-            obj(grid(lambda U, W: lid(U, W, .92, 2.0, 1.075), 48, 16), s.skin, e, thick=.05)
-            up = obj(grid(lambda U, W: lid(U, W, .92, 3.0, 1.055), 48, 16), s.skin, e, thick=.045)
-            s.lids.append(up)
-            f = -.62
-            lash = [(math.sin(b) * 1.10, math.cos(b) * math.sin(f) * 1.10, math.cos(b) * math.cos(f) * 1.10) for b in np.linspace(-1.12, 1.12, 13)]
-            c = obj(tube(lash, .050, 40, 12), material(s.col * .10, rough=.45), e)
-            c.hide_render = True
-            s.shut.append(c)
-            # the rim it sits in
-            obj(torus(1.0, .062, nu=80), s.skin, s.H, m @ xf((0, 0, .0), None, (rx * 1.0, ry * 1.0, .55)))
-        else:
-            e = group(s.H, m, "eye")
-            obj(ball(1, 20), s.dark, e, xf(None, None, (rx, ry, .078)))
-            obj(ball(1, 10), s.spark, e, xf((-rx * .28, ry * .36, .066), None, (rx * .27, ry * .21, .020)))
-            if rx > .13:
-                obj(ball(1, 10), s.spark, e, xf((rx * .32, -ry * .36, .062), None, (rx * .13, ry * .11, .016)))
-            s.eyes.append((e, m))
-            # closed: a soft curve in place of the eye
-            c = s.on([(x + q * rx * 1.05, y - .02 + (1 - q * q) * ry * .42) for q in np.linspace(-1, 1, 9)], .024, material(s.col * .10, rough=.45), 0)
-            c.hide_render = True
-            s.shut.append(c)
-
-    def visor(s):
-        sup = lambda a, w, h: (math.copysign(abs(math.cos(a)) ** (1 / 3), math.cos(a)) * w, .09 + math.copysign(abs(math.sin(a)) ** (1 / 3), math.sin(a)) * h)
-        n, R = 96, 18
-        V, F = [], []
-        for j in range(R + 1):
-            for i in range(n):
-                x, y = sup(i / n * 2 * PI, s.sx * .785 * j / R, .27 * j / R)
-                y = .09 + (y - .09)
-                V.append((x, y, s.su(x, y, .035)))
-        F = [(j * n + i, (j + 1) * n + i, (j + 1) * n + (i + 1) % n, j * n + (i + 1) % n) for j in range(R) for i in range(n)]
-        s.M((np.array(V), np.array(F), None, None), material("#0b0710", rough=.04, coat=1, coat_rough=0, spec=.8), parent=s.H)
-        P = [sup(a, s.sx * .79, .285) for a in np.linspace(0, 2 * PI, 97)[:-1]]
-        s.M(tube([(x, y, s.su(x, y, .025)) for x, y in P], .04, 200, 14, True), s.deep, parent=s.H)
-        glow = material(mix(s.col, "#fffaf0", .80), rough=1, emit=2.4)
-        for q in (-1, 1):
-            m = s.lay(q * .29, .09, .040)
-            e = group(s.H, m, "eye")
-            obj(tube([(0, -.05, 0), (0, .05, 0)], .072, 6, 24), glow, e, xf(None, None, (1, 1, .25)))
-            s.eyes.append((e, m))
+        def lid(U, W, a0, a1, k):
+            b, f = (U - .5) * PI * .985, a0 + W * (a1 - a0)
+            return np.sin(b) * k, np.cos(b) * np.sin(f) * k, np.cos(b) * np.cos(f) * k
+        obj(grid(lambda U, W: lid(U, W, .92, 2.0, 1.075), 48, 16), s.skin, e, thick=.05)
+        up = obj(grid(lambda U, W: lid(U, W, .92, 3.0, 1.055), 48, 16), s.skin, e, thick=.045)
+        s.lids.append(up)
+        f = -.62
+        lash = [(math.sin(b) * 1.10, math.cos(b) * math.sin(f) * 1.10, math.cos(b) * math.cos(f) * 1.10) for b in np.linspace(-1.12, 1.12, 13)]
+        c = obj(tube(lash, .050, 40, 12), material(s.col * .10, rough=.45), e)
+        c.hide_render = True
+        s.shut.append(c)
+        # the rim it sits in
+        obj(torus(1.0, .062, nu=80), s.skin, s.H, m @ xf((0, 0, .0), None, (rx * 1.0, ry * 1.0, .55)))
 
     def antennae(s):
         hat, n, sx, sy = s.look["hat"], s.n, s.sx, s.sy
@@ -1169,8 +1141,7 @@ class Bot:
                         P.append((c_ * k * s.sx * 1.052, .46 + (y1 - .46) * 1.16, q * k * s.sz * 1.052))
                 if len(P) > 3:
                     M(tube(P, .012, 60, 8), cotton(lin(c) * .7, weave=None))
-            big = s.es in ("one", "big")
-            y0, z0 = (.70 if big else .56), None
+            y0, z0 = .70, None
 
             def brim(U, W):
                 a = (U - .5) * PI * .86
@@ -1300,99 +1271,84 @@ class Bot:
 
     # ---- glasses
     def specs(s):
+        """Glasses, all of them with the one lens: there is one eye."""
         k = s.look["specs"]
         if k == "none":
             return
-        es, H, sx = s.es, s.H, s.sx
-        one, owl = es in ("one", "big"), es == "owl"
-        gy = .10 if es == "big" or owl else .12 if one else .07
-        gx, R = (.40, .36) if one else (.40, .37) if owl else (.36, .29)
-        zf = s.su(gx, gy) + (.20 if one else .19 if owl else .11)
+        H, sx = s.H, s.sx
+        gy, rx, ry, _ = EYE[s.look["face"]]
+        R = max(rx, ry) + .10
+        z = s.su(0, gy) + .17
         M = lambda *a, **o: s.M(*a, parent=o.pop("parent", H), **o)
-        sides = [(q, group(H, xf((q * gx, gy, zf), (0, q * .26, 0)))) for q in (-1, 1)]
+        o = group(H, xf((0, gy, z)))
 
-        def arms(m, r=.026):
+        def arms(m, x=R, r=.026, y=0):
             for q in (-1, 1):
-                M(tube([(q * (gx + R * .9), gy + .05, zf - .06), (q * sx * .99, gy + .07, .45), (q * (sx + .03), gy + .03, 0)], r), m)
-
-        def bridge(m, r=.028):
-            M(tube([(-(gx - R * .93), gy + .05, zf + .03), (0, gy + .10, zf + .09), (gx - R * .93, gy + .05, zf + .03)], r), m)
+                M(tube([(q * x, gy + y, z - .02), (q * sx * .97, gy + .03 + y * .5, .45), (q * (sx + .03), gy, 0)], r), m)
         # a lens lets light straight through and only shines, so an eye behind it is seen as it is
         clear = lens_glass("#ffffff", .03)
         disc = lambda r: grid(lambda U, W: (np.cos(U * 2 * PI) * W * r, np.sin(U * 2 * PI) * W * r, .05 * (1 - W * W)), 60, 10, True)
-        if k in ("glasses", "round"):
-            m = plastic("#15151b", rough=.16) if k == "glasses" else material("#8a4614", rough=.14, coat=1, coat_rough=.03, mottle=.75)
-            if one:
-                z = s.su(0, gy) + .17
-                M(torus(.55, .042, nu=90), m, (0, gy, z))
-                M(disc(.55), clear, (0, gy, z + .02))
-                for q in (-1, 1):
-                    M(tube([(q * .55, gy, z - .02), (q * sx * .97, gy + .03, .45), (q * (sx + .03), gy, 0)], .026), m)
-            else:
-                for q, o in sides:
-                    if k == "glasses":
-                        sq = [(math.copysign(abs(math.cos(a)) ** .62, math.cos(a)) * R * 1.04, math.copysign(abs(math.sin(a)) ** .62, math.sin(a)) * R * .92, 0) for a in np.linspace(0, 2 * PI, 61)[:-1]]
-                        M(tube(sq, .045, 120, 14, True), m, parent=o)
-                    else:
-                        M(torus(R, .036, nu=80), m, parent=o)
-                    M(disc(R), clear, (0, 0, 0), parent=o)
-                bridge(m), arms(m)
+
+        def edge(P, r, m):
+            M(tube([(x, y, 0) for x, y in P], r, 200, 14, True), m, parent=o)
+
+        def pane(P, m, dome=.10):
+            e = np.array(P + P[:1])
+            i = range(len(e))
+            M(grid(lambda U, W: (np.interp(U * (len(e) - 1), i, e[:, 0]) * W, np.interp(U * (len(e) - 1), i, e[:, 1]) * W, dome * (1 - W * W)), 120, 14, True), m, parent=o)
+        sq = lambda w, h, p: [(math.copysign(abs(math.cos(a)) ** p, math.cos(a)) * w, math.copysign(abs(math.sin(a)) ** p, math.sin(a)) * h) for a in np.linspace(0, 2 * PI, 73)[:-1]]
+        if k == "glasses":
+            m = plastic("#15151b", rough=.16)
+            P = sq(R * 1.03, R * .93, .60)
+            edge(P, .046, m), pane(P, clear, .05), arms(m, R * 1.03)
+        elif k == "round":
+            m = material("#8a4614", rough=.14, coat=1, coat_rough=.03, mottle=.75)
+            M(torus(R, .042, nu=90), m, parent=o)
+            M(disc(R), clear, (0, 0, .02), parent=o)
+            arms(m)
         elif k == "shades":
             m = material("#0c0c11", rough=.05, coat=1, coat_rough=0, spec=.8)
-            for q, o in sides:
-                P = [(-R * 1.05, .17), (R * 1.05, .17)] + bez((R * 1.05, .17), (R * 1.02, -.32), (-R * 1.02, -.32), (-R * 1.05, .17), 30)
-                flat(P, m, o, xf((0, 0, -.03)), .03, .024)
-            M(tube([(-gx * .9, gy + .15, zf + .045), (gx * .9, gy + .15, zf + .045)], .038, 6), m)
-            arms(m)
+            t = ry * .92
+            P = [(R * 1.14 - i / 24 * R * 2.28, t) for i in range(25)][::-1] + bez((R * 1.14, t), (R * 1.10, -ry * 1.75), (-R * 1.10, -ry * 1.75), (-R * 1.14, t), 48)[1:-1]
+            pane(P, lens_glass("#0a0a10", .74), .14), edge(P, .034, m)
+            M(tube([(-R * 1.15, t, .0), (0, t + .03, .03), (R * 1.15, t, .0)], .052, 20), m, parent=o)
+            arms(m, R * 1.14, y=t * .7)
         elif k == "aviators":
             m = metal("#e2ab35", rough=.12)
-            tint = lens_glass("#2a1408", .80)
-            for q, o in sides:
-                P = [(math.cos(a) * R * 1.08 * (1 - .10 * math.sin(a) * (1 if q * math.cos(a) < 0 else 0)), math.sin(a) * R * (1.02 if math.sin(a) < 0 else .82), 0) for a in np.linspace(0, 2 * PI, 61)[:-1]]
-                M(tube(P, .022, 120, 12, True), m, parent=o)
-                e = np.array(P)
-                M(grid(lambda U, W: (np.interp(U * 60, range(61), np.append(e[:, 0], e[0, 0])) * W, np.interp(U * 60, range(61), np.append(e[:, 1], e[0, 1])) * W, .06 * (1 - W * W)), 60, 12, True), tint, parent=o)
-            bridge(m, .02), arms(m, .02)
-            M(tube([(-gx * .72, gy + R * .74, zf + .03), (0, gy + R * .80, zf + .08), (gx * .72, gy + R * .74, zf + .03)], .018), m)
+            P = [(math.cos(a) * R * 1.10 * (1 - .12 * max(0, -math.sin(a))), math.sin(a) * R * (1.02 if math.sin(a) < 0 else .80)) for a in np.linspace(0, 2 * PI, 73)[:-1]]
+            pane(P, lens_glass("#2a1408", .66), .14), edge(P, .026, m), arms(m, R * 1.08, .02, .08)
+            M(tube([(-R * .74, R * .82, .0), (0, R * .94, .02), (R * .74, R * .82, .0)], .020, 24), m, parent=o)
         elif k in ("hearts", "stars"):
             c = "#ef1f56" if k == "hearts" else "#ffb80f"
-            m, f = R / .29 * 1.1, plastic(c, rough=.12)
-            t = lens_glass(c, .88)
-            for q, o in sides:
-                P = HEART if k == "hearts" else star_pts(.36, .19)
-                P = [(x * m, y * m) for x, y in P]
-                M(tube([(x, y, 0) for x, y in P], .032, 200, 12, True), f, parent=o)
-                flat(P, t, o, xf((0, 0, -.012)), .008, .006)
-            bridge(f), arms(f)
+            f = plastic(c, rough=.12)
+            P = HEART if k == "hearts" else star_pts(.36, .19)
+            w = max(abs(x) for x, y in P)
+            m = R * (1.20 if k == "hearts" else 1.34) / w
+            P = [(x * m, y * m) for x, y in P]
+            edge(P, .040, f), flat(P, lens_glass(c, .34), o, xf((0, 0, .03)), .010, .008), arms(f, R * .98, y=.10)
         elif k == "monocle":
             m = metal("#f0b22e", rough=.12)
-            x, r = (0, .55) if one else (gx, R * 1.02)
-            z = s.su(x, gy) + (.17 if one else .11)
-            o = group(H, xf((x, gy, z), (0, 0 if one else .26, 0)))
-            M(torus(r, .032, nu=90), m, parent=o)
-            M(disc(r), clear, parent=o)
-            P = tube([(x + r * .92, gy - .16, z - .02), (x + r * 1.28, gy - .6, z - .16), (x + r * 1.05, gy - 1.02, z - .25)], 1, 26, 4, round_ends=False)[0].reshape(-1, 4, 3).mean(1)
+            M(torus(R, .032, nu=90), m, parent=o)
+            M(disc(R), clear, parent=o)
+            P = tube([(R * .92, gy - .16, z - .02), (R * 1.28, gy - .6, z - .16), (R * 1.05, gy - 1.02, z - .25)], 1, 26, 4, round_ends=False)[0].reshape(-1, 4, 3).mean(1)
             for i, c in enumerate(P):
                 M(torus(.024, .008, nu=16, nv=6), m, tuple(c), (0, (i % 2) * PI / 2, .3))
         elif k == "goggles":
             m, br = leather("#4a2f1c"), metal("#c07a34", rough=.24)
-            for q, o in sides:
-                M(cyl(R * 1.02, R * 1.10, .16, 70, .03, False), br, (0, 0, .0), (PI / 2, 0, 0), parent=o, thick=.05)
-                M(torus(R * 1.0, .05, nu=80), br, (0, 0, .07), parent=o)
-                M(disc(R), lens_glass("#59c9e8", .42), (0, 0, .05), parent=o)
-                for i in range(6):
-                    a = i / 6 * 2 * PI
-                    M(ball(.018, 6), metal("#7a4a1c"), (math.cos(a) * R, math.sin(a) * R, .12), parent=o)
-            bridge(br, .04)
+            M(cyl(R * 1.02, R * 1.10, .18, 70, .03, False), br, (0, 0, .0), (PI / 2, 0, 0), parent=o, thick=.05)
+            M(torus(R * 1.0, .055, nu=90), br, (0, 0, .08), parent=o)
+            M(disc(R), lens_glass("#59c9e8", .36), (0, 0, .06), parent=o)
+            for i in range(8):
+                a = (i + .5) / 8 * 2 * PI
+                M(ball(.022, 6), metal("#7a4a1c"), (math.cos(a) * R, math.sin(a) * R, .135), parent=o)
             M(tube(s.ringat(gy, 1.03), .065, 160, 12, True), m)
         elif k == "threed":
             w = material("#f7f4ea", rough=.8, grain=.002)
-            for q, o in sides:
-                P = [(x * R * 1.10, y * .24) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                M(tube([(math.copysign(abs(math.cos(a)) ** .35, math.cos(a)) * R * .98, math.copysign(abs(math.sin(a)) ** .35, math.sin(a)) * .20, 0) for a in np.linspace(0, 2 * PI, 61)[:-1]], .065, 140, 10, True), w, None, None, (1, 1, .5), parent=o)
-                M(rbox(R * 1.94, .38, .015, .007), lens_glass("#e0101c" if q < 0 else "#0c50e8", .86), parent=o)
-            M(rbox(.24, .15, .05, .02), w, (0, gy + .08, zf + .05))
-            arms(w)
+            edge(sq(R * 1.12, R * .74, .34), .070, w)
+            for q in (-1, 1):   # half of it red and half of it blue
+                M(rbox(R * 1.08, R * 1.42, .015, .007), lens_glass("#e0101c" if q < 0 else "#0c50e8", .42), (q * R * .55, 0, .02), parent=o)
+            M(rbox(.045, R * 1.44, .05, .015), w, (0, 0, .03), parent=o)
+            arms(w, R * 1.12, .034)
 
     # ---- the extra
     def extra(s):
@@ -1526,8 +1482,15 @@ class Bot:
                     obj(cyl(.004, .004, 1.9, 8, .001), metal("#e8e4d8"), f, xf(((i - 1.5) * .024, .70, .085)))
 
     # ---- how it stands in one frame: each 0 to 1 but where it says
-    def pose(s, wave=0, sway=0, blink=0, look=0, nod=0, tilt=0, both=None, hop=0, shrug=0, hold=0):
-        """wave: an arm up. sway, look, nod, tilt: -1 to 1. both: the other arm up too. shrug: both hands out. hold: a hand to the face."""
+    def pose(s, wave=0, sway=0, blink=0, look=0, nod=0, tilt=0, both=None, hop=0, shrug=0, hold=0, mouth=None):
+        """wave: an arm up. sway, look, nod, tilt: -1 to 1. both: the other arm up too. shrug: both hands out. hold: a hand to the face. mouth: say()."""
+        for o in s.now:
+            bpy.data.objects.remove(o)
+        s.now = []
+        for o in s.lips:
+            o.hide_render = mouth is not None
+        if mouth is not None:
+            s.say(*mouth)
         mv = s.look["move"]
         both = wave if both is None else both
         s.g.matrix_basis = xf((0, hop * .16, 0), (0, sway * .05, sway * .035))
@@ -1538,10 +1501,8 @@ class Bot:
         closed = blink > .85 and bool(s.shut)
         for c in s.shut:
             c.hide_render = not closed
-        for e, m in s.eyes:
-            e.matrix_basis = m @ xf(None, None, (1 + .12 * blink, 0.0001 if closed else max(.07, 1 - blink), 1))
         for l in s.lids:
-            l.matrix_basis = xf(None, (blink * 2.05, 0, 0))
+            l.matrix_basis = xf(None, ((s.heavy + (1 - s.heavy) * blink) * 2.05, 0, 0))
         for o in s.sparks:
             o.hide_render = blink > .4
         for p in s.pupils:
@@ -1681,6 +1642,15 @@ def ground(path, bot, hop, face=None):
     bpy.data.images.remove(im)
 
 
+def closer():
+    """The call's frame: all of it, standing on the frame's foot, its face where Xobe's is and clear of the keys and the captions."""
+    tall = 5.3
+    mid = Vector((0, 0, tall / 2 - .05))
+    o = bpy.context.scene.camera
+    o.location = mid + Vector((0, -math.cos(.05), math.sin(.05))) * (tall / 2 / math.tan(math.atan(12 / 85)))
+    o.rotation_euler = (mid - o.location).to_track_quat("-Z", "Y").to_euler()
+
+
 def main():
     if JOB.get("nice"):
         os.nice(int(JOB["nice"]))
@@ -1691,6 +1661,9 @@ def main():
         studio(JOB.get("width", 720), JOB.get("height", 960), JOB.get("samples", 48))
         if JOB.get("threads"):
             bpy.context.scene.render.threads_mode, bpy.context.scene.render.threads = "FIXED", int(JOB["threads"])
+        call = JOB.get("view") == "call"
+        if call:
+            closer()
         root = group(None, Matrix.Rotation(PI / 2, 4, "X"), "root")
         bot = Bot(b["look"], root)
         t1 = time.time()
@@ -1698,6 +1671,8 @@ def main():
             bot.pose(**f)
             bpy.context.scene.render.filepath = os.path.join(OUT, "%s-%02d.png" % (b["id"], i))
             bpy.ops.render.render(write_still=True)
+            if call:
+                continue
             ground(bpy.context.scene.render.filepath, bot, f.get("hop", 0), os.path.join(OUT, b["id"] + "-face.png") if JOB.get("face") and i == 0 else None)
         print("wall3d: %s built in %.1fs, %d frames in %.1fs" % (b["id"], t1 - t0, len(b.get("frames") or [1]), time.time() - t1), flush=True)
 

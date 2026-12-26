@@ -465,15 +465,23 @@ describe("a bot's look", () => {
   it("is drawn as a spec over Blip, wearing parts the catalog has, never more than the apps take, the core of each step first", () => {
     const catalog = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { parts: Record<string, unknown>; moments: Record<string, unknown> };
     const spec = look.avatarOf(PERSONA.look);
-    expect(spec).toMatchObject({ extends: "blip", eyes: { style: "two" }, mouth: { style: "smile" } });
-    expect((spec.wear as Array<{ part: string; on: string }>).map((w) => `${w.part}@${w.on}`)).toEqual(["x_hoodie@body", "beanie@crown", "glasses2@face", "x_sneaker@foot_l", "x_sneaker@foot_r", "x_hood@neck"]);
-    // One eye gets the one big frame.
-    expect((look.avatarOf({ ...PERSONA.look, face: "classic" }).wear as Array<{ part: string }>).map((w) => w.part)).toContain("glasses");
+    expect(spec).toMatchObject({ extends: "blip", eyes: { style: "one" }, mouth: { style: "smile" } });
+    expect((spec.wear as Array<{ part: string; on: string }>).map((w) => `${w.part}@${w.on}`)).toEqual(["x_hoodie@body", "beanie@crown", "glasses@face", "x_sneaker@foot_l", "x_sneaker@foot_r", "x_hood@neck"]);
+    // Every Wall bot has one eye, whatever its face, and no glasses are made for two; nor does a build that draws only the catalog's
+    // characters get one with two.
+    const avatars = (catalog as unknown as { avatars: Record<string, { eyes?: { style?: string } }> }).avatars;
+    for (const face of look.optionsOf("face")) for (const specs of look.optionsOf("specs")) {
+      const l = { ...PERSONA.look, face, specs }, one = look.avatarOf(l) as { eyes: { style: string }; wear: Array<{ part: string; on: string }> };
+      expect(one.eyes.style, face).toBe("one");
+      for (const w of one.wear.filter((x) => x.on === "face")) { expect(catalog.parts[w.part], w.part).toBeTruthy(); expect(["glasses2", "shades", "x_aviator", "x_stars", "x_hearts", "x_goggles", "x_3d"]).not.toContain(w.part); }
+      expect(avatars[look.nearestAvatar({ ...l, hat: "headphones" })]?.eyes?.style ?? "one").toBe("one");
+      expect(avatars[look.nearestAvatar(l)]?.eyes?.style ?? "one").toBe("one");
+    }
     // Everything at once: the six that fit, the richer pieces only while there is room, and what was left off said.
     const all = { ...PERSONA.look, top: "hoodie", hat: "cap", specs: "shades", extra: "backpack", shoes: "boots" };
     const worn = look.wornOf(all);
     expect(worn.wear).toHaveLength(look.WEAR_MAX);
-    expect(worn.wear.map((w) => w.part)).toEqual(["x_hoodie", "cap", "shades", "x_boot", "x_boot", "x_pack"]);
+    expect(worn.wear.map((w) => w.part)).toEqual(["x_hoodie", "cap", "x_shade1", "x_boot", "x_boot", "x_pack"]);
     expect(worn.left).toEqual([]);
     // Every choice of every step, alone and with the rest: the catalog has each part, and never more than six.
     const base = look.cleanLook({});
@@ -491,7 +499,7 @@ describe("a bot's look", () => {
     expect(look.avatarOf({ ...PERSONA.look, body: "chunky" })).toMatchObject({ body: { top: 0.155 }, dots: { pattern: "hex" } });
     expect((look.avatarOf({ ...PERSONA.look, body: "chunky" }).wear as Array<{ scale?: number }>)[0]!.scale).toBeGreaterThan(1);
     expect(look.nearestAvatar(PERSONA.look)).toBe("sage");
-    expect(look.nearestAvatar({ ...PERSONA.look, extra: "bowtie" })).toBe("dapper");
+    expect(look.nearestAvatar({ ...PERSONA.look, extra: "bowtie" })).toBe("sage");
     expect(look.nearestAvatar(look.cleanLook({}))).toBe("blip");
   });
 
@@ -994,7 +1002,7 @@ describe("the tab and its screens", () => {
     expect(stock.avatar).toBe("sage");
   });
 
-  it("a bot whose photographs are there is shown by them: its head in the feed, the whole of it in its little world on its page", async () => {
+  it("a bot whose photographs are there is shown by them: its head in the feed, the whole of it in a room on its page", async () => {
     vi.stubEnv("WALL", "true");
     resetConfigForTests();
     const dir = await mkdtemp(join(tmpdir(), "wall3d-"));
@@ -1010,7 +1018,7 @@ describe("the tab and its screens", () => {
         expect(urls(s.root!).some((u) => u.endsWith(`/faces/wall/${k}-face.webp`))).toBe(true);
         const m = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": mine });
         expect(lintTree(m.root!)).toEqual([]);
-        expect(urls(m.root!)).toEqual(expect.arrayContaining([expect.stringContaining("/faces/wall/set-"), expect.stringContaining(`/${k}-move.webp`)]));
+        expect(urls(m.root!)).toEqual(expect.arrayContaining([expect.stringMatching(/\/faces\/backdrops\/[a-z-]+-square\.webp/), expect.stringContaining(`/${k}-move.webp`)]));
         expect(walk(m.root!).some((n) => n.type === "BotBuddy")).toBe(false);
         // A resting bot stands still.
         const r = await build("bots.wall.me", client, { "GET /v1/botsapp/wall/me": { bot: { ...mine.bot, resting: true } } });

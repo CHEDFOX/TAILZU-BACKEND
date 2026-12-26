@@ -1,6 +1,6 @@
 /**
  * A VIDEO CALL WITH XOBE (docs/talk-door.md "Video call"): like calling a friend who knows a lot. Xobe fills the screen, a soft toy
- * in a new colour each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks them through something.
+ * another colour in another room each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks them through something.
  *
  * WHAT THE APP IN PEOPLE'S HANDS CAN DO, AND NO MORE. The call is the live voice conversation Talk already holds (talkVoice.ts: VoiceRealtime,
  * the phone talking straight to the voice service), started at its own address so the server gives it the video call's two tools
@@ -17,14 +17,14 @@ import {
   type BotsCtx, C, back, box, canRealtimeCall, col, icon, labelled, page, primaryButton, row, seq, text,
   voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock,
 } from "../../kit.js";
-import { callPictures, pickColours, type CallLoop, type CallPicture } from "../../callXobe.js";
+import { pickCall, type OwnBot, type CallLoop, type CallPicture } from "../../callXobe.js";
 import { setState, toast } from "./parts.js";
 import { sayWhyItFell } from "./talkVoice.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { TalkView } from "../../../../botsBots/talkLive.js";
 import type { Mood } from "../../../../talk/speak.js";
 import type { BotsDeps } from "../../live.js";
-import { vocab2 } from "../../../sdui2/build.js";
+import { cond, localRemove, localSet, v as value, vocab2 } from "../../../sdui2/build.js";
 
 /** Where the call keeps its state, and the paths the phone writes. */
 const P = (k: string): string => `c.${k}`;
@@ -34,11 +34,19 @@ const VIDEO = "/v1/botsapp/talk/video";
 /** A call is on (or getting there): End shows, Start does not. */
 const ON: Condition = { in: [PHASE, ["connecting", "listening", "thinking", "speaking"]] };
 
-export interface VideoCallData { view: TalkView; on: boolean }
+export interface VideoCallData {
+  view: TalkView; on: boolean;
+  /** The person's own Wall bot, if they made one: now and then it is the one on the call (callXobe.ts). */
+  own?: OwnBot;
+}
 
 export async function loadVideoCall(deps: Pick<BotsDeps, "api">, on: boolean): Promise<VideoCallData> {
-  const view = on ? await deps.api<TalkView>("GET", LIVE_VIEW).catch((): TalkView => ({ state: "none" })) : { state: "none" as const };
-  return { view, on };
+  if (!on) return { view: { state: "none" }, on };
+  const [view, mine] = await Promise.all([
+    deps.api<TalkView>("GET", LIVE_VIEW).catch((): TalkView => ({ state: "none" })),
+    deps.api<{ bot: OwnBot | null }>("GET", "/v1/botsapp/wall/me").catch(() => null), // the Wall is off, or cannot be read: Xobe
+  ]);
+  return { view, on, ...(mine?.bot?.look ? { own: { handle: mine.bot.handle, look: mine.bot.look } } : {}) };
 }
 
 function actions(ctx: BotsCtx): Record<string, ActionSpec> {
@@ -52,7 +60,7 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
       onDenied: toast("Xobe can't hear you yet. Allow the microphone to talk."),
       onBlocked: setState(P("blocked"), true),
     } as ActionSpec,
-    // A second call on the same page is another colour.
+    // A second call on the same page is another bot, in another room.
     cGo: seq({ kind: "condition", if: { eq: [PHASE, "ended"] }, then: setState(P("pic"), `$state.${P("next")}`) } as ActionSpec, setState(PHASE, "connecting"), voiceCall({
       path, viewPath: LIVE_VIEW, statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("heard"), whyPath: P("why"),
       // Why it could not start or hold, in the phone's own plain words (a build that writes it); else the old line.
@@ -80,27 +88,30 @@ export const MOOD_LOOP: Readonly<Record<Mood, CallLoop>> = {
 };
 
 /**
- * XOBE, THE WHOLE SCREEN: a real toy photographed in a world that goes with his colour, a new colour each call (callXobe.ts). One picture
- * that never moves lies under everything, and over it the loop of what he is doing now; both are the whole scene, so the moment
- * a loop takes to be read is him standing still, never a blank. Where the pictures are is the page's own state (c.pic): it was
- * drawn from a hat when the page opened, and a quiet reload in the middle of a call keeps the state, and so the colour.
+ * XOBE, THE WHOLE SCREEN: a room, and in front of it a real toy on nothing, the loop of what he is doing now (callXobe.ts): another bot and
+ * another room each call. Where the pictures are is the page's own state (c.pic): drawn from a hat when the page opened, and a quiet
+ * reload in the middle of a call keeps the state, and so who is seen, and where.
+ *
+ * ONE PICTURE WHOSE ADDRESS CHANGES, where the build can work an address out (`expr`): the phone keeps showing the loop it has until the next
+ * one is read, so nothing is ever blank. Nothing may lie under him instead: he is on nothing, and it would show round him. Any other
+ * build draws the loop that is wanted; those of a call are read ahead, so they are there.
  */
-function xobe(mood: Mood | undefined): Node[] {
+function xobe(mood: Mood | undefined, bound: boolean): Node[] {
   const fill = { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, width: "100%", height: "100%", borderRadius: 0 };
-  const one = (what: CallPicture): Node => ({ type: "Image", props: { contentFit: "cover", radius: 0 }, bind: { source: P(`pic.${what}`) }, style: fill }) as Node;
+  const one = (what: CallPicture | "back"): Node => ({ type: "Image", props: { contentFit: "cover", radius: 0 }, bind: { source: P(`pic.${what}`) }, style: fill }) as Node;
   const says = MOOD_LOOP[mood ?? "talk"];
-  // Read before they are wanted: the loops of a call, out of sight, while he is still waving.
-  const ahead: Node = when({ in: [PHASE, ["off", "connecting"]] }, box(
+  const pic = `state.${P("pic")}`, phase = `state.${PHASE}`;
+  const ahead: Node = box(
     (["listen", "think", "talk"] as const).map((w) => ({ ...one(w), style: { width: 2, height: 2, borderRadius: 0 } }) as Node),
     { position: "absolute", left: 0, bottom: 0, opacity: 0.01 },
-  ));
-  return [
-    ahead, one("rest"),
-    when({ in: [PHASE, ["off", "connecting"]] }, one("hello")),
-    when({ eq: [PHASE, "listening"] }, one("listen")),
-    when({ eq: [PHASE, "thinking"] }, one("think")),
-    when({ eq: [PHASE, "speaking"] }, one(says)),
-  ];
+  );
+  const now: Node[] = bound
+    ? [{ ...one("rest"), bind: { source: value(`${phase} == "listening" ? ${pic}.listen : ${phase} == "thinking" ? ${pic}.think : ${phase} == "speaking" ? ${pic}.${says} : ${phase} == "ended" ? ${pic}.rest : ${pic}.hello`) } } as unknown as Node]
+    : [
+      when({ in: [PHASE, ["off", "connecting"]] }, one("hello")), when({ eq: [PHASE, "listening"] }, one("listen")),
+      when({ eq: [PHASE, "thinking"] }, one("think")), when({ eq: [PHASE, "speaking"] }, one(says)), when({ eq: [PHASE, "ended"] }, one("rest")),
+    ];
+  return [one("back"), ahead, ...now];
 }
 
 /**
@@ -153,6 +164,26 @@ export const CAMERA_STOP_MS = 150;
 /** And after the turn, before the pictures start again. Their first is then CAMERA_EVERY_MS later. */
 export const CAMERA_TURN_MS = 700;
 
+/**
+ * CAPTIONS: what the person said and what Xobe is saying, written out as the call goes, with a key that puts them away and brings
+ * them back. On to begin with. The choice is kept on the phone, so the next call starts as the last one was left, where the build has
+ * a place for it (`local`); any other keeps it while the page is open.
+ */
+const CAPTIONS_OFF = "videoCall.captionsOff";
+interface Captions { shown(path: string, n: Node): Node; key(lit: Node, unlit: Node): Node[]; turnOff: ActionSpec; turnOn: ActionSpec }
+function captions(kept: boolean): Captions {
+  const off = kept ? `local.${CAPTIONS_OFF}` : `state.${P("ccOff")}`;
+  return {
+    shown: (path, n) => (kept ? { ...n, visibleIf: cond(`state.${path} && !${off}`) } : when({ falsy: P("ccOff") }, box([when({ truthy: path }, n)]))),
+    key: (lit, unlit) => (kept ? [{ ...lit, visibleIf: cond(`!${off}`) }, { ...unlit, visibleIf: cond(off) }] : [when({ falsy: P("ccOff") }, lit), when({ truthy: P("ccOff") }, unlit)]),
+    turnOff: kept ? localSet(CAPTIONS_OFF, true) : setState(P("ccOff"), true),
+    turnOn: kept ? localRemove(CAPTIONS_OFF) : setState(P("ccOff"), false),
+  };
+}
+/** Words that grow as they are said: the newest lines stay in sight, the older ones leave over the top. */
+const growing = (path: string, o: { size: number; line: number; lines: number; weight?: 500 | 600; color?: string }): Node =>
+  box([text("", { size: o.size, weight: o.weight ?? 500, lineHeight: o.line, color: o.color ?? C.ink, bind: path })], { maxHeight: o.line * o.lines, overflow: "hidden", justifyContent: "flex-end" });
+
 /** The steps Xobe put on the screen, numbered. */
 function guide(g: NonNullable<TalkView["guide"]>): Node[] {
   return [
@@ -169,14 +200,17 @@ const autoCamera = (ctx: BotsCtx): boolean => ctx.can.has(CAMERA_EVERY_CAPABILIT
 export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): ReturnType<typeof page> {
   // The camera is the `media` block's (vocabulary 2): the screen says it needs it, and only a phone that has every block the screen
   // then needs gets it. Any other gets the call as before, with Show.
-  if (autoCamera(ctx)) {
-    const withCamera = vocab2(callPage(ctx, data, true));
-    if ((withCamera.needs ?? []).every((b) => hasBlock(ctx, b))) return withCamera;
+  // The same for the captions' choice, kept on the phone (`local`).
+  const local = hasBlock(ctx, "local") && hasBlock(ctx, "expr");
+  const tries: Array<[boolean, boolean]> = [...(autoCamera(ctx) ? [[true, local], [true, false]] as Array<[boolean, boolean]> : []), ...(local ? [[false, true]] as Array<[boolean, boolean]> : [])];
+  for (const [camera, kept] of tries) {
+    const s = vocab2(callPage(ctx, data, camera, kept));
+    if ((s.needs ?? []).every((b) => hasBlock(ctx, b))) return s;
   }
-  return callPage(ctx, data, false);
+  return callPage(ctx, data, false, false);
 }
 
-function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean): ReturnType<typeof page> {
+function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean, kept: boolean): ReturnType<typeof page> {
   const d: VideoCallData = data ?? { view: { state: "none" }, on: false };
   if (!canRealtimeCall(ctx)) {
     return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call Xobe." })] });
@@ -186,7 +220,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
   }
   const v = d.view;
   const wants = v.state === "live" && v.video && v.wants ? v.wants : "";
-  const [now, next] = pickColours(ctx.user?.id ?? "");
+  const [now, next] = pickCall(ctx.user?.id ?? "", d.own);
   const GLASS = "rgba(255,255,255,0.78)";
   /** A round key on the picture. */
   const key = (name: Parameters<typeof icon>[0], label: string, press: ActionRef, o: { bg?: string; color?: string; size?: number } = {}): Node => {
@@ -196,20 +230,25 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
     }, press), label);
   };
   const glass = (children: Node[], gap = 8): Node => col(children, { gap, padding: 16, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.88)" });
+  const cc = captions(kept);
+  /** The captions' key: solid while they are on. */
+  const ccKey = (on: boolean): Node => labelled(box([text("CC", { size: 18, weight: 600, lineHeight: 23, color: on ? C.paper : C.ink })], {
+    width: 60, height: 60, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: on ? C.ink : GLASS,
+  }, on ? "cCcOff" : "cCcOn"), on ? "Turn captions off" : "Turn captions on");
   const status = (cond: Condition, words: string): Node => when(cond, text(words, { size: 13, lineHeight: 17, color: C.ink }));
   const p = page(ctx, {
     noWake: true, keepAwake: true, title: "Video call", live: [botTopic("talk")], body: [],
     state: { c: {
       phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false, every: CAMERA_EVERY_MS, turning: false,
-      perm: "", snap: false, pic: callPictures(now), next: callPictures(next),
+      perm: "", snap: false, ccOff: false, pic: now, next,
     } },
-    actions: actions(ctx),
+    actions: { ...actions(ctx), cCcOff: cc.turnOff, cCcOn: cc.turnOn },
   });
   const root: Node = {
     type: "Stack",
     style: { flex: 1, flexDirection: "column", position: "relative", overflow: "hidden", backgroundColor: C.paper },
     children: [
-      ...xobe(v.state === "live" ? v.mood : undefined),
+      ...xobe(v.state === "live" ? v.mood : undefined, kept),
       {
         type: "SafeArea",
         props: { edges: ["top", "bottom"], barStyle: "dark-content" },
@@ -218,13 +257,14 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
           row([
             key("back", "Back", back(), { size: 44 }),
             col([
-              text("Xobe", { size: 18, weight: 600, lineHeight: 23 }),
+              text("Xobe", { size: 18, weight: 600, lineHeight: 23, bind: P("pic.name") }),
               status({ eq: [PHASE, "connecting"] }, "Calling…"),
               status({ eq: [PHASE, "listening"] }, "Listening"),
               status({ eq: [PHASE, "thinking"] }, "Thinking…"),
               status({ eq: [PHASE, "speaking"] }, "Talking"),
               status({ eq: [PHASE, "ended"] }, "Call ended"),
-            ], { gap: 1, flexGrow: 1, flexShrink: 1, paddingTop: 2 }),
+            ], { gap: 1, flexShrink: 1, minHeight: 44, justifyContent: "center", paddingHorizontal: 16, paddingVertical: 6, borderRadius: 22, backgroundColor: GLASS }),
+            grow(),
             // The camera on by itself, where the build can; else Show is the camera.
             ...(camera ? [when(ON, cameraView())] : []),
           ], { gap: 12, alignItems: "flex-start" }),
@@ -232,8 +272,11 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
           col([
             ...(wants ? [when(ON, glass([meta("Xobe wants to see", { size: 12 }), text(wants, { size: 16, weight: 600, lineHeight: 21 })], 4))] : []),
             ...(v.guide ? [glass(guide(v.guide))] : []),
-            // What Xobe is saying, as he says it.
-            when({ truthy: P("said") }, text("", { size: 17, weight: 600, lineHeight: 23, bind: P("said"), lines: 4, style: { textAlign: "center" } })),
+            // The captions: the person's last words over his, each under its name.
+            when(ON, col([
+              cc.shown(P("heard"), glass([meta("You", { size: 12 }), growing(P("heard"), { size: 14, line: 19, lines: 2, color: C.meta })], 2)),
+              cc.shown(P("said"), glass([meta("Xobe", { size: 12 }), growing(P("said"), { size: 16, line: 22, lines: 4, weight: 600 })], 2)),
+            ], { gap: 8 })),
             when({ truthy: P("blocked") }, glass([
               text("Let Xobe hear you", { size: 16, weight: 600, lineHeight: 21 }),
               meta("The call needs the microphone. Allow it in Settings.", { size: 13 }),
@@ -246,8 +289,9 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
                   gap: 8, height: 60, paddingHorizontal: 24, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: C.ink,
                 }, camera ? "cSnap" : "cShow"), "Show Xobe with the camera")
                 : key("camera", "Show Xobe with the camera", camera ? "cSnap" : "cShow"),
+              ...cc.key(ccKey(true), ccKey(false)),
               key("close", "End the call", "cEnd", { bg: "#D8432E", color: C.paper }),
-            ], { gap: 28, justifyContent: "center", alignItems: "center", paddingTop: 6 })),
+            ], { gap: 24, justifyContent: "center", alignItems: "center", paddingTop: 6 })),
           ], { gap: 14 }),
         ],
       } as Node,

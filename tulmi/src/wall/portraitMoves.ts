@@ -4,7 +4,7 @@
  * A loop is stop motion, as a small toy is filmed: a dozen poses held and stepped through at twelve a second. Every one begins and ends
  * standing at rest, blinks, looks about, and does the bot's own signature move once. Poses are bot.py's `pose` arguments.
  */
-export type Pose = Partial<Record<"wave" | "both" | "sway" | "blink" | "look" | "nod" | "tilt" | "hop" | "shrug" | "hold", number>>;
+export type Pose = Partial<Record<"wave" | "both" | "sway" | "blink" | "look" | "nod" | "tilt" | "hop" | "shrug" | "hold", number>> & { /** Smile (-1 to 1), how open, how wide. */ mouth?: [number, number, number] };
 
 /** Pictures a second in a loop. */
 export const TICKS = 12;
@@ -44,4 +44,33 @@ export function loopOf(move: string): { poses: Pose[]; ticks: number[] } {
   hold(0, 14); hold(3, 1); hold(4, 13); hold(3, 1); hold(0, 6); blink(); hold(0, 10);
   if (move === "hiccup") { hold(n, 1); hold(0, 12); }
   return { poses: [...LIFE, ...m.poses], ticks };
+}
+
+// ------------------------------------------------------------------ on a video call
+/** What a bot does on a call, one loop each: the same as Xobe's (experience/bots/callXobe.ts CALL_LOOPS), in fewer poses. */
+export const CALL_STRIPS = ((): Record<string, Array<[Pose, number]>> => {
+  const S: [number, number, number] = [0.8, 0, 0.7], stand: Pose = { mouth: S };
+  const say = (m: [number, number, number], p: Pose): Pose => ({ ...p, mouth: m });
+  const A: [number, number, number] = [0, 0.8, 0.5], E: [number, number, number] = [0, 0.4, 1], O: [number, number, number] = [0, 0.6, 0.1], shut: [number, number, number] = [0.6, 0, 0.5];
+  const left: Pose = { look: -0.25, tilt: -0.3, shrug: 0.35 }, right: Pose = { look: 0.3, tilt: 0.3, nod: -0.2, wave: 0.12, both: 0 };
+  const ear: Pose = { tilt: 0.9, look: 0.25, mouth: S }, hmm: Pose = { hold: 1, look: 0.55, nod: -0.35, tilt: -0.4, mouth: [0, 0, 0.3] };
+  const ha: Pose = { blink: 1, mouth: [1, 0.9, 0.9] }, sad: Pose = { nod: 0.8, tilt: 0.5, look: -0.2, mouth: [-0.8, 0, 0.5] }, wow: Pose = { nod: -0.4, wave: 0.9, both: 0.9, mouth: [0, 0.95, 0.35] };
+  return {
+    rest: [[stand, 1]],
+    hello: [[stand, 3], [{ wave: 0.95, both: 0, tilt: -0.4, mouth: [1, 0.7, 0.8] }, 3], [{ wave: 0.78, both: 0, tilt: -0.25, mouth: [1, 0.7, 0.8] }, 3], [{ wave: 0.95, both: 0, tilt: -0.4, mouth: [1, 0.7, 0.8] }, 3], [{ wave: 0.78, both: 0, tilt: -0.25, mouth: [1, 0.7, 0.8] }, 3], [stand, 10], [{ ...stand, blink: 1 }, 1], [stand, 12]],
+    listen: [[ear, 16], [{ ...ear, blink: 1 }, 1], [ear, 9], [{ ...ear, nod: 0.6 }, 3], [ear, 3], [{ ...ear, nod: 0.6 }, 3], [ear, 14], [{ ...ear, blink: 1 }, 1], [ear, 8]],
+    think: [[hmm, 14], [{ ...hmm, blink: 1 }, 1], [{ ...hmm, look: -0.5, tilt: 0.3 }, 14], [{ ...hmm, blink: 1 }, 1]],
+    talk: [
+      [say(A, left), 2], [say(shut, left), 1], [say(E, left), 2], [say(O, left), 2], [say(shut, left), 1], [say(A, left), 2], [say(E, left), 1],
+      [say(O, right), 2], [say(A, right), 2], [say(shut, right), 1], [say(E, right), 2], [say(A, right), 2], [say(shut, right), 1], [{ ...say(shut, right), blink: 1 }, 1], [say(O, right), 2], [say(E, right), 2], [say(shut, right), 2],
+    ],
+    laugh: [[{ ...ha, nod: -0.6, hop: 0.35 }, 2], [{ ...ha, nod: 0.2, tilt: 0.4 }, 2], [{ ...ha, nod: -0.4, tilt: -0.4, hop: 0.2 }, 2], [{ ...ha, nod: 0.2, tilt: 0.4 }, 2]],
+    sorry: [[sad, 4], [{ ...sad, mouth: [0, 0.35, 0.3] }, 3], [sad, 3], [{ ...sad, blink: 1 }, 2], [{ ...sad, mouth: [0, 0.35, 0.3] }, 3], [sad, 5]],
+    surprised: [[{ ...wow, hop: 0.6 }, 2], [wow, 6], [{ ...wow, mouth: [0, 0.4, 0.5] }, 3], [wow, 4]],
+  };
+})();
+export function callLoops(): { poses: Pose[]; ticks: Record<string, number[]> } {
+  const poses: Pose[] = [], at = new Map<string, number>();
+  const ix = (p: Pose): number => { const k = JSON.stringify(p); if (!at.has(k)) { at.set(k, poses.length); poses.push(p); } return at.get(k)!; };
+  return { ticks: Object.fromEntries(Object.entries(CALL_STRIPS).map(([w, s]) => [w, s.flatMap(([p, n]) => Array<number>(n).fill(ix(p)))])), poses };
 }

@@ -1,5 +1,5 @@
 {
-  "v": 9,
+  "v": 10,
   "format": 2,
   "note": "The bots' looks and moments (docs/bots-app.md, 'Looks and moments'). Data the apps draw and play: change it, raise v by one, and the apps take it at their next start. tulmi/src/experience/bots/looks.ts checks every field; the apps' starter copy is generated from this file.",
   "parts": {
@@ -533,6 +533,40 @@
       {"d": "O -0.068 0 0.056 O 0.068 0 0.056", "fill": "#7FC6D6", "alpha": 0.85},
       {"d": "O -0.068 0 0.056 O 0.068 0 0.056", "stroke": "#B08A3E", "width": 0.016},
       {"d": "M -0.09 -0.022 L -0.07 -0.034 M 0.046 -0.022 L 0.066 -0.034", "stroke": "paper", "width": 0.01, "alpha": 0.8}
+    ] },
+    "x_shade1": { "note": "Shades with one wide lens, for one eye.", "draw": [
+      {"d": "M -0.13 -0.085 L 0.13 -0.085 Q 0.125 0.09 0 0.105 Q -0.125 0.09 -0.13 -0.085 Z", "fill": "$paint", "alpha": 0.8},
+      {"d": "M -0.14 -0.085 L 0.14 -0.085", "stroke": "$paint", "width": 0.02},
+      {"d": "M 0.05 -0.05 L 0.085 -0.01", "stroke": "paper", "width": 0.012}
+    ] },
+    "x_aviator1": { "note": "One dark teardrop lens in thin gold, a bar across the top.", "draw": [
+      {"d": "M 0.12 -0.01 L 0.19 -0.02 M -0.12 -0.01 L -0.19 -0.02", "stroke": "#C9A24A", "width": 0.01},
+      {"d": "M -0.12 -0.07 Q 0 -0.105 0.12 -0.07 Q 0.125 0.1 0 0.115 Q -0.125 0.1 -0.12 -0.07 Z", "fill": "#2B2F38", "alpha": 0.72},
+      {"d": "M -0.12 -0.07 Q 0 -0.105 0.12 -0.07 Q 0.125 0.1 0 0.115 Q -0.125 0.1 -0.12 -0.07 Z M -0.07 -0.108 L 0.07 -0.108", "stroke": "#C9A24A", "width": 0.011},
+      {"d": "M -0.06 -0.045 L -0.035 -0.06", "stroke": "paper", "width": 0.012, "alpha": 0.85}
+    ] },
+    "x_heart1": { "note": "One great heart of pink glass.", "draw": [
+      {"d": "M 0.11 -0.01 L 0.19 -0.02 M -0.11 -0.01 L -0.19 -0.02", "stroke": "#E0457B", "width": 0.014},
+      {"d": "M 0.0 0.099 Q -0.176 -0.019 -0.085 -0.108 Q 0.0 -0.146 0.0 -0.052 Q 0.0 -0.146 0.085 -0.108 Q 0.176 -0.019 0.0 0.099 Z", "fill": "#E0457B", "alpha": 0.5},
+      {"d": "M 0.0 0.099 Q -0.176 -0.019 -0.085 -0.108 Q 0.0 -0.146 0.0 -0.052 Q 0.0 -0.146 0.085 -0.108 Q 0.176 -0.019 0.0 0.099 Z", "stroke": "#E0457B", "width": 0.02},
+      {"d": "M -0.06 -0.045 L -0.035 -0.06", "stroke": "paper", "width": 0.012, "alpha": 0.85}
+    ] },
+    "x_star1": { "note": "One great star of yellow glass.", "draw": [
+      {"d": "M 0.1 -0.01 L 0.19 -0.02 M -0.1 -0.01 L -0.19 -0.02", "stroke": "#E2B02E", "width": 0.014},
+      {"d": "M 0.0 -0.159 L 0.039 -0.062 L 0.143 -0.055 L 0.065 0.013 L 0.088 0.114 L 0.0 0.06 L -0.088 0.114 L -0.065 0.013 L -0.143 -0.055 L -0.039 -0.062 Z", "fill": "#F2C94C", "alpha": 0.5},
+      {"d": "M 0.0 -0.159 L 0.039 -0.062 L 0.143 -0.055 L 0.065 0.013 L 0.088 0.114 L 0.0 0.06 L -0.088 0.114 L -0.065 0.013 L -0.143 -0.055 L -0.039 -0.062 Z", "stroke": "#E2B02E", "width": 0.018}
+    ] },
+    "x_goggle1": { "note": "A round goggle on a strap: a brass rim, tinted glass.", "draw": [
+      {"d": "M -0.21 0 L -0.11 0 M 0.11 0 L 0.21 0", "stroke": "#4A3424", "width": 0.03},
+      {"d": "O 0 0 0.105", "fill": "#7FC6D6", "alpha": 0.45},
+      {"d": "O 0 0 0.105", "stroke": "#B08A3E", "width": 0.024},
+      {"d": "M -0.06 -0.045 L -0.035 -0.06", "stroke": "paper", "width": 0.012, "alpha": 0.85}
+    ] },
+    "x_3d1": { "note": "Cardboard 3D glasses for one eye: half the lens red, half blue.", "draw": [
+      {"d": "M 0.12 -0.01 L 0.19 -0.02 M -0.12 -0.01 L -0.19 -0.02", "stroke": "paper", "width": 0.016},
+      {"d": "M -0.115 -0.08 L 0 -0.08 L 0 0.08 L -0.115 0.08 Z", "fill": "#D9473B", "alpha": 0.55},
+      {"d": "M 0 -0.08 L 0.115 -0.08 L 0.115 0.08 L 0 0.08 Z", "fill": "#3B7BD9", "alpha": 0.55},
+      {"d": "M -0.12 -0.085 L 0.12 -0.085 L 0.12 0.085 L -0.12 0.085 Z M 0 -0.085 L 0 0.085", "stroke": "paper", "width": 0.024}
     ] },
     "x_3d": { "note": "Cardboard 3D glasses: a white frame, one red lens and one blue.", "draw": [
       {"d": "M -0.13 -0.04 L 0.13 -0.04 L 0.13 0.045 L -0.13 0.045 Z", "fill": "paper"},

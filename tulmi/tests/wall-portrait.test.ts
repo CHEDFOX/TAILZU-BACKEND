@@ -4,10 +4,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Render, RenderJob } from "../src/cinema/scene/ports.js";
 import { houseLooks } from "../src/wall/house/index.js";
-import { LOOK_STEPS, optionsOf, type Look } from "../src/wall/look.js";
-import { forgetPortraits, portraitComing, portraitKey, portraitOf, readNames, startPortraits, VIEWER_MAX, type Studio } from "../src/wall/portrait.js";
-import { loopOf } from "../src/wall/portraitMoves.js";
-import { groundOf, setOf, SETS, setUrl } from "../src/wall/sets.js";
+import { colourHex, LOOK_STEPS, optionsOf, type Look } from "../src/wall/look.js";
+import { callPortraitOf, forgetPortraits, portraitComing, portraitKey, portraitOf, readNames, startPortraits, VIEWER_MAX, type Studio } from "../src/wall/portrait.js";
+import { callLoops, loopOf } from "../src/wall/portraitMoves.js";
+import { apart, APART_MIN, BACKDROP_NAMES, BACKDROPS, backdropOf, backdropUrl, groundOf } from "../src/wall/backdrops.js";
 
 const look = houseLooks()[0]!;
 const until = async (ok: () => boolean): Promise<void> => { for (let i = 0; i < 400 && !ok(); i += 1) await new Promise((r) => setTimeout(r, 5)); expect(ok()).toBe(true); };
@@ -103,12 +103,36 @@ describe("a Wall bot photographed (docs/wall3d.md)", () => {
     }
   });
 
-  it("a set for every colour, never missing", () => {
-    for (const colour of optionsOf("colour")) {
-      const l = { ...look, colour } as Look;
-      expect(SETS[setOf(l)]).toBeDefined();
+  it("a room for every colour: one that suits it, always the same for the same look, and different ones on the Wall", () => {
+    const rooms = new Set<string>();
+    for (const colour of optionsOf("colour")) for (const hat of optionsOf("hat")) {
+      const l = { ...look, colour, hat } as Look, room = backdropOf(l);
+      expect(backdropOf({ ...l })).toBe(room);
+      expect(apart(colourHex(l), BACKDROPS[room].ground), `${colour} in ${room}`).toBeGreaterThanOrEqual(APART_MIN);
       expect(groundOf(l)).toMatch(/^#[0-9a-f]{6}$/);
-      expect(setUrl(setOf(l))).toContain("/faces/wall/set-");
+      expect(backdropUrl(room, "square")).toContain(`/faces/backdrops/${room}-square.webp`);
+      rooms.add(room);
     }
+    expect(rooms.size).toBe(BACKDROP_NAMES.length);
+  });
+
+  it("does on a call what Xobe does there, in few poses, its pictures made behind everything else and only when asked for", async () => {
+    const { CALL_LOOPS } = await import("../src/experience/bots/callXobe.js");
+    const { poses, ticks } = callLoops();
+    expect(Object.keys(ticks).sort()).toEqual([...CALL_LOOPS, "rest"].sort());
+    expect(poses.length).toBeLessThanOrEqual(40);
+    expect(new Set(Object.values(ticks).flat()).size).toBe(poses.length);
+    const s = fakeStudio(), told: string[][] = [];
+    const stop = await startPortraits({ shippedDir: shipped, madeDir: made, studio: async () => s, topic: "wall", publish: (ids) => told.push([...ids]) });
+    expect(callPortraitOf(look, "ann")).toBeNull();
+    await until(() => !!callPortraitOf(look));
+    expect(jobOf(s.jobs[0]!).view).toBeUndefined();        // the still ones first
+    expect(jobOf(s.jobs[1]!).view).toBe("call");
+    expect(told).toEqual([["ann"]]);
+    expect(portraitOf(look)!.move).toBeUndefined();
+    const files = await readdir(made);
+    for (const w of Object.keys(ticks)) expect(files).toContain(`${portraitKey(look)}-call-${w}.webp`);
+    expect(readNames(files).get(portraitKey(look))).toEqual({ still: true, move: false, call: true });
+    stop();
   });
 });

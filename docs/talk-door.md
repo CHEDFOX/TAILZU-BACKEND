@@ -754,9 +754,13 @@ can hold one). It is Talk's own live conversation (botsBots/talkLive.ts), starte
 The app in people's hands takes a picture only when the person taps Show: `uploadFile` with `pick: "camera"` opens the phone's own camera
 and posts to `POST /v1/botsapp/talk/video/frame`. The server makes it a JPEG at most 1024 wide (ffmpeg) and puts it into the call as the
 person's message (`input_image`), and Xobe answers (`talkLive.frame`, at most `FRAMES_MAX` a call). Pictures taken by themselves every few
-seconds need a build whose Camera can send what it takes: not this one. Xobe fills the screen, a soft toy photographed in a new colour each call,
-in front of a world that goes with it: waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
+seconds need a build whose Camera can send what it takes: not this one. Xobe fills the screen, a soft toy in a new colour each call,
+in front of a room that suits it (now and then the person's own Wall bot is the one seen): waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
 view's `mood`. The pictures, and how to make them: [wall3d.md](wall3d.md) "Xobe on the call".
+
+**Captions.** What the person last said and what Xobe is saying are written over the picture as the call goes, under "You" and "Xobe"; long
+words keep their newest lines in sight. The CC key beside Show puts them away and brings them back. They are on to begin with, and the choice is
+kept on the phone for the next call where the build has the `local` block (`videoCall.captionsOff`); any other keeps it while the page is open.
 
 **Xobe's character** (the person asked for it): witty, wise, funny, plain and open; the person runs things and Xobe works for them; a
 telling-off when it is earned, briefly and warmly. It is in Talk's own bot (bots/builtin.ts: its tone and three rules) and in the live
