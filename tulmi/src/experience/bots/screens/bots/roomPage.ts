@@ -21,6 +21,7 @@ import { field, setState, toast } from "./parts.js";
 import { botTopic } from "../../../../live/topics.js";
 import type { RoomView } from "../../../../room/service.js";
 import type { Gender } from "../../../../room/read.js";
+import { PART_SECONDS, PARTS_MAX } from "../../../../room/limits.js";
 
 const TOPIC = botTopic("room");
 const R = (k: string): string => `r.${k}`;
@@ -78,20 +79,22 @@ export async function loadRoomMeeting(ctx: BotsCtx, deps: Pick<BotsDeps, "api">)
 
 function recordActions(id: string): Record<string, ActionSpec> {
   const rec: ActionSpec = {
-    kind: "recordVoice", assignTo: R("last"), statePath: R("phase"), levelTo: R("level"), language: `room:${id}`, maxSeconds: 600,
+    kind: "recordVoice", assignTo: R("last"), statePath: R("phase"), levelTo: R("level"), language: `room:${id}`, maxSeconds: PART_SECONDS,
     onDone: "rNext", onError: "rErr", onBlocked: setState(R("blocked"), true),
   } as ActionSpec;
   return {
-    rRec: rec,
+    // Nothing more is taken once the server has all the parts it keeps.
+    rRec: cond({ gte: [R("parts"), PARTS_MAX] }, seq(toast("That's as long a meeting as I can take. I'll go through it now."), "rEnd") as ActionSpec, rec),
     rStart: seq(setState(R("stop"), false), setState(R("on"), true), "rRec") as ActionSpec,
     // A part is in: the next one, unless Stop was tapped, then the meeting ends.
     rNext: cond({ truthy: R("stop") }, "rEnd", seq({ kind: "incrementState", path: R("parts") } as ActionSpec, "rRec") as ActionSpec),
-    // The microphone failed: try again, twice; then end with what there is.
+    // No part was taken, or it was not kept: try again, twice; then end with what there is.
     rErr: seq({ kind: "incrementState", path: R("errs") } as ActionSpec, cond({ gte: [R("errs"), 3] },
-      seq(toast("The microphone stopped. I'll go through what I have."), "rEnd") as ActionSpec,
+      seq(toast("I couldn't record any more. I'll go through what I have."), "rEnd") as ActionSpec,
       cond({ truthy: R("stop") }, "rEnd", "rRec"))) as ActionSpec,
-    // Stop: the part being taken goes, and onDone ends the meeting.
-    rStop: seq(setState(R("stop"), true), rec) as ActionSpec,
+    // Stop: the part being taken goes, and onDone ends the meeting. With the microphone blocked nothing is being taken, and the recorder
+    // would only ask for it again: the meeting ends here.
+    rStop: cond({ truthy: R("blocked") }, "rEnd", seq(setState(R("stop"), true), rec) as ActionSpec),
     rEnd: { kind: "callEndpoint", method: "POST", path: `/v1/room/${id}/end`, body: {}, onSuccess: { kind: "refresh" }, onError: toast("Couldn't finish it just now. Try again.") } as ActionSpec,
   };
 }
@@ -197,7 +200,7 @@ export function roomMeetingPage(ctx: BotsCtx, data: RoomMeetingData | undefined)
         : [title("Couldn't go through it", { size: 22 }), meta(m.reason || "Something went wrong.", { size: 14 })];
   return page(ctx, { noWake: true,
     title: "Meeting", back: true, live: [TOPIC],
-    state: { r: { phase: "idle", level: 0, last: "", stop: false, on: false, parts: 0, errs: 0, blocked: false }, allTurns: false },
+    state: { r: { phase: "idle", level: 0, last: "", stop: false, on: false, parts: m.parts, errs: 0, blocked: false }, allTurns: false },
     ...(m.state === "recording" ? { actions: recordActions(m.id), keepAwake: true } : {}),
     body: [...body, ...(m.state === "recording" ? [] : [row([quietButton("Delete this meeting", remove)])])],
     gap: 16,

@@ -22,6 +22,7 @@ import { pushEngine } from "../push/index.js";
 import { livePublish } from "../live/writes.js";
 import { botTopic } from "../live/topics.js";
 import { hear, joinParts, readMeeting, voices, READ_CAP_PAISE, ROOM_MAX_SECONDS, type MeetingRead, type Speaker, type Turn } from "./read.js";
+import { PARTS_MAX } from "./limits.js";
 
 export type RoomState = "recording" | "reading" | "read" | "failed";
 export interface RoomPart { key: string; format: string; bytes: number; at: number }
@@ -36,8 +37,6 @@ export interface RoomView {
   speakers: Speaker[]; turns: Turn[]; reading: MeetingRead | null; reason: string;
 }
 
-/** The most parts one meeting takes: ten minutes each, so two hours. */
-export const PARTS_MAX = 12;
 /** A meeting still "recording" this long after it began is taken as abandoned: no more parts. */
 const RECORDING_MS = 3 * 3_600_000;
 const SITUATION_MAX = 2000;
