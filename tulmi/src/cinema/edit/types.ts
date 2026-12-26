@@ -26,14 +26,17 @@ export interface EditVersion {
   /** What the person said, when they said it rather than pressed it. */
   words: string;
   at: number;
+  /** How big its file is. One made before this was written down has none. */
+  bytes?: number;
   /** A song the song model made: what it needs to change it again. */
   song?: SongState;
 }
 
 /** How a song was made (songs.ts), as long as the sound still comes from it. */
 export interface SongState {
-  /** The file its memory is in. */
+  /** The file its memory is in, and how big that is. */
   key: string;
+  bytes?: number;
   /** What our own tools did to it since: done again after the next change. */
   since: EditOp[];
   /** Its sections and lyrics, as the model wrote them. */

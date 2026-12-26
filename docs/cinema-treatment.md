@@ -11,7 +11,6 @@ for my sale" got the same kind of thinking, and the checkers judged technique (h
 
 Code: `tulmi/src/cinema/treatment/` (`types.ts`, `craft.ts`, `understand.ts`, `tell.ts`, `index.ts`), the role `cinema_treatment`
 (`tulmi/src/principles/roles.ts`), the setting `CINEMA_TREATMENT`.
-To read what a model is shown, with its size: `npx tsx scripts/cinema-treatment.ts [--text]` (no model is called).
 
 * [1. The fields](#1-the-fields)
 * [2. Depth: how much thinking a request gets](#2-depth-how-much-thinking-a-request-gets)
@@ -101,8 +100,8 @@ At the listed prices (88 rupees to the dollar), a light read holds about 107 pai
 read on the strong model about 1,200. The code tier's listed price is set about ten times above what its models cost today (tiers.ts
 `HAIKU_IN`), so a code-tier read bills a small part of its hold.
 
-What the model is shown, measured with `scripts/cinema-treatment.ts` on one sample request of each kind (the user message only; the stable
-role text, 3,331 characters, is added to every call):
+What the model is shown, in characters, as measured on one sample request of each kind (the user message only; the stable role text, 3,331
+characters, is added to every call):
 
 | Kind | Light | Deep |
 |---|---|---|

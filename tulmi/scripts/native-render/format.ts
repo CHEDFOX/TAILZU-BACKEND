@@ -5,10 +5,8 @@
  * short enough goes on one line. That keeps a node ("type", "props", "style")
  * readable as one thing while the designs and roots around it stay a tree.
  *
- * A test pins the file to this output (tests/native-looks.test.ts), so a hand
- * edit in another style fails with "run format --write" instead of becoming a
- * review comment. Key order is whatever the file already has: the formatter
- * never reorders, only re-wraps.
+ * After a hand edit, --write puts it back in this style. Key order is whatever
+ * the file already has: the formatter never reorders, only re-wraps.
  *
  *   npx tsx scripts/native-render/format.ts            # print the diff verdict
  *   npx tsx scripts/native-render/format.ts --write    # rewrite the file

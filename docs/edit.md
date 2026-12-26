@@ -42,8 +42,17 @@ is joined into the original take, or left by the song model, which is told to ke
 When something fails, the version shown stays the version shown and the project says why. A provider's job is written down as it starts, so
 after a restart it is waited for and not paid for twice. What a call will cost is checked against `CINEMA_EDIT_MAX_PAISE` before it is made.
 
-Limits (`service.ts`): video 10 minutes, sound 30 minutes, 40 versions, 200 projects, 6 files with one ask, two going at once. When full, a
-picture or film that was only looked at makes way; an edit never does.
+Limits for one person (`service.ts`): video 10 minutes, sound 30 minutes, 40 versions, 200 projects, 6 files with one ask, two going at once;
+300 MB for one version (`ff.ts`; a video is encoded to fit), 20 GB for all of them; and three hours of ffmpeg in a day, waiting not counted. Past that the tools, and
+videos and sounds they send, wait for the next day; opening a picture and what a model makes do not. A restart starts the count again. When
+full, pictures and films that were only looked at, never changed or named, make way, oldest first and only where that is enough; an edit never
+does.
+
+For the whole server (`ffmpeg.ts` `quietly`): the desk's ffmpeg runs at the lowest priority, on some of the cores, one run at a time in each of
+five lanes: a video encoded; its shots looked for; all work on a sound; one picture; a file only copied. So nobody's picture waits
+for somebody's film. Of the edits that only need tools, and the videos and sounds being opened, two of each kind (picture, sound, video) have
+their file in memory, one being made and one ready; the rest wait with nothing loaded. What was unfinished when the server stopped is picked up
+four at a time.
 
 ## Songs
 

@@ -87,6 +87,10 @@ const STUDIO_WAIT_MS = 15 * 60_000;
 const PICTURE_USD = 0.12;
 const VOICE_USD = 0.03;
 
+const CLIP = new Set(["trim", "remove", "speed", "reverse", "fade", "join"]);
+/** Whether a tool makes a video's picture again, or only works on its sound. */
+export const remakesPicture = (op: EditOp): boolean => isPixelEdit(op) || CLIP.has(op.do);
+
 /** One edit of one file. */
 export async function doEdit(d: Desk, op: EditOp, w: Work, kind: EditKind): Promise<Work> {
   if (needsStudio(op, kind)) return insideSong(d, op, w);
@@ -98,7 +102,7 @@ export async function doEdit(d: Desk, op: EditOp, w: Work, kind: EditKind): Prom
     return onSound(d, op, w, kind);
   }
   if (isPixelEdit(op)) return pixelEdit(op, w, op.do === "place" ? await fileOf(d, op, ["image"]) : null);
-  if (kind === "video" && ["trim", "remove", "speed", "reverse", "fade", "join"].includes(op.do)) return clipEdit(op, w, op.file ? await fileOf(d, op, ["video"]) : null);
+  if (kind === "video" && CLIP.has(op.do)) return clipEdit(op, w, op.file ? await fileOf(d, op, ["video"]) : null);
   return onSound(d, op, w, kind);
 }
 
@@ -373,7 +377,7 @@ async function songOut(d: Desk, ask: () => Promise<SongOut>): Promise<Work> {
   const r = await ask().catch((err: unknown) => { throw err instanceof SongRefused ? new EditError(err.why === "voice" ? VOICE_NO : WORDS_NO, 422) : err; });
   await d.spend(r.usd);
   const w = await openSound(r);
-  return r.memory ? { ...w, song: { key: await d.remember(r.memory), since: [], plan: r.plan, seconds: w.seconds } } : w;
+  return r.memory ? { ...w, song: { key: await d.remember(r.memory), bytes: r.memory.length, since: [], plan: r.plan, seconds: w.seconds } } : w;
 }
 
 /** What our own tools did, done again to a song that was just changed. */

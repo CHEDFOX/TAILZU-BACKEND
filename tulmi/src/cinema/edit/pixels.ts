@@ -16,7 +16,7 @@ import { CutError, inFolder, run } from "../ffmpeg.js";
 import { pictureOf } from "../dub/sound.js";
 import { extOf } from "../media.js";
 import { assClock, assText, isCjk, wrap } from "../subs/cues.js";
-import { even, ff, make, t3, X264 } from "./ff.js";
+import { even, ff, make, t3, x264 } from "./ff.js";
 import { partOf, type Box, type EditOp, type Place } from "./ops.js";
 import type { Work } from "./types.js";
 
@@ -183,7 +183,7 @@ export async function pixelEdit(op: EditOp, w: Work, file?: { bytes: Buffer; typ
     // Only a stretch of it: the changed picture shown over the clip as it is, while it lasts.
     if (part) graph = `[0:v]split[was][in];[in]${graph.slice("[0:v]".length, -"[v]".length)}[new];[was][new]overlay=enable='between(t,${t3(part.from)},${t3(part.to - 0.001)})'[v]`;
     return ["-i", paths[0]!, ...(paths[1] ? ["-i", paths[1]] : []), "-filter_complex", graph, "-map", "[v]",
-      ...(video ? ["-map", "0:a?", ...X264, "-c:a", "copy"] : ["-frames:v", "1"])];
+      ...(video ? ["-map", "0:a?", ...x264(w.seconds), "-c:a", "copy"] : ["-frames:v", "1"])];
   }, "That edit could not be made.");
 }
 
