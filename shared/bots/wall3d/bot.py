@@ -1,9 +1,9 @@
 """
-A WALL BOT, PHOTOGRAPHED (docs/wall3d.md): one look (tulmi/src/wall/look.ts, nine choices) built as a real toy in Blender and
+A WALL BOT, PHOTOGRAPHED (docs/wall3d.md): one look (tulmi/src/wall/look.ts, nine choices) built as a living creature in Blender and
 rendered with Cycles on nothing, with its own soft shadow on the ground.
 
-It runs inside Blender and nowhere else, in 3.4 (the server's) and in 4.x. The caller puts JOB in front of it, or gives a JSON file
-as the last argument:
+It runs inside Blender and nowhere else, in 3.4 (the server's) and in 4.x, with alive.py read straight after it (its coat, its eye, and the call to
+main). The caller puts JOB in front of the two:
 
   {"out": "/dir", "width": 720, "height": 960, "samples": 48,
    "bots": [{"id": "milo", "look": {"colour": "moss", ...}, "frames": [{"wave": 0, "blink": 0}]}]}
@@ -492,11 +492,6 @@ def material(colour="#ffffff", rough=.4, coat=0, coat_rough=.1, sss=0, sheen=0, 
     return m
 
 
-def skin_of(c, **o):
-    """Soft vinyl: the light goes a little way in, and there is a satin skin over it."""
-    return material(c, **{**dict(rough=.36, coat=.25, coat_rough=.22, sss=.10, grain=.0011, grain_scale=34), **o})
-
-
 def plastic(c, **o):
     return material(c, **{**dict(rough=.22, coat=.6, coat_rough=.06), **o})
 
@@ -539,12 +534,14 @@ class Bot:
         s.look, s.g = look, group(root, None, "bot")
         s.col = lin(COLOURS[look["colour"]])
         s.seed = zlib.crc32("".join(look.values()).encode()) % 1000
-        s.skin = skin_of(s.col)
-        s.deep = skin_of(s.col * .62)
+        s.kind = kind_of(look)
+        s.way = KINDS[s.kind]["cover"]
+        s.skin = hide(s.kind, s.col, False)
+        s.deep = hide(s.kind, s.col * .62, False)
         s.paper = mix(s.col, "#fff6e6", .74)
-        s.bt, s.bb, s.dots, s.ds, s.da = BODY[look["body"]]
+        s.bt, s.bb = BODY[look["body"]][:2]
         s.hs, s.ms, s.er, s.an = FACE[look["face"]]
-        s.lids, s.pupils, s.ants, s.sparks, s.shut = [], [], [], [], []
+        s.pupils, s.ants, s.own = [], [], set()
         s.body()
         s.clothes()
         s.limbs()
@@ -552,11 +549,12 @@ class Bot:
         s.hat()
         s.specs()
         s.extra()
+        dress(s)
 
     def M(s, mesh, m, p=None, r=None, k=None, parent=None, **o):
         return obj(mesh, m, parent or s.g, xf(p, r, k), **o)
 
-    # ---- the body: a soft pear, its dots painted on it
+    # ---- the body: a soft pear
     def rad(s, y, under=.55):
         u = np.clip((np.asarray(y, float) - .5) / (NECK - .5), 0, 1)
         r = s.bb + (s.bt - s.bb) * u ** 1.25
@@ -602,20 +600,7 @@ class Bot:
     def body(s):
         y = np.linspace(.50, NECK, 60)
         r = s.rad(y)
-        m = s.skin
-        if s.look["top"] in ("none", "jacket", "overalls") and s.dots:
-            c = Canvas(s.col)
-            step = 92 if s.dots == "ink" else 84 if s.look["body"] == "speckled" else 66 if s.dots == "grid" else 70
-            q = s.ds * 180
-            ink = s.dots == "ink"
-            for j in range(1, 9):
-                if j * step * .9 >= 492:
-                    break
-                for i in range(-9, 10):
-                    off = 0 if s.dots == "grid" else (j % 2) * .5
-                    c.oval(512 + (i + off) * step * .82, j * step * .9, q * .82, q, s.col * .35 if ink else s.paper, .5 if ink else s.da)
-            m = skin_of("#ffffff", tex=c.image())
-        s.M(lathe(np.stack([r, y], -1), 96), m)
+        s.M(lathe(np.stack([r, y], -1), 96), s.skin)
         s.M(ball(1, 20), s.skin, (0, .56, 0), None, (s.bb * .93, .13, s.bb * .93))
         s.M(cyl(.27, .33, .34), s.skin, (0, NECK + .02, 0))
 
@@ -955,7 +940,7 @@ class Bot:
         H, M, sx, sy = s.H, s.M, s.sx, s.sy
         my = min(-.42, EYE[s.look["face"]][0] - EYE[s.look["face"]][2] - (.16 if ms != "open" else .14))
         s.my = my
-        # the head, its cheeks warmed
+        # the head
         v, f = ball(1, 72)[:2]
         if hs == "square":
             c, f = cube(72)
@@ -963,18 +948,8 @@ class Bot:
             v = c / np.linalg.norm(c, axis=1, keepdims=True)
         r = (np.abs(v) ** s.n).sum(1) ** (-1 / s.n)
         v = v * r[:, None] * [s.sx, s.sy, s.sz]
-        uv = np.where(v[:, 2:3] > .02, v[:, :2] * [.45, .45] + .5, 0)[np.asarray(f)].reshape(-1, 2)
-        k = 256
-        X, Y = np.meshgrid(((np.arange(k) + .5) / k - .5) / .45, (.5 - (np.arange(k) + .5) / k) / .45)
-        cx, cy = .62 * sx, my + .13
-        c = Canvas.__new__(Canvas)
-        warm = sum(np.exp(-(((X - q * cx) / .17) ** 2 + ((Y - cy) / .14) ** 2)) for q in (-1, 1)) * .55
-        warm[0, :] = warm[-1, :] = warm[:, 0] = warm[:, -1] = 0
-        c.a = np.repeat(warm[..., None], 3, -1).astype(np.float32)
-        s.M((v, f, uv, None), skin_of(s.col, blush=(c.image(True), "#ff4f68")), parent=H)
-        s.dark = material("#0d0508", rough=.03, coat=1, coat_rough=.0, spec=.8)
+        s.M((v, f, np.zeros((np.asarray(f).size, 2)), None), s.skin, parent=H)
         s.white = material("#fbf8f4", rough=.08, coat=1, coat_rough=.01, sss=.08)
-        s.spark = material("#ffffff", rough=1, emit=2.2)
         y, rx, ry, s.heavy = EYE[s.look["face"]]
         s.eye(0, y, rx, ry)
         had = set(H.children)
@@ -996,7 +971,7 @@ class Bot:
             obj(rbox(.27, .055, .03, .02), s.white, H, s.lay(0, my) @ xf((0, .045, .015)))
         s.lips, s.now = [o for o in H.children if o not in had], []
         s.phones = s.look["hat"] == "headphones"
-        inner = skin_of(mix(s.col, "#ff9aa2", .55))
+        inner = hide(s.kind, mix(s.col, "#ff9aa2", .55), False)
         if not s.phones:
             for q in (-1, 1):
                 if s.er == "round":
@@ -1033,47 +1008,12 @@ class Bot:
             s.now.append(obj(ball(1, 12), s.tongue, s.H, m @ xf((0, -h * .55, .014), None, (W * .62, h * .36, .022))))
 
     def eye(s, x, y, rx, ry):
-        """An eye set in the head: a ball under a clear skin, an iris with a grain to it, and lids of its own that close."""
-        m = s.lay(x, y)
-        z = .17
-        e = group(s.H, m @ xf(None, None, (rx, ry, z)), "eye")
-        obj(ball(1, 26), s.white, e)
-        p = group(e, None, "pupil")
-        # the iris and the pupil are laid on the ball as caps of it, so they turn with a look
-        c = Canvas("#000000", 256, 256, 2)
-        X, Y = np.meshgrid(np.linspace(-1, 1, 512), np.linspace(-1, 1, 512))
-        R, A = np.hypot(X, Y), np.arctan2(Y, X)
-        rng = np.random.RandomState(s.seed)
-        ray = sum(rng.rand() * np.cos(A * int(rng.randint(8, 60)) + rng.rand() * 6) for _ in range(14)) / 5
-        hue, k = mix(s.col, "#5a2c12", .45), np.clip((R - .70) / .28, 0, 1)
-        iris = (hue[None, None] * (.45 + 1.1 * k[..., None])) * (1 + .35 * ray[..., None])
-        iris *= np.clip((1.02 - R) / .10, .12, 1)[..., None]
-        c.a = np.where(R[..., None] < .72, .0035, np.clip(iris, 0, 1)).astype(np.float32)
-
-        def cap(U, W, A0=.62):
-            a, t = U * 2 * PI, W * A0
-            return np.sin(t) * np.cos(a) * 1.012, np.sin(t) * np.sin(a) * 1.012, np.cos(t) * 1.012
-        g = grid(cap, 64, 14, True)
-        v = g[0][np.asarray(g[1])].reshape(-1, 3)
-        q = math.sin(.62) * 1.012 * 2
-        obj((g[0], g[1], v[:, :2] / q + .5, None), material("#ffffff", rough=.04, coat=1, coat_rough=0, tex=c.image(), spec=.7), p)
-        for a, b, r in ((-.24, .27, .115), (.20, -.22, .055)):
-            s.sparks.append(obj(ball(1, 10), s.spark, p, xf((a, b, math.sqrt(1 - a * a - b * b) * 1.01), None, (r, r, .10))))
+        K, soft = KINDS[s.kind], s.way in ("fur", "feathers", "wool")
+        s.at = (x, y, rx, ry)
+        e, p, s.lid = living_eye(s.H, s.lay(x, y, -.15 if s.way != "scales" else -.12), rx * 1.04, ry * 1.04, .33, s.skin, K["eye"], s.seed,
+                                 material(s.col * .05, rough=.5) if soft else None, shape=K["pupil"], coat_=s.col * .95 if soft and s.way != "wool" else None)
         s.pupils.append(p)
-
-        def lid(U, W, a0, a1, k):
-            b, f = (U - .5) * PI * .985, a0 + W * (a1 - a0)
-            return np.sin(b) * k, np.cos(b) * np.sin(f) * k, np.cos(b) * np.cos(f) * k
-        obj(grid(lambda U, W: lid(U, W, .92, 2.0, 1.075), 48, 16), s.skin, e, thick=.05)
-        up = obj(grid(lambda U, W: lid(U, W, .92, 3.0, 1.055), 48, 16), s.skin, e, thick=.045)
-        s.lids.append(up)
-        f = -.62
-        lash = [(math.sin(b) * 1.10, math.cos(b) * math.sin(f) * 1.10, math.cos(b) * math.cos(f) * 1.10) for b in np.linspace(-1.12, 1.12, 13)]
-        c = obj(tube(lash, .050, 40, 12), material(s.col * .10, rough=.45), e)
-        c.hide_render = True
-        s.shut.append(c)
-        # the rim it sits in
-        obj(torus(1.0, .062, nu=80), s.skin, s.H, m @ xf((0, 0, .0), None, (rx * 1.0, ry * 1.0, .55)))
+        s.own = set(e.children_recursive)
 
     def antennae(s):
         hat, n, sx, sy = s.look["hat"], s.n, s.sx, s.sy
@@ -1482,8 +1422,9 @@ class Bot:
                     obj(cyl(.004, .004, 1.9, 8, .001), metal("#e8e4d8"), f, xf(((i - 1.5) * .024, .70, .085)))
 
     # ---- how it stands in one frame: each 0 to 1 but where it says
-    def pose(s, wave=0, sway=0, blink=0, look=0, nod=0, tilt=0, both=None, hop=0, shrug=0, hold=0, mouth=None):
-        """wave: an arm up. sway, look, nod, tilt: -1 to 1. both: the other arm up too. shrug: both hands out. hold: a hand to the face. mouth: say()."""
+    def pose(s, wave=0, sway=0, blink=0, look=0, nod=0, tilt=0, both=None, hop=0, shrug=0, hold=0, mouth=None, breath=0, lag=0):
+        """wave: an arm up. sway, look, nod, tilt: -1 to 1. both: the other arm up too. shrug: both hands out. hold: a hand to the face. mouth: say().
+        breath: 0 to 1. lag: how far its antennae trail behind it."""
         for o in s.now:
             bpy.data.objects.remove(o)
         s.now = []
@@ -1491,28 +1432,26 @@ class Bot:
             o.hide_render = mouth is not None
         if mouth is not None:
             s.say(*mouth)
+        for o in s.now + s.lips:      # clear of what grows round it
+            if not o.get("out"):
+                o["out"], o.matrix_basis = 1, xf((0, 0, {"fur": .036, "wool": .05, "feathers": .05, "scales": .030}.get(s.way, .004))) @ o.matrix_basis
         mv = s.look["move"]
         both = wave if both is None else both
-        s.g.matrix_basis = xf((0, hop * .16, 0), (0, sway * .05, sway * .035))
+        s.g.matrix_basis = xf((0, hop * .16, 0), (0, sway * .05, sway * .035), (1 + .010 * breath, 1 + .007 * breath, 1 + .016 * breath))
         la, ra = -.34 - (.24 if s.look["extra"] == "satchel" else 0) * (1 - both) - both * 2.0 - shrug * .75, .34 + wave * 2.0 + shrug * .75
         s.arms[0].matrix_basis = xf((-(s.bt + .05), 1.74 + shrug * .05, .04), (-.10 - shrug * .55, 0, la))
         s.arms[1].matrix_basis = xf((s.bt + .05, 1.74 + shrug * .05, .04), (-.10 - shrug * .55 - hold * 1.95, 0, ra - hold * .72))
         s.H.matrix_basis = xf((0, 2.92, 0), (nod * .16, look * .30, tilt * .10))
-        closed = blink > .85 and bool(s.shut)
-        for c in s.shut:
-            c.hide_render = not closed
-        for l in s.lids:
-            l.matrix_basis = xf(None, ((s.heavy + (1 - s.heavy) * blink) * 2.05, 0, 0))
-        for o in s.sparks:
-            o.hide_render = blink > .4
+        lid_turn(s.lid, blink, s.heavy * .5)
         for p in s.pupils:
             p.matrix_basis = xf(None, (nod * .22 + .02, look * .34, 0))
         for i, (a, m) in enumerate(s.ants):
-            a.matrix_basis = m @ xf(None, (0, 0, -tilt * .10 + sway * .06 * (1 if i else -1)))
+            a.matrix_basis = m @ xf(None, (0, 0, -tilt * .10 + sway * .06 * (1 if i else -1) + lag * (.20 if i else .15)))
 
 
 def lens_glass(colour, alpha):
     """A lens: it shines like glass and what is behind it is seen through it, tinted by as much as `alpha`."""
+    alpha *= .6          # an eye is worth seeing through it
     m = bpy.data.materials.new("lens")
     m.use_nodes = True
     nt = m.node_tree
@@ -1540,8 +1479,8 @@ def studio(w, h, samples):
     S = bpy.context.scene
     S.render.engine = "CYCLES"
     S.cycles.device, S.cycles.samples = "CPU", samples
-    S.cycles.use_adaptive_sampling, S.cycles.adaptive_threshold = True, .02
-    S.cycles.max_bounces, S.cycles.transparent_max_bounces, S.cycles.caustics_reflective, S.cycles.caustics_refractive = 4, 12, False, False
+    S.cycles.use_adaptive_sampling, S.cycles.adaptive_threshold = True, .03
+    S.cycles.max_bounces, S.cycles.transparent_max_bounces, S.cycles.caustics_reflective, S.cycles.caustics_refractive = 6, 12, False, False
     S.cycles.sample_clamp_indirect = 4
     try:  # a build without the denoiser refuses to render at all when asked for it (cinema/scene/script.ts)
         S.cycles.denoiser = "OPENIMAGEDENOISE"
@@ -1609,9 +1548,9 @@ def ground(path, bot, hop, face=None):
     px = np.empty(w * h * 4, np.float32)
     im.pixels.foreach_get(px)
     px = px.reshape(h, w, 4)
-    # the film look dulls a toy's colours a little: given back
+    # the film look dulls colours a little: given back
     grey = px[..., :3] @ np.array([.3, .55, .15], np.float32)
-    px[..., :3] = np.clip(grey[..., None] + (px[..., :3] - grey[..., None]) * 1.2, 0, 1)
+    px[..., :3] = np.clip(grey[..., None] + (px[..., :3] - grey[..., None]) * 1.08, 0, 1)
     u = h / 5.25
     if face:
         # his head and shoulders: from the chest up to the top of what he wears, or as much of it as fits
@@ -1664,6 +1603,7 @@ def main():
         call = JOB.get("view") == "call"
         if call:
             closer()
+        window()
         root = group(None, Matrix.Rotation(PI / 2, 4, "X"), "root")
         bot = Bot(b["look"], root)
         t1 = time.time()
@@ -1675,6 +1615,3 @@ def main():
                 continue
             ground(bpy.context.scene.render.filepath, bot, f.get("hop", 0), os.path.join(OUT, b["id"] + "-face.png") if JOB.get("face") and i == 0 else None)
         print("wall3d: %s built in %.1fs, %d frames in %.1fs" % (b["id"], t1 - t0, len(b.get("frames") or [1]), time.time() - t1), flush=True)
-
-
-main()

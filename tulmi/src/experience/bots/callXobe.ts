@@ -2,28 +2,28 @@
  * WHO IS ON THE VIDEO CALL, AND WHAT IS BEHIND THEM (docs/wall3d.md "Xobe on the call"). Two pictures, one over the other, so any bot goes
  * with any backdrop (wall/backdrops.ts) that suits its colour:
  *
- *   THE BOT       a soft toy on nothing, a loop for each thing it does. Xobe, in one of eight colours (tulmi/faces/call, made ahead by
+ *   THE BOT       a living thing on nothing, a loop for each thing it does. Xobe, in one of eight colours, each another creature (tulmi/faces/call, made ahead by
  *                 scripts/call3d.ts); and once in a while, for a person who has made a Wall bot, that bot (wall/portrait.ts callPortraitOf,
  *                 made by the server when it has a moment). It is still X0 talking, and X0 at the top: only who is seen changes.
  *   THE BACKDROP  a room, shipped (tulmi/faces/backdrops).
  *
- *   CALL_COLOURS          Xobe's colours: his skin, his knobs, his jumper and its two bands
+ *   CALL_COLOURS          Xobe's colours: the creature he is, his skin, his knobs, his jumper and its two bands
  *   CALL_LOOPS            what a bot does on a call, one loop each
  *   pickCall(user, own)   this call and the next one on the same page: bot and backdrop at random, neither the one just seen
  *   callPictures(colour)  the address of each of Xobe's pictures
  */
 import { apart, BACKDROP_NAMES, BACKDROPS, backdropUrl, callPortraitOf, suits, toyHex, type BackdropName } from "../../wall/index.js";
 
-export interface CallColour { skin: string; knob: string; shirt: string; dots: string }
+export interface CallColour { /** Which creature he is in this colour (shared/bots/wall3d/alive.py KINDS). */ kind: string; skin: string; knob: string; shirt: string; dots: string }
 export const CALL_COLOURS = {
-  coral: { skin: "#f5543d", knob: "#ffd070", shirt: "#f1dfc3", dots: "#ee5c45" },
-  tangerine: { skin: "#ff7c14", knob: "#fff0b8", shirt: "#f3e6cf", dots: "#f0741c" },
-  sunny: { skin: "#ffbc14", knob: "#ff7350", shirt: "#33466e", dots: "#f3b32a" },
-  mint: { skin: "#22c58e", knob: "#ffd766", shirt: "#f3e6cf", dots: "#24a57c" },
-  sky: { skin: "#2a70ff", knob: "#ffe27a", shirt: "#f3e6cf", dots: "#3f86f0" },
-  grape: { skin: "#8450f5", knob: "#ffd766", shirt: "#f3e6cf", dots: "#8a5ae6" },
-  rose: { skin: "#ff5f9b", knob: "#fff0a0", shirt: "#f3e6cf", dots: "#ee5f92" },
-  snow: { skin: "#f4eee9", knob: "#ff7d5c", shirt: "#2c7a80", dots: "#f0dfc0" },
+  coral: { kind: "fox", skin: "#f5543d", knob: "#ffd070", shirt: "#f1dfc3", dots: "#ee5c45" },
+  tangerine: { kind: "tiger", skin: "#ff7c14", knob: "#fff0b8", shirt: "#f3e6cf", dots: "#f0741c" },
+  sunny: { kind: "chick", skin: "#ffbc14", knob: "#ff7350", shirt: "#33466e", dots: "#f3b32a" },
+  mint: { kind: "chameleon", skin: "#22c58e", knob: "#ffd766", shirt: "#f3e6cf", dots: "#24a57c" },
+  sky: { kind: "frog", skin: "#2a70ff", knob: "#ffe27a", shirt: "#f3e6cf", dots: "#3f86f0" },
+  grape: { kind: "octopus", skin: "#8450f5", knob: "#ffd766", shirt: "#f3e6cf", dots: "#8a5ae6" },
+  rose: { kind: "axolotl", skin: "#ff5f9b", knob: "#fff0a0", shirt: "#f3e6cf", dots: "#ee5f92" },
+  snow: { kind: "lamb", skin: "#f4eee9", knob: "#ff7d5c", shirt: "#2c7a80", dots: "#f0dfc0" },
 } as const satisfies Record<string, CallColour>;
 export type CallColourName = keyof typeof CALL_COLOURS;
 export const CALL_COLOUR_NAMES = Object.keys(CALL_COLOURS) as CallColourName[];
@@ -34,7 +34,7 @@ export type CallLoop = (typeof CALL_LOOPS)[number];
 export type CallPicture = CallLoop | "rest";
 
 /** Part of every address, which is kept for good: put it up when the pictures are made again. */
-const CALL_V = 3;
+const CALL_V = 4;
 const base = (): string => process.env.PUBLIC_ORIGIN || "https://api.x0bot.com";
 export const callPictureName = (colour: CallColourName, what: CallPicture): string => `${colour}-${what}.webp`;
 export const callPictures = (colour: CallColourName): Record<CallPicture, string> => (

@@ -1,17 +1,17 @@
 /**
  * HOW A WALL BOT MOVES IN ITS PICTURE (docs/wall3d.md): the few poses photographed for its loop, and the order they are shown in.
  *
- * A loop is stop motion, as a small toy is filmed: a dozen poses held and stepped through at twelve a second. Every one begins and ends
+ * A loop is stop motion, as a puppet is filmed: a dozen poses held and stepped through at twelve a second. Every one begins and ends
  * standing at rest, blinks, looks about, and does the bot's own signature move once. Poses are bot.py's `pose` arguments.
  */
-export type Pose = Partial<Record<"wave" | "both" | "sway" | "blink" | "look" | "nod" | "tilt" | "hop" | "shrug" | "hold", number>> & { /** Smile (-1 to 1), how open, how wide. */ mouth?: [number, number, number] };
+export type Pose = Partial<Record<"wave" | "both" | "sway" | "blink" | "look" | "nod" | "tilt" | "hop" | "shrug" | "hold" | "breath" | "lag", number>> & { /** Smile (-1 to 1), how open, how wide. */ mouth?: [number, number, number] };
 
 /** Pictures a second in a loop. */
 export const TICKS = 12;
 /** How it stands: turned a little, so there is a side to see. */
 export const REST: Pose = { look: -0.2, tilt: 0.25, sway: 0.2 };
 
-const LIFE: Pose[] = [REST, { ...REST, blink: 0.55 }, { ...REST, blink: 1 }, { look: 0.3, tilt: -0.1, sway: -0.1 }, { look: 0.85, tilt: -0.45, sway: -0.3 }];
+const LIFE: Pose[] = [REST, { ...REST, blink: 0.55 }, { ...REST, blink: 1 }, { look: 0.3, tilt: -0.1, sway: -0.1 }, { look: 0.85, tilt: -0.45, sway: -0.3 }, { ...REST, breath: 0.5, lag: 0.25 }, { ...REST, breath: 1, tilt: 0.2, lag: 0.4 }];
 
 /** A move: its poses, and their order as [pose, ticks held]. */
 interface Move { poses: Pose[]; steps: Array<[number, number]> }
@@ -39,9 +39,11 @@ export function loopOf(move: string): { poses: Pose[]; ticks: number[] } {
   const ticks: number[] = [];
   const hold = (i: number, t: number): void => { for (let k = 0; k < t; k += 1) ticks.push(i); };
   const blink = (): void => { hold(1, 1); hold(2, 1); hold(1, 1); };
-  hold(0, 8); blink(); hold(0, 6);
+  /** Standing is never still: it breathes. 8 ticks. */
+  const breathe = (): void => { hold(0, 2); hold(5, 1); hold(6, 3); hold(5, 2); };
+  breathe(); blink(); hold(0, 2); hold(5, 1); hold(6, 2); hold(5, 1);
   for (const [i, t] of m.steps) hold(n + i, t);
-  hold(0, 14); hold(3, 1); hold(4, 13); hold(3, 1); hold(0, 6); blink(); hold(0, 10);
+  hold(0, 2); breathe(); hold(0, 4); hold(3, 1); hold(4, 13); hold(3, 1); hold(0, 6); blink(); breathe(); hold(0, 2);
   if (move === "hiccup") { hold(n, 1); hold(0, 12); }
   return { poses: [...LIFE, ...m.poses], ticks };
 }

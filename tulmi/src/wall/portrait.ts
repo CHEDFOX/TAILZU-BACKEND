@@ -1,5 +1,5 @@
 /**
- * A WALL BOT'S PICTURES (docs/wall3d.md): the bot as a real toy, photographed in Blender from its look, and served as plain pictures, so
+ * A WALL BOT'S PICTURES (docs/wall3d.md): the bot as a living creature, photographed in Blender from its look, and served as plain pictures, so
  * every build of both apps shows them and nothing is drawn on the phone.
  *
  *   portraitOf(look, ask?)      its pictures, or null while there are none (the screens then draw the bot as they always have). With
@@ -29,12 +29,12 @@ import { cleanLook, LOOK_KEYS } from "./look.js";
 import { callLoops, loopOf, TICKS } from "./portraitMoves.js";
 
 /** Raised when bot.py draws them differently: every name changes, and the old files are nobody's. */
-export const PORTRAIT_V = 2;
+export const PORTRAIT_V = 3;
 /** As they are kept: the whole bot, its head, and its loop. */
 export const FULL = { w: 720, h: 960 } as const;
 export const FACE = 240;
 export const MOVE = { w: 480, h: 640 } as const;
-export const CALL = { w: 540, h: 1080 } as const;
+export const CALL = { w: 432, h: 864 } as const;
 export const QUEUE_MAX = 80, VIEWER_MAX = 3;
 
 export interface Portrait { full: string; face: string; move?: string }
@@ -110,10 +110,13 @@ export interface Studio {
   render: Render;
   /** ffmpeg (cinema/ffmpeg.ts run). */
   run: (cmd: string, args: string[], timeoutMs: number) => Promise<{ code: number; stderr: string }>;
-  /** bot.py, as it is on the disk (shared/bots/wall3d). */
+  /** bot.py and alive.py, one after the other, as they are on the disk (shared/bots/wall3d). */
   script: string;
   threads?: number;
 }
+
+/** The edge of a coat is thousands of half-seen hairs, and what is seen through is kept exactly: more than half of a loop. In so many steps it looks the same. */
+export const softEdge = (steps: number): string => `format=rgba,lutrgb=a='round(val/${255 / steps})*${255 / steps}'`;
 
 const scriptFor = (s: Studio, job: Record<string, unknown>): string =>
   // The job goes in as JSON inside a JSON string, which is a Python string too: nothing in it can be read as Python.
@@ -147,15 +150,15 @@ export async function makePortrait(s: Studio, raw: unknown, dir: string, o: { on
     await mkdir(dir, { recursive: true });
     if (o.only === "call") {
       const { poses, ticks } = callLoops();
-      const shots = await shoot(s, look, poses, { ...CALL, samples: 10, timeoutMs: 40 * 60_000, view: "call" });
+      const shots = await shoot(s, look, poses, { ...CALL, samples: 10, timeoutMs: 120 * 60_000, view: "call" });
       for (const [w, t] of Object.entries(ticks).sort(([a]) => (a === "rest" ? 1 : -1))) {
         await Promise.all(t.map((i, n) => writeFile(path.join(work, `${w}-${String(n).padStart(3, "0")}.png`), shots[i]!)));
-        await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, `${w}-%03d.png`), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-call-${w}.webp`));
+        await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, `${w}-%03d.png`), "-vf", softEdge(5), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-call-${w}.webp`));
       }
       return key;
     }
     if (o.only !== "move") {
-      const [full, face] = await shoot(s, look, loop.poses.slice(0, 1), { ...FULL, samples: 16, face: true, timeoutMs: 10 * 60_000 });
+      const [full, face] = await shoot(s, look, loop.poses.slice(0, 1), { ...FULL, samples: 16, face: true, timeoutMs: 20 * 60_000 });
       await writeFile(path.join(work, "full.png"), full!);
       await writeFile(path.join(work, "face.png"), face!);
       await webp(s, ["-i", path.join(work, "face.png"), "-vf", `scale=${FACE}:${FACE}:flags=lanczos`, "-c:v", "libwebp", "-q:v", "84", "-compression_level", "6"], path.join(dir, `${key}-face.webp`));
@@ -163,10 +166,10 @@ export async function makePortrait(s: Studio, raw: unknown, dir: string, o: { on
       o.on?.("still");
     }
     if (o.only !== "still") {
-      const shots = await shoot(s, look, loop.poses, { ...MOVE, samples: 10, timeoutMs: 30 * 60_000 });
+      const shots = await shoot(s, look, loop.poses, { ...MOVE, samples: 10, timeoutMs: 60 * 60_000 });
       // One file for every tick: the encoder keeps a picture that did not change once, for as long as it was held.
       await Promise.all(loop.ticks.map((i, n) => writeFile(path.join(work, `t-${String(n).padStart(3, "0")}.png`), shots[i]!)));
-      await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, "t-%03d.png"), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-move.webp`));
+      await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, "t-%03d.png"), "-vf", softEdge(15), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-move.webp`));
       o.on?.("move");
     }
     return key;
@@ -222,5 +225,6 @@ export async function startPortraits(o: PortraitOptions): Promise<() => void> {
   return () => { stopped = true; making = false; wake = null; };
 }
 
-/** bot.py from the shared folder. */
-export const readScript = (sharedDir: string): Promise<string> => readFile(path.join(sharedDir, "bots", "wall3d", "bot.py"), "utf8");
+/** The bot and what makes it alive, from the shared folder: read as one, in this order. */
+export const readScript = async (sharedDir: string): Promise<string> =>
+  (await Promise.all(["bot.py", "alive.py"].map((f) => readFile(path.join(sharedDir, "bots", "wall3d", f), "utf8")))).join("\n");

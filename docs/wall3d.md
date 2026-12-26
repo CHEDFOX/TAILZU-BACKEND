@@ -1,9 +1,9 @@
-# The bots as real toys: the Wall, and Xobe on the call
+# The bots as living creatures: the Wall, and Xobe on the call
 
 Sections: the Wall's bots (all of this down to "Backdrops"), what they stand in front of, then the video call.
 
-On the Wall every bot is shown as a small vinyl figure photographed in a studio: soft skin, knitted jumpers with their fibres, denim,
-glass lenses, a shadow on the ground. It is the look its owner put together ([wall.md](wall.md), `tulmi/src/wall/look.ts`), and nothing
+On the Wall every bot is shown as a small living thing photographed in a studio: fur, wool, feathers, scales or wet skin of its own, an eye that
+looks back, knitted jumpers with their fibres, denim, glass lenses, a shadow on the ground. It is the look its owner put together ([wall.md](wall.md), `tulmi/src/wall/look.ts`), and nothing
 in the apps changed for it: the pictures are ray traced ahead of time in Blender, and every build already in people's hands can show a picture.
 
 * **In the feed, lists and comments** (`wallFace`): its head in a disc, on its own room's colour.
@@ -21,7 +21,7 @@ in the apps changed for it: the pictures are ray traced ahead of time in Blender
 | `<key>.webp` | 720 × 960 | the whole bot, standing, on nothing (clear background, its shadow under it) |
 | `<key>-face.webp` | 240 × 240 | its head |
 | `<key>-move.webp` | 480 × 640 | its signature move, a loop of a few seconds, 12 ticks a second, like stop motion |
-| `<key>-call-<loop>.webp` | 540 × 1080 | what it does on a video call, a loop each, on nothing (below, "Now and then, their own bot") |
+| `<key>-call-<loop>.webp` | 432 × 864 | what it does on a video call, a loop each, on nothing (below, "Now and then, their own bot") |
 
 `key` is a hash of the look alone (`portraitKey`), so two bots that look the same share their pictures, a changed look is another
 picture, and a file never changes: it is served to be kept for good. `PORTRAIT_V` in `wall/portrait.ts` is part of the hash: put it up
@@ -36,8 +36,8 @@ when `bot.py` changes what a bot looks like, then make the house's again.
    ready, the Wall of whoever was looking is told and redraws itself.
 
 One is made at a time, on half the cores and at the lowest priority (nice 19), still pictures before loops. At most 80 wait, at most 3 for
-one person, and a look that will not come out is not tried again until a restart. On four cores a bot's still pictures take about half a minute
-and its loop about a minute; at half the cores, twice that.
+one person, and a look that will not come out is not tried again until a restart. On two cores a bot's still pictures take one to two minutes and
+its loop five to ten.
 
 It needs Blender on the server (`WITH_BLENDER=1`, already in the image; `CINEMA_BLENDER`) and ffmpeg. Without it the
 shipped pictures are still shown and everybody else's bot is drawn. `WALL_3D=false` stops the making and shows no pictures.
@@ -56,7 +56,28 @@ Several server processes: each makes what it is asked for into the same folder. 
 | `tulmi/src/wall/studio.ts` | this server's folders and Blender, given to portrait.ts |
 | `tulmi/scripts/wall3d.ts` | makes what is shipped |
 
+| `shared/bots/wall3d/alive.py` | what makes a bot alive, read straight after `bot.py`: the coats, their patterns, the eyes (below) |
+
 **A new option in the look** (a hat, a garment) needs its shape in `bot.py` as well as its drawing in `look.ts`.
+
+## Living skin
+
+Nothing is plastic, and no two are alike. `KINDS` in `alive.py` is twelve creatures:
+
+| Covered in | Kinds |
+| --- | --- |
+| fur, strand by strand | fox, tiger, leopard, patches |
+| curled wool | lamb |
+| laid feathers | chick, owl |
+| laid scales | chameleon, fish |
+| bare skin, wet | frog, octopus, axolotl (with its gills) |
+
+* **Which one a Wall bot is** comes from its face and its body alone (`kind_of`), so a new hat, garment or colour never makes it another animal. A new face
+  needs its line in `KIND_OF`. The colour its owner chose is the colour of its coat; the pattern in it (`paint`) is different for every look.
+* **Nothing grows under clothes**: `dress` looks out from every point of its skin, and where something lies close on it, there is no coat.
+* **The eye** (`living_eye`) is a white ball with an iris sunk in it, a clear wet dome over that, and lids that slide. `window` is a light seen only in it.
+* **Xobe is another creature in each of his colours** (`kind` in `CALL_COLOURS`).
+* A coat costs time: a furred one takes two or three times what a bare one does.
 
 ## Making the shipped ones
 
@@ -91,7 +112,7 @@ makes whatever is not there yet, and it is in every draw. Set its `ground` from 
 
 ## Xobe on the call
 
-The video call ([talk-door.md](talk-door.md) 6h) is Xobe, head and chest, filling the screen: a soft toy in **one of eight colours, in front of
+The video call ([talk-door.md](talk-door.md) 6h) is Xobe, head and chest, filling the screen: a living creature in **one of eight colours, each another kind, in front of
 a backdrop that suits it, both drawn at random each call and neither the same twice running** (`pickCall` in
 `tulmi/src/experience/bots/callXobe.ts`).
 
@@ -102,7 +123,9 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
 | `<colour>-laugh.webp`, `-sorry`, `-surprised` | he talks, and what he is saying has that mood (`MOOD_LOOP` in `videoCall.ts`) |
 | `<colour>-rest.webp` | the call has ended |
 
-* **He is on nothing**, 640 × 1280, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with
+* **He moves as something with weight does.** `call3d.ts` has the poses he passes through; between them every number is drawn as by a spring, he breathes,
+  his eyes are never quite still, and his antennae trail. Ten pictures a second, about 180 for a colour.
+* **He is on nothing**, 512 × 1024, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with
   `expr` has one Image whose address is worked out from what the call is doing: the phone keeps showing the loop it has until the
   next is read. An older one draws the loop that is wanted, read ahead of time.
 * **Who is seen, and where, is the page's state** (`c.pic`, the addresses). A quiet reload in the middle of a call keeps the state, and so both.
