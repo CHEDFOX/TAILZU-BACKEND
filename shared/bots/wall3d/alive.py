@@ -578,7 +578,7 @@ def dress(s):
     dg = bpy.context.evaluated_depsgraph_get()
     S = bpy.context.scene
     kind, way, seed = s.kind, s.way, s.seed
-    todo = [o for o in s.g.children_recursive if o.type == "MESH" and o not in s.own and o.data.materials[0].name.startswith("skin")]
+    todo = [o for o in s.g.children_recursive if o.type == "MESH" and o not in s.own and o not in s.lips and o.data.materials[0].name.startswith("skin")]
     dressed = s.look["top"] not in ("none", "jacket", "overalls")
     soft = way in ("fur", "wool", "feathers")
     reach = {"fur": .06, "wool": .07, "feathers": .06, "scales": .035, "bare": 0}[way]
