@@ -58,6 +58,7 @@ import { REMOVAL_ASKED, lostFeedback, lostSurface, surfaceInput, type Lost } fro
 import { reviewJob } from "./review.js";
 import { SAID_KEEP } from "../live/limits.js";
 import { commitMessage, prBody, prTitle, reportText } from "./report.js";
+import { layerDue, layered, nextLayer, settleLayer } from "./layers.js";
 import { BudgetStop, EndJob, LostClaim, Park, Yield, type Run } from "./run.js";
 import { hasConflictMarkers } from "./merge.js";
 import {
@@ -517,7 +518,7 @@ async function executeCalls(r: Run, ex: Exchange): Promise<void> {
       if (out.control?.type === "done") {
         w.finished = true;
         // A job that changed nothing answers with its words AND its summary (answerOf): the summary alone shortened the answer.
-        w.doneSummary = r.tools.changes.empty && !r.state.merge ? answerOf(out.control.summary, [ex.text, w.draft]) : out.control.summary;
+        w.doneSummary = r.tools.changes.empty && !r.state.merge && !r.state.commits.length ? answerOf(out.control.summary, [ex.text, w.draft]) : out.control.summary;
         if (out.control.result) w.doneResult = out.control.result;
       }
     }
@@ -652,9 +653,13 @@ async function scopeCheck(r: Run): Promise<void> {
   }
 }
 
+/** With nothing staged there can still be a branch to check: a lead's merged parts, or a localize job's translations. */
+const wholeBranch = (s: AgentState): boolean => (s.team?.stage === "final" && s.commits.length > 0) || s.unchecked === true;
+
 export async function workPhase(r: Run): Promise<void> {
   const s = r.state;
   const w = s.work;
+  await settleLayer(r);
   if (w.roundStartPaise === undefined) {
     w.roundStartPaise = (await r.money()).spent;
     w.roundStartedAt = r.now();
@@ -680,6 +685,11 @@ export async function workPhase(r: Run): Promise<void> {
     const open = w.exchanges.at(-1);
     if (open && open.results.length < open.calls.length) {
       await executeCalls(r, open);
+    } else if (layerDue(r)) {
+      // A localize job goes on after what is staged is checked and committed (layers.ts).
+      w.layering = true;
+      await r.log.decision(`${r.tools.changes.size} files are ready: checking and committing them before going on with the rest.`);
+      break;
     } else if (!w.finished) {
       if (w.turns >= (s.mode === "freeform" ? freeformStepCap(w) : TURNS_MAX)) {
         w.finished = true;
@@ -702,7 +712,8 @@ export async function workPhase(r: Run): Promise<void> {
   // A merge is a change even when its resolution leaves the files as the branch has them (keeping this branch's side): the commit has two parents.
   // A lead (code/team) has things to do after its own work: the contracts that needed no change hand over to the helpers, and the full check goes on after a fix that changed nothing.
   if (s.team?.stage === "contracts" && r.tools.changes.empty) { await afterContracts(r, { none: true }); return; }
-  s.phase = r.tools.changes.empty && !s.merge ? (s.team?.stage === "final" && s.commits.length ? "verify" : "report") : "verify";
+  // A localize job whose work is all committed already (in layers, or when its budget ran out) is still looked at in the running app, and opens its pull request.
+  s.phase = !r.tools.changes.empty || s.merge || wholeBranch(s) ? "verify" : s.commits.length && layered(s, r.ws.own) ? (screensDue(r) ? "screens" : "commit") : "report";
   await r.save();
 }
 
@@ -978,7 +989,7 @@ export async function runVerify(r: Run, round: number): Promise<{ v: VerifyState
     throw err;
   }
   await r.log.note(`Running the project's checks on the staged edits (${checks.filter((c) => c.kind !== "install").map((c) => c.kind).join(", ") || "install"}).`);
-  const out = await r.runStep(`verify:${round}`, {
+  const out = await r.runStep(`verify:${s.layers?.length ? `${s.layers.length}.` : ""}${round}`, {
     commands: checkCommands(checks), timeoutSec: 900, estimateMinutes: 5, overlay, why: "Run the project's checks on the staged edits",
   });
   if (out.status === "cancelled") throw new LostClaim();
@@ -987,7 +998,7 @@ export async function runVerify(r: Run, round: number): Promise<{ v: VerifyState
   if (!results.length) return none("The checks ran, but their output could not be read, so this change has not been checked.");
 
   const base = s.baseline?.status === "recorded" ? s.baseline.results ?? [] : null;
-  const touched = r.tools.changes.paths();
+  const touched = [...new Set([...r.tools.changes.paths(), ...(s.unchecked ? s.committedPaths ?? [] : [])])];
   const cmdOf = (kind: string) => describeCheck(checks.find((c) => c.kind === kind) ?? { kind: kind as BaselineKind, cmd: kind, cwd: "" });
   const cmp = compareToBaseline(base, results, { touched });
   await logComparison(r.log, cmp, results.map((x) => ({ ...x, cmd: cmdOf(x.kind) })));
@@ -1018,7 +1029,7 @@ const TEST_ASK = "Your change is staged and no test covers it. Before the checks
 export async function testWanted(r: Run): Promise<boolean> {
   const s = r.state;
   const w = s.work;
-  if (w.testAsked || s.merge || s.care || s.team || s.part || s.newProject) return false;
+  if (w.testAsked || w.layering || s.merge || s.care || s.team || s.part || s.newProject) return false;
   if (!(r.deps.proveFix ?? getConfig().CODE_PROVE_FIX)) return false;
   const type = s.classification?.type;
   if (type !== "bug_fix" && type !== "feature" && type !== "small_edit") return false;
@@ -1056,8 +1067,7 @@ export async function verifyPhase(r: Run): Promise<void> {
   // Asked for a test, and the model has answered: the checks run with it in.
   w.testFeedback = undefined;
   // A lead whose helpers' parts are all merged has nothing staged and everything to check: the branch is what is verified. With nothing merged into this project there is nothing to check.
-  const wholeBranch = s.team?.stage === "final" && s.commits.length > 0;
-  if (r.tools.changes.empty && !s.merge && !wholeBranch) {
+  if (r.tools.changes.empty && !s.merge && !wholeBranch(s)) {
     s.phase = "report";
     await r.save();
     return;
@@ -1119,13 +1129,14 @@ export async function verifyPhase(r: Run): Promise<void> {
     s.verified = stagedFingerprint(r);
     // A job built from an approved design runs the app and looks at it before it is committed (design.ts); every other job commits.
     // A job that changed what people see runs the app and keeps real screenshots of it for the report (screens.ts).
-    s.phase = designDue(r) ? "design" : screensDue(r) ? "screens" : "commit";
+    s.unchecked = undefined;
+    s.phase = w.layering ? "commit" : designDue(r) ? "design" : screensDue(r) ? "screens" : "commit";
     await r.save();
     return;
   }
   if (w.fixRounds >= FIX_ROUNDS_MAX) {
     await r.save();
-    throw new EndJob("failed", `The checks still fail after ${FIX_ROUNDS_MAX} rounds of fixes, so I stopped. ${s.team ? "What the helpers built is merged on the branch, and no pull request was opened." : "Nothing was committed."} ${v.summary}`);
+    throw new EndJob("failed", `The checks still fail after ${FIX_ROUNDS_MAX} rounds of fixes, so I stopped. ${s.team ? "What the helpers built is merged on the branch, and no pull request was opened." : s.layers?.length ? "The parts committed before this are on the branch, and no pull request was opened." : "Nothing was committed."} ${v.summary}`);
   }
   w.fixRounds += 1;
   w.feedback = feedback;
@@ -1180,17 +1191,19 @@ const MAP_JSON_MAX = 900_000;
 /**
  * A change's files and the project map of the code as they leave it (.xode/map.json, .xode/MAP.md), made from the brain with only the changed
  * files read again and no model, so the next request lands on the exact lines. Not for a merge or a team's part (several branches would each
- * write the same two files), never what stops a commit, and the map is Xode's alone: a change the model made to .xode/ is not committed.
+ * write the same two files), never what stops a commit, and the map is Xode's alone: a change the model made to it is not committed. What else is in .xode/ (the words
+ * chosen for each language, localize/guide.ts) goes with the rest.
  */
+const MAP_FILES: readonly string[] = [`${MAP_DIR}/map.json`, `${MAP_DIR}/MAP.md`];
 async function withMap(r: Run, files: CommitFile[], skip: boolean): Promise<CommitFile[]> {
-  const own = files.filter((f) => !f.path.startsWith(`${MAP_DIR}/`));
+  const own = files.filter((f) => !MAP_FILES.includes(f.path));
   if (skip || !own.length || !getConfig().CODE_PROJECT_MAP_FILES) return files;
   try {
     const map = await r.brain.mapAfter(own);
     if (!map) return files;
     const json = JSON.stringify(map);
     if (json.length > MAP_JSON_MAX) return files;
-    return [...own, { path: `${MAP_DIR}/map.json`, content: json }, { path: `${MAP_DIR}/MAP.md`, content: mapMarkdown(map) }];
+    return [...own, { path: MAP_FILES[0]!, content: json }, { path: MAP_FILES[1]!, content: mapMarkdown(map) }];
   } catch {
     return files;
   }
@@ -1205,12 +1218,13 @@ export async function commitStaged(r: Run, o: { partial?: boolean } = {}): Promi
   const head = await r.deps.projects.github.branchHead(repo, r.branch);
   const view = await r.brain.status().catch(() => null);
   const merge = s.merge;
+  const nothing = s.commits.length ? "This last part was not committed; what came before it is on the branch." : "Nothing was committed.";
   if (merge && merge.stage !== "uptodate" && head !== merge.headSha && !(s.commit && !s.commit.sha)) {
     throw new EndJob("failed", `The branch changed while ${merge.base} was being merged into it, so I did not commit over the new work. Nothing was committed; the next check will merge again.`);
   }
   const message = s.commit?.message && !s.commit.sha ? s.commit.message
     : (merge ? `Merge ${merge.base} into ${r.branch}\n\nThe conflicts were resolved by X0 Bot (job ${r.jobId.slice(0, 8)}). ${merge.conflicted.length ? `They were in ${merge.conflicted.slice(0, 6).join(", ")}.` : "There were none."}`
-      : commitMessage(s, { conventional: view?.conventions?.commits.style === "conventional", jobId: r.jobId })) + (o.partial ? "\n\nThis is part of the work: the budget ran out before the rest." : "");
+      : commitMessage(s, { conventional: view?.conventions?.commits.style === "conventional", jobId: r.jobId })) + (o.partial ? "\n\nThis is part of the work: the budget ran out before the rest." : s.work.layering ? "\n\nThis is part of the work: the rest follows on this branch." : "");
   // A commit made just before a crash, and not written down: found on the branch, not made again.
   if (s.commit && !s.commit.sha && s.commit.base !== head && (await alreadyOnBranch(r))) {
     s.commit.sha = head;
@@ -1223,8 +1237,8 @@ export async function commitStaged(r: Run, o: { partial?: boolean } = {}): Promi
         : await r.gated("commit", "commit the changes", (id) => r.ws.commit(files, message, id ? { approvalId: id } : {}));
       s.commit.sha = made.sha;
     } catch (err) {
-      if (err instanceof PolicyError) throw new EndJob("failed", `${err.message} Nothing was committed.`);
-      if (err instanceof ConnectorError && err.code === "branch_moved") throw new EndJob("failed", "Someone else changed this branch while I was working, so I did not commit over their work. Nothing was committed; start again from the branch as it is.");
+      if (err instanceof PolicyError) throw new EndJob("failed", `${err.message} ${nothing}`);
+      if (err instanceof ConnectorError && err.code === "branch_moved") throw new EndJob("failed", `Someone else changed this branch while I was working, so I did not commit over their work. ${nothing} Start again from the branch as it is.`);
       if (err instanceof GithubRefusal) {
         s.commit = undefined;
         const question = refusalWords(r.branch, err);
@@ -1264,6 +1278,7 @@ export async function commitPhase(r: Run): Promise<void> {
     if (s.team?.merging !== undefined) { await afterConflict(r, sha ? { sha } : {}); return; }
     if (s.team?.stage === "contracts") { await afterContracts(r, sha ? { sha } : { none: true }); return; }
   }
+  if (s.work.layering) { await nextLayer(r, s.commits.at(-1) ?? null); return; }
   s.phase = s.commits.length ? "pr" : "report";
   await r.save();
 }
@@ -1279,7 +1294,7 @@ export async function commitPhase(r: Run): Promise<void> {
  */
 async function readTheChange(r: Run): Promise<void> {
   const s = r.state;
-  if (s.review || s.team || s.part || s.merge || s.care) return;
+  if ((s.review && !s.layers?.length) || s.team || s.part || s.merge || s.care) return;
   if (!(r.deps.jobReview ?? getConfig().CODE_JOB_REVIEW)) return;
   if (r.tools.changes.empty) return;
   try {
@@ -1287,6 +1302,7 @@ async function readTheChange(r: Run): Promise<void> {
     const changes = await Promise.all(r.tools.changes.files.map(async (f) => ({
       path: f.path, before: await r.tools.onBranch(f.path).catch(() => null), after: f.content,
     })));
+    const before = s.review;
     s.review = await reviewJob({
       task: s.task, summary: s.work.doneSummary ?? "", changes, checks: s.verify?.summary ?? "",
       ...(s.plan?.steps.length ? { plan: s.plan.steps.map((x) => x.do) } : {}),
@@ -1294,6 +1310,8 @@ async function readTheChange(r: Run): Promise<void> {
       ...(s.work.lastModel ? { writerModel: s.work.lastModel } : {}),
       remainingPaise: money.remaining,
     }, r.model(), r.now());
+    // Layers are each read as they are committed: what was found bad in one is not forgotten because the next is good.
+    if (before && (before.blocking || s.review.status !== "read")) s.review = before;
     if (s.review.status === "read") {
       await r.log.decision(`Read by ${s.review.model}, which did not write it: ${cut(s.review.summary, 200)}${s.review.blocking ? " The pull request stays a draft." : ""}`);
     } else {

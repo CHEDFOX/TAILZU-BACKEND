@@ -100,6 +100,8 @@ export const COMMENTS_MAX = 100;
 export const COMMENT_CHARS = 2000;
 /** Larger than this is not read, and not written. */
 export const FILE_MAX_BYTES = 1024 * 1024;
+/** A catalog of translated texts (code/localize) may be this big: an Apple one holds every language in one file. Asked for by name (`large`), never the default. */
+export const LARGE_FILE_MAX_BYTES = 8 * 1024 * 1024;
 /** Most files one commit may carry. */
 export const COMMIT_FILES_MAX = 200;
 /** The installs a person's token is asked for: pages of 100. */
@@ -267,7 +269,7 @@ export interface PreviewSignals {
  * `encoding: "base64"` and its bytes, in base64, as `content`: it is written as a blob first (git/blobs) and the tree points at it. Everything that
  * looks at a commit (the secret scan, the approval's digest, the size limit) sees that same string, so a binary file is held to the same rules.
  */
-export interface CommitFile { path: string; content?: string | null; delete?: boolean; encoding?: "utf8" | "base64" }
+export interface CommitFile { path: string; content?: string | null; delete?: boolean; encoding?: "utf8" | "base64"; large?: boolean }
 
 /** What a commit can be told besides its files and message. */
 export interface CommitOptions {
@@ -517,7 +519,9 @@ export function commitTreeEntries(files: CommitFile[]): Array<Record<string, unk
       // Not a tree entry yet: commitWith writes the blob and replaces this with its sha.
       return { path, mode: "100644", type: "blob", base64: f.content };
     }
-    if (Buffer.byteLength(f.content, "utf8") > FILE_MAX_BYTES) throw new ConnectorError("too_large", `${path} is over 1 MB, which is more than I write.`);
+    const size = Buffer.byteLength(f.content, "utf8");
+    if (size > (f.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES)) throw new ConnectorError("too_large", `${path} is over ${f.large ? "8" : "1"} MB, which is more than I write.`);
+    if (size > FILE_MAX_BYTES) return { path, mode: "100644", type: "blob", base64: Buffer.from(f.content, "utf8").toString("base64") };
     return { path, mode: "100644", type: "blob", content: f.content };
   });
 }
@@ -935,8 +939,8 @@ export class GithubApp {
     return { headSha: head, treeSha, entries, truncated: r.json.truncated === true };
   }
 
-  /** One file's text on the branch. Refuses a folder, a file over 1 MB, and a file that isn't text. */
-  async readFile(repo: RepoRef, branch: string, path: string): Promise<{ path: string; size: number; text: string }> {
+  /** One file's text on the branch. Refuses a folder, a file over 1 MB (8 when `large` is asked for), and a file that isn't text. */
+  async readFile(repo: RepoRef, branch: string, path: string, o: { large?: boolean } = {}): Promise<{ path: string; size: number; text: string }> {
     assertRepoPath(path);
     const r = await this.rsend(repo, "GET", `${this.path(repo)}/contents/${encodePath(path)}?ref=${encodeURIComponent(refName(branch))}`);
     if (r.status !== 200) throw githubError(r.status, r.json, path);
@@ -945,12 +949,20 @@ export class GithubApp {
       throw new ConnectorError("not_a_file", `${path} isn't a file I can read.`);
     }
     const size = Number(f.size);
-    if (!Number.isFinite(size) || size > FILE_MAX_BYTES) {
-      throw new ConnectorError("too_large", `${path} is over 1 MB, which is more than I read.`);
+    const most = o.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES;
+    if (!Number.isFinite(size) || size > most) {
+      throw new ConnectorError("too_large", `${path} is over ${o.large ? "8" : "1"} MB, which is more than I read.`);
+    }
+    // GitHub leaves the text of a file over 1 MB out of this answer: its blob has it.
+    if (size > FILE_MAX_BYTES && typeof f.sha === "string") {
+      const blob = await this.rsend(repo, "GET", `${this.path(repo)}/git/blobs/${f.sha}`);
+      if (blob.status !== 200) throw githubError(blob.status, blob.json, path);
+      f.encoding = blob.json?.encoding;
+      f.content = blob.json?.content;
     }
     if (f.encoding !== "base64" || typeof f.content !== "string") throw new ConnectorError("not_a_file", `${path} isn't a file I can read.`);
     const bytes = Buffer.from(f.content, "base64");
-    if (bytes.length > FILE_MAX_BYTES) throw new ConnectorError("too_large", `${path} is over 1 MB, which is more than I read.`);
+    if (bytes.length > most) throw new ConnectorError("too_large", `${path} is over ${o.large ? "8" : "1"} MB, which is more than I read.`);
     if (bytes.includes(0)) throw new ConnectorError("binary_file", `${path} isn't text, so I can't read it.`);
     return { path, size: bytes.length, text: bytes.toString("utf8") };
   }

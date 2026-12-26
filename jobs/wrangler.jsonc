@@ -123,6 +123,7 @@
   //   GITHUB_APP_PRIVATE_KEY    the App's private key (PEM, or base64 of it; PKCS#1 as GitHub gives it is fine)
   //   CONNECTOR_TOKEN_KEY       32 bytes of base64, the VPS's: opens the stored GitHub sign-in tokens
   //   CLOUDFLARE_API_TOKEN      an API token with "Browser Rendering - Edit" (screenshots of the design check use the same one)
+  //   BRAVE_SEARCH_KEY, STACKEXCHANGE_KEY   optional: a job's web search (docs/web-search.md)
   //   ARTIFACT_SHOT_SECRET      optional: signs the 7-day links to the design check's shots; CODE_JOBS_SECRET when not set
   //   GITHUB_OAUTH_CLIENT_ID    only with CODE_GITHUB_OAUTH=true (projects connected by "Sign in with GitHub")
   //   GITHUB_OAUTH_CLIENT_SECRET   only with CODE_GITHUB_OAUTH=true

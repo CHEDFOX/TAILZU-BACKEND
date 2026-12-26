@@ -25,6 +25,8 @@
  * A phase is entered, worked and left; the state says which, and what was decided
  * on the way. Nothing in this file reaches a network or a store.
  */
+import type { Misfit } from "../localize/fit.js";
+import type { Progress } from "../localize/tool.js";
 import type { FloorFinding } from "./floor.js";
 import type { ProbeResult } from "./probe.js";
 import type { Fingerprint } from "./sameness.js";
@@ -75,8 +77,8 @@ export const FREEFORM_TEST_STEPS = 4;
 export const FREEFORM_AFTER_ANSWER_STEPS = 4;
 
 /** The most steps a free-form job may take as it stands: the cap, and a few more for each fix round and for the test round. */
-export function freeformStepCap(w: { fixRounds: number; testAsked?: boolean }): number {
-  return FREEFORM_STEPS_MAX + FREEFORM_FIX_STEPS * w.fixRounds + (w.testAsked ? FREEFORM_TEST_STEPS : 0);
+export function freeformStepCap(w: { fixRounds: number; testAsked?: boolean; layerFrom?: number }): number {
+  return (w.layerFrom ?? 0) + FREEFORM_STEPS_MAX + FREEFORM_FIX_STEPS * w.fixRounds + (w.testAsked ? FREEFORM_TEST_STEPS : 0);
 }
 /**
  * The default mode of a new job when neither the job, the project nor CODE_JOB_MODE says: FREE-FORM. The first paid reality run (e2e/REALITY.md, 2026-10-28)
@@ -345,7 +347,7 @@ export interface Report {
 }
 
 /** One real screenshot of the running app: the page, the size it was taken at, and its id in the job's picture store. */
-export interface ScreenShot { id: string; route: string; viewport: DesignViewport }
+export interface ScreenShot { id: string; route: string; viewport: DesignViewport; /** The language whose words were put into the page for it (agent/fit.ts). */ language?: string }
 
 /** The screens round (screens.ts): a job that changed what people see keeps real screenshots of it for its report. */
 export interface ScreensState {
@@ -370,6 +372,8 @@ export interface ScreensState {
   probe?: ProbeResult;
   /** How many times the job has gone back to fix what the measurement found (coherence.ts REPAIR_ROUNDS_MAX). */
   round?: number;
+  /** For a job that put the app into other languages (agent/fit.ts): the pages looked at with each language's words in them, and what did not fit, then and at first. */
+  fit?: { pages: string[]; languages: string[]; first?: number; left: Misfit[]; unread: string[]; /** Pages still to look at in this look. */ todo?: string[] };
   /** What the FIRST measurement found, kept so the report can show the before and after rather than only the after. */
   first?: FloorFinding[];
   /**
@@ -501,6 +505,12 @@ export interface AgentState {
   /** The branch's head before this job's first commit, and every path its commits touched: what a rewind after the commit undoes (with a new commit, never a rewrite). */
   baseSha?: string;
   committedPaths?: string[];
+  /** A localize job's commits on the way (agent/layers.ts), each with the step it was made at; the one being made, found again after a crash; and whether the checks have yet to see one. */
+  layers?: Array<{ sha: string; step: number }>;
+  layer?: { base: string };
+  unchecked?: boolean;
+  /** What this job has put into other languages: the languages, and the app's pages to look at them on (agent/fit.ts). */
+  localized?: { tags: string[]; pages: string[] };
   /** Times the person rewound the job, and how. */
   rewinds?: Array<{ to: number; at: number; kind: "restored" | "reverted"; sha?: string }>;
   plan?: ChangePlan;
@@ -558,6 +568,11 @@ export interface AgentState {
     roundStartPaise?: number;
     roundStartedAt?: number;
     finished?: boolean;
+    /** What is staged is being checked and committed as a layer, and the work goes on after it; and the step the present layer began at (agent/layers.ts). */
+    layering?: boolean;
+    layerFrom?: number;
+    /** How far the localize call under way has got: a call picked up again goes on from it. */
+    localize?: { call: string; progress: Progress };
     doneSummary?: string;
     /** What it finished, in its own short words for the X0 widget (done{short}, 40 characters at most). */
     doneResult?: string;

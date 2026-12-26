@@ -72,7 +72,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   // Asked mid-lesson and answered on a card: it has to be right and it has to be quick.
   lingo_say: "cheap",
   lingo_gloss: "cheap",
-  watch_describe: "vision", watch_advice: "cheap", wall_translate: "tiny", room_read: "strong",
+  watch_describe: "vision", watch_advice: "cheap", wall_translate: "tiny", localize_strings: "indic", localize_study: "strong", localize_words: "strong", room_read: "strong",
 };
 
 /** The most each role may write, so a call's worst case stays small. */

@@ -136,7 +136,8 @@ export function reportText(i: ReportInput): string {
   const out: string[] = [];
   const task = safe(s.task, 100);
   // A lead's work is its helpers' parts, merged: the files are theirs (code/team).
-  const files = s.team && !s.work.staged.length ? (s.committedPaths ?? []).map((p) => `${p} (changed)`)
+  // So are a localize job's layers (layers.ts).
+  const files = (s.team || s.layers?.length) && !s.work.staged.length ? (s.committedPaths ?? []).map((p) => `${p} (changed)`)
     : s.commit?.files?.length ? s.commit.files : s.work.staged.map((f) => `${f.path} (${f.action === "delete" ? "deleted" : f.action === "create" ? "added" : "changed"})`);
   // An answer is the answer: no headline echoing the question back ("Here is the answer: what do you…").
   const headline = {

@@ -364,6 +364,8 @@ export interface BrainHandle {
   findSymbols(q: string, limit?: number): Promise<SymbolHit[]>;
   /** The visible strings, with file:line ("Sign up"). */
   findTexts(q: string, limit?: number): Promise<TextHit[]>;
+  /** The visible strings themselves, file by file, at most `limit` (5,000 unless told otherwise). */
+  texts(limit?: number): Promise<StoredText[]>;
   /** One hop in the import graph. */
   neighbors(path: string): Promise<{ imports: string[]; importedBy: string[] }>;
   /** The test files that cover a file. */
@@ -483,6 +485,7 @@ export async function openProjectBrain(d: BrainRuntime, userId: string, projectI
       return found.filter((t) => !translated.has(t.path)).map((t) => ({ t, s: score(t) })).sort((a, b) => b.s - a.s || (a.t.path < b.t.path ? -1 : 1) || a.t.line - b.t.line)
         .slice(0, limit).map(({ t }) => ({ path: t.path, line: t.line, text: t.text, kind: t.kind }));
     }),
+    async texts(limit = 5000) { return store.sampleTexts(id, Math.max(0, limit)); },
     async neighbors(path) {
       const f = await store.getFile(id, path);
       return { imports: f?.imports ?? [], importedBy: f ? await store.importersOf(id, path, 100) : [] };

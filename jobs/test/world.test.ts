@@ -3,10 +3,10 @@
  * Rendering renderer, the router with GitHub's computers, the orchestrator in its Worker role, the brain whose builds are Workflows.
  * Stores are in memory (no Supabase here), and nothing reaches a network.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetConfigForTests } from "../../tulmi/src/config.js";
 import { clearSafeFetchForTests, isBlockedAddress, isSafeFetchInstalled } from "../../tulmi/src/web/safeFetch.js";
-import { buildWorld, getWorld, setWorldForTests } from "../src/world.js";
+import { buildScreens, buildWorld, getWorld, setWorldForTests } from "../src/world.js";
 import { testEnv, SECRET, uuid } from "./helpers.js";
 import type { Env } from "../src/env.js";
 
@@ -26,7 +26,7 @@ async function pkcs1Pem(): Promise<string> {
   return `-----BEGIN RSA PRIVATE KEY-----\n${b64(der).match(/.{1,64}/g)!.join("\n")}\n-----END RSA PRIVATE KEY-----\n`;
 }
 
-const KEYS = ["RUNTIME", "OPENROUTER_API_KEY", "DEV_SKIP_AUTH", "NODE_ENV", "CONNECTOR_TOKEN_KEY", "CODE_GITHUB", "CODE_PROJECT_BRAIN", "GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY", "WEB_BROWSER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "PUBLIC_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_KEY"];
+const KEYS = ["RUNTIME", "CODE_SCREENS", "OPENROUTER_API_KEY", "DEV_SKIP_AUTH", "NODE_ENV", "CONNECTOR_TOKEN_KEY", "CODE_GITHUB", "CODE_PROJECT_BRAIN", "GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY", "WEB_BROWSER", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "PUBLIC_ORIGIN", "SUPABASE_URL", "SUPABASE_SERVICE_KEY"];
 const saved: Record<string, string | undefined> = {};
 beforeEach(() => { for (const k of KEYS) { saved[k] = process.env[k]; delete process.env[k]; } resetConfigForTests(); setWorldForTests(null); });
 afterEach(() => { for (const k of KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } resetConfigForTests(); clearSafeFetchForTests(); setWorldForTests(null); });
@@ -80,5 +80,27 @@ describe("buildWorld", () => {
     const fake = await buildWorld(await workerEnv(), { memoryStores: true });
     setWorldForTests(fake);
     expect(await getWorld(bad)).toBe(fake);
+  });
+});
+
+describe("the screens round's browser", () => {
+  it("runs our script in the preview through /snapshot, and gives back the page it left and its picture", async () => {
+    const env = await workerEnv({ CODE_SCREENS: "true" });
+    await buildWorld(env, { memoryStores: true });
+    const seen: Array<{ url: string; body: Record<string, unknown> }> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      seen.push({ url: String(url), body: JSON.parse(String(init.body)) as Record<string, unknown> });
+      return Response.json({ success: true, result: { content: "<p>done</p>", screenshot: b64(new Uint8Array([137, 80, 78, 71])) }, meta: { finalUrl: "https://tok.preview.example/" } });
+    });
+    try {
+      const screens = buildScreens({ ...env, SHOTS: env.SHOTS ?? ({} as R2Bucket) })!;
+      const got = await screens.inPage!("https://tok.preview.example/", { viewport: { width: 360, height: 780, mobile: true }, script: "go()" });
+      expect(got.html).toBe("<p>done</p>");
+      expect([...got.png!]).toEqual([137, 80, 78, 71]);
+      expect(seen[0]!.url).toContain("/accounts/acct/browser-run/snapshot");
+      expect(seen[0]!.body).toMatchObject({ addScriptTag: [{ content: "go()" }] });
+      // The fonts are the widths: nothing is left out of a page that is measured.
+      expect(seen[0]!.body).not.toHaveProperty("rejectResourceTypes");
+    } finally { vi.unstubAllGlobals(); }
   });
 });

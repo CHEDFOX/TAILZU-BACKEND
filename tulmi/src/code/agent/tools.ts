@@ -16,6 +16,7 @@
  *   run {cmd, why, timeoutSec?}        on a runner, with the staged edits laid over the checkout; 3 minutes unless it asks for more (10 at most)
  *   web_search, read_page, research    layer 3 (code/webTools.ts)
  *   find_resources {need}              layer 6: the library shortlist
+ *   localize {action, ...}             the software into other languages; only in a job that asks for it (code/localize)
  *   flag_finding {severity, path, line?, text}   something noticed in code it was not asked about
  *   note {text}                        a line for the work log
  *   ask_user {question, options?, short?, short_options?}   the job waits for the person (short*: its words on their phone, widgets/botWords.ts)
@@ -57,10 +58,16 @@ import { WEB_TOOLS, type WebTools } from "../webTools.js";
 import { cleanFinding, redactText, type WorkLog } from "../work/index.js";
 import { fusedFor } from "../work/locate.js";
 import { needsWords, widgetWords, type NeedsWords } from "../../widgets/botWords.js";
-import { Changeset, Refused, checkedText, editablePath, replaceEvery, replaceOnce } from "./changeset.js";
+import { Changeset, Refused, checkedText, editablePath, replaceEvery, replaceOnce, secretKinds } from "./changeset.js";
 import { lockedWords, TESTS_ASKED, weakenedTests } from "./testlock.js";
 import type { PathGuard } from "../team/guard.js";
 import type { RunOutcome, RunSpec } from "./runner.js";
+import { LOCALIZE_TOOL, isLocalizing } from "../localize/brief.js";
+import { layered } from "./layers.js";
+import type { Pair } from "../localize/fit.js";
+import { localize, newProgress, pairsOf, type NewText } from "../localize/tool.js";
+import { isSource } from "../localize/usage.js";
+import type { ModelCtx } from "../work/model.js";
 import { FINDINGS_MAX, FREEFORM_RUNS_MAX, LIST_MAX, READ_MAX_CHARS, RESULT_MAX_CHARS, RUNS_MAX, RUN_DEFAULT_SEC, RUN_MIN_SEC, RUN_TIMEOUT_SEC, WEB_CALLS_MAX, type AgentState, type ResultRecord } from "./types.js";
 
 export type ToolControl = { type: "done"; summary: string; result?: string } | { type: "ask"; question: string; options?: string[]; widget?: NeedsWords };
@@ -191,7 +198,7 @@ export interface ToolEnv {
   projectId: string;
   /** The job's state, whose staged edits and counters the tools change. */
   state: AgentState;
-  ws: Pick<Workspace, "read" | "tree">;
+  ws: Pick<Workspace, "read" | "tree"> & { own?: boolean };
   brain: BrainHandle;
   log: WorkLog;
   /** Runs commands on a computer (loop's Run.runStep: the runner, with the claim kept alive and the step remembered for a restart). `tag` is the call's id. */
@@ -209,6 +216,17 @@ export interface ToolEnv {
   progress?: (ev: ViewerEvent) => void;
   /** Which files this job may change, when it is a part of a team's (team/guard.ts): a helper its own, the lead doing the contracts those. Absent: all of them. */
   owns?: () => PathGuard | undefined;
+  /** Whose money a tool that asks a model spends (`localize`), and what keeps the job's claim while it does. Absent, as in a chat: there is no such tool. */
+  model?: () => ModelCtx;
+  renew?: () => Promise<void>;
+  /** For a localize call that is a long one (agent/layers.ts): commits translated files as a layer, saves how far it has got (and gives way, where work is done in short advances), and waits for money. */
+  layer?: (files: readonly NewText[], say: string) => Promise<void>;
+  pause?: (startedAt: number) => Promise<void>;
+  broke?: () => never;
+  /** The project's code that shows words, all of it, as it is on the job's branch (run.ts); what is staged is laid over it here. */
+  sources?: () => Promise<ReadonlyMap<string, string>>;
+  /** "owner/name", which no web search is told. */
+  name?: string;
 }
 
 /**
@@ -233,6 +251,22 @@ export function argsHoldSecret(raw: string): boolean {
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 const int = (v: unknown): number | undefined => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : undefined);
 const short = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** All the index and its owner say of the product, for the study before it is worded in other languages (localize/guide.ts). */
+async function productOf(brain: BrainHandle): Promise<string> {
+  const [book, features] = await Promise.all([brain.book(), brain.features().catch(() => [])]);
+  const o = book?.overview;
+  const own = book?.owner;
+  return [
+    ...(o ? [o.essence, `Kind: ${o.kind}`, o.what, ...o.parts.map((p) => `Part: ${p.name}: ${p.does}`)] : []),
+    ...(own ? [own.for && `Its owner says it is for: ${own.for}`, own.vision && `Where its owner takes it: ${own.vision}`, own.keep && `What its owner will not have changed: ${own.keep}`] : []),
+    ...features.slice(0, 30).map((f) => `Screen or feature: ${f.name}: ${f.summary}${f.texts.length ? ` It says: ${f.texts.slice(0, 5).join(" | ")}` : ""}`),
+  ].filter(Boolean).join("\n");
+}
+
+/** Translations are staged like any edit up to here, which leaves room beside them for the code; past it they are committed as layers. */
+const STAGE_FILES = 40;
+const STAGE_BYTES = 150_000;
 
 type Tree = { files: Set<string>; sizes: Map<string, number>; dirs: Map<string, Set<string>>; truncated: boolean };
 
@@ -278,7 +312,13 @@ export class Tools {
     }
   }
 
-  defs(): readonly ToolDef[] { return AGENT_TOOLS; }
+  /** The same for every job, so a provider's cache holds them; a job that translates the software has one more (localize/brief.ts). */
+  defs(): readonly ToolDef[] { return this.localizing() ? [...AGENT_TOOLS, LOCALIZE_TOOL] : AGENT_TOOLS; }
+
+  private localizing(): boolean {
+    const s = this.env.state;
+    return !!this.env.model && [s.task, ...(s.work.said ?? []).map((m) => m.text)].some(isLocalizing);
+  }
 
   /** The ids of calls the work log already has (from its entries), so they are not logged again. */
   seedLogged(keys: Iterable<string>): void {
@@ -330,31 +370,34 @@ export class Tools {
   }
 
   /** A file's text on the work branch, or null when it is not there. A file we cannot read (binary, too big) is a Refused. */
-  private async branchText(path: string): Promise<string | null> {
+  private async branchText(path: string, large = false): Promise<string | null> {
     if (this.branchTexts.has(path)) return this.branchTexts.get(path)!;
     const pending = this.branchReading.get(path);
     if (pending) return pending;
     const gen = this.generation;
-    const reading = this.readBranch(path, gen);
+    const reading = this.readBranch(path, gen, large);
     this.branchReading.set(path, reading);
     const clear = () => { if (this.branchReading.get(path) === reading) this.branchReading.delete(path); };
     reading.then(clear, clear);
     return reading;
   }
 
-  private async readBranch(path: string, gen: number): Promise<string | null> {
-    let text: string | null;
-    try {
-      text = (await this.env.ws.read(path)).text;
-    } catch (err) {
-      if (err instanceof ConnectorError && err.code === "not_found") text = null;
-      else if (err instanceof ConnectorError && (err.code === "too_large" || err.code === "binary_file" || err.code === "not_a_file")) throw new Refused(err.message);
-      else throw err;
-    }
+  private async readBranch(path: string, gen: number, large: boolean): Promise<string | null> {
+    const text = await this.readAt(path, large ? { large } : undefined);
     if (gen !== this.generation) return text;
     if (this.branchTexts.size > 200) this.branchTexts.clear();
     this.branchTexts.set(path, text);
     return text;
+  }
+
+  private async readAt(path: string, o?: { large?: boolean; ref?: string }): Promise<string | null> {
+    try {
+      return (await (o ? this.env.ws.read(path, o) : this.env.ws.read(path))).text;
+    } catch (err) {
+      if (err instanceof ConnectorError && err.code === "not_found") return null;
+      if (err instanceof ConnectorError && (err.code === "too_large" || err.code === "binary_file" || err.code === "not_a_file")) throw new Refused(err.message);
+      throw err;
+    }
   }
 
   /** A file as the work would see it: staged, or on the branch. Null when it is not there (or was deleted). */
@@ -368,9 +411,8 @@ export class Tools {
 
   async exec(call: ToolCall): Promise<ToolOutcome> {
     const name = call.name;
-    if (!(AGENT_TOOL_NAMES as readonly string[]).includes(name)) {
-      return { ok: false, content: `There is no tool called ${short(name, 40)}. The tools are ${AGENT_TOOL_NAMES.join(", ")}.` };
-    }
+    const names = this.defs().map((d) => d.name);
+    if (!names.includes(name)) return { ok: false, content: `There is no tool called ${short(name, 40)}. The tools are ${names.join(", ")}.` };
     let args: Record<string, unknown>;
     try {
       const v = call.arguments.trim() ? JSON.parse(call.arguments) : {};
@@ -386,7 +428,7 @@ export class Tools {
     this.emit({ t: "tool", id: call.id, name, brief: redactText(briefCall({ id: call.id, name, arguments: call.arguments }), 120), at: this.env.now() });
     let out: ToolOutcome;
     try {
-      out = await this.dispatch(call, name as AgentToolName, args);
+      out = name === LOCALIZE_TOOL.name ? await this.localize(call, args) : await this.dispatch(call, name as AgentToolName, args);
     } catch (err) {
       if (err instanceof Refused) {
         await this.log(call, "note", `${name} refused: ${short(err.message, 200)}`);
@@ -821,6 +863,101 @@ export class Tools {
     this.changes.stage(path, null, { existed: original !== null, original });
     await this.log(call, "edit", `Deleted ${path}.`, [path], { action: "delete" });
     return { ok: true, content: `Deleted ${path}. It is staged, not committed.` };
+  }
+
+  private async pathsNow(): Promise<string[]> {
+    const all = new Set((await this.loadTree()).files);
+    for (const f of this.changes.files) if (f.content === null) all.delete(f.path); else all.add(f.path);
+    return [...all];
+  }
+  /** A file as the work stands. A catalog is one file for every language on Apple: it may be bigger than a file the model edits. */
+  private async readNow(raw: string): Promise<string | null> {
+    const path = readablePath(raw);
+    const staged = this.changes.get(path);
+    if (staged) return staged.content;
+    const t = await this.loadTree();
+    return t.truncated || t.files.has(path) ? this.branchText(path, true) : null;
+  }
+  /** What the catalogs say in these languages, for looking at the running app with (agent/fit.ts). */
+  words(tags: readonly string[]): Promise<Pair[]> {
+    return pairsOf({ paths: () => this.pathsNow(), read: (path) => this.readNow(path) }, tags);
+  }
+
+  /**
+   * The catalogs, translated (code/localize). Each file goes through the same gates as an edit; what is written is checked against its branch copy and the
+   * source. A little is staged like any edit; more than that goes to the job's branch as layers (layers.ts), so a call ends when nothing is missing.
+   */
+  private async localize(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
+    const { brain, state } = this.env;
+    const w = state.work;
+    if (w.localize?.call !== call.id) w.localize = { call: call.id, progress: newProgress() };
+    const { progress } = w.localize;
+    const startedAt = this.env.now();
+    const committed = () => new Set(state.committedPaths ?? []);
+    const layer = this.env.layer && layered(state, this.env.ws.own === true) ? this.env.layer : undefined;
+    const firsts = new Map<string, Promise<string | null>>();
+    const first = (path: string): Promise<string | null> => {
+      if (!state.baseSha || !committed().has(path)) return this.branchText(path, true);
+      const had = firsts.get(path) ?? this.readAt(path, { large: true, ref: state.baseSha });
+      firsts.set(path, had);
+      return had;
+    };
+    const out = await localize({
+      paths: () => this.pathsNow(), read: (path) => this.readNow(path),
+      before: first,
+      put: async (files, say) => {
+        const refused: Array<{ path: string; why: string }> = [];
+        const good: NewText[] = [];
+        let onBranch = false;
+        for (const f of files) {
+          try {
+            const path = editablePath(f.path);
+            this.changes.assertOwned(path);
+            good.push({ path, text: checkedText(path, f.text, await this.readNow(path), { large: !!layer }) });
+          } catch (err) { if (!(err instanceof Refused)) throw err; refused.push({ path: f.path, why: err.message }); }
+        }
+        const fresh = good.filter((f) => !this.changes.get(f.path));
+        const size = (t: string | null | undefined): number => Buffer.byteLength(t ?? "", "utf8");
+        const bytes = good.reduce((n, f) => n + size(f.text) - size(this.changes.get(f.path)?.content), this.changes.bytes());
+        if (layer && good.length && (this.changes.size + fresh.length > STAGE_FILES || bytes > STAGE_BYTES)) {
+          // A catalog that had something like a secret in it before this job is the person's to say yes to: it is staged, and asked about with the rest.
+          const ask = good.filter((f) => secretKinds(f.path, f.text, { large: true }).length);
+          const list = good.filter((f) => !ask.includes(f));
+          try { if (list.length) { await layer(list, say); onBranch = true; } } catch (err) {
+            if (!(err instanceof Refused)) throw err;
+            refused.push(...list.map((f) => ({ path: f.path, why: err.message })));
+          }
+          good.splice(0, good.length, ...ask);
+        }
+        for (const f of good) {
+          try {
+            const original = await this.branchText(f.path, true);
+            this.changes.stage(f.path, f.text, { existed: original !== null, original });
+          } catch (err) { if (!(err instanceof Refused)) throw err; refused.push({ path: f.path, why: err.message }); }
+        }
+        return { refused, committed: onBranch };
+      },
+      changed: () => new Set([...this.changes.paths(), ...committed()]),
+      progress, pause: async () => { await this.env.pause?.(startedAt); }, ...(this.env.broke ? { broke: this.env.broke } : {}),
+      texts: () => brain.texts(),
+      deps: async () => (await brain.deps()).map((d) => d.name),
+      name: this.env.name ?? "", about: async () => (await brain.book())?.overview?.essence, product: () => productOf(brain),
+      sources: async () => {
+        const all = new Map(await this.env.sources?.() ?? []);
+        for (const f of this.changes.files) if (f.content === null) all.delete(f.path); else if (isSource(f.path)) all.set(f.path, f.content);
+        return all;
+      },
+      lookUp: async (question) => {
+        const r = await this.env.web.research(question, "quick");
+        return { answer: r.answer, pages: r.sources.map((x) => ({ n: x.n, title: x.title, url: x.url })) };
+      },
+      did: ({ tags, pages }) => { state.localized = { tags: [...new Set([...(state.localized?.tags ?? []), ...tags])], pages: pages.length ? [...pages] : state.localized?.pages ?? [] }; },
+      model: this.env.model!(), ...(this.env.renew ? { beat: this.env.renew } : {}), now: this.env.now,
+    }, a);
+    if (progress.files.length) await this.log(call, "edit", short(out.content, 300), progress.files.slice(0, 200), { action: "edit" });
+    else await this.log(call, "read", `Localize ${short(briefCall({ id: call.id, name: call.name, arguments: call.arguments }), 80)}: ${short(out.content, 200)}`);
+    w.localize = undefined;
+    return { ok: out.ok, content: out.content, ...(out.data ? { data: out.data, label: "localize" } : {}) };
   }
 
   // ------------------------------------------------------------------ running

@@ -145,7 +145,7 @@ the app's), `--project <id>`, `--no-runner` (do not offer this computer). Env: `
    changes in the folder nothing is fetched or touched: xode prints the two git commands instead. Never a force, a reset of
    the person's branch or a stash.
 
-At the prompt: `/` lists the commands (`/help`, `/clear`, `/plan`, `/diff`, `/status`, `/stop`, `/login`, `/logout`, `/exit`);
+At the prompt: `/` lists the commands (`/help`, `/clear`, `/plan`, `/localize`, `/diff`, `/status`, `/stop`, `/login`, `/logout`, `/exit`);
 `!cmd` runs a shell command in the project's folder, shows its output dim and puts "I ran: cmd / exit code / its last lines"
 in front of the next message; `@` and Tab complete a file from `git ls-files`; Up and Down go through what was typed in this
 folder; a line ending in `\` (or Ctrl+J) goes on to the next line, and a paste is one message. Without a terminal (a pipe)

@@ -25,6 +25,10 @@
  * judged by the same rule afterwards. The browser itself runs on Cloudflare's
  * network, not in ours.
  *
+ * WITH A `script` the page is asked for at /snapshot instead, which goes to the page, runs the script in it, and then takes both the HTML and a picture
+ * (docs: .../browser-run/quick-actions/snapshot/). A script's value does not come back from there, so one that has something to say writes it into the page
+ * (code/localize/fit.ts); the picture is the page as the script left it.
+ *
  * No Node module is imported: it runs on the Worker and on the VPS alike (the
  * VPS may also use it, WEB_BROWSER=cloudflare). The fetch is injectable.
  */
@@ -80,6 +84,8 @@ export function cloudflareRenderer(o: CloudflareRendererOptions): Renderer {
   return async function render(rawUrl: string, opts: RenderOptions = {}): Promise<RenderedPage> {
     const target = checkTarget(rawUrl);
     const timeoutMs = Math.max(1_000, opts.timeoutMs ?? RENDER_TIMEOUT_MS);
+    const { script } = opts;
+    const view = opts.viewport;
     const body = JSON.stringify({
       url: target.href,
       gotoOptions: { waitUntil: "networkidle2", timeout: Math.min(timeoutMs, GOTO_TIMEOUT_MAX_MS) },
@@ -87,12 +93,14 @@ export function cloudflareRenderer(o: CloudflareRendererOptions): Renderer {
       bestAttempt: true,
       ...(opts.blockResources === false ? {} : { rejectResourceTypes: SKIPPED }),
       ...(o.userAgent ? { userAgent: o.userAgent } : {}),
+      ...(view ? { viewport: { width: view.width, height: view.height, deviceScaleFactor: 1, isMobile: view.mobile === true, hasTouch: view.mobile === true } } : {}),
+      ...(script ? { addScriptTag: [{ content: script }], formats: ["content", "screenshot"], screenshotOptions: { type: "png", fullPage: false } } : {}),
     });
 
     let res: Response | null = null;
     for (const path of PATHS) {
       try {
-        res = await call(`${base}/accounts/${encodeURIComponent(o.accountId)}/${path}/content?cacheTTL=0`, {
+        res = await call(`${base}/accounts/${encodeURIComponent(o.accountId)}/${path}/${script ? "snapshot" : "content"}?cacheTTL=0`, {
           method: "POST",
           headers: { Authorization: `Bearer ${o.apiToken}`, "Content-Type": "application/json" },
           body,
@@ -116,7 +124,9 @@ export function cloudflareRenderer(o: CloudflareRendererOptions): Renderer {
 
     let json: ContentReply;
     try { json = (await res.json()) as ContentReply; } catch { throw new BrowserError("navigation_failed", "the answer could not be read"); }
-    if (!res.ok || json.success !== true || typeof json.result !== "string") {
+    const both = script ? json.result as { content?: unknown; screenshot?: unknown } | null | undefined : undefined;
+    const html = script ? both?.content : json.result;
+    if (!res.ok || json.success !== true || typeof html !== "string") {
       const msg = json.errors?.map((e) => e.message ?? "").join(" ").toLowerCase() ?? "";
       throw new BrowserError(/timeout|timed out/.test(msg) ? "timeout" : "navigation_failed", "the page could not be rendered");
     }
@@ -129,7 +139,8 @@ export function cloudflareRenderer(o: CloudflareRendererOptions): Renderer {
     }
     const status = typeof json.meta?.status === "number" && json.meta.status >= 100 && json.meta.status < 600 ? json.meta.status : 200;
     const title = typeof json.meta?.title === "string" ? json.meta.title : "";
-    return { html: json.result.slice(0, HTML_MAX_CHARS), finalUrl, title, status };
+    const png = typeof both?.screenshot === "string" && both.screenshot ? Uint8Array.from(Buffer.from(both.screenshot.replace(/^data:[^,]*,/, ""), "base64")) : undefined;
+    return { html: html.slice(0, HTML_MAX_CHARS), finalUrl, title, status, ...(png ? { png } : {}) };
   };
 }
 

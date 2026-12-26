@@ -101,6 +101,7 @@ Plain settings are in `vars` (a few are blank for you to fill in); **secrets are
 | `CONNECTOR_TOKEN_KEY` | The VPS's value (32 bytes, base64). It opens the stored GitHub sign-in tokens. |
 | `CLOUDFLARE_API_TOKEN` | An API token with **Browser Rendering - Edit**. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Only with `CODE_GITHUB_OAUTH=true`. |
+| `BRAVE_SEARCH_KEY`, `STACKEXCHANGE_KEY` | Optional: a job's web search (`docs/web-search.md`). Without them it has the free sources only. `WEB_SEARXNG_URL`, a plain var, goes over too. |
 
 `vars` to fill in: `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_ID`, `CLOUDFLARE_ACCOUNT_ID`, and `PUBLIC_ORIGIN` (the VPS's own address: the Worker's calls back go there). `ADVANCE_TURNS` (2) and `PERSON_WAIT` (`7 days`) are tunable. `RUNTIME=worker` is set for you.
 
@@ -174,7 +175,7 @@ None of it changes what the VPS does. The tests of the VPS side are the old test
 * **`safeFetch` seam** (`tulmi/src/web/safeFetch.ts`). Everything that fetches a stranger's address (the page reader, the search sources, the resource finder) goes through a function the runtime installs. The VPS installs `egressFetch` (resolves the name inside the connection and refuses a private answer); the Worker installs `workerSafeFetch` (`web/workerSafeFetch.ts`): https only, ports 443 and 8443, no `user:pass@`, no address written as an IP, no `localhost` / `.internal` / `.local` and similar names, redirects walked by hand (at most 3, each hop checked), the same size caps and timeouts. With nothing installed the seam **fails closed**.
   **What it does not do, and why that is acceptable:** a public name that resolves to a private address (DNS rebinding) is not caught by the Worker's guard. A Worker's `fetch()` leaves from Cloudflare's network, which has no route to our private addresses (a Worker reaches a private network only through Workers VPC or a Tunnel binding, which this Worker does not have), and it cannot fetch a raw IP ([known issues](https://developers.cloudflare.com/workers/platform/known-issues/#fetch-to-ip-addresses)). That is **relied on, not tested here**, and the Worker holds no credential that a fetched page could be tricked into carrying.
 * **The GitHub App JWT.** GitHub gives the key as PKCS#1 (`BEGIN RSA PRIVATE KEY`). Node's `createPrivateKey` reads that; WebCrypto and jose's `importPKCS8` do not. The Worker mode (`GithubApp` option `keyMode: "webcrypto"`) rewraps PKCS#1 as PKCS#8 (a fixed ASN.1 header around the same bytes, `tulmi/src/code/appKey.ts`) and signs with jose `importPKCS8`; a key that is already PKCS#8 passes through. The VPS path is unchanged. Both are tested.
-* **`cloudflareRenderer`** (`web/browser/cloudflare.ts`). `getRenderer()` returns it for `WEB_BROWSER=cloudflare` (the VPS can use it too). It POSTs to `https://api.cloudflare.com/client/v4/accounts/<id>/browser-run/content` with the API token and gets the rendered HTML back, then the reader's own extractor and safety rules run on that, as for the VPS's Chrome. The address is judged before it is sent and the page's final address (`meta.finalUrl`) afterwards.
+* **`cloudflareRenderer`** (`web/browser/cloudflare.ts`). `getRenderer()` returns it for `WEB_BROWSER=cloudflare` (the VPS can use it too). It POSTs to `https://api.cloudflare.com/client/v4/accounts/<id>/browser-run/content` with the API token and gets the rendered HTML back, then the reader's own extractor and safety rules run on that, as for the VPS's Chrome. The address is judged before it is sent and the page's final address (`meta.finalUrl`) afterwards. With a `script` of ours it asks `/snapshot` instead, which runs the script in the page (`addScriptTag`) and hands back both the HTML and a picture; the script leaves its answer in the page.
 * **Config** reads `process.env`, which the Worker fills from `env` (`jobs/src/env.ts` does it itself on every entry, and sets `RUNTIME=worker`). With `RUNTIME=worker` the settings only the VPS needs (speech keys, etc.) are not asked for. `dotenv` is aliased to an empty shim in `wrangler.jsonc`.
 * **Approvals across processes.** An approval used to live in the VPS's memory. The plan phase now keeps the approval record in the job's state (`Waiting.approval.bound`) and the next advance restores it (`approvals.ts` `peek` / `restore`), so a person's yes reaches a loop running in another process.
 * **Import graph.** The Worker imports only what it needs: the bundle has no undici, no `node:dns` / `node:net`, no Groq or MCP SDK. Types and a few functions the Worker needs were moved to neutral files (`connectors/egressTypes.ts`, `connectors/state.ts`, `pipeline/openrouter.ts`, `pipeline/script.ts`, `web/browser/types.ts`) and re-exported from where they were.
@@ -268,6 +269,7 @@ Found while building the preview and the screenshots (section 11):
 * A real **Supabase from a Worker** (the same PostgREST calls, now from Cloudflare's network), and two real runners racing for one job's claim.
 * A **GitHub App JWT signed on Cloudflare** with your actual key file, and GitHub accepting it.
 * **Browser Rendering's `/content`** with a real API token, including which of the two paths your account answers.
+* **Browser Rendering's `/snapshot`** with a real token: our script running in the page before the HTML and the picture are taken, as its guide says, and a preview page with a strict content policy, which may refuse the script.
 * The memory use of a brain build of a real, large repo (section 2).
 * That Cloudflare cannot reach the VPS's private network from a Worker (section 6): documented behaviour that is relied on.
 * The real model's behaviour is as unproven as it is in local mode (`docs/code-agent.md` section 10).
@@ -440,6 +442,18 @@ The address is made of a token: `jobId (16 bytes) · nonce (6 random bytes) · e
 
 ### Switching it on
 
+**The short way (cookie mode).** With a domain in the same Cloudflare account that is neither the app's nor the API's, on the server:
+
+```
+./deploy/set-env.sh PREVIEW_HOST=preview.<that domain> && ./deploy/cloudflare.sh
+```
+
+`cloudflare.sh` hands the Worker `PREVIEW_HOST`, `PREVIEW_DOMAIN`, `PREVIEW_PARENT_ORIGINS`, `ARTIFACTS`, `ARTIFACT_SHOT_VIEWER_URL`, `CODE_SCREENS`,
+`CODE_DESIGN_CHECK` and `CODE_PROJECT_MAP_FILES` from the server's env file (what is not there keeps the value in `jobs/wrangler.jsonc`), and makes the host
+or the route. With no preview the real screens, the design round and the look at each language (`docs/localize.md` section 5) are all skipped.
+
+By hand:
+
 1. Pick a **registrable domain of its own** for previews (not a subdomain of the app's or the API's) and add it to Cloudflare as a zone.
 2. Wildcard mode: add the proxied wildcard record (`AAAA * 100::`) and the route `*.<domain>/*` for the zone in `jobs/wrangler.jsonc` (`routes`), set `PREVIEW_DOMAIN`. Cookie mode: a Custom Domain on `preview.<domain>`, set `PREVIEW_HOST`.
 3. `PREVIEW_PARENT_ORIGINS` is the app's origin(s). `ARTIFACTS=true` and `ARTIFACT_SHOT_VIEWER_URL` (the second viewer, `viewer/docs/artifact-viewer.md` section 14) for the design round; `WEB_BROWSER=cloudflare` for the shots.
@@ -455,7 +469,10 @@ A job that changed what people see keeps real screenshots of it, which show in i
 - the checks passed;
 - the job was not built from a design (that has its own round);
 - a staged file is one people see (a component, a page, a template or a stylesheet);
-- the project is a web app with a dev script.
+- the project is a web app with a dev script;
+- previews are set up (section 11).
+
+A job that put the app into other languages has it whatever files it changed.
 
 **How it runs** (`tulmi/src/code/agent/screens.ts`), stage by stage, each stage saved:
 1. Open the runner with the staged edits laid.
@@ -463,6 +480,7 @@ A job that changed what people see keeps real screenshots of it, which show in i
 3. Wait for it to answer.
 4. Shoot the changed page with Browser Rendering, at phone and computer sizes (phone only for a phone-first app).
 5. **The floor**: read the same page through Browser Rendering's content endpoint (`web/browser/cloudflare.ts`, the `read` dep) and check the things a page needs whatever its design says — `docs/code-agent.md` section 4e. Free, no model, and silent when the page can't be read.
+6. **Each language**, for a job that put the app into others: its words in the running pages, measured at both sizes (the `inPage` dep, `/snapshot`), and a picture of it — `docs/localize.md` section 5.
 
 No model is asked, and the round never holds the commit. When it can't run, the report says why in one sentence ("No real screens: ...").
 

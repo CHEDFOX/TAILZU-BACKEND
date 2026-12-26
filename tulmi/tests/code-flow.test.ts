@@ -1,13 +1,17 @@
 process.env.OPENROUTER_API_KEY ??= "k";
 process.env.OPENAI_API_KEY ??= "k";
 process.env.GROQ_API_KEY ??= "k";
+process.env.DEV_SKIP_AUTH ??= "true";
 process.env.NODE_ENV = "test";
 import Fastify, { type FastifyInstance } from "fastify";
 import { describe, expect, it, vi } from "vitest";
 import { MemoryThreadStore } from "../src/code/chat/threads.js";
 import { gateOf, visionOf } from "../src/code/flow/gate.js";
 import { keepPlan, openingPlan, planTask, type ProjectPlan } from "../src/code/flow/plan.js";
+import { isLocalizing } from "../src/code/localize/brief.js";
+import { budgetFor, localizePlan, lookFor } from "../src/code/flow/localizePlan.js";
 import { approvedNote, jobNote, replyLanguage, triage } from "../src/code/flow/triage.js";
+import type { StoredText } from "../src/code/project/types.js";
 import { fakeCall } from "./work-fixtures.js";
 
 // THE XODE FLOW (src/code/flow, routes/bots/botsXode.ts): read and hear the direction first, agree a plan, approve it, and judge every
@@ -75,6 +79,37 @@ describe("the plan", () => {
   });
 });
 
+describe("what a localize job may spend", () => {
+  const seen = lookFor([{ path: "locales/en.json", size: 200_000 }, { path: "locales/fr.json", size: 150_000 }], []);
+  it("grows with the words and the languages, counts what is there already, and has a ceiling", () => {
+    const [fr, hi, both] = [["fr"], ["hi"], ["fr", "hi"]].map((t) => budgetFor(seen, t, 3000));
+    expect(fr!).toBeGreaterThan(3000);
+    expect(hi!).toBeGreaterThan(fr!);
+    expect(both!).toBeGreaterThan(hi!);
+    expect(budgetFor(lookFor([{ path: "locales/en.json", size: 9_000_000 }], []), ["es", "fr", "hi", "de"], 3000)).toBe(300_000);
+  });
+  it("is told of before the yes when it is a big one", () => {
+    const say = (languages: string[]) => (localizePlan(PLAN, { languages, rest: "" }, seen) as { say: string }).say;
+    expect(say(["hi", "es", "de", "it"])).toContain("This is a big one");
+    expect(say(["fr"])).not.toContain("big one");
+  });
+});
+
+describe("a localize plan beside work that is under way", () => {
+  it("goes in one step when the plan has no room for its own", () => {
+    const steps = Array.from({ length: 8 }, (_x, i) => `Step ${i + 1}`);
+    const r = localizePlan({ ...PLAN, steps }, { languages: ["es"], rest: "informal" }, null, { during: true, now: 2 }) as { plan: ProjectPlan };
+    expect(r.plan.steps).toHaveLength(8);
+    expect(r.plan.steps[7]).toBe("Step 8. Then: Localize into Spanish: informal");
+  });
+  it("keeps every word of a long ask", () => {
+    const rest = "keep the tone of our letters to parents ".repeat(12).trim();
+    const r = localizePlan(PLAN, { languages: ["es"], rest }, null) as { plan: ProjectPlan };
+    expect(r.plan.goal).toBe("Localize into Spanish");
+    expect(planTask(r.plan)).toContain(rest);
+  });
+});
+
 describe("judging a message sent during the work", () => {
   it("answers in the message's own language, naming one only when the message is in it", () => {
     expect(replyLanguage("this is what apple said")).toBe("English");
@@ -128,9 +163,9 @@ describe("judging a message sent during the work", () => {
 
 // ------------------------------------------------------------------ the routes, end to end, over stand-ins for the routes they build on
 
-interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; task: string; planFirst: unknown; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[] }
+interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; budgetPaise?: number; task: string; planFirst: unknown; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[] }
 
-async function rig(): Promise<Rig> {
+async function rig(brain?: { paths: string[]; texts: StoredText[] }): Promise<Rig> {
   const app = Fastify();
   const f = fakeCall();
   const threads = new MemoryThreadStore();
@@ -140,7 +175,7 @@ async function rig(): Promise<Rig> {
   app.get(`/v1/code/projects/:id/book`, async (_q, reply) => (r.brain.status === "ready" ? { book: { version: 1, project: "school-site", commit: "c", builtAt: 1, facts: [], gaps: [], questions: [] } } : reply.code(409).send({ code: "brain_not_ready" })));
   app.post(`/v1/code/projects/:id/book`, async (q) => { r.brain.owner = { ...(r.brain.owner ?? {}), ...((q.body as { answers: Record<string, unknown> }).answers), at: 1 }; return { ok: true }; });
   app.post(`/v1/code/projects/:id/branches`, async () => ({ branch: "x0/results-page" }));
-  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown }; r.jobs.push({ id: JOB, task: b.task, planFirst: b.planFirst, messages: [], state: "running" }); return { job: { id: JOB } }; });
+  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown; budgetPaise?: number }; r.jobs.push({ id: JOB, task: b.task, ...(b.budgetPaise !== undefined ? { budgetPaise: b.budgetPaise } : {}), planFirst: b.planFirst, messages: [], state: "running" }); return { job: { id: JOB } }; });
   app.get(`/v1/code/jobs/:id`, async () => ({ job: { id: JOB, projectId: PROJECT, branch: "x0/results-page", task: r.jobs[0]?.task ?? "", state: r.jobs[0]?.state ?? "running" }, agent: { phase: "work" } }));
   app.post(`/v1/code/jobs/:id/message`, async (q) => { r.jobs[0]!.messages.push((q.body as { text: string }).text); return { ok: true }; });
   app.post("/v1/ask", async (q) => {
@@ -149,7 +184,7 @@ async function rig(): Promise<Rig> {
     return b.attachments ? { result: { text: "A screenshot of an App Store review: Guideline 4, sign in with Apple." } } : { result: { text: "Here's a mockup.", artifacts: [{ id: "art-1" }] } };
   });
   app.post(`/v1/artifacts/:id/build`, async (q) => { r.builds.push((q.params as { id: string }).id); r.jobs.push({ id: JOB, task: "build the design", planFirst: undefined, messages: [], state: "running" }); return { job: { id: JOB, branch: "x0/design" } }; });
-  registerXodeFlowRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, bots: null, code: { store: { getProject: async () => ({ id: PROJECT, fullName: "aanya/school-site" }) } } as never, jobs: null, connectors: null, media: null, artifacts: null }, {
+  registerXodeFlowRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, bots: null, code: { store: { getProject: async () => ({ id: PROJECT, fullName: "aanya/school-site" }) }, ...(brain ? { brain: { open: async () => ({ paths: async () => brain.paths, texts: async () => brain.texts }) } } : {}) } as never, jobs: null, connectors: null, media: null, artifacts: null }, {
     call: f.call, threads, now: () => 1_000,
     answer: async (a) => ({ text: a.text.includes("long") ? "About an hour of work." : "Sure, I can do that.", next: [] }),
   });
@@ -250,6 +285,63 @@ describe("the flow's routes", () => {
     s.jobs[0]!.state = "done";
     expect((await post(s.app, `${F}/work`, { thread: THREAD, text: "hi" })).status).toBe(409);
     expect((await get(s.app, `${F}/plan?thread=${THREAD}`)).body).toMatchObject({ plan: { status: "done" } });
+  });
+
+  const opened = async (brain?: { paths: string[]; texts: StoredText[] }) => {
+    const s = await rig(brain);
+    Object.assign(s.brain, { status: "ready", pct: 100, owner: { vision: "v", at: 1 } });
+    s.f.on("flow.plan.open", { state: "A school site.", direction: "Results on phones.", suggested: false, goal: "Add a menu", steps: ["Make the menu", "Test it"] });
+    await get(s.app, `${F}/plan?thread=${THREAD}`);
+    return s;
+  };
+  const jsx = (path: string, n: number): StoredText[] => Array.from({ length: n }, (_x, i) => ({ path, line: i + 1, text: `Words on the screen ${i}`, kind: "jsx" }));
+
+  it("/localize makes the plan itself, from what the project has, with no model; one yes starts it", async () => {
+    const s = await opened({ paths: ["src/locales/en.json", "src/locales/fr.json", "src/App.tsx"], texts: jsx("src/App.tsx", 34) });
+    const calls = s.f.calls.length;
+    const r = await post(s.app, `${F}/say`, { thread: THREAD, text: "/localize Hindi, ar: only the settings screen, informal" });
+    expect(r.body).toMatchObject({ changed: true, plan: { v: 2, status: "proposed", state: "A school site.", goal: "Localize into Hindi and Arabic: only the settings screen, informal" } });
+    expect(r.body.plan.steps).toEqual([
+      "Move the words still written in the code into src/locales/en.json, as far as this covers them (about 30, in 1 file)",
+      "Look up how apps like this one are worded in Hindi and Arabic, region by region, and keep the chosen words in the project",
+      "Translate everything missing into Hindi and Arabic, by where each text stands, with every placeholder, plural and tag checked",
+      "Let buttons, tabs and the rest grow with their words, and see every language in the running app where it can be run",
+      "Add Hindi and Arabic to the languages people can choose, laid out right to left for Arabic",
+      "Run the project's checks and mend what this broke",
+    ]);
+    expect(r.body.answer).toContain("src/locales/en.json, and has French already");
+    expect(s.f.calls).toHaveLength(calls);
+    expect(s.jobs).toHaveLength(0);
+    expect((await s.threads.get(ME, PROJECT, THREAD))!.history.at(-1)!.q).toContain("/localize");
+    await post(s.app, `${F}/approve`, { thread: THREAD, v: 2 });
+    expect(isLocalizing(s.jobs[0]!.task)).toBe(true);
+    expect(s.jobs[0]!.task).toContain("informal");
+    // One yes is for all of it: the job may spend what its size needs, and any other job what jobs do.
+    expect(s.jobs[0]!.budgetPaise).toBeGreaterThan(3000);
+    const plain = await opened();
+    await post(plain.app, `${F}/approve`, { thread: THREAD, v: 1 });
+    expect(plain.jobs[0]!.budgetPaise).toBeUndefined();
+  });
+  it("/localize alone brings what is there up to date, or asks which languages, and an ordinary message is not taken for it", async () => {
+    const s = await opened({ paths: ["src/locales/en.json", "src/locales/fr.json"], texts: [] });
+    expect((await post(s.app, `${F}/say`, { thread: THREAD, text: "/localize" })).body.plan).toMatchObject({ goal: "Bring every translation up to date: French" });
+    const none = await opened({ paths: ["src/App.tsx"], texts: jsx("src/App.tsx", 3) });
+    expect((await post(none.app, `${F}/say`, { thread: THREAD, text: "/localize" })).body).toMatchObject({ changed: false, plan: { v: 1 }, answer: expect.stringContaining("Which languages?") as string });
+    expect((await post(none.app, `${F}/say`, { thread: THREAD, text: "/localise es" })).body.plan.steps[0]).toBe("Set up translations the usual way for this project, and move the words people see out of the code into it (3, in 1 file)");
+    none.f.on("flow.plan.keep", { kind: "same" });
+    expect((await post(none.app, `${F}/say`, { thread: THREAD, text: "/localized what?" })).body.answer).toBe("Sure, I can do that.");
+  });
+  it("/localize while the work goes on adds to its plan, waits for the yes, and tells the same job", async () => {
+    const s = await opened();
+    await post(s.app, `${F}/approve`, { thread: THREAD, v: 1 });
+    const r = await post(s.app, `${F}/work`, { thread: THREAD, text: "/localize es" });
+    expect(r.body).toMatchObject({ kind: "change", plan: { v: 2, status: "proposed", jobId: JOB, goal: "Add a menu. Then: Localize into Spanish" } });
+    expect(r.body.plan.steps.slice(0, 3)).toEqual(["Make the menu", "Test it", "Find where the app keeps its words, and move any still written in the code there"]);
+    expect(s.jobs[0]!.messages).toHaveLength(0);
+    await post(s.app, `${F}/approve`, { thread: THREAD, v: 2 });
+    expect(s.jobs).toHaveLength(1);
+    expect(isLocalizing(s.jobs[0]!.messages.at(-1)!)).toBe(true);
+    expect((await post(s.app, `${F}/work`, { thread: THREAD, text: "/localize" })).body).toMatchObject({ kind: "question" });
   });
 
   it("someone else's request gets nothing", async () => {
