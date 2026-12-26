@@ -4,7 +4,7 @@
  *
  *   THE BOT       a soft toy on nothing, a loop for each thing it does. Xobe, in one of eight colours (tulmi/faces/call, made ahead by
  *                 scripts/call3d.ts); and once in a while, for a person who has made a Wall bot, that bot (wall/portrait.ts callPortraitOf,
- *                 made by the server when it has a moment). It is still Xobe talking: only who is seen changes.
+ *                 made by the server when it has a moment). It is still X0 talking, and X0 at the top: only who is seen changes.
  *   THE BACKDROP  a room, shipped (tulmi/faces/backdrops).
  *
  *   CALL_COLOURS          Xobe's colours: his skin, his knobs, his jumper and its two bands
@@ -40,9 +40,8 @@ export const callPictureName = (colour: CallColourName, what: CallPicture): stri
 export const callPictures = (colour: CallColourName): Record<CallPicture, string> => (
   Object.fromEntries(["rest", ...CALL_LOOPS].map((w) => [w, `${base()}/faces/call/${callPictureName(colour, w as CallPicture)}?v=${CALL_V}`])) as Record<CallPicture, string>);
 
-/** One call: whose pictures (a colour of Xobe's, or "own": the person's Wall bot), what stands at the top of the call, the backdrop's name and picture, and each loop's. */
-export type CallLook = Record<CallPicture, string> & { who: CallColourName | "own"; name: string; room: BackdropName; back: string };
-export interface OwnBot { handle: string; look: unknown }
+/** One call: whose pictures (a colour of Xobe's, or "own": the person's Wall bot), the backdrop's name and picture, and each loop's. */
+export type CallLook = Record<CallPicture, string> & { who: CallColourName | "own"; room: BackdropName; back: string };
 
 /** How rarely a person's own Wall bot is the one on the call, once its pictures are there. */
 export const OWN_CHANCE = 1 / 8;
@@ -51,23 +50,23 @@ const seen = new Map<string, Pick<CallLook, "who" | "room">>();
 
 const from = <T>(list: readonly T[], random: () => number): T => list[Math.min(list.length - 1, Math.floor(random() * list.length))]!;
 
-function draw(not: Pick<CallLook, "who" | "room"> | undefined, own: { skin: string; handle: string; pics: Record<CallPicture, string> } | null, random: () => number): CallLook {
+function draw(not: Pick<CallLook, "who" | "room"> | undefined, own: { skin: string; pics: Record<CallPicture, string> } | null, random: () => number): CallLook {
   const mine = own && not?.who !== "own" && random() < OWN_CHANCE ? own : null;
   const colour = from(CALL_COLOUR_NAMES.filter((n) => n !== not?.who), random);
   const skin = mine?.skin ?? CALL_COLOURS[colour].skin;
   const rooms = suits(skin).filter((r) => r !== not?.room);
   // Every colour has rooms that suit it (tests); a new one that had none still gets a room, the one furthest from it.
   const room = rooms.length ? from(rooms, random) : [...BACKDROP_NAMES].sort((a, b) => apart(skin, BACKDROPS[b].ground) - apart(skin, BACKDROPS[a].ground))[0]!;
-  return { ...(mine?.pics ?? callPictures(colour)), who: mine ? "own" : colour, name: mine ? `Xobe as @${mine.handle}` : "Xobe", room, back: backdropUrl(room, "tall") };
+  return { ...(mine?.pics ?? callPictures(colour)), who: mine ? "own" : colour, room, back: backdropUrl(room, "tall") };
 }
 
 /**
  * Two calls for a screen that has just been opened: the one to show, and one for a second call made on the same screen.
- * `own`: the person's Wall bot, if they have made one. Its pictures for a call are asked for here, and are used when they are there.
+ * `own`: the look of the person's Wall bot, if they have made one. Its pictures for a call are asked for here, and are used when they are there.
  */
-export function pickCall(userId: string, own?: OwnBot, random: () => number = Math.random): [CallLook, CallLook] {
-  const pics = own ? callPortraitOf(own.look, userId || undefined) as Record<CallPicture, string> | null : null;
-  const mine = own && pics ? { skin: toyHex(own.look), handle: own.handle, pics } : null;
+export function pickCall(userId: string, own?: unknown, random: () => number = Math.random): [CallLook, CallLook] {
+  const pics = own ? callPortraitOf(own, userId || undefined) as Record<CallPicture, string> | null : null;
+  const mine = pics ? { skin: toyHex(own), pics } : null;
   const now = draw(seen.get(userId), mine, random);
   seen.delete(userId);
   seen.set(userId, { who: now.who, room: now.room });

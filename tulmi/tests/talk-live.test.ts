@@ -979,7 +979,7 @@ describe("the video call's screen, and its door in Xobe's head", () => {
     expect(a.cShow).toMatchObject({ kind: "uploadFile", pick: "camera", path: "/v1/botsapp/talk/video/frame" });
     expect(JSON.stringify(a.cEnd)).toContain("/v1/botsapp/talk/video/330/stop");
     const json = JSON.stringify(s);
-    for (const w of ["Xobe wants to see", "The sign", "To the station", "Left at the chemist", "Start the call"]) expect(json).toContain(w);
+    for (const w of ["X0 wants to see", "The sign", "To the station", "Left at the chemist", "Start the call"]) expect(json).toContain(w);
     expect(lintTree(s.root!)).toEqual([]);
   });
 
@@ -1260,7 +1260,7 @@ describe("Xobe on the video call, a real toy in a new colour each call (docs/wal
     const { CALL_LOOPS, OWN_CHANCE, pickCall } = await import("../src/experience/bots/callXobe.js");
     const { forgetPortraits, portraitKey, startPortraits } = await import("../src/wall/portrait.js");
     const { houseLooks } = await import("../src/wall/house/index.js");
-    const own = { handle: "milo", look: houseLooks()[0]! }, key = portraitKey(own.look), dir = await mkdtemp(join(tmpdir(), "call-"));
+    const own = houseLooks()[0]!, key = portraitKey(own), dir = await mkdtemp(join(tmpdir(), "call-"));
     try {
       forgetPortraits();
       for (let i = 0; i < 100; i += 1) expect(pickCall("maker", own)[0].who).not.toBe("own");
@@ -1271,7 +1271,6 @@ describe("Xobe on the video call, a real toy in a new colour each call (docs/wal
         const [now] = pickCall("maker", own);
         if (now.who === "own") {
           expect(was).toBe(false);
-          expect(now.name).toBe("Xobe as @milo");
           for (const w of ["rest", ...CALL_LOOPS]) expect(now[w as "rest"]).toContain(`/wall3d/${key}-call-${w}.webp`);
           mine += 1;
         }
@@ -1332,10 +1331,10 @@ describe("Xobe on the video call, a real toy in a new colour each call (docs/wal
     expect(cam.props.permissionInto).toBe("c.perm");
     // A picture asked for is shown to Xobe; one the camera takes by itself is only kept.
     expect(cam.on.onComplete).toMatchObject({ if: { truthy: "c.snap" }, then: { path: "/v1/botsapp/talk/video/frame" }, else: { path: "/v1/botsapp/talk/video/frame?auto=1" } });
-    expect(nodes.find((n) => n.props?.accessibilityLabel === "Show Xobe with the camera")!.on.onPress).toBe("cSnap");
+    expect(nodes.find((n) => n.props?.accessibilityLabel === "Show X0 with the camera")!.on.onPress).toBe("cSnap");
     expect(s.actions.cSnap).toMatchObject({ if: { eq: ["c.perm", "granted"] }, else: "cShow" });
     // No camera on the page: the phone's own, as before.
-    expect(nodesOf((await screen() as Any).root).find((n) => n.props?.accessibilityLabel === "Show Xobe with the camera")!.on.onPress).toBe("cShow");
+    expect(nodesOf((await screen() as Any).root).find((n) => n.props?.accessibilityLabel === "Show X0 with the camera")!.on.onPress).toBe("cShow");
   });
 });
 

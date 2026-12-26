@@ -112,8 +112,8 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
 * **Show uses the camera already on the page** where the build has one (`cSnap`). It used to open the phone's own camera over the call; on Android
   that puts the app in the background, where a live call is parked.
 
-**Now and then, their own bot.** For a person who has made a Wall bot, about one call in eight (`OWN_CHANCE`, never two running) is with that bot:
-"Xobe as @milo" at the top. It is still Xobe talking, with the same voice and the same memory; only who is seen changes. Its loops
+**Now and then, their own bot.** For a person who has made a Wall bot, about one call in eight (`OWN_CHANCE`, never two running) is with that bot.
+The top still says X0, and it is still X0 talking, with the same voice and the same memory; only who is seen changes. Its loops
 (`CALL_STRIPS` in `portraitMoves.ts`, about forty pictures) are made by the server's queue the first time they open the call page, behind every still picture and every
 signature move that is waiting, and it is never drawn before they are all there. That is some tens of minutes of half the server's cores for each look, once.
 
