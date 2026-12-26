@@ -114,7 +114,7 @@ export const LINGO_LESSON_TOOL = {
     type: "object", additionalProperties: false,
     properties: {
       language: { type: "string", maxLength: 40, description: "the language to learn, by its English name; leave it out for the one they are on" },
-      speaks: { type: "string", maxLength: 40, description: "the language they already speak, when you know it" },
+      speaks: { type: "string", maxLength: 40, description: "the language to teach it in, only when they said it: the card asks them otherwise" },
     },
   },
 };
@@ -127,7 +127,7 @@ export async function runLingoLesson(port: LingoWords, userId: string, args: Rec
   const target = named(args["language"]), from = named(args["speaks"]);
   if (target === null) return { content: "That is not a language Babbl teaches by that name. Ask which one they mean, or call this without one to let them pick.", ok: false };
   const r = await port.lesson(userId, { ...(target ? { target: target.tag } : {}), ...(from ? { from: from.tag } : {}) }, now);
-  const what = r.card.k === "lesson" ? "opens their next lesson" : r.card.k === "learn" ? `starts ${r.card.name}; nothing has been started yet` : "lets them pick a language";
+  const what = r.card.k === "lesson" ? "opens their next lesson, and lets them change what it is taught in" : r.card.k === "learn" ? (r.card.from ? `starts ${r.card.name}; nothing has been started yet` : `asks what to teach ${r.card.name} in, then starts it`) : "lets them pick a language";
   return { content: `The card is under your answer: it ${what}. Say so in one short line and stop.`, ok: true, link: r.link };
 }
 

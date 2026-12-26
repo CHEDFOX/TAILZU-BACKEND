@@ -21,9 +21,13 @@ export interface LessonCard {
   /** Where they are on the path, and what the unit lets them do. */
   at?: number; of?: number; goal?: string;
   due: number; words: number;
+  /** What it is taught in, to go on in or change; `to`: the one they just asked for instead. */
+  from?: string; fromName?: string; to?: Tongue;
 }
-/** Babbl: a language not started yet. Opens the one question a course begins with, and then the first lesson. */
-export interface LearnCard { k: "learn"; target: string; name: string; from?: string; fromName?: string }
+/** A language by its tag and its own name. */
+export interface Tongue { tag: string; name: string }
+/** Babbl: a language not started yet. Asks what to teach it in (`in`, likeliest first) unless they said (`from`), then what it is for. */
+export interface LearnCard { k: "learn"; target: string; name: string; from?: string; fromName?: string; in?: Tongue[] }
 /** Babbl: no language named and none started. Opens the picker. */
 export interface PickCard { k: "pick" }
 /** Babbl: how something is said. `kept`: it is in their words and comes back in practice. */
@@ -87,13 +91,20 @@ export function cardOf(url: unknown): BotCard | null {
   }
   const target = words(o.target, 16), name = words(o.name, 60);
   if (!TAG.test(target) || !name) return null;
+  const from = words(o.from, 16), fromName = words(o.fromName, 60);
+  const taught = TAG.test(from) && fromName ? { from, fromName } : {};
+  const tongue = (v: unknown): Tongue | null => {
+    const t = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, tag = words(t.tag, 16), n = words(t.name, 60);
+    return TAG.test(tag) && n ? { tag, name: n } : null;
+  };
   if (o.k === "lesson") {
+    const to = tongue(o.to);
     const goal = words(o.goal, 160), at = count(o.at), of = count(o.of);
-    return { k: "lesson", target, name, due: count(o.due), words: count(o.words), ...(goal && at && of ? { at, of, goal } : {}) };
+    return { k: "lesson", target, name, due: count(o.due), words: count(o.words), ...(goal && at && of ? { at, of, goal } : {}), ...taught, ...(to ? { to } : {}) };
   }
   if (o.k === "learn") {
-    const from = words(o.from, 16), fromName = words(o.fromName, 60);
-    return { k: "learn", target, name, ...(TAG.test(from) && fromName ? { from, fromName } : {}) };
+    const of = (Array.isArray(o.in) ? o.in : []).map(tongue).filter((t): t is Tongue => !!t).slice(0, 3);
+    return { k: "learn", target, name, ...taught, ...(of.length ? { in: of } : {}) };
   }
   if (o.k === "said") {
     const say = words(o.say, 200), means = words(o.means, 200), note = words(o.note, 200);

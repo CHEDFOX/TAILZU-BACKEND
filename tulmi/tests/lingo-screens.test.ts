@@ -26,6 +26,8 @@ import type { Exercise } from "../src/lingo/session.js";
 import { EXERCISE_KINDS, type ExerciseKind } from "../src/lingo/types.js";
 
 const live = sampleLive();
+/** The page after "What should it be taught in?": it is never opened without that answer. */
+const whyCtx = (client: "phone" | "desktop" = "phone") => ctxFor(SCREENS.lingoWhy, client, live, { params: { target: "es", name: "Español", from: "en", fromName: "English" } });
 const ctx = (client: "phone" | "desktop" = "phone") => ctxFor(SCREENS.lingo, client, live);
 /** A build that draws the living bot and plays the catalog's moments; the plain `ctx` above is one that draws neither. */
 const ALIVE = new Set(["BotsKit", "BotsMotion", "BotBuddy", "BotMoments"]);
@@ -68,7 +70,10 @@ describe("every tree the kit would draw", () => {
       expect(clean(territory(livelyCtx(client), { courses: [course()] })), `${client} alive`).toEqual([]);
       expect(clean(picker(c, { from: "en", fromName: "English", suggested: [{ tag: "es", name: "Español", en: "Spanish" }], languages: [{ tag: "ta", name: "தமிழ்", en: "Tamil" }] })), client).toEqual([]);
       expect(clean(leaving(c, "es", "Español")), client).toEqual([]);
-      expect(clean(whyScreen(c, "es", "Español")), `${client} why`).toEqual([]);
+      expect(clean(whyScreen(whyCtx(client), "es", "Español")), `${client} why`).toEqual([]);
+      expect(clean(whyScreen(c, "es", "Español")), `${client} why, not asked`).toEqual([]);
+      const taught = ctxFor(SCREENS.lingoAdd, client, live, { params: { pick: "from", target: "es", name: "Español" } });
+      for (const on of [null, { from: "en", fromName: "English" }]) expect(clean(picker(taught, { from: null, fromName: null, suggested: [{ tag: "hi", name: "हिन्दी", en: "Hindi" }], languages: [], course: on })), `${client} taught in`).toEqual([]);
       // EVERY kind, from the list itself and not a copy of it: a kind added without a screen to draw it would
       // otherwise reach a person as a blank page, and the copy would go on passing.
       for (const k of EXERCISE_KINDS) {
@@ -251,7 +256,7 @@ describe("the new rungs draw with nodes every build already has", () => {
 
 describe("what the language is for", () => {
   it("asks once, as the language is added, and never makes them answer", () => {
-    const n = whyScreen(ctx(), "es", "Español");
+    const n = whyScreen(whyCtx(), "es", "Español");
     const s = json(n);
     expect(s).toContain("What's Español for?");
     // Seven reasons, none of them a country or a region, and the same seven for every language.
@@ -275,20 +280,23 @@ describe("what the language is for", () => {
     expect(s).toContain("/v1/lingo/course");
   });
 
-  it("is where picking a language goes, instead of straight into a set with nothing in it", () => {
+  it("picking a language always asks what to teach it in next, instead of going straight into a set with nothing in it", () => {
     const s = json(picker(ctx(), { from: "en", fromName: "English", suggested: [{ tag: "es", name: "Español", en: "Spanish" }], languages: [] }));
-    expect(s).toContain(SCREENS.lingoWhy);
+    expect(s).toContain('"pick":"from"');
+    expect(s).toContain('"target":"es"');
+    expect(s).not.toContain(SCREENS.lingoWhy);
     expect(s).not.toContain(SCREENS.lingoSet);
   });
 });
 
 describe("which language it is taught in", () => {
-  it("lets them pick the language they speak, instead of handing them English", () => {
+  it("never starts one without it: a page opened without the answer asks, and starts nothing", () => {
     // Every meaning in every exercise is written in this language. Deciding it for somebody because nobody asked is
     // the one assumption this app does not make.
     const n = whyScreen(ctxFor(SCREENS.lingoWhy, "phone", live, { params: { target: "es", name: "Español" } }), "es", "Español");
     const s = json(n);
-    expect(s).toContain("Taught in");
+    expect(s).toContain("taught in?");
+    expect(s).not.toContain("/v1/lingo/course");
     expect(s).toContain(SCREENS.lingoAdd);
     expect(s).toContain('"pick":"from"');
   });
@@ -303,11 +311,25 @@ describe("which language it is taught in", () => {
   it("asks the picker the other way round, and picking goes back with the answer", () => {
     const asking = ctxFor(SCREENS.lingoAdd, "phone", live, { params: { pick: "from", target: "es", name: "Español" } });
     const s = json(picker(asking, { from: null, fromName: null, suggested: [], languages: [{ tag: "hi", name: "हिन्दी", en: "Hindi" }] }));
-    expect(s).toContain("Which language do you speak?");
+    expect(s).toContain("What should Español be taught in?");
     // It must not start a course: it carries the answer back to the question that does.
     expect(s).toContain(SCREENS.lingoWhy);
     expect(s).toContain('"from":"hi"');
     expect(s).toContain('"target":"es"');
+    // Looking for it by name keeps the question: it used to turn into looking for a language to LEARN.
+    expect(s).toContain('"params":{"pick":"from","target":"es","name":"Español","q":"$state.q"}');
+  });
+
+  it("one they are already on: go on in what it is taught in, or change it there and then", () => {
+    const asking = ctxFor(SCREENS.lingoAdd, "phone", live, { params: { pick: "from", target: "es", name: "Español" } });
+    const s = json(picker(asking, { from: null, fromName: null, suggested: [], languages: [{ tag: "hi", name: "हिन्दी", en: "Hindi" }], course: { from: "en", fromName: "English" } }));
+    expect(s).toContain("Continue in English");
+    expect(s).toContain("/v1/lingo/course");
+    expect(s).toContain('"from":"hi"');
+    expect(s).not.toContain(SCREENS.lingoWhy);
+    const card = json(territory(ctx(), { courses: [course({ fromName: "English" })] }));
+    expect(card).toContain("Continue in English");
+    expect(card).toContain("Change from English");
   });
 });
 
@@ -335,8 +357,8 @@ describe("a course with nothing in it", () => {
    * first unit was the only screen the card would not open.
    */
   it("sends them to the lesson, which is what makes their first one", () => {
-    const s = json(territory(ctx(), { courses: [course({ progress: bare })] }));
-    expect(s).toContain("Start learning");
+    const s = json(territory(ctx(), { courses: [course({ progress: bare, fromName: "English" })] }));
+    expect(s).toContain("Start in English");
     expect(s).toContain(SCREENS.lingoSet);
     expect(s).toContain("no words yet");
     // "0% of what you've met" is a measurement of nothing, drawn as though it were a fact about them.
@@ -641,9 +663,9 @@ describe("the picker", () => {
     for (const w of ["Español", "Spanish", "தமிழ்", "Tamil", "中文", "Mandarin Chinese"]) expect(s, w).toContain(w);
   });
 
-  it("does not ask what they already speak: it says it", () => {
+  it("does not say what it will be taught in, because that is asked next, every time", () => {
     const s = json(picker(ctx(), { from: "en", fromName: "English", suggested: [], languages: [] }));
-    expect(s).toContain("Taught in English");
+    expect(s).not.toContain("Taught in");
   });
 
   it("says so plainly when a search finds nothing", () => {

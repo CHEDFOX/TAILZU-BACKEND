@@ -11,11 +11,12 @@ import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { ActionSpec } from "../../../../../../shared/types/sdui.js";
 import { cardOf, type BotCard, type GoCard } from "../../../../bots/cards.js";
 import {
-  type BotsCtx, botRoute, C, call, card, col, icon, meta, open, primaryButton, row, SCREENS, secondaryButton, seq, text, when,
+  type BotsCtx, botRoute, C, call, card, col, icon, meta, open, primaryButton, quietButton, row, SCREENS, secondaryButton, seq, text, when,
 } from "../../kit.js";
 import { said } from "../../said.js";
 import { verbatim } from "../../../verbatim.js";
 import { toast } from "../firstRun/parts.js";
+import { teachIn } from "./teachIn.js";
 import { canSpeak, playPill } from "./hear.js";
 
 const ACT = "/v1/widgets/act";
@@ -55,14 +56,21 @@ function one(ctx: BotsCtx, c: BotCard): Node {
         heading(c.name),
         ...(c.goal ? [text(`Unit ${c.at} of ${c.of}: ${c.goal}`, { size: 14, color: C.grey70, lineHeight: 19 })] : []),
         meta([c.due ? `${c.due} due` : "a new lesson", ...(c.words ? [`${c.words} word${c.words === 1 ? "" : "s"}`] : [])].join(" · "), { size: 13 }),
-        primaryButton(c.words ? "Continue" : "Start learning", open(SCREENS.lingoSet, { target: c.target })),
+        // Going on in what it is taught in, or another: the card asks, since the lesson itself never does (lingoPage.ts picker).
+        ...(c.to ? [primaryButton(`Change to ${c.to.name}`, teachIn(c.target, c.to))] : []),
+        (c.to ? secondaryButton : primaryButton)(c.fromName ? `${c.words ? "Continue" : "Start"} in ${c.fromName}` : c.words ? "Continue" : "Start learning", open(SCREENS.lingoSet, { target: c.target })),
+        ...(c.fromName && !c.to ? [secondaryButton(`Change from ${c.fromName}`, open(SCREENS.lingoAdd, { pick: "from", target: c.target, name: c.name }))] : []),
       ], { gap: 8 });
-    case "learn":
+    case "learn": {
+      const start = (tag: string, name: string): ActionSpec => open(SCREENS.lingoWhy, { target: c.target, name: c.name, from: tag, fromName: name });
+      const other = open(SCREENS.lingoAdd, { pick: "from", target: c.target, name: c.name });
       return card([
         heading(c.name),
-        meta(c.fromName ? `Taught in ${c.fromName}. A set at a time, and it picks up where you stop.` : "A set at a time, and it picks up where you stop.", { size: 13 }),
-        primaryButton("Start learning", open(SCREENS.lingoWhy, { target: c.target, name: c.name, ...(c.from ? { from: c.from, fromName: c.fromName } : {}) })),
+        meta(c.fromName ? "A set at a time, and it picks up where you stop." : "What should it be taught in? Every meaning is written in it.", { size: 13 }),
+        ...(c.from && c.fromName ? [primaryButton(`Start in ${c.fromName}`, start(c.from, c.fromName))] : (c.in ?? []).map((t) => secondaryButton(t.name, start(t.tag, t.name)))),
+        quietButton("Another language", other),
       ], { gap: 8 });
+    }
     case "pick":
       return card([
         heading("Which language?"),

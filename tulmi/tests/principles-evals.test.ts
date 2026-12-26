@@ -33,6 +33,7 @@ const { ROLES, ROLE_IDS, stableBlock } = await import("../src/principles/roles.j
 const { at, check, fixtureProblem, parseAnswerJson } = await import("../src/principles/evalcheck.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
 const { SaidDraft } = await import("../src/lingo/ask.js");
+const { GlossDraft } = await import("../src/lingo/regloss.js");
 const { EVALS_DIR, ROLE_TIER, formatReport, loadFixtures, realCall, runRole } = await import("../scripts/eval-prompts.js");
 const { ModelClassification } = await import("../src/code/brain/classify.js");
 const { PlanReply } = await import("../src/code/work/plan.js");
@@ -597,6 +598,10 @@ describe("a known-good answer for each role", () => {
   lingo_say: {
     text: '{"say":"estoy lleno","means":"I\'m full","note":"After a meal, to say you could not eat more. A woman would say llena.","kind":"phrase"}',
     reads: (t: string) => SaidDraft.parse(JSON.parse(t)),
+  },
+  lingo_gloss: {
+    text: '{"items":[{"n":1,"meaning":"कॉफ़ी"},{"n":2,"meaning":"बिल ले आइए"}]}',
+    reads: (t: string) => GlossDraft.parse(JSON.parse(t)).items,
   },
   lingo_unit: {
     text: '{"items":[{"text":"hola","meaning":"hello","kind":"word"},{"text":"buenos días","meaning":"good morning","kind":"phrase"},{"text":"buenas tardes","meaning":"good afternoon","kind":"phrase"},{"text":"buenas noches","meaning":"good evening / good night","kind":"phrase"},{"text":"adiós","meaning":"goodbye","kind":"word"},{"text":"hasta luego","meaning":"see you later","kind":"phrase"},{"text":"hasta mañana","meaning":"see you tomorrow","kind":"phrase"},{"text":"mucho gusto","meaning":"nice to meet you","kind":"phrase"}]}',

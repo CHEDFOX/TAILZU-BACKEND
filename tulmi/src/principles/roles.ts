@@ -1336,6 +1336,13 @@ Answer with JSON only: {"cues":[{"n":the cue number,"text":"the cue in the targe
       + "The note is about USE — when you would say it, who to, what it would be rude or odd to say instead — and never a grammar lesson. Leave it empty rather than filling it. "
       + "If what they asked is not something anybody would say, answer with the nearest thing that is, and say so in the note. If you are not sure the pair of languages works the way you think, say the simplest thing you are sure of.",
   },
+  // A course taught in another language from now on: the meanings of the words they have, again (src/lingo/regloss.ts).
+  lingo_gloss: {
+    identity: "You write what words and phrases mean, for somebody learning them, in the language they are now taught in.",
+    principles: ["core.facts", "safe.data", "out.json"],
+    contract: '{"items":[{"n":1,"meaning":"..."}]}\n'
+      + "One for every numbered line, none left out. The old meaning says which sense is meant: keep that sense, as a person would say it in the new language, one meaning with no alternatives or notes.",
+  },
 
   portrait_update: {
     identity: "You keep a portrait of how one person writes, close enough that their sentences could be reproduced from it, from the portrait so far and one new piece of evidence: what they said, the version they chose, and the ones they did not.",

@@ -204,7 +204,8 @@ lingo/             Lingo, the language bot: the shapes (types.ts), when to ask s
                    follows it (set.ts: the celebration scaled to how it went, and the next set shaped by it), and the shared bank of real sentences with the licence and author
                    kept per row (sentences.ts). Conversation is the lesson; a word is not learned until it has been
                    said out loud. No language is built in: a course is a pair of tags (docs/lingo.md). road.ts: a
-                   lesson and "how do you say" answered in Xobe, with the card that opens the flow
+                   lesson and "how do you say" answered in Xobe, with the card that opens the flow. regloss.ts: a course
+                   taught in another language from now on, its meanings written again
 cinema/            the cinema bot: films made shot by shot and pictures, every model through OpenRouter (docs/cinema.md). types.ts the shapes;
                    models.ts and imageModels.ts the models (OpenRouter's live lists and our judgment); route.ts which model films which shot;
                    compile.ts the prompts and fingerprints; plan.ts the director; quote.ts the prices; qc.ts the eye and the retakes; flow.ts what

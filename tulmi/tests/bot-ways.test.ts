@@ -61,7 +61,9 @@ describe("a card is data", () => {
 describe("drawing them", () => {
   const cards = [
     cardLink({ k: "lesson", target: "es", name: "Español", at: 3, of: 40, goal: "order a coffee", due: 4, words: 12 }, "x"),
-    cardLink({ k: "learn", target: "ta", name: "தமிழ்", from: "en", fromName: "English" }, "x"), cardLink({ k: "pick" }, "x"),
+    cardLink({ k: "learn", target: "ta", name: "தமிழ்", from: "en", fromName: "English" }, "x"),
+    cardLink({ k: "learn", target: "ta", name: "தமிழ்", in: [{ tag: "hi", name: "हिन्दी" }, { tag: "en", name: "English" }] }, "x"),
+    cardLink({ k: "lesson", target: "es", name: "Español", due: 0, words: 3, from: "en", fromName: "English", to: { tag: "hi", name: "हिन्दी" } }, "x"), cardLink({ k: "pick" }, "x"),
     cardLink({ k: "said", target: "es", name: "Español", say: "gracias", means: "thank you", kept: true }, "x"),
     cardLink({ k: "said", target: "es", name: "Español", say: "gracias", means: "thank you", note: "To anyone.", kept: false }, "x"),
     cardLink({ k: "act", item: "pt:t-1", action: "undo", label: "Undo" }, "x"), cardLink({ k: "act", item: "stask:s:b", action: "ask", label: "Ask" }, "x"),
@@ -81,7 +83,7 @@ describe("drawing them", () => {
   });
   it("opens the flow itself", () => {
     const ctx = ctxFor(SCREENS.talk, "phone", sampleLive());
-    const at = (i: number) => JSON.stringify(botCards(ctx, [cards[i]!]));
+    const at = (i: number) => JSON.stringify(botCards(ctx, [i > 1 ? cards[i + 2]! : cards[i]!]));
     expect(at(0)).toContain(SCREENS.lingoSet);
     expect(at(1)).toContain(SCREENS.lingoWhy);
     expect(at(2)).toContain(SCREENS.lingoAdd);
@@ -93,9 +95,9 @@ describe("drawing them", () => {
 
 describe("Babbl", () => {
   it("reads a lesson and how something is said only when that is the whole message", () => {
-    for (const w of ["teach me Spanish", "I want to learn tamil please", "spanish lesson", "continue my French", "mujhe spanish sikhao"]) expect(readLessonAsk(w), w).toHaveProperty("target");
+    for (const w of ["teach me Spanish", "teach me spanish from scratch", "I want to learn tamil please", "spanish lesson", "continue my French", "mujhe spanish sikhao"]) expect(readLessonAsk(w), w).toHaveProperty("target");
     expect(readLessonAsk("my next lesson")).toEqual({ next: true });
-    for (const w of ["is Spanish hard to learn?", "book a lesson with my piano teacher", "teach me how to cook", "translate this to Spanish", "learn it"]) expect(readLessonAsk(w), w).toBeNull();
+    for (const w of ["is Spanish hard to learn?", "book a lesson with my piano teacher", "teach me how to cook", "translate this to Spanish", "learn it", "learn Spanish in Spain"]) expect(readLessonAsk(w), w).toBeNull();
     expect(readSayAsk("how do you say thank you in Spanish?")).toMatchObject({ target: "es", said: "thank you" });
     expect(readSayAsk("how do I say no in a meeting")).toBeNull();
   });
@@ -103,9 +105,26 @@ describe("Babbl", () => {
     const store = new MemoryLingoStore();
     const road = lingoRoad({ store: () => store, ctx: null, now: () => NOW });
     expect(await road.answer("u1", "my next lesson")).toBeNull();
+    // What to teach it in is asked every time: said, it is taken; else a few to tap, the language they wrote in first.
+    const card = async (w: string) => cardOf((await road.answer("u1", w))!.opens[0]!.url) as { from?: string; in?: Array<{ tag: string }>; to?: { tag: string } };
+    expect((await road.answer("u1", "teach me spanish"))!.text).toContain("What should I teach you in?");
+    expect((await card("teach me spanish")).in!.map((l) => l.tag)).toEqual(["en", "hi", "fr"]);
+    expect((await card("mujhe spanish sikhao")).in![0]!.tag).toBe("hi");
+    expect(await card("teach me spanish in Tamil please")).toMatchObject({ from: "ta" });
+    expect(await card("mujhe hindi me spanish sikhao")).toMatchObject({ from: "hi" });
     expect(cardOf((await road.answer("u1", "teach me spanish"))!.opens[0]!.url)).toMatchObject({ k: "learn", target: "es" });
     await store.setCourse("u1", { target: "es", from: "en", level: "a1", goalMin: 10, calls: false, voice: null, streakDays: 0, lastDay: null, usedMs: NOW, updatedMs: NOW }, NOW);
-    expect(cardOf((await road.answer("u1", "my next lesson"))!.opens[0]!.url)).toMatchObject({ k: "lesson", target: "es" });
+    expect(cardOf((await road.answer("u1", "my next lesson"))!.opens[0]!.url)).toMatchObject({ k: "lesson", target: "es", from: "en", fromName: "English" });
+    // Already on it: go on in English, or change; asked for in another, that one is offered.
+    expect((await road.answer("u1", "spanish lesson"))!.text).toContain("Continue in English, or change it?");
+    expect(await card("teach me spanish in hindi")).toMatchObject({ k: "lesson", from: "en", to: { tag: "hi" } });
+    const ctx = ctxFor(SCREENS.talk, "phone", sampleLive());
+    const drawn = async (w: string) => JSON.stringify(botCards(ctx, (await road.answer("u1", w))!.opens));
+    expect(await drawn("spanish lesson")).toContain("Change from English");
+    expect(await drawn("teach me spanish in hindi")).toMatch(/Change to हिन्दी.*lingo\/course.*in English/);
+    // What another course is taught in is offered first for the next language too.
+    await store.setCourse("u1", { target: "ja", from: "ta", level: "a1", goalMin: 10, calls: false, voice: null, streakDays: 0, lastDay: null, usedMs: NOW + 1, updatedMs: NOW }, NOW);
+    expect((await card("teach me korean")).in!.map((l) => l.tag)).toEqual(["ta", "en", "hi"]);
   });
 });
 

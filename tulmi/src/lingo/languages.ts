@@ -149,6 +149,21 @@ export function suggested(from: string, limit = 8): Language[] {
   return out;
 }
 
+/**
+ * WHAT IT COULD BE TAUGHT IN, likeliest first: `likely` are the tags anything says it might be (the language they wrote in, the ones their
+ * other courses are taught in, their phone's), then English and Hindi, then the ones most people know. Only an order: they are always asked.
+ */
+export function taughtIn(likely: ReadonlyArray<string | null | undefined>, not: readonly string[], limit = 8): Language[] {
+  const out: Language[] = [];
+  for (const tag of [...likely, "en", "hi", ...POPULAR]) {
+    // A phone says "en-IN": its language, where the list has no row for the place.
+    const l = tag ? languageOf(tag) ?? languageOf(tag.split("-")[0]!) : null;
+    if (l && !not.includes(l.tag) && !out.includes(l)) out.push(l);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** Every language the picker can offer, by English name, minus the one they already speak. */
 export function all(from = ""): Language[] {
   const mine = from.trim().toLowerCase();

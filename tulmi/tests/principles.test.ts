@@ -26,6 +26,7 @@ const { ModelClassification } = await import("../src/code/brain/classify.js");
 const { REQUEST_TYPES, LEVELS, LANGUAGES } = await import("../src/code/brain/types.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
 const { SaidDraft } = await import("../src/lingo/ask.js");
+const { GlossDraft } = await import("../src/lingo/regloss.js");
 const { PlanReply } = await import("../src/code/work/plan.js");
 const { SynonymReply, PickReply } = await import("../src/code/work/locate.js");
 const { SpecReply } = await import("../src/code/newproject/spec.js");
@@ -389,6 +390,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   portrait_transcript: 3647, // 3315 measured
   portrait_usage: 3945,
   lingo_unit: 2100,
+  lingo_gloss: 560, // 508 measured
   lingo_say: 1700, // 3586 measured
   watch_describe: 865, // 786 measured
   watch_advice: 1199, // 1090 measured
@@ -446,6 +448,7 @@ describe("the contracts say what the parsers read", () => {
   const SCHEMAS: Array<[(typeof ROLE_IDS)[number], unknown]> = [
     ["lingo_unit", UnitDraft],
     ["lingo_say", SaidDraft],
+    ["lingo_gloss", GlossDraft],
     ["watch_describe", WatchDescribeReply],
     ["watch_advice", WatchAdviceReply],
     ["wall_translate", WallTranslateReply],

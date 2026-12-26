@@ -246,8 +246,9 @@ as a card (`bots/cards.ts`), and the card opens the screen the flow begins on. N
 
 | They have | The card | Opens |
 | --- | --- | --- |
-| a course in it (or name none) | where they are on the path, what is due, Continue | `bots.lingo.set` |
-| not started it | Start learning | `bots.lingo.why`, then the first unit |
+| a course in it (or name none) | where they are on the path, what is due, **Continue in English** or **Change from English** | `bots.lingo.set`, or the picker |
+| a course in it, and asked for it in another ("teach me Spanish in Hindi") | Change to हिन्दी, or Continue in English | the course changed there and then, then `bots.lingo.set` |
+| not started it | **what to teach it in**: three to tap (the language they wrote in first) and Another language; only Start in हिन्दी when they said | `bots.lingo.why`, then the first unit |
 | no course, and named none | Pick a language | `bots.lingo.add` |
 | asked how something is said | the words, Play, and that they were added to the course (or Learn it) | nothing else needed |
 
@@ -441,8 +442,20 @@ puts the right answer third is a worse picker: the exact tag, then a name that s
 word inside a longer name, then anything containing it — alphabetical inside each band, so the list does not jitter
 between keystrokes.
 
-The language they already speak is never offered as one to learn, and it is not asked for: the server knows it from
-`profile.language`, or from their newest course.
+The language they already speak is never offered as one to learn.
+
+### What it is taught in, asked every time
+
+Every meaning is written in the language a course is taught in, so it is never decided for somebody. It used to be
+English, or whatever their last course was, with a small "Change" beside it.
+
+- **A new language** always asks "What should Español be taught in?" next: the same picker the other way round
+  (`bots.lingo.add` with `pick=from`, `GET /v1/lingo/languages?for=es`), likeliest first (`taughtIn`: what their other
+  courses are taught in, their phone's language, English, Hindi). Then what it is for (14b). Nothing starts without it.
+- **One they are on** asks "Continue in English" or "Change from English", on its card in the territory and in Xobe.
+- **Changing it** (`PUT /v1/lingo/course` with another `from`) writes the meanings they already have again first
+  (`regloss.ts`): from the pair's units where they are written, the rest by the small model fifty at a time. All of them,
+  or a 503 and nothing changed. Words, schedule and streak stay.
 
 **The list is not a gate.** A course is still a pair of tags and `routes/bots/lingo.ts` checks only the SHAPE of a
 tag, so a language nobody has added still works if it is asked for by tag.

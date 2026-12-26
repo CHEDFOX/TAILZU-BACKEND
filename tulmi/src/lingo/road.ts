@@ -17,16 +17,19 @@ import { cardLink, type LearnCard, type LessonCard, type PickCard, type SaidCard
 import type { ModelCtx } from "../code/work/model.js";
 import { askLingo, ASK_MAX, type Said } from "./ask.js";
 import { FIRST_UNIT, placeOf, unitOf } from "./course.js";
-import { languageNamed, languageOf, type Language } from "./languages.js";
+import { languageNamed, languageOf, taughtIn } from "./languages.js";
 import { progress } from "./session.js";
 import { keyOf, type LingoStore } from "./store.js";
 import type { Learner } from "./types.js";
+import { whereOf } from "../sites/whereabouts.js";
 
 export interface LessonAsk {
   /** The language they named, when they named one. */
   target?: string;
-  /** The language they said they already speak. */
+  /** The language they said to teach it in. */
   from?: string;
+  /** What it might be taught in, going by how they wrote: offered first, never decided. */
+  likely?: string;
 }
 
 export interface Lesson { card: LessonCard | LearnCard | PickCard; line: string; link: { label: string; url: string } }
@@ -41,13 +44,16 @@ export async function lessonFor(store: LingoStore, userId: string, ask: LessonAs
     const name = languageOf(course.target)?.name ?? course.target;
     const p = progress(await store.items(userId, course.target).catch(() => []), now);
     const unit = unitOf(course.unit || FIRST_UNIT);
+    const from = languageOf(course.from)?.name ?? course.from;
+    const to = ask.from && ask.from !== course.from && ask.from !== course.target ? languageOf(ask.from) : null;
     const card: LessonCard = {
-      k: "lesson", target: course.target, name, due: p.due, words: p.items,
-      ...(unit ? { ...placeOf(unit.key), goal: unit.goal } : {}),
+      k: "lesson", target: course.target, name, due: p.due, words: p.items, from: course.from, fromName: from,
+      ...(to ? { to: { tag: to.tag, name: to.name } } : {}), ...(unit ? { ...placeOf(unit.key), goal: unit.goal } : {}),
     };
-    const line = p.due
+    const ready = p.due
       ? `Your ${enOf(course.target)} is ready: ${p.due} word${p.due === 1 ? " is" : "s are"} due.`
       : `Your next ${enOf(course.target)} lesson is ready.`;
+    const line = to ? `${ready} It's taught in ${enOf(course.from)}: change it to ${enOf(to.tag)}?` : `${ready} Continue in ${enOf(course.from)}, or change it?`;
     return { card, line, link: cardLink(card, `${name} lesson`) };
   }
   const target = ask.target ? languageOf(ask.target) : null;
@@ -55,26 +61,36 @@ export async function lessonFor(store: LingoStore, userId: string, ask: LessonAs
     const card: PickCard = { k: "pick" };
     return { card, line: "Which language? Pick one and your first lesson opens.", link: cardLink(card, "Pick a language") };
   }
-  // Taught in the language they said, else the one their other courses are taught in; else the screen asks (lingoPage.ts whyScreen).
-  const from = [ask.from, courses[0]?.from].map((t) => (t ? languageOf(t) : null)).find((l): l is Language => !!l && l.tag !== target.tag);
-  const card: LearnCard = { k: "learn", target: target.tag, name: target.name, ...(from ? { from: from.tag, fromName: from.name } : {}) };
-  return { card, line: `Let's start ${enOf(target.tag)}. Say what it's for and your first lesson opens.`, link: cardLink(card, `Start ${target.name}`) };
+  // WHAT IT IS TAUGHT IN IS ASKED EVERY TIME: every meaning is written in it, so it is never decided for them. What they said is taken as
+  // the answer; the rest only orders what is offered.
+  const from = ask.from && ask.from !== target.tag ? languageOf(ask.from) : null;
+  const card: LearnCard = {
+    k: "learn", target: target.tag, name: target.name,
+    ...(from ? { from: from.tag, fromName: from.name }
+      : { in: taughtIn([ask.likely, ...courses.map((c) => c.from), whereOf(userId).locale], [target.tag], 3).map((l) => ({ tag: l.tag, name: l.name })) }),
+  };
+  const line = from ? `Let's start ${enOf(target.tag)}, taught in ${enOf(from.tag)}.` : `Let's start ${enOf(target.tag)}. What should I teach you in?`;
+  return { card, line, link: cardLink(card, `Start ${target.name}`) };
 }
 
 // ------------------------------------------------------------------ read off the words alone
 
 /** One or two words that may name a language ("spanish", "brazilian portuguese"): looked up, never guessed. */
-const L = String.raw`([\p{L}\p{M}]+(?:\s[\p{L}\p{M}]+)??)`;
+const NAMES = String.raw`[\p{L}\p{M}]+(?:\s[\p{L}\p{M}]+)??`;
+const L = `(${NAMES})`;
+/** The language to learn, and "in Hindi" after it: the one to teach it in. */
+const WHAT = `(?<what>${NAMES})`;
+const IN = String.raw`(?:\s+(?:in|through|via|using)\s+(?<in>${NAMES}))?`;
 const PLEASE = String.raw`(?:(?:hey|hi|ok|okay|xobe|please|pls|can you|could you|will you)[\s,]+)*`;
 const END = String.raw`(?:\s+(?:please|pls|now|with me|from scratch|from zero))*[\s.!?]*$`;
 const LESSON = String.raw`(?:lessons?|practi[cs]e)`;
 
 /** A lesson in a language named. */
 const TEACH: readonly RegExp[] = [
-  String.raw`^${PLEASE}(?:teach me|help me learn|i(?:'d like| would like| want| wanna| need)(?: to)? learn|let'?s learn|start (?:learning|teaching me)|learn)\s+(?:(?:some|basic|a bit of|a little|to speak|how to speak|speaking)\s+)?${L}${END}`,
-  String.raw`^${PLEASE}(?:(?:start|open|begin|continue|resume|do|give me|take|i want|let'?s (?:do|start|continue))\s+)?(?:(?:my|a|an|the|today'?s|next|another|some)\s+)*${L}\s+${LESSON}${END}`,
-  String.raw`^${PLEASE}(?:practi[cs]e|continue|resume|revise|quiz me (?:on|in)|test me (?:on|in))\s+(?:my\s+|some\s+)?${L}(?:\s+(?:words|vocab(?:ulary)?))?${END}`,
-  String.raw`^(?:(?:mujhe|muje|hume|please|plz|bhai)\s+)*${L}\s+(?:(?:sikha|seekha)(?:o|do|\s+do|iye)|(?:seekh|sikh)n[aiei]+(?:\s+(?:hai|h|chahta hu|chahti hu|hain))?|ka\s+lesson(?:\s+(?:do|chalu karo|shuru karo))?)${END}`,
+  String.raw`^${PLEASE}(?:teach me|help me learn|i(?:'d like| would like| want| wanna| need)(?: to)? learn|let'?s learn|start (?:learning|teaching me)|learn)\s+(?:(?:some|basic|a bit of|a little|to speak|how to speak|speaking)\s+)?${WHAT}${IN}${END}`,
+  String.raw`^${PLEASE}(?:(?:start|open|begin|continue|resume|do|give me|take|i want|let'?s (?:do|start|continue))\s+)?(?:(?:my|a|an|the|today'?s|next|another|some)\s+)*${WHAT}\s+${LESSON}${IN}${END}`,
+  String.raw`^${PLEASE}(?:practi[cs]e|continue|resume|revise|quiz me (?:on|in)|test me (?:on|in))\s+(?:my\s+|some\s+)?${WHAT}(?:\s+(?:words|vocab(?:ulary)?))?${IN}${END}`,
+  String.raw`^(?:(?:mujhe|muje|hume|please|plz|bhai)\s+)*(?:(?<in>${NAMES})\s+(?:me|mein|mai|main)\s+)?${WHAT}\s+(?:(?:sikha|seekha)(?:o|do|\s+do|iye)|(?:seekh|sikh)n[aiei]+(?:\s+(?:hai|h|chahta hu|chahti hu|hain))?|ka\s+lesson(?:\s+(?:do|chalu karo|shuru karo))?)${END}`,
 ].map((s) => new RegExp(s, "iu"));
 /** A lesson with no language named: only for somebody who is on a course, since a lesson could be of anything. */
 const NEXT = new RegExp(String.raw`^${PLEASE}(?:(?:start|open|begin|continue|resume|do|give me|take|let'?s (?:do|start|continue))\s+)?(?:(?:my|a|the|today'?s|next|another|language)\s+)*(?:lesson|language\s+${LESSON})${END}`, "iu");
@@ -84,12 +100,17 @@ const SAY: readonly RegExp[] = [
   new RegExp(String.raw`^(.{1,160}?)\s+ko\s+${L}\s+(?:me|mein|mai)\s+(?:kya|kaise)\s+(?:bol|keh|kah)te(?:\s+(?:hai|hain|h))?[\s.!?]*$`, "iu"),
 ];
 
-export function readLessonAsk(words: string): { target: string } | { next: true } | null {
+export function readLessonAsk(words: string): (LessonAsk & { target: string }) | { next: true } | null {
   const w = words.replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
   if (!w || w.length > 120) return null;
-  for (const re of TEACH) {
-    const l = languageNamed(re.exec(w)?.[1] ?? "");
-    if (l) return { target: l.tag };
+  for (const [i, re] of TEACH.entries()) {
+    const g = re.exec(w)?.groups;
+    const l = languageNamed(g?.["what"] ?? "");
+    if (!l) continue;
+    // "learn Spanish in Spain" is not a lesson's language: the whole of it goes to Babbl.
+    const from = g?.["in"] ? languageNamed(g["in"]) : undefined;
+    if (from === null) return null;
+    return { target: l.tag, ...(from && from.tag !== l.tag ? { from: from.tag } : {}), ...(i === TEACH.length - 1 ? { likely: "hi" } : {}) };
   }
   return NEXT.test(w) ? { next: true } : null;
 }
@@ -135,7 +156,7 @@ export function lingoRoad(d: LingoRoadDeps): { answer(userId: string, words: str
       if (lesson) {
         const store = d.store();
         if ("next" in lesson && !(await store.courses(userId).catch(() => [])).length) return null;
-        const r = await lessonFor(store, userId, "target" in lesson ? { target: lesson.target } : {}, now());
+        const r = await lessonFor(store, userId, "target" in lesson ? lesson : {}, now());
         return { text: r.line, opens: [r.link] };
       }
       const say = d.ctx ? readSayAsk(words) : null;

@@ -4,7 +4,7 @@
 
 Asked in Xobe, a bot could mostly only talk about what its page does. Now it does it there, or leaves the card that opens it: Babbl's lessons,
 Nudj's box, Nomaz's trip, Kutt's film, Sribbu into a call, Keylessbord in the person's voice (docs/talk-door.md section 3, the table). No role's
-prompt changed; Babbl has one more tool and Nomaz one. No migration. Not yet tried with real models or on a real phone.
+prompt changed; Babbl has one more tool, one small new role (`lingo_gloss`) and Nomaz one tool. Babbl asks what to teach a language in, every time. No migration. Not yet tried with real models or on a real phone.
 
 Still open: a page or a chart made in Xobe (ARTIFACTS, off) is not shown there; Xode's job card does not follow the job; older flight cards go
 when a newer one comes.
