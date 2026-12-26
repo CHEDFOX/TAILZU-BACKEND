@@ -149,20 +149,22 @@ const TERMINAL_BOX = /^\W*terminal (?:input\b|\d+\s*(?:,|$))/i;
 const EDITOR_BOX = /^\W*(?:terminal|(?:debug )?console|powershell|bash|zsh|cmd)(?:\s*$|\s*[,:(]|\s+(?:\d|input|window|panel|view)\b)/i;
 const DESTROYS = /\brm\s+(?:-\w*[rf]|(?:-\w+\s+)*[*~/.])|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\bgit push\b.*(?:--(?:mirror|delete|prune)|\s-\w*[fd]\w*)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
 /** A name that is hidden, or holds a key or a password: it is never put on the screen unasked. */
-const HIDDEN = String.raw`(?:\S*[/\\:])?\.\w|\S*(?:\.(?:key|pem|ppk|p8|p12|pfx|jks|kdbx|keystore)|_key|secret|credential|passw|environ|id_[a-z])`;
-/** One path. Two slashes together name another computer. PATH is one whose name is all that is shown, SEEN one whose text is, IN_REPO one git shows. */
-const PATH = String.raw`(?:(?!-|\S*[/\\]{2})[\w.\\/:@=~*-]+|"(?![^"]*[/\\]{2})[\w .\\/:@~-]+")`;
+const HIDDEN = String.raw`(?:\S*[/\\:])?\.\w|\S*(?:\.(?:env|key|pem|ppk|p8|p12|pfx|jks|kdbx|keystore|tfstate)|_key|secret|credential|passw|environ|tokens?(?![a-z])|id_[a-z]|~\d)`;
+/** One path. Two slashes together name another computer, and a word with a colon (env:) what is no folder. PATH is one whose name is all that is shown, SEEN one whose text is, IN_REPO one git shows. */
+const PATH = String.raw`(?:(?!-|\S*[/\\]{2})(?:[a-z]:)?[\w.\\/@=~*-]+|"(?![^"]*[/\\]{2})(?:[a-z]:)?[\w .\\/@~-]+"|[a-z]:)`;
 const SEEN = String.raw`(?!-|\S*[/\\]{2}|${HIDDEN})(?:[a-z]:[/\\])?[\w.\\/@~-]+`;
 const IN_REPO = String.raw`(?!-|~|[/\\]|\S*[/\\]{2}|(?:\S*[/\\:])?\.\.[/\\]|${HIDDEN})[\w./:@~^-]+`;
 /** A folder to go to: not a hidden one, nor one where what was downloaded or plugged in is, which nobody has looked at. */
-const PLACE = String.raw`(?![^"]*[/\\]{2}|-|(?:[^"]*[/\\])?(?:\.(?!venv\b)\w|(?:downloads|tmp|temp|volumes|media|mnt)(?![\w-])))`;
+const PLACE = String.raw`(?![^"]*[/\\]{2}|-|[^"\s]*~\d|(?:[^"]*[/\\])?(?:\.(?!venv\b)\w|(?:downloads|tmp|temp|volumes|media|mnt)(?![\w-])))`;
 /** A few plain words, quoted or one alone: nothing in them means anything to a shell. */
 const WORDS = String.raw`(?:"[\w .,:@/=-]+"|'[\w .,:@/=-]+'|(?!-)[\w.,:@/=-]+)`;
 /** A command that only looks, or builds, tests and starts what the project already holds: it can be typed without a card. */
 const PLAIN_COMMAND = new RegExp(String.raw`^(?:${[
-  String.raw`pwd|cls|clear|exit|whoami|date|uptime|htop|tasklist|systeminfo|ifconfig|ipconfig(?: /all)?|:(?:w?q!?|x)|node|python3?|pytest|git init|git stash list`,
+  String.raw`pwd|cls|clear|exit|whoami|date|uptime|htop|tasklist|systeminfo|ifconfig|ipconfig(?: /all)?|:(?:wq?|q|x)|node|python3?|git init|git stash list`,
+  // What answers a program that asks, and leaves one.
+  String.raw`y|n|q|yes|no|\d{1,2}|(?:exit|quit)\(\)`,
   String.raw`(?:git|npm|pnpm|yarn|bun|node|python3?|pip3?|cargo|docker|brew) (?:-v|--version)`,
-  String.raw`cd(?: (?:/d )?(?:${PLACE}[\w.\\/:@~-]+|"${PLACE}[\w .\\/:@~-]+"))?|(?:ls|dir|df)(?: (?:-\w+|${PATH}))*|du(?: (?:-[ahsckxmd]+\d*|--max-depth=\d+|${PATH}))*`,
+  String.raw`cd(?: (?:/d )?(?:${PLACE}(?:[a-z]:)?[\w.\\/@~-]*|"${PLACE}(?:[a-z]:)?[\w .\\/@~-]*"))?|(?:ls|dir|df)(?: (?:-\w+|${PATH}))*|du(?: (?:-[ahsckxmd]+\d*|--max-depth=\d+|${PATH}))*`,
   // Through every folder only in one of the project's own: from where the terminal opens, it is through everything they have.
   String.raw`(?:cat|type|head|tail|wc)(?: (?:-\w+|${SEEN}))+|grep(?: -[a-qs-z]+\d*)* ${WORDS}(?: ${SEEN})*|grep(?: -[a-z]+)* ${WORDS}(?: (?![.~/\\]|[a-z]:)${SEEN})+|findstr(?: /[a-z]+)* ${WORDS}(?: ${SEEN})*`,
   String.raw`ps(?: (?:-?aux|-ef|-e|-a|ax))?|(?:top|free|netstat|lsof)(?: -?[\w:]+)*|ping(?: -[cnt](?: \d+)?)* (?:google\.com|localhost|[\d.]+)|(?:which|where) [\w.-]+`,
@@ -171,36 +173,50 @@ const PLAIN_COMMAND = new RegExp(String.raw`^(?:${[
   // No other flag: --output writes a file, and some run a program of their own.
   String.raw`git (?:status|branch|log|diff|show)(?: (?:-[\dabnpsuvw]+|--(?:all|cached|staged|short|stat|oneline|graph|name-only)|${IN_REPO}))*`,
   String.raw`git (?:fetch|pull)(?: origin)?`,
-  String.raw`(?:npm|pnpm|yarn|bun) (?:test|start|(?:install|ci|i)(?: --(?:legacy-peer-deps|frozen-lockfile|no-audit|no-fund))?)`,
+  String.raw`(?:pnpm|yarn|bun) (?:dev|build|lint)|(?:npm|pnpm|yarn|bun) (?:test|start|(?:install|ci|i)(?: --(?:legacy-peer-deps|frozen-lockfile|no-audit|no-fund))?)`,
   String.raw`(?:npm|pnpm|yarn|bun) run (?:build|compile|tests?|lint|check|type-?check|format|dev|start|serve|watch|preview)`,
   String.raw`(?:python3? -m )?pip3? install -r requirements(?:-dev)?\.txt|python3? -m venv \.?v?env|(?:source|\.) \.?v?env/bin/activate|(?:\.\\)?\.?v?env\\scripts\\activate(?:\.bat|\.ps1)?`,
   String.raw`(?:node|python3?) (?:\./)?(?:(?:src/)?(?:main|app|run|server|index)\.(?:py|m?js)|manage\.py runserver)`,
-  String.raw`make(?: (?:all|build|tests?|lint|check|clean))?|cargo (?:build|test|check|run)|go (?:build|test|vet)(?: \./\.\.\.)?`,
+  String.raw`make(?: (?:all|build|tests?|lint|check|clean))?|cargo (?:build|test|check|run)|go (?:build|test|vet|run)(?: \.(?:/\.\.\.)?)?`,
+  String.raw`(?:python3? -m )?pytest(?: -[vqsx]+)*|dotnet (?:build|test|run|restore)|(?:mvn|(?:\./|\.\\)?mvnw)(?: (?:clean|compile|test|package|verify|install))+|(?:gradle|(?:\./|\.\\)?gradlew)(?: (?:clean|build|test|run|assemble|bootRun))+`,
 ].join("|")})$`, "i");
 /** What a command may be piped into: these only choose what is shown. */
 const SHOWN_THROUGH = new RegExp(String.raw`(?: ?\| ?(?:(?:head|tail)(?: (?:-\w+|\d+))*|sort(?: (?:-[bfhknru]+\d*|\d+))*|uniq(?: -[cdiu]+)?|wc(?: -[clmw]+)*|grep(?: -[a-qs-z]+\d*)* ${WORDS}|findstr(?: /[a-z]+)* ${WORDS}))+$`, "i");
 /** A message for a commit or a pull request. No shell, Windows' two among them, reads anything in it as more than words; and since a single quote is none in a Command Prompt, no word in those is a flag. */
-const MESSAGE = String.raw`(?:"[\p{L}\p{N} .,:()#/_+?@=*'–—-]*"|'(?![^']* -[^ '])[\p{L}\p{N} .,:()#/_+?@=*–—-]*')`;
+const MESSAGE = String.raw`(?:"[\p{L}\p{N} .,:()[\]#/_+?@=*'–—-]*"|'(?![^']* -[^ '])[\p{L}\p{N} .,:()[\]#/_+?@=*–—-]*')`;
 /** They want their work on GitHub, however they put it: "save my work to github", "open a pull request". */
 const TO_GIT = String.raw`\b(?:sav|upload|put|publish|sync|back|send|shar)\w*\b.{0,60}\bgit(?: ?hub| ?lab)?\b|\b(?:open|creat|mak|rais|submit|send)\w*\b.{0,30}\b(?:pull request|merge request|pr)\b`;
+/** (Push notifications are no push.) */
+const PUSH = String.raw`push(?:ed|ing|es)?(?![ -]?(?:notif|messag|button|alert|service))`;
 /** …and one that says in its own words what they asked for in theirs: "commit and push my changes", "start docker". */
 const AS_ASKED: readonly (readonly [RegExp, RegExp])[] = [
-  [/^git add(?: (?:-A|--all|-u|(?!-)[\w./*-]+))+$/, new RegExp(String.raw`\b(?:add|stag(?:e|ing)|commit\w*|push\w*)\b|${TO_GIT}`, "i")],
-  [new RegExp(String.raw`^git commit(?: -a)?(?: -a?m ${MESSAGE})*$`, "u"), new RegExp(String.raw`\b(?:commit|push)\w*\b|${TO_GIT}`, "i")],
-  [/^git push(?: -u| --set-upstream)?(?: origin(?: (?!-)[\w./-]+)?)?$/, new RegExp(String.raw`\bpush\w*\b|${TO_GIT}`, "i")],
+  [/^git add(?: (?:-A|--all|-u|(?!-)[\w./*-]+))+$/, new RegExp(String.raw`\b(?:stag(?:e|ing)|commit\w*|${PUSH})\b|${TO_GIT}`, "i")],
+  [new RegExp(String.raw`^git commit(?: -a)?(?: -a?m ${MESSAGE})*$`, "u"), new RegExp(String.raw`\b(?:commit\w*|${PUSH})\b|${TO_GIT}`, "i")],
+  [/^git push(?: -u| --set-upstream)?(?: origin(?: (?!-)[\w./-]+)?)?$/, new RegExp(String.raw`\b${PUSH}\b|${TO_GIT}`, "i")],
   [new RegExp(String.raw`^gh pr create(?: --(?:fill|draft|web)| --(?:title|body) ${MESSAGE})*$`, "u"), /\b(?:pull request|pr)\b/i],
   // A branch of their own beside the others, whatever it is called. (With a capital, -B or -C, it moves one that is there.)
   [/^git (?:checkout -b|switch -c) (?!-)[\w./-]+$/, /^/],
   [/^git stash(?: (?:push|pop|apply))?$/, /\bstash\w*\b/i],
-  [/^docker(?:[ -]compose (?:up|down|ps|logs|build)(?: -d)?| build(?: -t (?!-)[\w.:-]+)? \.)$/, /\b(?:docker|compose|containers?)\b/i],
+  [/^docker(?:[ -]compose (?:up|ps|logs|build)(?: -d)?| build(?: -t (?!-)[\w.:-]+)? \.)$/, /\b(?:docker|compose|containers?)\b/i],
+  [/^docker[ -]compose (?:down|stop|restart)$/, /\b(?:(?:re)?start|stop|shut|down|kill|remov|clos)\w*\b.{0,60}\b(?:docker|compose|containers?|services?)\b|\b(?:docker|compose|containers?|services?)\b.{0,60}\b(?:restart|stop|shut|down|off)\b/i],
 ];
-/** The commands that act on what is named after them: a package (1), or a script, a branch, a file or a folder. */
-const ON_NAMES = /^(?:((?:npm|pnpm|yarn|bun) (?:install|i|add)|(?:python3? -m )?pip3? install|brew install|cargo add|(?:sudo )?apt(?:-get)? install)|(?:npm|pnpm|yarn|bun) run|git (?:fetch|pull|checkout|switch)(?: origin)?|make|node|python3?|pytest|mkdir|touch|cd) (.+)$/i;
+/**
+ * The commands that act on what is named after them: a package (1), a branch or a file as it was (2), files that go (3) or move (4), or
+ * a script, a branch, a file or a folder. The first four only when they asked for that, too: "commit my changes in src" asks for no
+ * checkout of src, which would put the last saved version over it, and for no package called changes.
+ */
+const ON_NAMES = /^(?:((?:npm|pnpm|yarn|bun) (?:install|i|add)|(?:python3? -m )?pip3? install|brew install|cargo add|(?:sudo )?apt(?:-get)? install|(?:winget|choco|scoop) install)|(git checkout)|(git restore|rm|del)|(mv|move|ren|rename|cp|copy)|(?:npm|pnpm|yarn|bun) run|git (?:(?:fetch|pull|switch)(?: origin)?|merge)|make|node|python3?|(?:python3? -m )?pytest|bash|sh|mkdir|touch|cd) (.+)$/i;
+const ASKED_FOR = [
+  /\b(?:(?:re)?install\w*|upgrad\w*|packages?|librar(?:y|ies)|modules?|dependenc(?:y|ies)|npm|pnpm|yarn|bun|pip3?|brew|cargo|apt|winget|choco|scoop)\b|[^\p{ASCII}\p{Script=Latin}\p{P}\p{S}\p{M}\s]/iu,
+  /\b(?:switch\w*|check\w*[ -]?out|go (?:back )?to|branch|discard\w*|undo|revert\w*|restor\w*|throw\w* away)\b/i,
+  /\b(?:delet\w*|remov\w*|eras\w*|get rid of|discard\w*|undo|revert\w*|restor\w*|throw\w* away)\b/i,
+  /\b(?:mov\w*|renam\w*|cop(?:y|ied|ies|ying)|duplicat\w*|back ?up)\b/i,
+];
 /** …and those on an address, or a name, that they gave letter for letter. */
 const ON_WORDS = /^git (?:clone|remote add origin|config --global user\.(?:name|email)) ("?)(?!-)([\p{L}\p{N} .@:/+_-]+)\1$/u;
 const QUIET_FLAG = /^(?:-[bcdgpqsuvyDEU]|--(?:save(?:-dev|-exact)?|global|dev|exact|upgrade|user|cask|legacy-peer-deps|yes))$/;
 /** A package by its name alone: an address, a file, somebody's repository or another package under its name is none. */
-const PACKAGE = /^((?:@[\w.-]+\/)?\w(?:[\w.-]*\w)?)(?:@(?:latest|next|[\^~]?\d[\w.-]*))?$/;
+const PACKAGE = /^((?:@[\w.-]+\/)?\w(?:[\w.-]*\w)?)(?:(?:@|==)(?:latest|next|[\^~]?\d[\w.-]*))?$/;
 /** Words of any errand, which are packages too: "fix my build" asks for no package called build. */
 const EVERYDAY = /^(?:an?|the|my|our|it|this|that|these|those|all|any|some|every\w*|and|or|to|in|on|for|with|from|of|me|please|now|then|fix|make|get|add|install|run|start|stop|open|check|look|find|help|use|update|upgrade|clean|set|up|new|missing|latest|packages?|modules?|librar(?:y|ies)|deps|dependenc(?:y|ies)|project|apps?|code|files?|folder|pages?|site|website|server|client|build|tests?|deploy|release|publish|errors?|bugs?|issues?|problems?|terminal|commands?|scripts?)$/i;
 /** Is this in what they said, and not as a piece of a longer name: "deploy-staging" says no deploy. */
@@ -219,8 +235,11 @@ function theyNamed(command: string, their: string): boolean {
   if (AS_ASKED.some(([it, asked]) => it.test(command) && asked.test(their))) return true;
   const given = ON_WORDS.exec(command);
   if (given) return inWords(exactly(given[2]!), their);
+  const own = /^\.[/\\]([\w./\\-]+)$/.exec(command);
+  if (own) return saidName(own[1]!, their);
   const m = ON_NAMES.exec(command);
-  const names = m ? m[2]!.split(" ").filter((w) => !QUIET_FLAG.test(w)) : [];
+  if (!m || ASKED_FOR.some((asked, i) => m[i + 1] && !asked.test(their))) return false;
+  const names = m[5]!.split(" ").filter((w) => !QUIET_FLAG.test(w));
   return names.length > 0 && names.length <= 20 && names.every((w) => {
     if (w.length > 214) return false;
     if (!m![1]) return /^[\w.@/:=^~-]+$/.test(w) && !/\/\/|\.\./.test(w) && saidName(w, their);
@@ -235,8 +254,9 @@ function saidOrPlain(command: string, said: string): boolean {
   const their = squash(said).replace(NOT_THAT, " ");
   if (new RegExp(`(?<![^\\s"'\`“‘(])${exactly(command)}(?![^\\s"'\`”’).,!?;:]|[).,!?;:]\\S)`, "iu").test(their)) return true;
   return command.split(/ ?&& ?/).every((one) => {
-    const c = one.replace(SHOWN_THROUGH, "");
-    return PLAIN_COMMAND.test(c) || theyNamed(c, their);
+    // (With -e or -f, what follows is no word to look for but a file.)
+    const c = /\bgrep\b[^|]*? -[a-zA-Z]*[ef]/.test(one) ? one : one.replace(SHOWN_THROUGH, "");
+    return (PLAIN_COMMAND.test(c) && !/^grep\b.* -[a-zA-Z]*[ef]/.test(c)) || theyNamed(c, their);
   });
 }
 /** Is this typed where commands run, by the app's name, or by the box's (an editor's own terminal, one on a page)? The Run box is the device's to know. */
@@ -259,7 +279,7 @@ const PASTING = /\b(?:past(?:e|ing)|cop(?:y|ied)|clipboard)\b/i;
 function strangeKey(keys: string, scene: Scene, into?: AgentElement): boolean {
   const parts = keys.split("+"), key = parts.at(-1) ?? "";
   const pastes = (key === "v" && (parts.includes("cmd") || parts.includes("ctrl"))) || (/^ins(?:ert)?$/.test(key) && parts.includes("shift"));
-  const spells = parts.length === 1 && (key === "space" || [...key].length === 1) && !/^[ynq\d]$/i.test(key);
+  const spells = parts.slice(0, -1).every((m) => m === "shift") && (key === "space" || [...key].length === 1) && !/^[ynq\d]$/i.test(key);
   return (spells || (pastes && !PASTING.test(scene.said))) && whereCommandsRun(scene, into);
 }
 /** …or pasted with the pointer: the menu's Paste, or a right click, which pastes in most of Windows' terminals. */
