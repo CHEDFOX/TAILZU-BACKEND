@@ -53,8 +53,10 @@ const LOADED = 2;
 /** Unfinished edits picked up at a time after a restart. */
 const PICKED_UP = 4;
 const TRIES = 3;
-/** Times an edit whose row could not be read or written is taken up again: after half a minute, two, and eight. */
-const AGAIN = 3;
+/** When a row that could not be read or written is tried again. */
+const AGAIN_MS = [2_000, 30_000, 2 * 60_000, 8 * 60_000];
+/** The rows cannot be written: what was made is not made again for that. */
+class NotKept extends Error {}
 const SHEET_FRAMES = 9;
 
 export interface EditFiles {
@@ -271,7 +273,8 @@ export class EditService {
     const n = clean(name, 80).replace(/\s+/g, " ");
     if (!n) throw new EditError("Give it a name.");
     row.name = n;
-    await this.d.table.update({ id, owner_id: ownerId } as Partial<EditRow>, { name: n, updated_ms: this.now() } as Partial<EditRow>);
+    // (While a change is being made, its time says whether that was saved: saved.)
+    await this.d.table.update({ id, owner_id: ownerId } as Partial<EditRow>, { name: n, ...(row.state === "working" ? {} : { updated_ms: this.now() }) } as Partial<EditRow>);
     this.d.publish(ownerId, row);
     return row;
   }
@@ -312,42 +315,44 @@ export class EditService {
 
   // ------------------------------------------------------------------------------------------------------------- the run
 
-  /** `again`: how many times it was taken up once more because the rows could not be read or written. */
+  /** `again`: how many times it was taken up once more because the rows could not be read. */
   private async run(id: string, ownerId: string, again = 0): Promise<void> {
     const k = `${ownerId}:${id}`;
     if (this.running.has(k)) return;
     this.running.add(k);
-    let over = false, lost = false;
+    let begun = false, lost = false;
     try {
       await this.d.asPerson(ownerId, () => quietly(this.worked(ownerId), async () => {
         const row = await this.get(ownerId, id);
         if (!row || row.state !== "working" || !row.job) return;
+        begun = true;
         for (let tries = 1; ; tries++) {
           try {
             await (row.job.opening ? this.bring(row) : row.job.song ? this.sing(row, row.job) : row.job.motion ? this.move(row, row.job) : this.edit(row, row.job));
-            over = true;
             return;
           } catch (err) {
+            if (err instanceof NotKept) throw err;
             if (retryable(err) && tries < TRIES) { await this.wait(15_000 * tries); continue; }
             this.d.log?.(`[edit] failed: ${(err as Error)?.name ?? "error"}`);
             await this.stop(row, sorry(err));
-            over = true;
             return;
           }
         }
       }));
     } catch (err) {
-      this.d.log?.(`[edit] could not be saved: ${(err as Error)?.name ?? "error"}`);
+      this.d.log?.(`[edit] could not be ${begun ? "saved" : "read"}: ${(err as Error)?.name ?? "error"}`);
+      // Not saved in all that time: it is taken up when the server starts again. What it made and charged is not made twice here.
+      if (begun) return;
       lost = true;
     } finally {
       this.running.delete(k);
       this.spent.delete(id);
     }
     // A change asked for between the last one being kept and here found this run still in its way.
-    const next = over ? await this.get(ownerId, id).catch(() => { lost = true; return null; }) : null;
+    const next = begun ? await this.get(ownerId, id).catch(() => { lost = true; return null; }) : null;
     if (next?.state === "working") return this.run(id, ownerId);
     // Left as it is, it would say "I'm still on the last change" until the server starts again.
-    if (lost && again < AGAIN) void this.wait(30_000 * 4 ** again).then(() => this.run(id, ownerId, again + 1));
+    if (lost && again < AGAIN_MS.length) void this.wait(AGAIN_MS[again]!).then(() => this.run(id, ownerId, again + 1));
   }
 
   /** An upload of theirs made ready to edit: its first version. */
@@ -360,7 +365,7 @@ export class EditService {
     const next = row.job?.next;
     if (!next) { await this.rest(row, ""); return; }
     row.job = { words: next.words, ops: null, files: next.files, at: 0, say: "", notes: [] };
-    await this.save(row);
+    await this.saved(row);
     await this.edit(row, row.job);
   }
 
@@ -382,7 +387,7 @@ export class EditService {
       // Told what they would get before some of it turned out not to be possible: what is said is what is done.
       job.say = p.left.length ? `${tellOps(p.ops)}.` : p.say;
       job.notes = p.left;
-      await this.save(row);
+      await this.saved(row);
     }
     const ops = job.ops;
     const make = (): Promise<void> => this.make(row, job, ops, base);
@@ -416,7 +421,7 @@ export class EditService {
         job.key = await this.keep(row, `work-${job.at}`, kept);
         job.type = kept.type;
         if (w.song) job.inside = w.song; else delete job.inside;
-        await this.save(row);
+        await this.saved(row);
         if (old && old !== job.key) await this.d.files.drop(old).catch(() => undefined);
       }
     }
@@ -462,7 +467,7 @@ export class EditService {
       },
       spend: (usd) => this.spend(row, usd),
       pending: () => job.pending ?? null,
-      hold: async (p: PendingJob | null) => { job.pending = p; await this.save(row); },
+      hold: async (p: PendingJob | null) => { job.pending = p; await this.saved(row); },
       lend: async (b) => {
         await this.d.files.put(lent, b.bytes, b.type);
         return { url: this.d.files.link(lent), drop: () => this.d.files.drop(lent) };
@@ -470,7 +475,7 @@ export class EditService {
       remember: async (memory) => {
         const key = await this.keep(row, `memory-${randomUUID().slice(0, 8)}`, { bytes: memory, type: "application/json" });
         (job.kept ??= []).push(key);
-        await this.save(row);
+        await this.saved(row);
         return key;
       },
       recall: (key) => this.d.files.get(key),
@@ -594,11 +599,25 @@ export class EditService {
   }
 
   private async save(row: EditRow): Promise<void> {
-    row.updated_ms = this.now();
+    row.updated_ms = Math.max(this.now(), row.updated_ms + 1);
     await this.d.table.update({ id: row.id, owner_id: row.owner_id } as Partial<EditRow>, {
       state: row.state, head: row.head, versions: row.versions, job: row.job, reply: row.reply, error: row.error, paise: row.paise, origin_key: row.origin_key, updated_ms: row.updated_ms,
     } as Partial<EditRow>);
     this.d.publish(row.owner_id, row);
+  }
+
+  /** The same, in a run: the work is made and paid for, so it is the save that is tried again. */
+  private async saved(row: EditRow): Promise<void> {
+    const before = row.updated_ms;
+    for (const ms of AGAIN_MS) {
+      try { return await this.save(row); } catch (err) { this.d.log?.(`[edit] could not be saved yet: ${(err as Error)?.name ?? "error"}`); }
+      await this.wait(ms);
+      // It may be the answer that was lost: then the row is saved, and may be the next change's by now.
+      const there = await this.get(row.owner_id, row.id).catch(() => undefined);
+      if (there === null) return;
+      if (there && there.updated_ms !== before) return void (there.updated_ms === row.updated_ms && this.d.publish(row.owner_id, row));
+    }
+    try { await this.save(row); } catch { throw new NotKept(); }
   }
 
   /** The go is over: the half-finished work goes, the project is ready for the next. */
@@ -609,9 +628,11 @@ export class EditService {
     row.reply = reply.slice(0, 600);
     row.error = error.slice(0, 400);
     // The last word on this change: from here on the row may already be the next one's.
-    await this.save(row);
+    await this.saved(row);
     const still = new Set(editKeysOf(row));
     for (const k of mine) if (!still.has(k)) await this.d.files.drop(k).catch(() => undefined);
+    // Their account was deleted while this was being made: nothing of it stays.
+    if ((await this.get(row.owner_id, row.id).catch(() => row)) === null) return this.dropAll(row);
     // Lent by a server that stopped before it could take it back.
     if (row.kind === "video") await this.d.files.drop(this.lentKey(row)).catch(() => undefined);
     if (made) void this.d.notify?.(row.owner_id, { title: "Your edit is ready", body: row.name, editId: row.id }).catch(() => undefined);
