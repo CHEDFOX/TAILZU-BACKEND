@@ -1,5 +1,17 @@
 # Being built right now (read before you start)
 
+## 26 Dec: AN ANSWER THAT IS SOME USE (Ask, Talk, Activities), SERVER FIRST (desktop half needs an app update)
+
+From the owner's screenshots. Ask described the thing in front of the person, refused to judge it and sent them to a website: it now
+gives a verdict first, looks things up itself (and reads the pages), and an answer that gives up goes back to it once
+(docs/ask-decide.md "What Ask then owes"). Follow-ups ("should I buy them?") work from apps that send no thread (`agent/recent.ts`).
+Questions in Hindi and Hinglish with "kya" are questions. Activities ends watches that died, and shows what Ask and Talk did
+(`shell/events.ts` noteDid, `ACTIVITY_ASKS`). Talk does the thing instead of saying what to say, "something else" is another card, and
+"kuch khilao yaar" is hunger, not a dish (docs/talk-door.md 6p). What words are taken for is held by lists in
+`tests/words-taken-for.test.ts`: run a new rule over them. Check a change to any of it with
+`npm run eval:ask` (real models, about 25 US cents). For the owner: with no `WEB_SEARXNG_URL` or `BRAVE_SEARCH_KEY` on the server, questions about
+shops and products rest on DuckDuckGo, which often refuses servers. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

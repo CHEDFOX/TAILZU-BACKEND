@@ -92,6 +92,13 @@ function isChallenge(status: number, html: string): boolean {
   return !html.includes("result__a") && /anomaly|challenge|captcha|unusual traffic/i.test(html);
 }
 
+/** DuckDuckGo's names for the countries it answers for, by ours; one it has no name for is not sent. */
+const KL: Readonly<Record<string, string>> = {
+  AR: "ar-es", AU: "au-en", AT: "at-de", BE: "be-fr", BR: "br-pt", CA: "ca-en", CL: "cl-es", CO: "co-es", DK: "dk-da", FI: "fi-fi", FR: "fr-fr", DE: "de-de",
+  IN: "in-en", ID: "id-id", IE: "ie-en", IL: "il-he", IT: "it-it", JP: "jp-jp", KR: "kr-kr", MY: "my-ms", MX: "mx-es", NL: "nl-nl", NZ: "nz-en", NO: "no-no",
+  PH: "ph-en", PL: "pl-pl", PT: "pt-pt", SG: "sg-en", ZA: "za-en", ES: "es-es", SE: "se-sv", CH: "ch-de", TR: "tr-tr", GB: "uk-en", US: "us-en", VN: "vn-vi",
+};
+
 const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export const ddg: Source = {
@@ -111,9 +118,10 @@ export const ddg: Source = {
     if (blockedUntil > now()) throw new SearchSkip("blocked"); // another request was turned away while this one waited
 
     const df = o.freshness === "month" ? "&df=m" : o.freshness === "year" ? "&df=y" : "";
+    const kl = o.region && KL[o.region] ? `&kl=${KL[o.region]}` : "";
     let page: { text: string; status: number };
     try {
-      page = await getText(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(text)}${df}`, {
+      page = await getText(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(text)}${df}${kl}`, {
         fetchFn: o.fetchFn, headers: { Accept: "text/html" },
       });
     } catch (err) {

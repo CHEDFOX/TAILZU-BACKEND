@@ -105,10 +105,38 @@ describe("a lesson on the board", () => {
     expect(screen.result.path).toBe("model");
   });
 
-  it("a model that writes nothing usable still ends the step with a sentence", async () => {
+  it("a model that writes no lesson opens no board: the planner answers in its place", async () => {
     const r = await step(req("explain entropy", BOARD), "Sorry, I can't.\n");
-    expect(r.result.path).toBe("lesson");
-    expect(r.sent.map((e) => e.t)).toEqual(["heard", "say", "done"]);
+    expect(r.result.path).toBe("model");
+    expect(r.sent.some((e) => e.t === "ui")).toBe(false);
+    expect(r.sent.filter((e) => e.t === "say")).toHaveLength(1);
+    expect(r.sent.at(-1)!.t).toBe("done");
+  });
+
+  it("what a board cannot teach is passed on, before anything has opened, to the planner that can look it up", async () => {
+    const asked: string[] = [];
+    const sent: AgentEvent[] = [];
+    const result = await runStep({ req: req("explain how the new income tax slabs work", BOARD), maxSteps: 8, names: ["X0"] }, {
+      write: async () => "", rewrite: async () => "",
+      plan: ((system: string) => { asked.push(system); return (async function* () { yield { delta: system === stableBlock("ask_lesson") ? "PASS\n" : "SAY Up to 12 lakh is free of tax.\nDONE\n", model: "m" }; })(); }) as never,
+    }, new EventSink((l) => sent.push(JSON.parse(l))));
+    expect(asked[0]).toBe(stableBlock("ask_lesson"));
+    expect(asked).toHaveLength(2);
+    expect(result.path).toBe("model");
+    expect(sent.filter((e) => e.t === "ui")).toHaveLength(0);
+    expect(sent.filter((e) => e.t === "say").map((e) => (e as { text: string }).text)).toEqual(["Up to 12 lakh is free of tax."]);
+  });
+
+  it("what to choose, and what was just talked about, never reach the board, unless they ask for the board", async () => {
+    const answer = "SAY The Nothing Phone 3a.\nDONE\n";
+    for (const s of ["explain which phone is best under 20000", "explain whether renting is better than buying"]) {
+      expect((await step(req(s, BOARD), answer)).asked[0]!.system, s).not.toBe(stableBlock("ask_lesson"));
+    }
+    const web = await runStep({ req: req("explain the pythagorean theorem", BOARD), maxSteps: 8, names: ["X0"], decided: () => ({ do: "answer", web: true }) }, {
+      write: async () => "", rewrite: async () => "", plan: model(answer).plan as never,
+    }, new EventSink(() => {}));
+    expect(web.path).toBe("model");
+    expect((await step(req("explain which sorting algorithm is best on a board", BOARD))).result.path).toBe("lesson");
   });
 
   it("the lesson's teacher keeps Ask's manner and the board's rules", async () => {

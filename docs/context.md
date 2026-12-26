@@ -12,7 +12,7 @@ The one key's brain and Ask used to start every request nearly blank: the screen
 
 ## How it is built (Xode's way, `code/agent/context.ts`)
 1. **One builder.** `contextFor(userId, { now, tz, about, max })` returns `{ text, parts, trimmed, turns }`. The sections are always in the order above, each only when it has something.
-2. **A hard cap.** `CONTEXT_MAX_CHARS` (2,000, up to 8,000). Over it, cut in this order: the folded summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first three; still over, lines go from the end. What was cut is in `trimmed`.
+2. **A hard cap.** `CONTEXT_MAX_CHARS` (2,000, up to 8,000). Over it, cut in this order: the facts furthest from what they asked (six stay), then the folded summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first three; still over, lines go from the end. What was cut is in `trimmed`.
 2a. **The section limits follow the configured budget** (`build.ts forBudget`). The numbers in step 1 — eight facts about them, eight people, four pieces of open work, three recent results — are applied BEFORE the cap is measured, and the cap only ever cuts. So while they were fixed, raising `CONTEXT_MAX_CHARS` bought **nothing at all**: the sections never produced more than about 2,000 characters, and a bigger budget was a bigger empty room. They lift in proportion to the configured budget now, to four times at its ceiling of 8,000. At 2,000 every number is exactly what it was.
    Two things to know. The lift reads the **configured** budget, never a caller's own `max`: the configured budget says how much is GATHERED, a caller's `max` only CUTS. (Tying it to the caller's number made a smaller `max` produce a shorter text and so nothing to trim, which broke the trim order's own test.) And how many asks are KEPT does not scale (`keep.ts TURNS_KEPT`, 6): that is storage, one row per person, so more of those is a decision about what is written down rather than what a model is shown.
 3. **Never throws.** Each source is read on its own within 500 ms; one that fails or is slow leaves its section out.
@@ -29,11 +29,13 @@ Nothing from a private field, a private (incognito) window, X0 Bot's own window,
 
 A private window is not refused. The desktop reads it, acts in it and answers there like anywhere else (unless the server's `desktop.agent.privateWindows` is off; then it refuses one as it does a sensitive app, `privateField`). Each request from one carries `privateWindow: true` (`/v1/agent`, `/v1/ask/decide`, `/v1/talk`, `/v1/transcribe-clean`, `/v1/refine`). The context may still be read for it, so a follow-up works, but nothing of it is written: no ask, no result, no person (`notKept` says `private_window`), no turn in the talk, no decision in the brain's cache, no History entry and nothing learned from its writing.
 
+Two things live only in memory, for minutes: the last four answers of an Ask conversation (`agent/recent.ts`, 5 minutes, so "should I buy them?" knows what "them" is even from an app that sends no thread; none while "Use what you've told your bots" is off, none for a sign-in several people share, none that holds a password, and gone with everything below) and the second reading of the words (docs/ask-decide.md). An Ask run that was kept also stands in Activities (`shell/events.ts` noteDid, `ACTIVITY_ASKS`), 90 days.
+
 ## Kept and forgotten
 Migration 0065 (`person_context`): one row per person, written with the service key only, gone with the account. Without it, memory. At most 30 people and 6 asks.
 
 - `GET /v1/context?tz=` what is kept, and the block a model is shown now
-- `DELETE /v1/context` everything; `DELETE /v1/context/people/:name` one person; `DELETE /v1/context/turns` the asks and their summary
+- `DELETE /v1/context` everything; `DELETE /v1/context/people/:name` one person; `DELETE /v1/context/turns` the asks and their summary. The last answers above and the copy of their asks on Activities go with the first and the third
 
 All are the signed-in person's own. `CONTEXT=false` turns it off. What the bots were told has its own routes (Settings › Privacy).
 

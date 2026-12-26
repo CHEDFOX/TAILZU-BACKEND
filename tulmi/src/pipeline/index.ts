@@ -5,6 +5,8 @@
  */
 import { vocabularyWithNames } from "../experience/assistantName.js";
 import { transcribe } from "./stt.js";
+import { nearWords } from "./stt/near.js";
+import { screenIsOffLimits } from "./sensitive.js";
 import { assist, editSelection, type WriterExtras } from "./cleanup.js";
 import { joinWithSpace } from "./join.js";
 import type { GateReason } from "./speechGate.js";
@@ -47,6 +49,8 @@ export interface PipelineResult {
    * spaces. Additive; see join.joinWithSpace.
    */
   joinWithSpace: boolean;
+  /** What the other recogniser heard, where the two disagreed. For the server's own next step (stt/otherReading.ts), not for the device. */
+  alternative?: string;
   /** True when nothing was said: paste nothing, and for a pause stretch show nothing. */
   noSpeech?: boolean;
   /** Diagnostic: seconds of voice measured (null when unmeasured) and why text was withheld. */
@@ -74,6 +78,8 @@ export async function runPipeline(
     portraitWords: opts.personality?.stylePortrait?.words,
     // The Languages card, when the user has answered it.
     languages: opts.personality?.languages?.map(String),
+    // What is in front of them, when it may be read: its names are what they are likeliest to say, and to have misheard.
+    near: screenIsOffLimits(opts) ? [] : nearWords(opts.surroundings),
   });
   // NOTHING WAS SAID → nothing is written. Return before the model.
   //
@@ -116,6 +122,7 @@ export async function runPipeline(
       // It takes the selection's place exactly; nothing joins it to what is before.
       joinWithSpace: false,
       replacedSelection: true,
+      ...(stt.alternative ? { alternative: stt.alternative } : {}),
       speech,
     };
   }
@@ -157,6 +164,7 @@ export async function runPipeline(
       model: getConfig().CLEANUP_MODEL,
     },
     joinWithSpace: joinWithSpace(opts.context, cleanedText),
+    ...(stt.alternative ? { alternative: stt.alternative } : {}),
     speech,
   };
 }

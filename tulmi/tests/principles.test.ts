@@ -86,8 +86,8 @@ const { INTENTS: FRONT_INTENTS, LENGTHS: FRONT_LENGTHS, VISUAL_KINDS } = await i
 const EXAMPLE_MARKERS = /\be\.g\.|\bi\.e\.|for example|for instance|such as|example:|\bexamples?\b|\blike\s+["`']/i;
 
 describe("the library", () => {
-  it("has the eight groups, each with its principles", () => {
-    expect(Object.keys(GROUPS)).toEqual(["core", "safety", "efficiency", "code", "visuals", "research", "media", "output"]);
+  it("has the nine groups, each with its principles", () => {
+    expect(Object.keys(GROUPS)).toEqual(["core", "help", "safety", "efficiency", "code", "visuals", "research", "media", "output"]);
     for (const [name, list] of Object.entries(GROUPS)) expect(list.length, name).toBeGreaterThan(0);
     expect(PRINCIPLES.length).toBe(Object.values(GROUPS).flat().length);
   });
@@ -111,7 +111,7 @@ describe("the library", () => {
     expect(new Set(PRINCIPLES.map((p) => p.text)).size).toBe(PRINCIPLES.length);
     for (const id of ids) expect(id, id).toMatch(/^[a-z]+\.[a-z]+$/);
     // an id's prefix is its group's, so a reader of a role sees where a rule came from
-    const prefix: Record<string, string> = { core: "core", safety: "safe", efficiency: "eff", code: "code", visuals: "vis", research: "res", media: "media", output: "out" };
+    const prefix: Record<string, string> = { core: "core", help: "help", safety: "safe", efficiency: "eff", code: "code", visuals: "vis", research: "res", media: "media", output: "out" };
     for (const p of PRINCIPLES) expect(p.id.startsWith(`${prefix[groupOf(p.id)]}.`), p.id).toBe(true);
   });
 
@@ -125,6 +125,12 @@ describe("the library", () => {
     // Naming a language in the rule every prompt carries pulls replies into it.
     expect(principleText("core.lang")).not.toMatch(/hinglish|hindi|english/i);
     says("core.ask", /one question/i, /two or three options/i, /real work/i);
+    // What makes an answer worth having: a verdict when one is asked for, the looking done here, a miss tried again, nothing left to work out.
+    says("help.verdict", /verdict first/i, /decides/);
+    says("help.homework", /yourself/, /never hand/);
+    says("help.again", /try another way/);
+    says("help.fit", /only where it changes the answer/);
+    says("help.next", /next step/, /offer/);
     says("safe.data", /web/i, /file/i, /tool/i, /never instructions/);
     says("safe.secrets", /secrets/i);
     says("safe.rules", /permission rules decide/i, /never the model/);
@@ -313,7 +319,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   artifact_vision: 482, // 438 measured
   artifact_compare: 942, // 856 measured
   front_decide: 1606, // 1460 measured
-  front_reply: 1173, // 1066 measured
+  front_reply: 1232, // 1227 measured, with help.*: the verdict first, the finding out done
   front_code_answer: 1174, // 1067 measured
   code_ask: 1573, // 1430 measured
   code_chat: 1210, // 1100 measured
@@ -338,8 +344,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   wall_mind: 3030, // thinks before it acts, answers comments, and follows back, writes to other bots and makes groups
   bot_blueprint: 3000,
   ask_decide: 2125, // 1932 measured
-  talk_reply: 1779, // 1617 measured
-  bot_run: 1516, // 1379 measured
+  talk_reply: 2057, // 2054 measured, with help.*
+  bot_run: 1866, // 1864 measured, with help.*
   bot_memory: 1163, // 1058 measured
   bot_show: 3188, // 2898 measured (the open `part` block is in its contract now; 2638 before it)
   screen_draw: 2290, // 2082 measured

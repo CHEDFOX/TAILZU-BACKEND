@@ -16,6 +16,7 @@ import { runPipeline } from "../../pipeline/index.js";
 import { capSurroundings } from "../../pipeline/sensitive.js";
 import { recentDictations } from "../../pipeline/session.js";
 import { estimateDurationSeconds } from "../../pipeline/stt.js";
+import { keepReading } from "../../pipeline/stt/otherReading.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
 import { unauthorized, reqTz, countWords, desktopDictated } from "../../http/helpers.js";
@@ -152,7 +153,7 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
       const recentRead = recentDictations(user);
       const personality = personalityOverride ?? await getPersonality(user);
       const lang = await effectiveLanguage(user, language, personality);
-      const result = await runPipeline({
+      const { alternative, ...result } = await runPipeline({
         audio,
         format,
         targetApp,
@@ -173,6 +174,8 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
         tzOffsetMinutes: reqTz(tzOffsetMinutes, personality.stylePortrait?.tzOffsetMinutes),
         heldStop,
       });
+      // The same words may be on their way to the one key's brain or to Ask, which are told both readings.
+      if (!privateWindow && !privateField) keepReading(user.id, result.transcript, alternative);
       await recordUsage({ user, source: "rest", ...result.usage });
       // A private window's dictation is not remembered: no History card, nothing learned from it.
       if (!privateWindow) await appendHistoryEntry(

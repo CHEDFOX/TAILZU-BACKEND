@@ -110,6 +110,8 @@ export type UserPrompt = UserContent | ((model: string) => UserContent);
 /** The picture path's call: which ladder, and how much it may write. */
 export interface PictureCall {
   deep: boolean;
+  /** A judgement they will act on (askDecide/depth.ts "judge"), or anything else worth thinking over: the model that weighs best goes first. */
+  weigh?: boolean;
   /** What it sees is a clip, not a picture: the clip ladder, and its timeout. */
   video?: boolean;
 }
@@ -183,9 +185,10 @@ export function modelLadder(): string[] {
 }
 
 /** The picture path's models, the deep one first when they asked for depth. */
-export function visionLadder(deep = false): string[] {
+export function visionLadder(deep = false, weigh = false): string[] {
   const cfg = getConfig();
   return ladder([
+    ...(weigh ? [cfg.AGENT_VISION_WEIGH_MODEL] : []),
     ...(deep ? [cfg.AGENT_VISION_DEEP_MODEL] : []),
     cfg.AGENT_VISION_MODEL,
     ...cfg.AGENT_VISION_FALLBACK_MODELS.split(","),
@@ -324,12 +327,12 @@ interface StreamChunk {
 export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: PlanOptions = {}): AsyncGenerator<PlanChunk> {
   const cfg = getConfig();
   const picture = opts.picture;
-  const models = ladder(opts.models ?? (picture?.video ? videoLadder() : picture ? visionLadder(picture.deep) : modelLadder()));
+  const models = ladder(opts.models ?? (picture?.video ? videoLadder() : picture ? visionLadder(picture.deep, picture.weigh) : modelLadder()));
   const baseTimeoutMs = opts.timeoutMs ?? (picture?.video ? cfg.AGENT_VIDEO_TIMEOUT_MS : picture ? cfg.AGENT_VISION_TIMEOUT_MS : cfg.AGENT_TIMEOUT_MS);
   // Thinking comes before the first written word, so a call that thinks is given the time for it.
   const think = opts.think;
   const timeoutMs = think ? Math.max(baseTimeoutMs, cfg.AGENT_THINK_TIMEOUT_MS) : baseTimeoutMs;
-  const maxTokens = opts.maxTokens ?? (!picture ? AGENT_MAX_TOKENS : picture.deep ? VISION_DEEP_MAX_TOKENS : VISION_MAX_TOKENS);
+  const maxTokens = opts.maxTokens ?? (!picture ? AGENT_MAX_TOKENS : picture.deep || picture.weigh ? VISION_DEEP_MAX_TOKENS : VISION_MAX_TOKENS);
   // Only the picture path asks for a provider: the text path's calls are
   // short and its models were never measured slow to start.
   const providerSort = picture ? opts.providerSort ?? cfg.AGENT_VISION_PROVIDER_SORT : "";

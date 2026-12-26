@@ -332,6 +332,80 @@ describe("discovery", () => {
     expect(brave.calls).toEqual([]);
   });
 
+  it("a question about the world goes to the engines at once, near where they are, and not to our index of coding docs", async () => {
+    const everyday = plan({ intent: "general", queries: ["cargo pants reviews"], sources: ["wikipedia"] });
+    const store = new MemorySearchStore(() => NOW);
+    let indexed = 0;
+    const searchIndex = store.searchIndex.bind(store);
+    store.searchIndex = async (...a) => { indexed += 1; return searchIndex(...a); };
+    const regions: unknown[] = [];
+    // Each waits for the other to have started: they can only finish if they run side by side.
+    let started = 0;
+    const both = async () => { started += 1; for (let i = 0; i < 100 && started % 2; i += 1) await new Promise((r) => setTimeout(r, 1)); return started % 2 === 0; };
+    let together = false;
+    const wikipedia = src("wikipedia", async () => { together = await both(); return []; });
+    const ddg = src("ddg", async (_q, o) => { regions.push((o as { region?: string }).region); await both(); return web(3); });
+    const ask = (region?: string) => search("x", { plan: everyday, store, now, sources: { wikipedia, ddg }, ...(region ? { region } : {}) });
+    expect((await ask("IN")).via).toEqual(["ddg"]);
+    expect(regions).toEqual(["IN"]);
+    expect(together).toBe(true);
+    expect(indexed).toBe(0);
+    // Kept for that country, and not served to another.
+    expect((await ask("IN")).cached).toBe(true);
+    expect((await ask("US")).cached).toBe(false);
+    expect(searchTtlMs(everyday)).toBeLessThan(HOUR);
+    // A question about code keeps its place in the world to itself.
+    const npm = src("ddg", web(1));
+    await search("x", { plan: plan({ intent: "general", sources: [] }), store: null, now, region: "IN", sources: { ddg: { ...npm, search: async (q, o = {}) => { regions.push((o as { region?: string }).region); return npm.search(q, o); } } } });
+    expect(regions.at(-1)).toBeUndefined();
+  });
+
+  it("says when no engine could be asked, and keeps nothing of it; one that answered with nothing was reached", async () => {
+    const everyday = plan({ intent: "general", queries: ["cargo pants reviews"], sources: ["wikipedia"] });
+    const store = new MemorySearchStore(() => NOW);
+    const wikipedia = src("wikipedia", [res("Quality audit", "https://en.wikipedia.org/wiki/Quality_audit", "wikipedia")]);
+    const shut = await search("x", { plan: everyday, store, now, sources: { wikipedia, ddg: src("ddg", new SearchSkip("blocked")) } });
+    expect(shut.unreached).toBe(true);
+    const back = await search("x", { plan: everyday, store, now, sources: { wikipedia, ddg: src("ddg", web(2)) } });
+    expect(back.cached).toBe(false);
+    expect(back.unreached).toBeUndefined();
+    expect((await search("x", { plan: everyday, store: null, now, sources: { wikipedia, ddg: src("ddg", []) } })).unreached).toBeUndefined();
+  });
+
+  it("gives what has come in when the caller's time is up", async () => {
+    const everyday = plan({ intent: "general", queries: ["cargo pants reviews"], sources: ["wikipedia"] });
+    const wikipedia = src("wikipedia", [res("Cargo pants", "https://en.wikipedia.org/wiki/Cargo_pants", "wikipedia")]);
+    const out = await search("x", { plan: everyday, store: null, now, signal: AbortSignal.timeout(30), sources: { wikipedia, ddg: src("ddg", () => new Promise(() => { /* never */ })) } });
+    expect(out.results).toHaveLength(1);
+    expect(out.unreached).toBe(true);
+  });
+
+  it("starts no engine once its caller has gone, and leaves time for the next while one hangs", async () => {
+    const everyday = plan({ intent: "general", queries: ["cargo pants reviews"], sources: [] });
+    const env = { searxngUrl: "https://searx.example", braveKey: "k" };
+    const never = () => new Promise<never>(() => { /* never */ });
+    const gone = { searxng: src("searxng", never), ddg: src("ddg", web(1)), brave: src("brave", web(1)) };
+    await search("x", { plan: everyday, store: null, now, env, signal: AbortSignal.timeout(30), sources: gone });
+    expect([gone.ddg.calls, gone.brave.calls]).toEqual([[], []]);
+    const slow = { searxng: src("searxng", never), ddg: src("ddg", web(1)), brave: src("brave", web(1)) };
+    const out = await search("x", { plan: everyday, store: null, now, env, signal: AbortSignal.timeout(5_000), engineShareMs: 30, sources: slow });
+    expect(out.results).toHaveLength(1);
+    expect(slow.brave.calls).toEqual([]);
+  });
+
+  it("keeps nothing that its caller's clock cut short, and a coding search made without the web only for minutes", async () => {
+    const coding = plan({ intent: "how_to", queries: ["reset a git branch"], sources: ["stackoverflow"] });
+    let t = NOW;
+    const store = new MemorySearchStore(() => t);
+    const stackoverflow = src("stackoverflow", [res("Reset a git branch", "https://stackoverflow.com/q/1", "stackoverflow")]);
+    const never = () => new Promise<never>(() => { /* never */ });
+    await search("x", { plan: coding, store, now: () => t, signal: AbortSignal.timeout(30), sources: { stackoverflow, ddg: src("ddg", never) } });
+    expect((await search("x", { plan: coding, store, now: () => t, sources: { stackoverflow, ddg: src("ddg", new SearchSkip("blocked")) } })).cached).toBe(false);
+    expect((await search("x", { plan: coding, store, now: () => t, sources: { stackoverflow, ddg: src("ddg", web(1)) } })).cached).toBe(true);
+    t += 11 * 60_000;
+    expect((await search("x", { plan: coding, store, now: () => t, sources: { stackoverflow, ddg: src("ddg", web(1)) } })).cached).toBe(false);
+  });
+
   it("asks the daily allowance before each query's turn and stops at no", async () => {
     const ddg = src("ddg", web(1));
     let allowed = 1;

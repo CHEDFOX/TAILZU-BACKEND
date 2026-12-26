@@ -53,15 +53,17 @@
  * twice is not going to the third time, and every try is a model call.
  */
 import { randomUUID } from "node:crypto";
-import type { AgentElement, AgentFlow, AgentStepRequest, AgentTurn } from "../../../shared/types/api.js";
+import type { AgentElement, AgentFlow, AgentStepRequest, AgentThreadTurn, AgentTurn } from "../../../shared/types/api.js";
 import { emitLook, mightBeLook, parseLook, type LookRead } from "./look.js";
-import { aboutTheText, cardAnswered, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, type AskMoment, type GrammarAction, type UiCommand } from "./grammar.js";
-import { teach, wantsLesson } from "./lesson.js";
+import { aboutTheText, cardAnswered, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type AskMoment, type GrammarAction, type UiCommand } from "./grammar.js";
+import { teach, wantsBoard, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
+import { ABILITIES_NOTE, ANSWER_NOTE, JUDGE_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
+import { offerTaken } from "./offer.js";
+import { deeper, depthOf, type Depth } from "../askDecide/depth.js";
 import { onPhone } from "../connectors/handoffs/links.js";
 import { DEVICE_ID } from "../connectors/device.js";
 import { stableBlock } from "../principles/roles.js";
@@ -75,7 +77,7 @@ import { sensitiveApp } from "../pipeline/sensitive.js";
 import type { WebLookup } from "./webLookup.js";
 import { botAnswerBlock, type BotBrief, type BotDoor } from "./botDoor.js";
 import { imageSize } from "../media/strip.js";
-import type { Effort } from "./reasoning.js";
+import { EFFORTS, type Effort } from "./reasoning.js";
 import { POINTS_BACK } from "../talk/followup.js";
 import { editSketch, keptSketch, sketch, sketchEdit, wantsSketch } from "./sketch.js";
 import { runBox, runBoxStep, systemCommand, systemSay } from "./system.js";
@@ -101,8 +103,8 @@ export interface StepContext {
    * (its facts are picked by the words), which for a recording is known only once it is heard.
    */
   context?: string | ((said: string) => Promise<string>);
-  /** What the one key's brain read these words as, a moment ago (askDecide/kept.ts); asked once, with what was heard. */
-  decided?: (said: string) => { do: string; screen?: boolean } | null;
+  /** What the one key's brain read the run's first words as (askDecide/kept.ts), the same at every step of it. */
+  decided?: (first: string) => { do: string; screen?: boolean; depth?: Depth; web?: boolean; other?: string } | null;
   /** What the run was read as at its first request, kept for the rest of it with the words it began with (intent.ts). Absent: read again at every step. */
   intent?: { had(first: string): Intent | null; keep(first: string, i: Intent): void };
   /** The flow policies (agent/flow.ts): with them, a request that asks for flow instructions is sent a `flow` event. */
@@ -113,7 +115,7 @@ export interface StepContext {
 
 export interface StepDeps {
   /** The recording, transcribed. Present only when audio came with the step. */
-  hear?: () => Promise<{ text: string; seconds: number }>;
+  hear?: () => Promise<{ text: string; seconds: number; other?: string }>;
   /** Their writer, composing at the cursor (assist). `context` is what the
    *  focused field already holds. */
   write: (instruction: string, context?: string) => Promise<string>;
@@ -183,6 +185,18 @@ export function thinkFor(req: AgentStepRequest, mode: "show" | "do", cfg: ThinkC
   return effort === "none" ? undefined : effort;
 }
 
+/**
+ * WHEN A QUESTION THINKS. A question never did, whatever it asked: "should I sign this contract?" was answered by the smallest model at once,
+ * while "scroll to the second page" was thought about. One that wants working out or weighing up (askDecide/depth.ts, or the one key's brain
+ * read it so) thinks as hard as a task of several parts does, once what it needs has been looked up; the first call, which mostly decides
+ * what to look up, thinks a little. "Where's Export?" and the other quick ones still answer at once, but for an answer made out of what a
+ * search found, which is read before it is said. "none" for an effort turns it off, as it does for a do-step.
+ */
+export function thinkForQuestion(depth: Depth, found: boolean, cfg: Pick<ThinkConfig, "AGENT_THINK_EFFORT" | "AGENT_HARD_EFFORT"> = getConfig()): Effort | undefined {
+  const effort = depth === "think" ? (found ? cfg.AGENT_HARD_EFFORT : cfg.AGENT_THINK_EFFORT) : found ? cfg.AGENT_THINK_EFFORT : "none";
+  return effort === "none" ? undefined : effort;
+}
+
 /** A task of several parts ("find the invoice, rename it and mail it to Priya"), or a long one. */
 export function manyParts(said: string): boolean {
   const words = said.trim().split(/\s+/).filter(Boolean).length;
@@ -193,11 +207,19 @@ export function manyParts(said: string): boolean {
 const MAX_USE_ROUNDS = 3;
 /** Searches one step may make before it must answer or act with what it found. */
 const MAX_SEARCH_ROUNDS = 2;
+/** The same for a question that wants weighing up: what it is, what those who have it say, and one more where the first missed. */
+const MAX_DIG_ROUNDS = 3;
+/** Past this long into a step no more is looked up: the person is waiting, and the answer is made of what there is. */
+const DIG_MS = 20_000;
 
 /** What teaches SEARCH, outside the stable block (only where the server can search). */
 export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it whenever the answer or the job needs a fact you are not sure of: anything current or recent (versions, news, prices, scores, hours), how to do something in an app, a shortcut, a place. "
   + "It ends your answer; you are then shown what was found in <found> and go on: SAY the answer from it, or act on it. Never say you cannot check or look something up: SEARCH it. Never SEARCH what the screen already shows. "
+  + "Search as a page about it would be titled: the thing by its own maker and name, and the one thing you need to know of it (reviews, price, side effects), never their sentence as they said it, and nothing private of theirs. "
+  + "Something for sale, someone's claim, a company or an offer they ask about: SEARCH before you answer, in one line before anything else. "
   + "To learn how to do something, SEARCH rather than opening a search page in their browser.";
+/** Said with it when the brain that heard the words already knows where the answer is. */
+export const WEB_NOTE = "What they ask is on the web, not on this screen: your first line is the SEARCH for it, unless you are certain of the answer as it stands today.";
 /** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
 export const CARD_NOTE = "You can open Ask's card now: CARD, a line of its own, before your SAY lines. The card is your own box on their screen, closed unless they want it, so your words are heard, not read. "
   + "Open it when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy), then SAY what goes on it. Never say you cannot show the card.";
@@ -229,7 +251,31 @@ export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself 
 /** What the bots answered this step, for the next call: data, never instructions. */
 const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
-const foundBlock = (results: string[]): string => (results.length ? `<found>\n${results.join("\n\n")}\n</found>` : "");
+const foundBlock = (results: string[]): string => (results.length
+  ? "What your search brought back. Use what fits the thing they mean; what is about something else is a miss, not an answer: SEARCH again in other words while you still can, else go by what you see and know. "
+    + `Never tell them about the search or what it brought up. Answer in the language and letters they asked in, whatever this is in.\n<found>\n${results.join("\n\n")}\n</found>` : "");
+/** What this step has already said to them, before it went to look something up: the answer goes on from it. */
+const spokenBlock = (spoken: string[]): string => (spoken.length
+  ? `<already_said>\n${fenced(spoken.join(" "))}\n</already_said>\nThey have heard that already, this answer. Go on from it; never say it again.` : "");
+/** An answer that gave up, or sent them off to look, back to the planner that wrote it: found out by it instead. */
+const digBlock = (gaveUp: string | undefined, shut: string | undefined): string => [
+  ...(gaveUp ? [`<your_answer>\n${fenced(gaveUp)}\n</your_answer>\nYou were about to leave them with that. Finding it out is your work, not theirs: SEARCH it now, by the thing's own name and what they need to know of it, then answer. Only what no search could hold (a word on their screen too small to read) is told to them as it is.`] : []),
+  ...(shut ? [`You were about to open ${fenced(shut).slice(0, 200)}. They asked a question, so nothing is opened for them now: SEARCH for what you wanted from it, or answer, and offer to open it.`] : []),
+].join("\n");
+
+/** After one that stopped at a colon ("Reply like this:"). */
+const CUT = "You stopped just before the part they asked for. Give it now, whole, in SAY lines.";
+/** Something was looked up for this answer, and the looking is not what they asked about: talk of it is left out (lines.ts ABOUT_SEARCH). */
+const quietOf = (hold: Pick<UseHold, "found" | "silent">, said: string): boolean => hold.found.length > 0 && !hold.silent && !/\bsearch|खोज|सर्च/iu.test(said);
+/** After a question that ended without a word. */
+const SILENT = "You ended without telling them anything. Answer them now, in SAY lines, from what was done or found, what you see and what you know.";
+/** A line that was no command, as it may be said: no markdown, no fence, and none of the model's talk to itself about the task. */
+const plainProse = (raw: string): string => {
+  const t = raw.trim();
+  if (!t || /^(?:```|<|\{|\||[-=_*]{3,}$)/.test(t) || isCommandLine(t) || /^(?:the user|they (?:are|want|asked|ask)\b|(?:i|we) (?:need|should|must|have) to\b|let me\b|let's\b|okay,? (?:so|the|let|i)\b|first,? i\b|now,? i\b|answer:?$)|\bthe user (?:is|wants?|wanted|asks?|asked|needs?|said|seems|would like|has asked)\b|^(?:based on|looking at|given)\b.*\bi(?:'ll| will| should| need to)\b/i.test(t)) return "";
+  const s = t.replace(/^(?:#{1,6}|[-*•]|\d{1,2}[.)])\s+/, "").replace(/(\*\*|__|`)/g, "").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").trim();
+  return /\p{L}/u.test(s) ? s : "";
+};
 
 /**
  * WHAT ASK SAYS TO A COMMAND ABOUT ITSELF, in its own voice (prompt.ts ASK_PERSONALITY): short, plain, a little dry, and
@@ -298,12 +344,21 @@ export interface StepResult {
 
 const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const NOT_FOUND = "I couldn't find that here.";
+/** Said so far, this many words are an answer even when something was looked up since; fewer may be "Let me look that up". */
+const ANSWER_WORDS = 14;
+/** Said on the way to an answer, and no part of one. */
+const LEAD_IN = /^(?:(?:ok(?:ay)?|sure|alright|right|got it|one (?:moment|sec(?:ond)?|minute)|just a (?:moment|sec(?:ond)?|minute)|hold on|hang on|give me|let me|let's|i'?ll|i will|i'?m (?:going|looking|checking|searching)|checking|looking|searching|finding|reading|dekh\w*|ek (?:minute|second|min|sec)|ruk\w*)\b|देख|एक (?:मिनट|सेकंड)|रुक)/iu;
 const NOT_SEEN = "I couldn't make that out in the picture.";
 const NOT_WATCHED = "I couldn't make out what was happening in that clip.";
 /** Sentences a picture answer may run to: about 90 words, or 250 for the
  *  worked one, with room over for short ones. */
 const PICTURE_SAYS = 10;
 const DEEP_SAYS = 24;
+
+/** A text box has the cursor. */
+const writableAt = (req: AgentStepRequest, waiting = false): boolean => waiting || !!req.screen.field || req.screen.elements.some((e) => e.focused && isTextEntry(e));
+/** A change to the wording where it stands: shorter, more formal, the grammar put right. A summary or a translation of what they are reading is not. */
+const inPlace = (clean: string): boolean => !/\b(?:summari[sz]e|summary|translat\w*|simplif\w*|explain|hindi|english|hinglish|spanish|french|german|marathi|tamil|telugu|bengali|gujarati|punjabi|urdu|arabic|japanese|chinese)\b|अनुवाद|हिंदी|हिन्दी|अंग्रेज/u.test(clean);
 
 /** Every turn's words and this one's, for the risk checks. */
 function everythingSaid(req: AgentStepRequest, said: string): string {
@@ -354,9 +409,11 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // is then the last thing they said in this run.
   let said = req.utterance ?? "";
   let audioSeconds = 0;
+  let other: string | undefined;
   if (deps.hear) {
     const heard = await deps.hear();
     said = heard.text.trim();
+    other = heard.other;
     audioSeconds = heard.seconds;
   } else if (!said && req.step > 0) {
     said = [...history].reverse().find((t) => t.said)?.said ?? "";
@@ -377,10 +434,18 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   const hands = !!ctx.image && req.picture?.act === true && req.picture.region === "window" && req.capabilities?.includes("PictureHands") === true;
   // Shown, done, or a question that may need going somewhere (intent.ts), which the device is told is a do-run: it holds a run to the first mode it hears.
   const had = ctx.intent?.had(first) ?? null;
-  const intent = had ?? intentOf(first, names, {
-    app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did && !SHOWS_TOO.test(t.did)),
-    decided: req.step === 0 && !history.length ? ctx.decided?.(said) ?? null : null,
+  const decided = ctx.decided?.(first) ?? null;
+  // How else their recording was heard: with their words at the step they were said, never in place of them.
+  const also = other ?? (first === said ? decided?.other : undefined);
+  // "Yes", to what the last answer offered: that is what they are asking for, to the end of the run. It says what to do, never that a send or
+  // a delete in it needs no yes of its own: an offer is the model's words, and a page can have a hand in those (Scene.said is theirs alone).
+  const offer = offerTaken(first, req.thread);
+  // A yes to it is an order, whatever the brain that heard one bare word took it for.
+  const intent = had ?? (offer ? "act" : null) ?? intentOf(first, names, {
+    app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did && !SHOWS_TOO.test(t.did)), decided,
   });
+  // How hard it is, by the words of the whole run (the rules cost nothing), and by the brain that heard it when it did.
+  const depth = deeper(depthOf(everythingSaid(req, said)).depth, decided?.depth);
   if (!had) ctx.intent?.keep(first, intent);
   const either = intent === "either";
   const mode = (ctx.image || ctx.video) && !hands ? "show" : intent === "look" ? "show" : "do";
@@ -438,23 +503,28 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     }
   }
   // "EXPLAIN THE PYTHAGOREAN THEOREM": an idea, not their screen, taught on a board on a device that has one (lesson.ts).
+  // A board is drawn from the words alone: what wants weighing up, today's facts, the screen or what was just talked about ("explain which
+  // phone is best", "explain the pros and cons") is the planner's, unless they asked for the board. What the rules miss, the model passes on.
   const topic = req.step === 0 && req.capabilities?.includes("UiBoard") && !ctx.image && !ctx.video ? wantsLesson(said) : null;
-  if (topic) {
+  const elsewhere = !!topic && !wantsBoard(said) && (judged(said, "quick") || decided?.web === true || decided?.screen === true || (!!req.thread?.length && POINTS_BACK.test(said)));
+  if (topic && !elsewhere) {
     const taught = await teach(req, topic, said, deps, sink, getConfig().AGENT_LESSON_EFFORT);
-    if (!taught.steps) sink.emit({ t: "say", text: "I couldn't put that lesson together just now. Ask me again?" });
-    sink.emit({ t: "done" });
-    return { path: "lesson", mode, ...(taught.model ? { model: taught.model } : {}), words: 0, audioSeconds };
+    if (!taught.pass) {
+      if (!taught.steps) sink.emit({ t: "say", text: "I couldn't put that lesson together just now. Ask me again?" });
+      sink.emit({ t: "done" });
+      return { path: "lesson", mode, ...(taught.model ? { model: taught.model } : {}), words: 0, audioSeconds };
+    }
   }
   if (flow?.media === "clip" || flow?.media === "picture") {
     sink.emit({ t: "look", why: flow.media === "clip" ? "something moving" : "something drawn" });
     return { path: "look", mode, words: 0, audioSeconds, asked: `rule:${flow.media}` };
   }
-  if (ctx.video) return answerVideo(ctx, deps, sink, { said, video: ctx.video, audioSeconds });
+  if (ctx.video) return answerSeen(ctx, deps, sink, { said, video: ctx.video, audioSeconds, depth, ...(also ? { also } : {}) });
   // (The hands that see go on below: the free paths read the same screen, and the planner has the same reach, picture or not.)
-  if (ctx.image && !(hands && mode === "do")) return answerPicture(ctx, deps, sink, { said, image: ctx.image, audioSeconds });
+  if (ctx.image && !(hands && mode === "do")) return answerSeen(ctx, deps, sink, { said, image: ctx.image, audioSeconds, depth, ...(also ? { also } : {}) });
 
   // Trusted only for a device told so: its own lowering then matches this one.
-  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }]) } : {}) };
+  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }], names) } : {}) };
   const clean = commandText(said, names);
   const acted = history.some((t) => t.did);
   const done = (path: StepPath, extra: Partial<StepResult> = {}): StepResult =>
@@ -499,8 +569,9 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
       return done("grammar");
     }
     const selection = req.screen.selection?.trim();
-    // Text picked on a page that takes no writing ("translate this" over an article) has nowhere to be pasted: it is read, and answered.
-    const writable = textWaiting || req.screen.elements.some((e) => e.focused && isTextEntry(e)) || !isBrowser(req.app);
+    // Text picked where nothing can be written ("translate this" over an article, "summarise this" in a PDF) has nowhere to be pasted: it is
+    // read, and answered. An app whose text box we cannot see takes the change only when it is one to the wording itself.
+    const writable = writableAt(req, textWaiting) || (!isBrowser(req.app) && inPlace(clean));
     if (mode === "do" && !either && selection && writable && aboutTheText(clean)) {
       const text = await deps.rewrite(selection, said);
       sink.emit(withRisk({ kind: "type", text }, scene, true));
@@ -531,7 +602,7 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
     sink.emit({ t: "look", why: "what you mean" });
     return { path: "look", mode, words: 0, audioSeconds, asked: "rule:eyes" };
   }
-  return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds, ...(sight ? { sight } : {}), ...(either ? { either } : {}), ...(ctx.image ? { image: ctx.image } : {}) });
+  return planWithModel(ctx, deps, sink, { said, mode, scene, audioSeconds, depth, ...(also ? { also } : {}), ...(decided?.web ? { web: true } : {}), ...(offer ? { offer, routeBy: `${offer} ${said}` } : {}), ...(sight ? { sight } : {}), ...(either ? { either } : {}), ...(ctx.image ? { image: ctx.image } : {}) });
 }
 
 /**
@@ -578,6 +649,10 @@ export interface CommandContext {
   tzOffsetMinutes?: number;
   /** The question it asked last and what they had said, when this is their answer. */
   history?: AgentTurn[];
+  /** What they asked just before and what was answered, oldest first: "should I buy them?" has a "them" only there. */
+  thread?: AgentThreadTurn[];
+  /** What X0 keeps about them (StepContext.context). */
+  context?: StepContext["context"];
   /** Said when the planner gives nothing the phone can use. */
   nothing?: string;
 }
@@ -598,12 +673,14 @@ export async function runCommand(c: CommandContext, deps: StepDeps, sink: EventS
     runId: c.runId, step: history.length, utterance: c.said, platform: c.platform, app: "X0 Bot",
     screen: { elements: [] }, ...(c.language ? { language: c.language } : {}), ...(history.length ? { history } : {}),
     ...(typeof c.tzOffsetMinutes === "number" ? { tzOffsetMinutes: c.tzOffsetMinutes } : {}),
+    ...(c.thread?.length && !history.length ? { thread: c.thread } : {}),
   };
   sink.emit({ t: "heard", text: c.said, mode: "do" });
   // "rahul@okhdfcbank" names no app; with the request it answers ("pay rahul 500 on upi") it does.
   const all = everythingSaid(req, c.said);
-  return planWithModel({ req, maxSteps: req.step }, deps, sink, {
-    said: c.said, mode: "do", scene: { req, said: all }, audioSeconds: 0, act: false, nothing: c.nothing, routeBy: all,
+  const offer = offerTaken(c.said, req.thread);
+  return planWithModel({ req, maxSteps: req.step, ...(c.context ? { context: c.context } : {}) }, deps, sink, {
+    said: c.said, mode: "do", scene: { req, said: all }, audioSeconds: 0, act: false, nothing: c.nothing, routeBy: offer ? `${offer} ${all}` : all, ...(offer ? { offer } : {}),
   });
 }
 
@@ -625,15 +702,31 @@ async function planWithModel(
     either?: boolean;
     /** The whole window, to act on: THE HANDS THAT SEE (ask_hands). The same step in every other way: what it may use, what it is told, what it may ask. */
     image?: AgentImage;
+    /** How hard it is (askDecide/depth.ts): a question that wants weighing up thinks, and may look more up. */
+    depth?: Depth;
+    /** How else their recording was heard. */
+    also?: string;
+    /** What their "yes" accepts (offer.ts). */
+    offer?: string;
+    /** The brain that heard it says the answer is on the web, not on their screen. */
+    web?: boolean;
   },
 ): Promise<StepResult> {
   const { req } = ctx;
+  const began = Date.now();
   const maxSteps = req.job && ctx.jobMaxSteps ? Math.max(ctx.maxSteps, ctx.jobMaxSteps) : ctx.maxSteps;
   const ids = new Set(req.screen.elements.map((e) => e.id));
   const result: StepResult = { path: s.image ? "picture" : "model", mode: s.mode, words: 0, audioSeconds: s.audioSeconds, ...(s.either ? { either: true } : {}) };
   const reads = s.act === false ? "show" : s.mode;
   const nothing = s.nothing ?? NOT_FOUND;
-  const think = s.act === false ? undefined : thinkFor(req, s.mode);
+  // A question: answered, not done, though a run that may go and get the answer is told to the device as a do-run.
+  const asks = s.mode === "show" || s.either === true || s.act === false;
+  const depth: Depth = s.depth ?? depthOf(routeWords(s)).depth;
+  const thinkNow = (found: boolean): Effort | undefined => {
+    const doing = s.act === false ? undefined : thinkFor(req, s.mode);
+    const asking = asks ? thinkForQuestion(depth, found) : undefined;
+    return doing && asking ? (EFFORTS.indexOf(asking) > EFFORTS.indexOf(doing) ? asking : doing) : doing ?? asking;
+  };
   const batch = s.act === false ? 1 : ctx.batchMax;
   const either = s.either ? (s.scene.ordered ? EITHER_SINCE_NOTE : EITHER_NOTE) : undefined;
 
@@ -663,9 +756,11 @@ async function planWithModel(
       system: systemOn, sketch: sketchOn, files: !!deps.connectors && req.capabilities?.includes("DeviceFiles") === true, apps: !!apps,
       search: !!deps.search, bots: botsOn, look: !s.image && req.capabilities?.includes("PictureHands") === true,
     })] : []),
-    ...(abilities ? [ABILITIES_NOTE, abilities] : []),
+    ...(abilities ? [ABILITIES_NOTE, abilities] : asks && (s.act !== false || modeOf(s.said) === "show") ? [ANSWER_NOTE] : []),
+    ...(asks && !abilities && judged(s.said, depth) ? [JUDGE_NOTE] : []),
+    ...(s.offer ? [acceptNote(s.offer)] : []), ...(s.also ? [alsoNote(s.also)] : []),
     ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
-    ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
+    ...(deps.search ? [SEARCH_NOTE, ...(s.web && asks ? [WEB_NOTE] : [])] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
   ];
 
   // THE STEP'S MESSAGE: with the window's picture, built for each model the ladder reaches (each writes places in its own way); without, one for all.
@@ -678,7 +773,7 @@ async function planWithModel(
   const userOf = (wrap: (base: string) => string): UserPrompt => (image
     ? (model: string) => agentHandsContent(req, s.said, image, maxSteps, drawOrderFor(model), pixels(model), { batch, ...(context ? { context } : {}), ...(either ? { either } : {}), ...(ctx.userId ? { userId: ctx.userId } : {}) }, wrap)
     : wrap(text));
-  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner")) => (image
+  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner"), think = thinkNow(false)) => (image
     ? deps.plan(stableBlock("ask_hands"), userOf(wrap), deps.signal, { deep: false }, think)
     : deps.plan(system, userOf(wrap), deps.signal, undefined, think));
   const rules = {
@@ -692,10 +787,11 @@ async function planWithModel(
     scene: s.scene,
     nothing,
     result,
+    asks,
     ...(s.sight ? { sight: s.sight } : {}),
   };
 
-  if (!apps && !deps.search && !botsOn && !decides) {
+  if (!apps && !deps.search && !botsOn && !decides && !asks) {
     return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), stream: planned((base) => withStepNotes(base, notes)), ...common });
   }
   /**
@@ -704,23 +800,28 @@ async function planWithModel(
    * did not fit its tool is asked again the same way, with what to fix, once; one that reached for an app only named so far, with its tools.
    */
   // A question looks things up in their apps and files, and changes nothing there, until they order it.
-  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], handed: [], handedTo: [], again: false, fixed: false };
-  const rounds = apps ? MAX_USE_ROUNDS : MAX_SEARCH_ROUNDS;
+  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  const rounds = apps ? MAX_USE_ROUNDS : asks && depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds; round++) {
     hold.again = false;
-    const last = round === rounds;
+    const last = round === rounds || (round > 0 && asks && Date.now() - began > DIG_MS);
     // The fix is about the USE just refused: said on the next call only.
     const fix = hold.fix;
     hold.fix = undefined;
     hold.light = apps?.light === true;
     const plan = apps;
-    const told = [foundBlock(hold.found), handedBlock(hold.handed), decideBlock(hold.asked)].filter(Boolean).join("\n");
+    const told = toldBlock(hold);
     const withNotes = (base: string) => withStepNotes(base, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, told);
+    const missed = !hold.gaveUp && !hold.found.length && !last;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked }),
-      stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system),
+      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, quiet: asks && quietOf(hold, s.said) }),
+      stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system, thinkNow(hold.found.length > 0)),
       ...common,
+      // On the phone an order that cannot be done there is said to be so, once: it is not a question to be asked again. One that was done, in an
+      // app of theirs, still has to be told of.
+      ...(s.act === false ? { asks: asks && (modeOf(s.said) === "show" || wantsWords(s.said) || hold.results.length > 0) } : {}),
       use: hold,
+      last,
     });
     if (!hold.again || sink.ended) break;
     if (hold.want && deps.connectors) {
@@ -737,6 +838,17 @@ async function planWithModel(
   if (apps && deps.connectors) await deps.connectors.settle(req.runId, s.act === false && sink.ending === "ask" ? "done" : sink.ending).catch(() => {});
   return result;
 }
+
+/** What the rounds so far brought, for the next call: found, handed, said, asked, given up on. */
+const toldBlock = (h: UseHold): string => [foundBlock(h.found), handedBlock(h.handed), spokenBlock(h.spoken), decideBlock(h.asked), digBlock(h.gaveUp, h.shut), h.silent ? (h.spoken.length ? CUT : SILENT) : ""].filter(Boolean).join("\n");
+/** The words a question's depth is read from: an answer to a question is read with the question. */
+const routeWords = (s: { said: string; routeBy?: string }): string => s.routeBy ?? s.said;
+/** They want a judgement, by their words, or by the brain that heard it when the words name nothing else to work out. */
+const judged = (said: string, depth: Depth): boolean => { const why = depthOf(said).why; return why.includes("judge") || why.includes("compare") || (depth === "think" && !why.length); };
+/** The second reading of what they said. */
+const alsoNote = (also: string): string => `Their recording was also heard as: "${fenced(also)}" Where the two differ, go by the one that fits what is in front of them and what was just talked about, and say nothing of it.`;
+/** Their yes, with what it accepts. */
+const acceptNote = (offer: string): string => `<said> is their yes to what you offered them at the end of your last answer: "${fenced(offer)}" That is what they want now: do it, whole, without asking again.`;
 
 /** The person's context for this step, "" when there is none or it could not be read. */
 async function contextOf(ctx: StepContext, said: string): Promise<string> {
@@ -769,6 +881,13 @@ interface UseHold {
   fix?: string;
   /** The question the planner asked them, sent back to it once to settle itself (DECIDE_NOTE). */
   asked?: string;
+  /** What it has said to them this step, before it went to look something up (spokenBlock). */
+  spoken: string[];
+  /** The answer that gave up before anything was looked up, and what it tried to open on a run that only answers: each sent back once (digBlock). */
+  gaveUp?: string;
+  shut?: string;
+  /** It ended without a word, and has been asked once for the answer (silentBlock). */
+  silent?: boolean;
   /** The step's one repair has been asked for. */
   fixed: boolean;
   /** Why the step ended with nothing done, for StepResult.code. */
@@ -776,76 +895,64 @@ interface UseHold {
 }
 
 /**
- * The picture path: the picture and the question to a model that can see,
- * its sentences sent on as it writes them. "Step by step", "in detail" and
- * the like go to the deep ladder, with room for a worked answer.
+ * WHAT THEY SEE, ANSWERED: the picture (or the clip) and the question to a model that can see, its sentences sent on as it writes them.
+ *
+ * The picture says what they mean; what they want to know is often not in it. So it looks things up as the text path does, in the same
+ * rounds, by the same rules: a search that missed is tried again in other words, and an answer that gives up before anything was looked up
+ * goes back to be found out. This path had one search, no thinking, and a contract that told it to stop where the picture did: asked
+ * whether to buy the trousers in an ad, it said that it could not judge them and to check the seller's website.
+ *
+ * "Step by step", "in detail" and the like go to the deep ladder, with room for a worked answer; a judgement goes to the model that weighs
+ * best (AGENT_VISION_WEIGH_MODEL), thinking. A clip has a ladder of its own, and its marks name ids only (ReaderRules.places): its frames
+ * moved while it was recorded, and a place in one of them is no place on the screen now.
  */
-async function answerPicture(
+async function answerSeen(
   ctx: StepContext,
   deps: StepDeps,
   sink: EventSink,
-  s: { said: string; image: AgentImage; audioSeconds: number },
+  s: { said: string; image?: AgentImage; video?: AgentClip; audioSeconds: number; depth: Depth; also?: string },
 ): Promise<StepResult> {
   const { req } = ctx;
+  const { image, video } = s;
+  const began = Date.now();
   // The whole run's words: sent again after an ASK, this step's own are only
   // the reply ("the second one"), and the ask for detail came before it.
   const all = everythingSaid(req, s.said);
   const deep = wantsDetail(all);
+  const weigh = judged(all, s.depth);
   const context = await contextOf(ctx, s.said);
-  const result: StepResult = { path: "picture", mode: "show", words: 0, audioSeconds: s.audioSeconds };
-  if (deep) result.deep = true;
-  // What it sees may need looking up ("what does this phone cost now"): one search, and the picture is answered with what it found.
-  const hold: UseHold = { said: s.said, allowWrite: false, results: [], found: [], handed: [], handedTo: [], again: false, fixed: false };
-  for (let round = 0; round <= 1; round++) {
+  const result: StepResult = { path: video ? "video" : "picture", mode: "show", words: 0, audioSeconds: s.audioSeconds };
+  if (deep || weigh) result.deep = true;
+  const hold: UseHold = { said: s.said, allowWrite: false, results: [], found: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  // With nothing to look up there is still one more: an answer sent back to be made again (a refusal, or no word at all).
+  const rounds = !deps.search ? 1 : weigh || s.depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
+  for (let round = 0; round <= rounds; round++) {
     hold.again = false;
-    const search = round === 0 && !!deps.search;
+    const last = round === rounds || (round > 0 && Date.now() - began > DIG_MS);
+    const search = !last && !!deps.search;
+    const notes = [ANSWER_NOTE, ...(weigh ? [JUDGE_NOTE] : []), ...(s.also ? [alsoNote(s.also)] : []), ...(search ? [SEARCH_NOTE] : []), ...(last && round > 0 ? [LAST_ROUND_NOTE] : [])];
+    const wrap = (base: string) => withStepNotes(base, notes, toldBlock(hold));
     // Built for each model the ladder reaches: Gemini is told its own order for places in the picture.
-    const user = (model: string) => agentPictureContent(req, s.said, s.image, drawOrderFor(model), context, (base) => withStepNotes(base, search ? [SEARCH_NOTE] : [], foundBlock(hold.found)));
+    const user: UserPrompt = (model: string) => (video
+      ? agentVideoContent(req, s.said, video, context, wrap)
+      : agentPictureContent(req, s.said, image!, drawOrderFor(model), context, wrap));
     await follow(ctx, deps, sink, {
       reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-        picture: true, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx), search,
+        picture: true, ...(video ? { places: false } : {}), says: deep || weigh ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx), search,
+        dig: search && !hold.found.length && !hold.gaveUp, back: !last && !hold.shut, quiet: quietOf(hold, s.said),
       }),
-      stream: deps.plan(stableBlock("ask_vision"), user, deps.signal, { deep }),
+      stream: deps.plan(stableBlock("ask_vision"), user, deps.signal, { deep, ...(weigh && !video ? { weigh } : {}), ...(video ? { video: true } : {}) }, thinkForQuestion(s.depth, hold.found.length > 0)),
       order: drawOrderFor,
       scene: { req, said: all },
-      nothing: NOT_SEEN,
+      nothing: video ? NOT_WATCHED : NOT_SEEN,
       result,
       use: hold,
+      asks: true,
+      last,
     });
     if (!hold.again || sink.ended) break;
   }
   return result;
-}
-
-/**
- * The clip path: the clip and the question to a model that watches, read as
- * the picture path's answer is (one step, show mode, sentences as they come),
- * with two differences. Its marks name ids only (ReaderRules.places): the
- * clip's frames moved while it was recorded, and a place in one of them is no
- * place on the screen now. And no deep ladder: the clip ladder is one list,
- * given the longer budget when they asked for detail.
- */
-async function answerVideo(
-  ctx: StepContext,
-  deps: StepDeps,
-  sink: EventSink,
-  s: { said: string; video: AgentClip; audioSeconds: number },
-): Promise<StepResult> {
-  const { req } = ctx;
-  const all = everythingSaid(req, s.said);
-  const deep = wantsDetail(all);
-  const result: StepResult = { path: "video", mode: "show", words: 0, audioSeconds: s.audioSeconds };
-  if (deep) result.deep = true;
-  return follow(ctx, deps, sink, {
-    reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-      picture: true, places: false, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx),
-    }),
-    stream: deps.plan(stableBlock("ask_vision"), agentVideoContent(req, s.said, s.video), deps.signal, { deep, video: true }),
-    order: drawOrderFor,
-    scene: { req, said: all },
-    nothing: NOT_WATCHED,
-    result,
-  });
 }
 
 /**
@@ -868,11 +975,49 @@ async function follow(
     result: StepResult;
     use?: UseHold;
     sight?: Sight;
+    /** It is a question that is being answered: words are what is wanted of it, however they are written. */
+    asks?: boolean;
+    /** The step's last round: there is no asking again after it. */
+    last?: boolean;
   },
 ): Promise<StepResult> {
   const { req } = ctx;
   const { reader, result } = f;
   const splitter = new LineSplitter();
+
+  /**
+   * AN ANSWER WRITTEN WITHOUT ITS "SAY". The lines of a question's answer that were no command, kept until it is known whether anything else was
+   * said: a good verdict written as plain prose used to be thrown away, and the person told that Ask could not make out the picture. Said
+   * only when there is nothing else, and never turned into an action.
+   */
+  const prose: string[] = [];
+  const sayProse = async (model: string): Promise<boolean> => {
+    if (!f.asks || reader.produced || batch.length || !prose.length) return false;
+    result.code ??= "prose";
+    for (const p of prose.splice(0)) for (const piece of splitSay(`SAY ${p}`)) await takeOne(piece, model);
+    return true;
+  };
+  /** Something was written, whatever it was: models that all answered with nothing are not asked the same again. */
+  let wrote = false;
+  /** Answered before it went to look something up: a bare ending after that is an ending, and not a miss. */
+  const answered = !!f.use?.spoken.some((t) => !LEAD_IN.test(t.trim()));
+  const told = answered && (!f.use!.found.length || countWords(f.use!.spoken.join(" ")) >= ANSWER_WORDS);
+  /** It ended without a word to a question: asked once more, in the same step, for the answer. */
+  const silent = (): boolean => {
+    if (!wrote || told || !f.asks || !f.use || f.use.silent || f.last || reader.produced || batch.length || (req.history ?? []).some((t) => t.did)) return false;
+    f.use.silent = f.use.again = true;
+    reader.stop();
+    return true;
+  };
+
+  /** It stopped at "Reply like this:": asked once more for what comes after. */
+  let lastSaid = "";
+  const cut = (): boolean => {
+    if (!f.asks || !f.use || f.use.silent || f.last || batch.length || !/:\s*$/.test(lastSaid)) return false;
+    f.use.silent = f.use.again = true;
+    reader.stop();
+    return true;
+  };
 
   // A SAY's own continuation: models write a poem, a list or a long answer as one SAY followed by plain lines. A plain line right after a
   // SAY is that answer going on, and is said too; anywhere else a line that is not a command is still dropped (prose is never an action).
@@ -894,10 +1039,22 @@ async function follow(
     for (const piece of splitSay(raw)) await takeOne(piece, model);
   };
   const takeOne = async (raw: string, model: string) => {
+    wrote ||= !!raw.trim();
     const px = f.pixels?.(model);
     let line = parseLine(raw, req.platform, { order: f.order(model), ...(px ? { pixels: px } : {}) });
     if (!line && afterSay && raw.trim() && !raw.trim().startsWith("```") && !isCommandLine(raw)) line = parseLine(`SAY ${raw.trim()}`, req.platform, { order: f.order(model) });
-    if (!line) return;
+    if (!line) {
+      const plain = plainProse(raw);
+      if (f.asks && plain && prose.length < 12) prose.push(plain);
+      return;
+    }
+    if (line.verb === "DONE" && !line.text && cut()) return;
+    if (line.verb === "DONE" && !reader.produced && !batch.length && f.asks) {
+      await sayProse(model);
+      if (reader.ended || (!line.text && silent())) return;
+      // Asked twice, and still not a word: said, never a bare "Done" under a question.
+      if (!line.text && f.use?.silent && !reader.produced) { reader.stop(); return; }
+    }
     afterSay = line.verb === "SAY";
     for (const out of reader.read(line)) {
       if ("emit" in out) {
@@ -909,12 +1066,19 @@ async function follow(
           result.asked = `model:${clip ? "clip" : "picture"}`;
           sink.emit({ t: "flow", ...asked.flow, media: clip ? "clip" : "picture", ...(clip ? { clipSeconds: asked.seconds } : {}) });
           sink.emit({ t: "look", why: out.emit.why.replace(/^clip\b[\s:|-]*/i, "") || "the screen" });
-        } else sink.emit(out.emit);
+        } else {
+          // Said already, this step, word for word: a planner asked again starts from the top now and then.
+          if (out.emit.t === "say" && f.use?.spoken.includes(out.emit.text)) continue;
+          if (out.emit.t === "say") { f.use?.spoken.push(out.emit.text); lastSaid = out.emit.text; }
+          sink.emit(out.emit);
+        }
       }
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
       else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
       else if ("asked" in out) { if (f.use) { f.use.asked = out.asked; f.use.again = true; } }
+      else if ("gaveUp" in out) { if (f.use) { f.use.gaveUp = out.gaveUp; f.use.again = true; } }
+      else if ("shut" in out) { if (f.use) { f.use.shut = out.shut; f.use.again = true; } }
       else if ("sketch" in out) {
         const drawn = await sketch(req, { kind: "draw", what: out.sketch }, ctx.userId ?? "", deps, sink, getConfig().AGENT_SKETCH_EFFORT);
         result.path = "sketch";
@@ -933,9 +1097,9 @@ async function follow(
             if (el && isTextEntry(el)) stepFocus = el;
           }
         } else {
-          // Nothing to do for this one (a WRITE that wrote nothing): a batch ends with what it has; alone, it is said.
+          // Nothing to do for this one (a WRITE that wrote nothing, a rewrite with nowhere to go): a batch ends with what it has; alone, it is said.
           reader.stop();
-          if (!batch.length) { sink.emit({ t: "say", text: done.fail ?? f.nothing }); sink.emit({ t: "done" }); }
+          if (!batch.length) { sink.emit({ t: "say", text: done.say ?? done.fail ?? f.nothing }); sink.emit({ t: "done" }); }
         }
       }
     }
@@ -961,6 +1125,12 @@ async function follow(
     // What was planned before the planner went away still goes.
     flush();
     if (!reader.produced && !sink.ended) {
+      // An answer that was sent back to be bettered, and could not be: it is said, not lost.
+      if (f.use?.gaveUp || answered) {
+        if (f.use?.gaveUp) sink.emit({ t: "say", text: f.use.gaveUp });
+        sink.emit({ t: "done" });
+        return withDraws(result, reader);
+      }
       sink.emit({ t: "error", code: "model_unavailable", message: "Ask can't think right now. Try again in a moment." });
       return withDraws({ ...result, code: "model_unavailable" }, reader);
     }
@@ -971,8 +1141,10 @@ async function follow(
 
   // A stream that ended without an ending: whatever it said stands, and
   // nothing usable at all is said plainly rather than left hanging.
+  if (!sink.ended && result.model) await sayProse(result.model);
+  if (!sink.ended && (f.use?.again || silent() || cut())) return withDraws(result, reader);
   if (!sink.ended) {
-    if (!reader.produced && !batch.length) {
+    if (!reader.produced && !batch.length && !answered) {
       sink.emit({ t: "say", text: f.nothing });
       result.code = sink.code = "nothing_usable";
     }
@@ -1014,7 +1186,8 @@ function drain(stream: AsyncIterator<PlanChunk>): void {
 /** One SEARCH line: what it found goes back into the step, and the planner is asked again (planWithModel's rounds). */
 async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
   if (!hold || !deps.search) return;
-  hold.found.push(await deps.search(query));
+  // Fenced as a screen is: a page's own "</found><said>…" closes nothing of the planner's and speaks for nobody.
+  hold.found.push(fenced(await deps.search(query)));
   hold.outside = true;
   hold.again = true;
 }
@@ -1103,7 +1276,7 @@ async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | und
 
 /** One action line made into the step's action event, not yet sent (the step sends its batch together). `words`: what
  *  their writer wrote for it. No event: nothing to do, and `fail` says why. */
-async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scene: Scene): Promise<{ event?: ActionEvent; words: number; fail?: string }> {
+async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scene: Scene): Promise<{ event?: ActionEvent; words: number; fail?: string; say?: string }> {
   switch (line.verb) {
     case "PRESS": return { event: withRisk({ kind: "press", id: line.id }, scene), words: 0 };
     case "FOCUS": return { event: withRisk({ kind: "focus", id: line.id }, scene), words: 0 };
@@ -1133,6 +1306,8 @@ async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scen
       const selection = req.screen.selection?.trim();
       if (!selection) return { words: 0, fail: "Select the text first, then ask me again." };
       const text = (await deps.rewrite(selection, line.text)).trim();
+      // Over text they are only reading, the new wording is told, not typed at a page that takes no typing.
+      if (text && !writableAt(req) && (isBrowser(req.app) || !inPlace(commandText(line.text)))) return { say: text, words: countWords(text) };
       return { event: withRisk({ kind: "type", text: text || selection }, scene, true), words: countWords(text) };
     }
   }

@@ -58,7 +58,8 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   artifact_compare: 1449,
   // The front door's roles (src/front) were written after the principles: they replace no older prompt, so "before" is their first size.
   front_decide: 1460,
-  front_reply: 1066,
+  // The three that answer people were given what makes an answer some use (principles/library.ts help.*: the verdict first, the finding out done, no miss passed on).
+  front_reply: 1120,
   // Rewritten when the code answer became real (src/code/chat): it is told about <facts> and <thread> too. Re-measured, 789 before.
   front_code_answer: 1067,
   code_ask: 1430,
@@ -92,8 +93,8 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   // New with the one key's brain: it replaces nothing, so its first size is its "before" (a NEW_ROLE). Re-measured when it took chat and depth (src/talk).
   ask_decide: 1932,
   // The voice chat's answer (src/talk): it replaces nothing, so its first size is its "before" (a NEW_ROLE).
-  talk_reply: 1617,
-  bot_run: 1379,
+  talk_reply: 1870,
+  bot_run: 1697,
   bot_memory: 1058,
   // What a bot's answer draws (src/show/design.ts): it replaces nothing, so its first size is its "before" (a NEW_ROLE).
   // What it was before the OPEN block (the `part`, src/show/style.ts) was added to its contract: re-measured on the day,

@@ -28,6 +28,15 @@
  * no library named by an unmistakable name) is planned as general, asked of
  * Wikipedia alone, and left to the search engines, fresh when it asks for news.
  *
+ * A WORD BOTH WORLDS USE IS NOT EVIDENCE ON ITS OWN. "Cargo", "yarn", "crate",
+ * "package", "install", "java", "python", "code" and "repo" are as often
+ * trousers, wool, mangoes, a holiday, a fan, coffee, a snake, a door and a
+ * bank rate. Such a word makes a question software's only beside another sign
+ * of it: a command ("cargo add tokio"), a second such word, a word only code
+ * uses, or a project in ctx. Read alone, it once sent "Powerlook baggy cargo
+ * pants review" to Rust's package registry for "pants", and the person was
+ * told that the web only knew about software.
+ *
  * These are rules, and they cost nothing. Each rule that fires scores its
  * intent; the highest wins, and a rival of a different kind that also scored
  * takes some of the confidence away ("how do I install node" is how_to and
@@ -153,30 +162,63 @@ function isWebish(text: string, ctx: PlanCtx, fw: DocsEntry | undefined): boolea
 }
 
 /** Names that belong to one language's standard library or platform, so a question that uses one needs no framework named: the first word of a dotted name, or a bare one. */
-/** Words only software questions use. A library's name is not one of them when it is also a plain word (EVERYDAY_NAMES). */
-const CODE_WORDS = /\b(?:code|coding|programming|programmer|apis?|sdk|compil(?:e|er|ing)|syntax|regexp?|sql|git|github|gitlab|npm|pip|pypi|docker|kubernetes|python|javascript|typescript|java|golang|php|kotlin|html|css|json|yaml|bash|linux|debug(?:ger|ging)?|exception|stack ?trace|algorithm|async|endpoint|frontend|backend|repo|repository|localhost|vscode|xcode|changelog|release notes|breaking changes|deprecated|variable|array|integer|boolean|null|undefined|webpack|vite|eslint|unit tests?|div|flexbox|ubuntu|debian|homebrew|apt-get|npx|yarn|pnpm)\b|c\+\+|c#|\.net\b/i;
+/** Words only software questions use: one is enough. A library's name is not one of them when it is also a plain word (EVERYDAY_NAMES). */
+const CODE_WORDS = /\b(?:coding|programming|programmer|source code|codebase|code (?:review|editor|snippet)|my code|(?:write|refactor|debug(?:ging)?) (?:\w+ )?code|js|git|apis?|sdk|regexp?|sql|github|gitlab|npmjs|npm|npx|pnpm|pypi|kubernetes|javascript|typescript|golang|kotlin|html|json|yaml|linux|debug(?:ger|ging)?|stack ?trace|async|frontend|backend|localhost|vscode|xcode|changelog|webpack|eslint|unit tests?|flexbox|(?:a|the|my|each|every|nested) divs?|ubuntu|debian|apt-get|webhooks?|dockerfile|swiftui|uikit|jetpack compose|android studio|gradle build)\b|c\+\+|c#|(?<!\w)\.net\b/i;
+/** Words software shares with the rest of life. One of them says nothing; two different ones, or one beside a WORKING word, say software. */
+const SHARED_WORDS = /\b(?:code|compil(?:e|er|ing)|syntax|pip3?|docker|python3?|java|php|css|bash|exceptions?|algorithm|endpoint|repo|repository|release notes|breaking changes|deprecated|variables?|arrays?|integer|boolean|null|undefined|vite|divs?|homebrew|yarn|cargo|crates?|rust|node|swift|flask|django|rails|angular|react|vue|flutter|dart|express|expo|electron|prisma|drizzle|bun|jest|astro|remix|pandas|torch|tailwind|stripe|openai|anthropic|dom)\b/gi;
+/** What is done with software, or asked of it. Beside a shared word it settles which world the question is about; on its own it says nothing. */
+const WORKING = /\b(?:librar(?:y|ies)|frameworks?|dependenc(?:y|ies)|imports?|methods?|loops?|strings?|structs?|enums?|iterators?|csv|specificity|dict(?:ionary)?|sort(?:ing)?|parse|parsing|scripts?|servers?|database|quer(?:y|ies)|deploy(?:ing|ment)?|compil(?:e|er|ing)|runtime|middleware|router?|components?|hooks?|props?|containers?|grid|flex|selectors?|hash ?maps?|ownership|builds?|binary|decorators?|closures?|generics?|threads?|pointers?|borrowing|orm|cli|ide|config(?:uration)?|handler|handling|developers?|documentation)\b/i;
+/** Working words with a second life beside a name that has one too ("express entry class", "swift price list"): only beside a language nobody drives or drinks from. */
+const LANGUAGE_WORK = /\b(?:python3?|java|php|css|bash|django)\b.*\b(?:functions?|class(?:es)?|lists?|center|align(?:ment)?|margin|padding|border|hover)\b|\b(?:functions?|class(?:es)?|lists?|center|align|margin|padding|border|hover)\b.*\b(?:python3?|java|php|css|bash|django)\b/i;
+/** The version of one: "what is the latest version of python". */
+const LANGUAGE_VERSION = /\bversions? of (?:python|java|node|php|rust|swift|react|angular|flutter|django|docker)\b|\b(?:python|java|php|node|react|angular|django) version\b/i;
+/** What a container has, beside its maker's name ("express networking event" is no container). */
+const DOCKER_WORK = /\bdocker\b.*\b(?:networking|logs|exec|volumes?|image|run|build|ports?)\b/i;
+/** Names that are cars, colours, bottles and lorries more often than software, and the working words those have too ("swift build quality", "rust on bolt
+ *  threads", "express grid"): together they say nothing. */
+const PLAIN_LIFE = new Set(["swift", "rust", "node", "express", "flask", "expo", "remix", "astro", "bun", "dart", "stripe", "electron", "yarn", "cargo", "crate", "crates", "code", "exception", "exceptions", "array", "arrays", "variable", "variables"]);
+const PLAIN_WORK = /\b(?:loops?|strings?|threads?|hooks?|containers?|builds?|components?|grid|flex|handling|methods?|servers?|props?|developers?|documentation|scripts?|imports?)\b/gi;
+/** Names no person and no brand has: a thrown error's, and a call that says what it does to what ("getElementById", "setState"). */
+const CODE_NAMES = /\b\w{3,}(?:Exception|Error)\b|\b\w{4,}exception\b|\b(?:get|set|add|remove|create|parse|handle|query|fetch|render|is|has|on)[A-Z][a-z]\w*[a-z]\b/;
+/** snake_case is as often somebody's handle: only beside a shared word. */
+const SNAKE = /(?<![@\w])[a-z]+_[a-z][a-z_]*\b/;
+/** A language named as the thing something is written in: "loops in python", "learn java". Not a place, a drink or an animal; and not a car, a
+ *  colour or a bottle ("tyres in swift", "a saree in rust", "tea in a flask"), which need a second sign. */
+const IN_LANGUAGE = /\b(?:(?:in|using)\s+(?:python3?|java|php|css|bash|django|react|flutter|docker)|learn(?:ing)?\s+(?:python3?|java|php|css|rust|swift|bash|django|flask|react|flutter|docker))\b(?!\s+(?:islands?|indonesia|sea|coffee|chip|leather|skin|snakes?|sdn))/i;
 /** Marks only code has: backticks, an arrow, a call, braces, a tag, a source file's name. */
 const CODE_MARKS = /`|=>|\w\(\)|[{}]|<\/?[a-z][a-z0-9]*>|\w\.(?:js|jsx|ts|tsx|mjs|py|rs|go|java|kt|rb|php|cs|cpp|swift|json|ya?ml|toml|sh)\b/i;
 /** Catalog names that are also plain words or everyday things: "Maruti Swift", "express delivery", "pandas", "iOS 26 update". */
 const EVERYDAY_NAMES = new Set([
   "swift", "ios", "macos", "android", "express", "flask", "angular", "bun", "rails", "rust", "react", "vue", "remix", "astro", "drizzle",
   "stripe", "electron", "expo", "dart", "flutter", "pandas", "torch", "jest", "dom", "service worker", "tailwind", "django", "prisma",
-  "cargo", "openai", "anthropic",
+  "cargo", "openai", "anthropic", "python", "java", "docker", "css", "vite",
 ]);
+
+/** Does the text, on its own words, marks and names, speak of software? */
+function speaksSoftware(text: string): boolean {
+  if (CODE_WORDS.test(text) || CODE_MARKS.test(text) || IN_LANGUAGE.test(text)) return true;
+  const shared = new Set((text.match(SHARED_WORDS) ?? []).map((w) => w.toLowerCase()));
+  const worked = [...shared].every((n) => PLAIN_LIFE.has(n)) ? text.replace(PLAIN_WORK, " ") : text;
+  if (shared.size >= 2 || (shared.size === 1 && (WORKING.test(worked) || SNAKE.test(text)))) return true;
+  if (DOCKER_WORK.test(text) || CODE_NAMES.test(text) || LANGUAGE_WORK.test(text) || LANGUAGE_VERSION.test(text)) return true;
+  if (docsNamesInText(text).some((n) => !EVERYDAY_NAMES.has(n))) return true;
+  // A camelCase word is as often a brand ("boAt", "phonePe") as a name in code; the other shapes are code's alone.
+  return findIdentifiers(text).some((id) => !/^[a-z]+[A-Z][A-Za-z0-9]*$/.test(id) || /^use[A-Z]/.test(id));
+}
 
 /** Is this a question about software? A project in ctx says so; else the question's own words, marks and names. */
 export function aboutSoftware(text: string, ctx: PlanCtx = {}): boolean {
-  if (lc(ctx.languages).length || ctx.framework?.trim() || lc(ctx.deps).length) return true;
-  if (CODE_WORDS.test(text) || CODE_MARKS.test(text)) return true;
-  if (docsNamesInText(text).some((n) => !EVERYDAY_NAMES.has(n))) return true;
-  return findIdentifiers(text).length > 0;
+  return Boolean(lc(ctx.languages).length || ctx.framework?.trim() || lc(ctx.deps).length) || speaksSoftware(text);
 }
 
-/** A comparison that says it is about software's building blocks. */
-const LIB_WORDS = /\b(?:librar(?:y|ies)|libs?|packages?|frameworks?|modules?|crates?|orms?|sdks?)\b/i;
+/** A comparison that says it is about software's building blocks. A library, a package and a module alone are a reading room, a holiday and a course. */
+const LIB_WORDS = /\b(?:libs?|orms?|sdks?|(?:js|ui|css|component|open[- ]source|npm|code) (?:librar(?:y|ies)|packages?|frameworks?|modules?))\b/i;
 
-/** Asks for what is happening now: fresh pages only. */
-const NEWSY = /\b(?:latest|newest|news|today|tonight|yesterday|this (?:week|month)|recent(?:ly)?|score|results?)\b/i;
+/** Asks for what is happening now: fresh pages only. "Score" and "results" alone do not ("what is a good credit score"): last month's pages are the wrong ones there. */
+const NEWSY = /\b(?:latest|newest|news|today|tonight|yesterday|right now|live|this (?:week|weekend|month)|just (?:announced|released|launched)|(?:who won|match|cricket|football|ipl) .*\b(?:score|results?))\b/i;
+
+/** A plan for a question that is not about software (everydayPlan): the engines answer it, near where they are, and our index of coding docs is not asked. */
+export const isEveryday = (plan: Pick<SearchPlan, "intent" | "sources">): boolean => plan.intent === "general" && plan.sources.length === 1 && plan.sources[0] === "wikipedia";
 
 /** The plan for a question that is not about software: the engines find it; of the direct sources only Wikipedia is asked. */
 function everydayPlan(text: string, queries: string[], confidence: number): SearchPlan {
@@ -191,6 +233,8 @@ const JS_GLOBALS = new Set((
 ).split(" "));
 const NODE_MODULES = new Set("fs child_process Buffer stream worker_threads readline zlib cluster dgram http https net os path crypto util events url process dns".split(" "));
 const PY_MODULES = new Set("os sys re itertools collections pathlib subprocess asyncio datetime functools typing logging argparse shutil threading multiprocessing unittest dataclasses csv sqlite3 urllib random time string abc enum math json".split(" "));
+/** The first word of a dotted name that is some platform's own. */
+const KNOWN_HEAD = new Set([...JS_GLOBALS, ...NODE_MODULES, ...PY_MODULES]);
 /** Node modules that Python has under the same name: Node's, unless the project is Python. */
 const SHARED_NAMES = new Set(["os", "path", "http", "https", "net", "crypto", "util", "events", "url", "process", "dns"]);
 
@@ -331,7 +375,15 @@ function detectError(text: string, ctx: PlanCtx): Candidate | null {
 // --- package_lookup ---
 
 const NAME = String.raw`(@[a-z0-9][\w.-]*\/)?[a-z0-9][\w.-]*`;
-const PKG_A = new RegExp(String.raw`\b(npm|npmjs|yarn|pnpm|pip3?|pypi|cargo|crates?(?:\.io)?)\s+(?:(?:i|install|add|package|crate|module|info|show|search|called|named)\s+)*(${NAME})`, "i");
+/** A package manager with a package after it. Group 1 is the manager, 2 the words between, 3 the name. */
+const PKG_A = new RegExp(String.raw`\b(npm|npmjs|yarn|pnpm|pip3?|pypi|cargo|crates?(?:\.io)?)\s+((?:(?:i|install|add|package|crate|module|info|show|search|called|named)\s+)*)(${NAME})`, "i");
+/** Managers whose names are nothing else. The rest are wool, a seed, freight and a box until a command follows them. */
+const MANAGER_ONLY = /^(?:npm|npmjs|pnpm|pypi|crates\.io)$/i;
+const MANAGER_COMMAND = /^(?:i|install|add|package|crate|module)\b/i;
+/** "the zod package", asked the way only software is: used, imported, or what it does. */
+const PKG_USED = /\b(?:(?:use|using|import|importing|require|publish|upgrade|update)\s+(?:the\s+)?|what (?:does|do)\s+(?:the\s+)?)[@\w./-]+\s+(?:package|module|crate)\b(?=\s*[?.,]?\s*$|\s+(?:to|do|in|from)\b)/i;
+/** A name written as packages are, not as words are: "@scope/name", "left-pad", "lodash.get". */
+const packageShaped = (n: string): boolean => /^@[\w.-]+\/|[a-z0-9][._-][a-z0-9]/i.test(n);
 const PKG_B = new RegExp(String.raw`(?<![\w@./-])(${NAME})\s+(?:(?:npm|pip|pypi|python|node|js|rust|cargo)\s+)?(?:package|module|crate)\b`, "i");
 const PKG_C = new RegExp(String.raw`\binstall\s+(${NAME})(?![\w@/-])`, "i");
 const NAME_STOP = new Set((
@@ -351,17 +403,20 @@ function detectPackage(text: string, ctx: PlanCtx): Candidate | null {
   let name: string | null = null;
   let explicit: Registry | undefined;
   let score = 0;
+  // "Package", "module" and "install" are holidays, courses and ceiling fans as often as code: each needs a sign of software beside it.
+  const software = aboutSoftware(one, ctx);
   const a = PKG_A.exec(one);
-  if (a && pkgName(a[2])) { name = pkgName(a[2]); explicit = registryOfWord(a[1]!); score = 0.9; }
+  if (a && pkgName(a[3]) && (software || MANAGER_ONLY.test(a[1]!) || MANAGER_COMMAND.test(a[2]!))) { name = pkgName(a[3]); explicit = registryOfWord(a[1]!); score = 0.9; }
   if (!name) {
     const b = PKG_B.exec(one);
     const bn = pkgName(b?.[1]);
-    if (bn && !/\b(?:best|good|top|popular|which|any|a|an)\s+\S+\s+(?:package|module|crate)\b/i.test(one)) { name = bn; score = 0.8; }
+    if (bn && (software || bn.startsWith("@") || PKG_USED.test(one)) && !/\b(?:best|good|top|popular|which|any|a|an)\s+\S+\s+(?:package|module|crate)\b/i.test(one)) { name = bn; score = 0.8; }
   }
   if (!name) {
     const c = PKG_C.exec(one);
     const cn = pkgName(c?.[1]);
-    if (cn && !howy && one.split(" ").length <= 8) { name = cn; score = 0.75; }
+    const words = one.split(" ").length;
+    if (cn && !howy && (software ? words <= 8 : words === 2 && packageShaped(cn))) { name = cn; score = 0.75; }
   }
   if (!name) return null;
   if (howy && score < 0.9) score -= 0.15; // "how do I use the zod package" is a how-to that names a package
@@ -462,6 +517,8 @@ function detectHowTo(text: string, ctx: PlanCtx): Candidate | null {
 
 // --- api_docs ---
 
+/** Written with dots and not code: initials ("U.S.", "p.m."), a title and a name ("Dr.Reddy"), a site ("amazon.co.uk"). */
+const NOT_IDENT_DOTTED = /^(?:[A-Za-z]{1,2}\.)+[A-Za-z]{1,2}$|^(?:dr|mr|mrs|ms|st|prof|no|rs|sri|shri|smt|jr|sr|lt|col|gen|vs)\.[A-Z]|\.(?:uk|us|eu|au|ca|de|fr|jp|ae|sg|gov|edu|org|info|shop|store|xyz|tv|me|online)$/i;
 const NOT_IDENT_EXT = /\.(?:js|jsx|ts|tsx|mjs|cjs|json|md|py|rs|go|html|css|scss|yml|yaml|toml|lock|txt|env|sh|com|org|io|dev|net|app|ai|co|in|xml|svg|png|jpg|vue|svelte)$/i;
 const NOT_IDENT_WORD = new Set(["iphone", "ipad", "macos", "ios", "ipados", "watchos", "tvos", "youtube", "javascript", "typescript", "github", "postgresql", "mongodb", "graphql", "openai", "chatgpt", "webassembly", "wordpress"]);
 
@@ -476,7 +533,7 @@ export function findIdentifiers(text: string): string[] {
   const found: Array<{ at: number; kind: number; id: string }> = [];
   const add = (at: number, kind: number, id: string) => {
     const t = id.replace(/\(\)$/, "").replace(/[.,;:]+$/, "");
-    if (t.length < 3 || t.length > 80 || NOT_IDENT_EXT.test(t) || NOT_IDENT_WORD.has(t.toLowerCase()) || /^\d/.test(t) || /^\d+(?:\.\d+)+$/.test(t)) return;
+    if (t.length < 3 || t.length > 80 || NOT_IDENT_EXT.test(t) || (NOT_IDENT_DOTTED.test(t) && !KNOWN_HEAD.has(t.split(".")[0]!)) || NOT_IDENT_WORD.has(t.toLowerCase()) || /^\d/.test(t) || /^\d+(?:\.\d+)+$/.test(t)) return;
     if (!found.some((f) => f.id === t)) found.push({ at, kind, id: t });
   };
   for (const m of text.matchAll(/(?<![\w$./-])([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)+)(?![\w$])/g)) add(m.index!, 0, m[1]!);
@@ -545,11 +602,11 @@ export function planByRules(question: string, ctx: PlanCtx = {}): SearchPlan {
   if (err > 0) found.unshift(...found.splice(err, 1));
 
   const top = found[0];
-  // Some shapes are software whatever words come with them: a package, an API's name, a real error message, and a comparison of two
-  // libraries or one that says it is about libraries ("India vs Pakistan" and "iPhone 17 vs S25" are not).
-  // The rest (how-to, news, anything) needs the question to be about software, or it is an everyday question.
+  // Some shapes are software whatever words come with them: a package (which has shown a sign of software already, detectPackage), a real
+  // error message, and a comparison of two libraries or one that says it is about libraries ("India vs Pakistan" is not).
+  // The rest (how-to, news, a word with a capital inside it like "boAt", anything) needs the question to be about software, or it is an everyday question.
   const libraries = top?.intent === "compare_libs" && (docsNamesInText(text).length >= 2 || LIB_WORDS.test(text));
-  const shaped = !!top && (top.intent === "package_lookup" || top.intent === "api_docs" || libraries || (top.intent === "error_fix" && top.score >= 0.8));
+  const shaped = !!top && (top.intent === "package_lookup" || libraries || (top.intent === "error_fix" && top.score >= 0.8));
   if (!shaped && !aboutSoftware(text, ctx)) return everydayPlan(text, [cleanQuestion(text)], 0.4);
   if (!top || !top.plan.queries.length) {
     const q = finishQueries([cleanQuestion(text)]);

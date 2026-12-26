@@ -564,6 +564,7 @@ describe("the picture path draws in the picture", () => {
 
 describe("the roles teach DRAW, and stay the same bytes", () => {
   it("the planner's block: the same for two different requests, with the pen in it, by id, and no picture places", async () => {
+    llm.plan = ["SAY It saves a copy.\nDONE"];
     await post(step({ utterance: "what does export do?" }));
     await post(step({ utterance: "¿qué hace esto?", platform: "win", app: "Excel", language: "es", screen: { elements: [{ id: "o1", role: "text", label: "Total", region: "c" }] } }));
     expect(streamCalls()).toHaveLength(2);
@@ -585,13 +586,14 @@ describe("the roles teach DRAW, and stay the same bytes", () => {
   });
 
   it("the picture reader's block: the same for two different pictures, the pen in it, and places left to the note", async () => {
+    llm.plan = ["SAY Five.\nDONE"];
     await postPicture({ utterance: "how long is the long side?" });
     await postPicture({ utterance: "walk me through this step by step", app: "Preview", platform: "win" });
     expect(streamCalls()).toHaveLength(2);
     expect(systemText(0)).toBe(VISION);
     expect(systemText(1)).toBe(VISION);
     for (const must of ["DRAW marks the picture while you explain, like a teacher's pen", "DRAW ARROW <spot> -> <spot>", "DRAW PATH <point> <point> … CLOSED",
-      "a <point> is a place", "answer with SAY, POINT, DRAW and DONE only", "Prefer a listed id when the thing has one"]) {
+      "a <point> is a place", "Nothing is pressed, typed or opened here", "Prefer a listed id when the thing has one"]) {
       expect(VISION, must).toContain(must);
     }
     expect(VISION).not.toMatch(/\[x,y,w,h\]|\(x,y\)|\[y,x\]|ymin/);

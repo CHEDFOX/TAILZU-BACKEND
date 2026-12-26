@@ -57,6 +57,9 @@ import { assist, editSelection } from "../../pipeline/cleanup.js";
 import { fieldKindOf, cleanLabel } from "../../pipeline/field.js";
 import { sensitiveApp } from "../../pipeline/sensitive.js";
 import { estimateDurationSeconds, transcribe } from "../../pipeline/stt.js";
+import { nearWords } from "../../pipeline/stt/near.js";
+import { goesOn, keepGoing } from "../../agent/recent.js";
+import { noteDid } from "../../shell/events.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { getProfile } from "../../profile/store.js";
 import type { RunLedger } from "../../runs/ledger.js";
@@ -65,7 +68,9 @@ import { unauthorized } from "../../http/helpers.js";
 import type { Bots } from "../../bots/index.js";
 import { botDoor } from "../../agent/botDoor.js";
 import { createHash } from "node:crypto";
-import { takeDecision } from "../../askDecide/kept.js";
+import { takeDecision, type Kept } from "../../askDecide/kept.js";
+import { countryFor, noteWhere } from "../../sites/whereabouts.js";
+import type { PageText } from "../../talk/page.js";
 import type { Intent } from "../../agent/intent.js";
 
 /** The context a run was given, for its later steps: in memory, minutes, never written down. */
@@ -84,6 +89,35 @@ const runIntent = new Map<string, { intent: Intent; until: number }>();
 function keepRunIntent(key: string, intent: Intent): void {
   while (runIntent.size >= RUN_INTENT_MAX) runIntent.delete(runIntent.keys().next().value!);
   runIntent.set(key, { intent, until: Date.now() + RUN_CONTEXT_MS });
+}
+
+/** What the one key's brain read the run's first words as: handed over once (askDecide/kept.ts), and kept here for its other steps, the first sent again with a picture among them. */
+const runDecided = new Map<string, { kept: Kept | null; until: number }>();
+function decisionOf(key: string, userId: string, first: string): Kept | null {
+  const had = runDecided.get(key);
+  if (had && had.until > Date.now()) return had.kept;
+  const kept = takeDecision(userId, first);
+  while (runDecided.size >= RUN_INTENT_MAX) runDecided.delete(runDecided.keys().next().value!);
+  runDecided.set(key, { kept, until: Date.now() + RUN_CONTEXT_MS });
+  return kept;
+}
+
+/**
+ * THE PAGE A LOOK LEFT BEHIND. A run's first step carries the whole page they are on; when the answer needs a look, the device sends that same
+ * step again with the picture and without the page, and what was read of it (the price, the reviews further down) was lost to the look. Kept
+ * for that one step, a minute, in memory only, and never of a private window.
+ */
+const RUN_PAGE_MS = 60_000;
+const RUN_PAGE_MAX = 200;
+const runPage = new Map<string, { page: PageText; until: number }>();
+function keepRunPage(key: string, page: PageText): void {
+  while (runPage.size >= RUN_PAGE_MAX) runPage.delete(runPage.keys().next().value!);
+  runPage.set(key, { page, until: Date.now() + RUN_PAGE_MS });
+}
+function takeRunPage(key: string): PageText | undefined {
+  const had = runPage.get(key);
+  runPage.delete(key);
+  return had && had.until > Date.now() ? had.page : undefined;
 }
 
 export interface AgentRouteDeps {
@@ -232,6 +266,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // What the run was asked and what it said, for its result on the person's context.
     let heard = "";
     let says = "";
+    /** The answer at the length a follow-up needs it (agent/recent.ts). */
+    let answer = "";
     const sink = new EventSink((line) => {
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
@@ -240,7 +276,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       seen: (e) => {
         watch.sink.seen?.(e);
         if (e.t === "heard") heard = e.text;
-        else if (e.t === "say" && says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
+        else if (e.t === "say") {
+          if (says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
+          if (answer.length < 1_500) answer = `${answer} ${e.text}`.trim();
+        }
       },
     });
     const offLimits = !!step.privateField || sensitiveApp(step.app);
@@ -258,6 +297,19 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
 
     // By the words it began with too: a run id used again for another ask is another run. Only their digest is held.
     const intentKey = (first: string) => `${contextKey}:${createHash("sha256").update(first).digest("base64url")}`;
+
+    // Looked at now, with the page read a moment ago beside it.
+    if (step.step === 0 && image && !video && !step.page && !offLimits && !step.privateWindow) {
+      const page = takeRunPage(contextKey);
+      if (page) step.page = page;
+    }
+    // An ask that comes with no conversation (each one of the one key's is a run of its own) goes on from what was just answered here.
+    // It was asked a while ago and its card is gone: "bigger" is about the app in front again (threadKept).
+    if (!step.thread?.length && !offLimits && !step.privateWindow) {
+      const before = await goesOn("desk", user.id, { id: step.runId, step: step.step });
+      if (before.length) { step.thread = before; step.threadKept = true; }
+    }
+    noteWhere(user.id, { ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) });
 
     const t0 = Date.now();
     let result: StepResult | undefined;
@@ -281,7 +333,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           ...(image ? { image } : {}),
           ...(video ? { video } : {}),
           ...(context && !offLimits ? { context: contextOf } : {}),
-          decided: (said) => takeDecision(user.id, said),
+          decided: (first) => decisionOf(intentKey(first), user.id, first),
           intent: {
             had: (first) => { const i = runIntent.get(intentKey(first)); return i && i.until > Date.now() ? i.intent : null; },
             keep: (first, intent) => keepRunIntent(intentKey(first), intent),
@@ -297,8 +349,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
                   portraitCore: personality.stylePortrait?.core,
                   portraitWords: personality.stylePortrait?.words,
                   languages: personality.languages?.map(String),
+                  // The names on their screen and in what was just talked about: what they are likeliest to say.
+                  near: offLimits ? [] : nearWords([...(step.thread ?? []).map((t) => `${t.asked}\n${t.answered ?? ""}`), ...step.screen.elements.map((e) => e.label ?? "")].join("\n")),
                 });
-                return { text: stt.text, seconds: stt.durationSeconds || estimateDurationSeconds(audio!, format) };
+                return { text: stt.text, seconds: stt.durationSeconds || estimateDurationSeconds(audio!, format), ...(stt.alternative ? { other: stt.alternative } : {}) };
               }
             : undefined,
           write: (instruction, context) => assist(instruction, { ...writer, context }),
@@ -318,7 +372,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           }),
           signal: gone.signal,
           // A static bearer is nobody's: its searches would all count against one made-up person, so it gets none.
-          ...(cfg.AGENT_WEB_SEARCH && !user.id.startsWith("static-") ? { search: webLookupFor(user.id) } : {}),
+          ...(cfg.AGENT_WEB_SEARCH && !user.id.startsWith("static-") ? { search: ((look) => (query: string) => look(query, countryFor(user.id, step.tzOffsetMinutes)))(webLookupFor(user.id)) } : {}),
           // A bot's task goes the way the one key's dictation sends one: POST /v1/shell/ask as the person (and, for Xode, the repo
           // brought in first). Not for a static bearer, which is nobody.
           ...(deps.bots && cfg.FRONT_DOOR && cfg.AGENT_BOTS && !user.id.startsWith("static-") ? {
@@ -352,6 +406,12 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       res.end();
     }
 
+    if (step.step === 0 && step.page && !image && !video && !offLimits && !step.privateWindow && sink.ending === "look") keepRunPage(contextKey, step.page);
+
+    if (sink.ending === "done" && answer && !offLimits && !step.privateWindow && result?.code !== "nothing_usable") {
+      void keepGoing("desk", user.id, { asked: step.history?.find((t) => t.said)?.said ?? heard, answered: answer, ...(step.app ? { app: step.app } : {}) });
+    }
+
     // After the stream has closed: the device already has its answer, and a
     // slow metering or ledger write must not hold it open.
     void watch.end(result, { hungUp });
@@ -359,12 +419,20 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     void computerTasks().onStep(user.id, step.runId, step.step, sink.ending, says).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
     // What was answered about a picture or a clip of their screen is not kept (a question that went looking is one too); what a task came to is, though its last step saw one.
-    if (context && sink.ending === "done" && !offLimits && !video && (!image || (result?.mode === "do" && !result.either))) {
+    // Something was done, now or on an earlier step: a question that went looking and a run that only answered did nothing, whatever words
+    // it began with ("summarise this letter" opens as an order, and its answer is the letter's own words).
+    const acted = watch.changed || !!step.history?.some((t) => t.did && !/^\s*(?:say|look|ask|search|focus|scroll)\b/i.test(t.did));
+    if (context && sink.ending === "done" && !offLimits && !video && (!image || acted)) {
       const runSaid = step.history?.find((t) => t.said)?.said ?? heard;
       const did = says || (step.step > 0 ? "done" : "");
       // orNew: a question put to Ask directly has no ask from the one key's brain to go on, and is kept as one of its own, so the next
       // question has it in <context> (a continuing conversation rather than a string of first questions).
-      if (runSaid && did) void context.keepResult(user.id, { said: runSaid, result: did, app: step.app, orNew: "answer", ...(step.privateWindow ? { private: true } : {}) }).catch((err) => req.log.warn({ err: (err as Error)?.message }, "context: result not kept"));
+      if (runSaid && did) {
+        void context.keepResult(user.id, { said: runSaid, result: did, app: step.app, orNew: acted ? "task" : "answer", ...(step.privateWindow ? { private: true } : {}) })
+          // Kept, so it may be: it goes on their Activities too, held to the very same rules (shell/events.ts).
+          .then((kept) => (kept && cfg.ACTIVITY_ASKS ? noteDid(user.id, { said: runSaid, result: did, acted }) : undefined))
+          .catch((err) => req.log.warn({ err: (err as Error)?.message }, "context: result not kept"));
+      }
     }
     if (result && result.path !== "refused") {
       if (result.path === "picture" || result.path === "video") recordPicture(user);

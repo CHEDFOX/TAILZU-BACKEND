@@ -432,6 +432,13 @@ const EnvSchema = z.object({
    */
   AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /**
+   * A picture question that wants weighing up ("should I buy these?", "is this a scam?", "which of these is better?"): tried first, thinking,
+   * with the ordinary vision ladder under it. Not the fastest model to a first word: on these a quick shrug costs the person far more than two
+   * seconds. Chosen on the question that showed it, asked over and over of the real step (scripts/ask-judge.ts): with thinking on it looks the
+   * thing up by its name, reads what buyers say and gives a verdict with its reasons.
+   */
+  AGENT_VISION_WEIGH_MODEL: z.string().default("anthropic/claude-haiku-5.5"),
+  /**
    * OpenRouter's provider routing for picture questions: among the providers
    * serving the model, ask the one that sorts first. "latency" is the one
    * soonest to its first token, and measured it cut the primary's worst first
@@ -552,6 +559,8 @@ const EnvSchema = z.object({
   AGENT_DEVICE_FILES: bool(true),
   /** Ask may look things up on the web in the middle of a step (its SEARCH line, agent/webLookup.ts). Each general web search counts against WEB_SEARCH_DAILY. */
   AGENT_WEB_SEARCH: bool(true),
+  /** What Ask did on their computer stands in Activities (shell/events.ts noteDid): 200 characters of what they said and the words it ended with, 90 days. Never from a private window, a private app or with memory off. */
+  ACTIVITY_ASKS: bool(true),
   /** Ask may hand a task to one of the person's bots (its BOT line, agent/botDoor.ts), through the front door, as the one key's dictation does. Needs BOTS and FRONT_DOOR. */
   AGENT_BOTS: bool(true),
   /**

@@ -13,8 +13,8 @@
  *   Open work       read live: routines that are on or need them, Xode's questions, connected apps' calls waiting for a yes
  *   Recent results  what X0 did lately: an Ask run's last words on the ask it came from, a routine's last run
  *
- * THE CAP IS HARD (CONTEXT_MAX_CHARS, about 2,000 characters). Over it, in this order: the summary goes, then the older asks (the newest
- * two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
+ * THE CAP IS HARD (CONTEXT_MAX_CHARS, about 2,000 characters). Over it, in this order: the facts about them furthest from
+ * what they asked go (YOU_FEW stay), then the summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
  *
  * NEVER THROWS. Each source is read on its own, within CONTEXT_WAIT_MS; one that fails or is slow leaves its section out.
  *
@@ -49,7 +49,7 @@ export interface BuiltContext {
   /** Empty when there is nothing to say. */
   text: string;
   parts: ContextParts;
-  /** What the cap cut, in the order it was cut: summary, older_turns, guessed_facts, people, lines. */
+  /** What the cap cut, in the order it was cut: far_facts, summary, older_turns, guessed_facts, people, lines. */
   trimmed: string[];
   /** Asks the server kept (before any trim): the client's own last asks are only a fallback when this is 0. */
   turns: number;
@@ -113,6 +113,10 @@ export const forBudget = (n: number, budget = configuredBudget()): number =>
   Math.max(n, Math.round(n * Math.min(BUDGET_LIFT_MAX, Math.max(1, budget / BUDGET_BASELINE))));
 
 const YOU_SHOWN = 8;
+/** Learned facts asked for. A bot's prompt takes the six nearest the words (bots/shared.ts); this block has room of its own to fill, and is cut to it. */
+const FACTS_ASKED = 20;
+/** Facts about them kept when the cap must cut: name, language, time zone and the nearest few. */
+const YOU_FEW = 8;
 const PEOPLE_SHOWN = 8;
 /** People kept when the cap cuts them. */
 const PEOPLE_FEW = 3;
@@ -228,7 +232,7 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
     within(() => switchOn(userId, s), false, wait),
     within(() => (s.store ?? contextStore()).get(userId), null, wait),
     within(s.profile, null, wait),
-    within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a)))(about), [] as string[], wait),
+    within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a, {}, FACTS_ASKED)))(about), [] as string[], wait),
     within(s.open ?? defaultOpen(userId, now, tz ?? 330), { open: [], results: [] } as OpenWork, wait),
   ]);
   const kept = on ? keptRead : null;
@@ -251,7 +255,7 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   ].sort((a, b) => b.at - a.at).slice(0, forBudget(RESULTS_SHOWN)).map((r) => r.text);
 
   const parts: ContextParts = {
-    you: you.slice(0, forBudget(YOU_SHOWN)),
+    you: you.slice(0, Math.max(forBudget(YOU_SHOWN), FACTS_ASKED)),
     people: rankPeople(kept?.people ?? [], now).slice(0, forBudget(PEOPLE_SHOWN)),
     summary: kept?.summary ?? "",
     turns: [...turnsAll],
@@ -264,6 +268,12 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   let text = renderContext(parts, now);
   const over = () => text.length > max;
   const redo = () => { text = renderContext(parts, now); };
+  // The facts furthest from what they asked fill spare room: they go before anything the person said, the folded asks included.
+  if (over() && parts.you.length > YOU_FEW) {
+    trimmed.push("far_facts");
+    // The script they ask in, a guess, is last and has its own turn below.
+    while (over() && parts.you.length > YOU_FEW) { parts.you.splice(parts.you.length - (parts.you[parts.you.length - 1]!.status === "guessed" ? 2 : 1), 1); redo(); }
+  }
   if (over() && parts.summary) { parts.summary = ""; trimmed.push("summary"); redo(); }
   if (over() && parts.turns.length > TURNS_FEW) {
     trimmed.push("older_turns");

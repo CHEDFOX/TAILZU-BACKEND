@@ -29,7 +29,7 @@ export async function transcribeGroq(input: SttInput): Promise<SttResult> {
     response_format: "verbose_json",
     prompt: sttPrompt(
       input.vocabulary, input.language, input.languages,
-      input.portraitCore, input.portraitWords,
+      input.portraitCore, input.portraitWords, input.near,
     ),
     // Temperature 0 makes Whisper deterministic and much less likely to
     // "hallucinate" on silent / low-signal chunks. The provider only accepts

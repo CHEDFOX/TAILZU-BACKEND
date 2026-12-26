@@ -76,10 +76,44 @@ export function commandText(said: string, names: string[] = []): string {
  * open as a polite request counts too. When in doubt this says "show", which
  * is the safe side: a show run never acts.
  */
-const SHOW_OPENING = /^(?:where|how|what|whats|what's|why|which|who|whose|when|is there|are there|is it|is this|is that|does|do i|do you|did|can i|could i|should i|am i|show me|point|find|locate|explain|tell me|help me (?:find|understand)|i can'?t find|i cannot find|i don'?t see|i do not see|look for|wheres|where's|hows|how's)\b/;
-const SHOW_ANYWHERE = /\b(?:kahan|kahaan|kaha|kidhar|kaise|kaisa|kyun|kyu|kaun sa|kaunsa)\b|कहाँ|कहां|किधर|कैसे|क्यों|कौन सा/u;
-// "Hey X0 Bot, could you…": a name of two words, the second "bot", is still the name.
-const POLITE_REQUEST = /^(?:\W*)(?:hey\s+\S+(?:\s+bot)?[\s,]+)?(?:please\s+)?(?:can|could|would|will) (?:you|u)\b/i;
+/** Said in Hinglish as an order, the verb last ("isko chhota kar do"), or given to be passed on ("Rahul ko bolo kitne baje aana hai"): a question word in it asks nothing. */
+const ORDERED_HI = String.raw`\b(?:(?:kar|bhej|likh|bhar|daal|dal|laga|hata|mita|bana|badal|khol|chala|rakh|bol) ?(?:do|de|dena|dijiye)|karo|kijiye|bhejo|likho|bharo|daalo|dalo|lagao|hatao|banao|badlo|kholo|chalao|dabao|bolo|poo?ch(?:h?o| ?lo| ?na)|(?!(?:mujhe?|hum(?:e|ein)?|hame)\b)[a-z]+ ko (?:bata ?(?:o|do|dena)|(?:(?:message|mail|text) )?(?:bol|keh|bata|kar|bhej|likh)na(?! (?:chahiye|padega|theek|sahi|hai kya))))\b`;
+/** The same in Hindi letters. (JavaScript's \b knows Latin letters alone.) */
+const ORDERED_DEV = String.raw`(?:कर|भेज|लिख|लगा|हटा|मिटा|बना|खोल|चला|रख|बोल|डाल) ?(?:दो|देना|दीजिए)|करो|कीजिए|भेजो|लिखो|लगाओ|हटाओ|बनाओ|खोलो|चलाओ|बोलो|डालो|पूछो|पूछ लो|(?!(?:मुझे?|हमें?|हम) )\S+ को बता ?(?:ओ|दो)`;
+const DEV_END = String.raw`(?![\p{L}\p{M}])`;
+/** Opens as something to send, or to put in another language, with who or what after it ("message Rahul kitne baje milna hai"); not what is asked of
+ *  one ("message kitne baje aaya", "email id kya hai"). */
+const SENT = String.raw`(?:message|msg|text|whatsapp|e-?mail|mail|dm|reply|translate) (?!(?:kya|kais[aeiy]|kahan?|kidhar|kab|kyun?|kaun|kis\S*|kitn\S*|ka|ki|ke|ko|me|mein|main|se|pe|par|aaya|aayi|hai|size|box|app|id|number|inbox|folder|file|colou?r|font|message|group|status|web|address|limit|button)\b)\S+ `;
+/** "Is" and "are" open an English question, and are "this" and "hey" in Hinglish: "is photo ko hata", "are yaar band kar". */
+const IS = String.raw`is(?! (?:\S+ ){1,3}(?:ko|ka|ki|ke|pe|par|me|mein|se)\b)(?!.*(?:${ORDERED_HI}|\b(?:kar|hai|hain)\b))`;
+const ARE = String.raw`are(?! (?:you|u) able to\b)(?! (?:bhai|yaar|yar|baba|haan|nahi|suno|ye|yeh|isko|ise|mer[ae]|are)\b)(?!.*(?:${ORDERED_HI}|\b(?:kar|hai|hain)\b))`;
+const SHOW_OPENING = new RegExp(String.raw`^(?:where|how|what|whats|what's|why|which|who|whose|when|${IS}|${ARE}|was(?! (?:wondering|hoping|thinking)\b)|were|isn't|aren't|wasn't|weren't|does|doesn't|do i|do you|do we|do they|did|didn't|has|hasn't|(?:will|would)(?= (?:it|he|she|they|we|i|this|that|these|those|the|there|my|our|his|her|their|an?|any)\b)|any(?! (?:chance|way)\b)|can i|could i|should|shouldn't|am i|show me|point|find|locate|explain|tell me|help me (?:find|understand|decide|choose|pick)|i can'?t find|i cannot find|i don'?t see|i do not see|look for|wheres|where's|hows|how's)\b`);
+/**
+ * A question asked with "kya": it opens the question ("kya ye sahi hai"), closes it ("ye sahi hai kya", "aaya kya") or stands before what is asked
+ * ("isme kya likha hai"); and one that asks what they should do ("lena chahiye", "kharid lu"). Not what is asked of Ask itself ("kya tum
+ * chrome khol sakte ho", "khol doge kya"), and not words to be played, typed or sent ("play kya baat hai").
+ */
+const NOT_KYA = String.raw`(?!(?:play|type|google|search|send|write|ask|tell(?! me)) )(?!${SENT})(?!.*(?:${ORDERED_DEV})${DEV_END})`;
+const KYA = [
+  String.raw`^${NOT_KYA}(?:kya|क्या) (?!(?:tum|aap|tu|तुम|आप|तू) )`,
+  String.raw`^${NOT_KYA}(?!.*(?:\b(?!ho)\w+og[ei]|\bsak\w+(?: ho)?|ोगे|ोगी|सकते(?: हो| हैं)?|सकती(?: हो| हैं)?) (?:kya|क्या)$).* (?:kya|क्या)$`,
+  String.raw`^${NOT_KYA}.*(?:\bkya|क्या) (?!(?:tum|aap|tu|तुम|आप|तू) )(?:.* )?(?:(?:hai|hain|tha|thi|the|hoga|hogi|rahega|rahegi|hua|hui|chahiye|likha|bola|matlab)\b|है|हैं|था|थी|थे|होगा|होगी|रहेगा|रहेगी|हुआ|हुई|चाहिए|लिखा|बोला|मतलब)`,
+  String.raw`^${NOT_KYA}.*(?:\b(?:len[aie]|karn[aie]|jan[aie]|den[aie]|rakhn[aie]|bechn[aie]|kharidn[aie]|pehenn[aie]|chhodn[aie]) chahiye\b|(?:लेन|करन|जान|देन|रखन|बेचन|ख\u093C?रीदन|छोड\u093C?न|पहनन)[ाेी] चाहिए|\bkharid(?:u|un|oon| ?lu| ?lun| ?loon)\b|ख\u093C?रीद(?:ूँ|ूं| ?लूँ| ?लूं))`,
+].join("|");
+/** "What is it like" and "how much": asked, unless an order ends the sentence ("kitni sheets hain sabko ek mein merge kar"). */
+const HOW_MUCH = String.raw`^${NOT_KYA}(?!.*\b(?:kar|likh)$).*?(?:\b(?:kais[ai]|kitn[aei])\b|कैस[ीा]|कितन[ाेी])`;
+const SHOW_ANYWHERE = new RegExp(String.raw`^(?!.*${ORDERED_HI})(?:(?:${KYA})|(?:${HOW_MUCH})|.*?(?:\b(?:kahan|kahaan|kaha|kidhar|kaise|kyun|kyu|kaun s[aie]|kauns[aie]|kya (?:\S+ ){0,4}(?:kar[ue]n?|karoon|bolu|bolun|likhu|likhun|pehnu|pehnun|lu|lun|loon|khau|khaun))\b|कहाँ|कहां|किधर|कैसे|क्यों|कौन स[ाेी]))`, "u");
+// "Hey X0 Bot, could you…": a name of two words, the second "bot", is still the name. "Why don't you send it…" and "how about we…" ask for it as
+// "could you" does, and so does a change suggested: "what if we made the heading bigger", "how about making it blue", "can I get this in dark mode".
+// A thing supposed is a question about it, and never leave to do it: "what if you delete this folder", "what if we remove the battery".
+const CHANGED = "(?:make|made|making|try|tried|trying|change|changed|changing|add|added|adding|switch|switched|switching|swap|swapped|swapping|replace|replaced|replacing|shorten|shortened|shortening|align|aligned|aligning|cent(?:er|re)(?:ed)?|cent(?:er|r)ing)";
+const SUGGESTED = "(?:move|moved|moving|remove|removed|removing|put|putting|use|used|using|turn|turned|turning|set|setting|cut|cutting|crop|cropped|cropping|delete|deleted|deleting)";
+const DONE_FOR_THEM = "(?:open|send|write|draw|show|tell|find|search|check|book|play|type|reply|fix|do|go|fill|explain|summari[sz]e|translate|call|remind|schedule|create|give|read|start|close|make|try|change|add|move|remove|put|use|turn|set|cut|crop|switch|replace|delete|shorten|align|cent(?:er|re))";
+const SAME_IN = "(?:in|as) (?:(?:a|an|the|my|\\w+) )?(?:mode|theme|format|font|pdf|word|excel|bold|italics?|caps|capitals|english|hindi|hinglish|tamil|telugu|bengali|marathi|gujarati|kannada|malayalam|punjabi|urdu|spanish|french|german|bullets?|points?|bullet points|table|one line|short|black|white|blue|red|green|yellow|orange|purple|pink|gr[ae]y)";
+const SUGGESTION = `(?:how about (?:(?:we|you|u)\\s+)?(?:just |also )?(?:${CHANGED}|${SUGGESTED})\\b|(?:what if|why don'?t) we\\s+(?:just |also )?${CHANGED}\\b|why don'?t (?:you|u)\\s+(?:just |also |please )?${DONE_FOR_THEM}\\b|can (?:i|we) (?:get|have) (?:this|it|that|these|them) ${SAME_IN}\\b(?!.*\\b(?:size|shop|store|stock)\\b))`;
+const POLITE_REQUEST = new RegExp(`^(?:\\W*)(?:hey\\s+\\S+(?:\\s+bot)?[\\s,]+)?(?:please\\s+)?(?:(?:can|could|would|will) (?:you|u)\\b|${SUGGESTION})`, "i");
+/** The same as commandText leaves them ("could you" is gone by then): a change suggested, which opens like a question and orders. */
+const SUGGESTS = new RegExp(`^${SUGGESTION}`);
 
 /** The rules above as the desktop's own copy of them takes them (resolver.js, via the bootstrap's
  *  desktop.agent.grammar), so the two are one source and cannot drift. */
@@ -198,9 +232,9 @@ export interface AskMoment {
  * Has Ask just answered them on its card, with nothing else in hand? The conversation's last turn was a question it answered (after
  * "make the logo bigger", "bigger" is still the logo), and no text is selected in the app.
  */
-export function cardAnswered(req: Pick<AgentStepRequest, "thread" | "screen">, names: string[] = []): boolean {
+export function cardAnswered(req: Pick<AgentStepRequest, "thread" | "threadKept" | "screen">, names: string[] = []): boolean {
   const last = req.thread?.at(-1);
-  if (!last?.answered?.trim() || req.screen.selection?.trim()) return false;
+  if (req.threadKept || !last?.answered?.trim() || req.screen.selection?.trim()) return false;
   return modeOf(last.asked, names) === "show" || wantsWords(last.asked, names);
 }
 
@@ -286,6 +320,7 @@ const FETCH = /^(?:find|look for|search for|search|get|fetch|pull up|bring up|di
 
 export function modeOf(said: string, names: string[] = []): "show" | "do" {
   const clean = commandText(said, names);
+  if (SUGGESTS.test(clean)) return "do";
   if ((SHOW_OPENING.test(clean) || SHOW_ANYWHERE.test(clean)) && (THEN_DO.test(clean) || DO_IT.test(clean) || FETCH.test(clean)) && !/^(?:how|why|what|which|who|when)\b/.test(clean)) return "do";
   if (SHOW_OPENING.test(clean) || SHOW_ANYWHERE.test(clean)) return "show";
   if (/\?\s*$/.test(said) && !POLITE_REQUEST.test(said.trim())) return "show";

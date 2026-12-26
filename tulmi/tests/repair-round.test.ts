@@ -136,8 +136,15 @@ describe("a USE that does not fit its tool", () => {
     expect(desk.result.code).toBe("invalid_args");
   });
 
+  it("done without a word, it is asked once more to say so, and nobody is told that nothing was found", async () => {
+    const r = await step(['USE google-tasks.add_task {"title":"Gym","due":"tomorrow"}', "DONE", "SAY Added Gym for tomorrow.\nDONE"], { autoOk: ["add_task"] });
+    expect(r.sent.length).toBe(3);
+    expect(r.fetches.filter((f) => f.method === "POST" && f.url.includes("/tasks/"))).toHaveLength(1);
+    expect(r.events.filter((e) => e.t === "say").map((e) => e.text)).toEqual(["Added Gym for tomorrow."]);
+  });
+
   it("calls the tool with the arguments as checked: what the readers would have read anyway", async () => {
-    const r = await step(['USE google-tasks.add_task {"title":2026,"due":"tomorrow","notes":null}'], { autoOk: ["add_task"] });
+    const r = await step(['USE google-tasks.add_task {"title":2026,"due":"tomorrow","notes":null}', "SAY Added.\nDONE"], { autoOk: ["add_task"] });
     expect(r.sent.length).toBe(2);
     const post = r.fetches.find((f) => f.method === "POST")!;
     expect(post.body).toMatchObject({ title: "2026" });

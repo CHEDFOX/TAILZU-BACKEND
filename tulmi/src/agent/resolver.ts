@@ -39,6 +39,9 @@ const ROLE_WORDS: Record<string, string[]> = {
 /** The rules above as the desktop's copy takes them (resolver.js, via desktop.agent.grammar). */
 export const RESOLVER_RULES = { pointAsk: POINT_ASK, pressAsk: PRESS_ASK, roleWords: ROLE_WORDS } as const;
 
+/** Something of theirs, sought ("where is my order", "find our invoices"): the thing itself, not a button that shares its name. */
+const THEIRS = /^(?:(?:the|all|all of)\s+)?(?:my|our)\s+/;
+
 export function resolverAsk(clean: string): ResolverAsk | null {
   let verb: ResolverAsk["verb"] | null = null;
   let rest = "";
@@ -55,6 +58,8 @@ export function resolverAsk(clean: string): ResolverAsk | null {
   // Its own words only: "the build constructor" is a control's name, not a
   // role word inherited from Object.
   if (last && Object.hasOwn(ROLE_WORDS, last[1]!)) { roleHint = last[1]; t = t.slice(0, last.index); }
+  // Asked for by the control's kind ("where's my orders tab"), it is the control they want.
+  if (verb === "point" && !roleHint && THEIRS.test(rest)) return null;
   t = t.replace(/^(?:the|a|an|my|this|that)\s+/, "").trim();
   if (!t || t.split(" ").length > 6) return null;
   return { verb, target: t, roleHint };

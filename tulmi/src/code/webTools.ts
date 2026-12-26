@@ -129,6 +129,8 @@ export interface WebToolDeps {
   githubToken?: string;
   /** What the project is built with, so a question is read in its light. */
   ctx?: PlanCtx;
+  /** The person's country ("IN"), when it is known: what a thing costs and where it is sold are answers of a place. */
+  region?: string;
   /** The job's stop: model calls end at once, and research returns what it has as a partial answer. */
   signal?: AbortSignal;
 
@@ -178,7 +180,7 @@ export const WEB_TOOLS: readonly ToolDef[] = [
   {
     name: "web_search",
     description:
-      "Search the web for programming help: packages and versions, API docs, errors, how-tos, comparisons, release notes. " +
+      "Search the web: facts, news, prices, reviews, places, how-tos and comparisons, and for code, packages and versions, API docs, errors and release notes. " +
       "Returns ranked pages (title, address, a few lines); open one with read_page. quick (default) asks the best places once; standard asks more widely.",
     parameters: {
       type: "object", additionalProperties: false, required: ["query"],
@@ -242,8 +244,9 @@ function factsOf(r: Ranked): string {
 }
 
 /** The words for a note the engine left, in our own vocabulary only. */
-function noteWords(notes: string[] | undefined): string[] {
+function noteWords(notes: string[] | undefined, unreached = false): string[] {
   const out: string[] = [];
+  if (unreached && !notes?.includes("discovery:daily_cap")) out.push("The general web could not be reached just now, so this says nothing about what is on it: only the direct sources answered. Try again in a while.");
   if (notes?.includes("discovery:daily_cap")) out.push("Today's limit of general web searches is used up, so only the direct sources (registries, GitHub, Stack Overflow, MDN and the like) were asked.");
   if (notes?.some((n) => n.endsWith(":rate_limited"))) out.push("A source's rate limit was reached and it was left out.");
   return out;
@@ -251,7 +254,7 @@ function noteWords(notes: string[] | undefined): string[] {
 
 function formatSearch(o: SearchOutcome, now: number): string {
   const head = `Search results (${o.plan.intent}${o.cached ? ", from the cache" : ""}; from ${o.via.join(", ") || "nothing"}):`;
-  const extra = noteWords(o.notes);
+  const extra = noteWords(o.notes, o.unreached);
   if (!o.results.length) return [head, "No results.", ...extra].join("\n");
   const body = o.results.map((r, i) => {
     const facts = factsOf(r);
@@ -323,8 +326,8 @@ export function makeWebTools(deps: WebToolDeps): WebTools {
   const co = deps.coalesce ?? coalescer();
 
   const searchWith = (q: string, o: { depth: "quick" | "standard"; limit: number; ctx?: PlanCtx }): Promise<SearchOutcome> =>
-    co.run(`web:search:${deps.githubToken ? deps.userId : "*"}:${o.depth}:${o.limit}:${JSON.stringify(o.ctx ?? deps.ctx ?? null)}:${q}`, () => search(q, {
-      depth: o.depth, limit: o.limit, ask, now, env: env(), ...(deps.signal ? { signal: deps.signal } : {}),
+    co.run(`web:search:${deps.githubToken ? deps.userId : "*"}:${o.depth}:${o.limit}:${deps.region ?? ""}:${JSON.stringify(o.ctx ?? deps.ctx ?? null)}:${q}`, () => search(q, {
+      depth: o.depth, limit: o.limit, ask, now, env: env(), ...(deps.region ? { region: deps.region } : {}), ...(deps.signal ? { signal: deps.signal } : {}),
       ...((o.ctx ?? deps.ctx) ? { ctx: (o.ctx ?? deps.ctx)! } : {}),
       ...(deps.fetchFn ? { fetchFn: deps.fetchFn } : {}),
       ...(deps.store !== undefined ? { store: deps.store } : {}),

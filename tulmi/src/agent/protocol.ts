@@ -309,6 +309,7 @@ export function readStepRequest(
   }
   const thread = readThread(o.thread);
   if (thread.length) req.thread = thread;
+  if (thread.length && o.threadKept === true) req.threadKept = true;
   const capabilities = Array.isArray(o.capabilities)
     ? [...new Set(o.capabilities.filter((c): c is string => typeof c === "string" && /^[A-Za-z][A-Za-z0-9]{0,31}$/.test(c)))].slice(0, LIMITS.capabilities)
     : [];
@@ -324,8 +325,9 @@ export function readStepRequest(
   // Beside a picture sent to act on (an app worked by looking), a clip may still be offered.
   const flow = readFlowAsk(o.flow, hasImage || hasVideo, hasImage && !hasVideo && readPictureInfo(o.picture).act === true);
   if (flow) req.flow = flow;
-  // The whole page, at a run's first step only and not with a picture or a clip: cut, never refused (talk/page.ts), its URLs without their tails.
-  if (o.step === 0 && !hasImage && !hasVideo) {
+  // The whole page, at a run's first step only, a picture beside it or not: cut, never refused (talk/page.ts), its URLs without their tails.
+  // Not with a clip, whose question is what moved.
+  if (o.step === 0 && !hasVideo) {
     const page = readPage(o.page, withoutUrlSecrets);
     if (page) req.page = page;
   }

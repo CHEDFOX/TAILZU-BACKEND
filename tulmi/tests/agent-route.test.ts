@@ -169,6 +169,9 @@ beforeEach(() => {
   logged.length = 0;
 });
 
+/** What a step that thinks a little may write on top of its answer (reasoning.ts maxTokensWithReasoning at "low"). */
+const THINK_ROOM = 1024;
+
 /** The stream's events, checked for the one rule every stream keeps:
  *  exactly one terminal event, and it is the last. */
 function events(payload: string): Ev[] {
@@ -633,6 +636,7 @@ describe("the model ladder", () => {
 
 describe("what the model is shown", () => {
   it("the static system prompt is the same bytes for two different requests", async () => {
+    llm.plan = ["SAY It saves a copy.\nDONE"];
     await post(step({ utterance: "what does this button do?" }));
     await post(step({
       utterance: "¿dónde está la configuración?", platform: "win", app: "Visual Studio Code", language: "es",
@@ -761,11 +765,12 @@ describe("the picture path: what the vision model is sent", () => {
     // Streamed, bounded, unretried, unreasoned, with the picture path's budget,
     // and routed to the provider soonest to answer.
     expect(call.body.stream).toBe(true);
-    expect(call.body.max_tokens).toBe(450);
-    expect(call.body.reasoning).toEqual({ effort: "none" });
+    // "Explain this equation" wants working out: it thinks a little, with room for that on top of the answer's.
+    expect(call.body.max_tokens).toBe(450 + THINK_ROOM);
+    expect(call.body.reasoning).toEqual({ effort: "low" });
     expect(call.body.temperature).toBeUndefined();
     expect(call.body.provider).toEqual({ data_collection: "deny", sort: "latency" });
-    expect(call.opts).toMatchObject({ maxRetries: 0, timeout: 500 });
+    expect(call.opts).toMatchObject({ maxRetries: 0 });
   });
 
   it("a PNG or WebP keeps its own type, whatever the part was called", async () => {
@@ -775,6 +780,7 @@ describe("the picture path: what the vision model is sent", () => {
   });
 
   it("the vision prompt is the same bytes for every request: other apps, languages, pictures and the deep ladder", async () => {
+    llm.plan = ["SAY A chart.\nDONE"];
     await postPicture({ utterance: "what does this chart show?" });
     await postPicture({
       utterance: "¿qué dice esta ecuación?", platform: "win", app: "Microsoft Edge", language: "es", picture: { region: "window" },
@@ -888,8 +894,22 @@ describe("the picture path: what it answers", () => {
   });
 
   it("nothing usable is said plainly, and ends", async () => {
+    llm.plan = ["```\n"];
+    const res = await postPicture({ utterance: "what's this?" });
+    expect(res.evs.slice(1)).toEqual([{ t: "say", text: "I couldn't make that out in the picture." }, { t: "done" }]);
+  });
+
+  it("an answer written without its SAY is the answer, never \"I couldn't make that out\"", async () => {
     llm.plan = ["I can see a chart here.\n"];
     const res = await postPicture({ utterance: "what's this?" });
+    expect(res.evs.slice(1)).toEqual([{ t: "say", text: "I can see a chart here." }, { t: "done" }]);
+  });
+
+  it("a question that ends without a word is asked once more, and then said to have no answer: never a bare Done", async () => {
+    llm.plan = ["DONE"];
+    const res = await postPicture({ utterance: "what's this?" });
+    expect(streamCalls()).toHaveLength(2);
+    expect(String(userParts(1)[1]!.text)).toContain("You ended without telling them anything.");
     expect(res.evs.slice(1)).toEqual([{ t: "say", text: "I couldn't make that out in the picture." }, { t: "done" }]);
   });
 
@@ -1017,9 +1037,9 @@ describe("the picture path: its ladders", () => {
     expect(res.evs.map((e) => e.t)).toEqual(["heard", "say", "done"]);
     expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
     const [deep, next] = streamCalls();
-    expect(deep!.body.max_tokens).toBe(1000);
-    expect(next!.body.max_tokens).toBe(1000);
-    expect(deep!.body.reasoning).toEqual({ effort: "none" });
+    expect(deep!.body.max_tokens).toBe(1000 + THINK_ROOM);
+    expect(next!.body.max_tokens).toBeGreaterThanOrEqual(1000);
+    expect(deep!.body.reasoning).toEqual({ effort: "low" });
     expect(deep!.body.messages[0].content).toBe(VISION);
   });
 
@@ -1027,7 +1047,7 @@ describe("the picture path: its ladders", () => {
     llm.plan = ["SAY The answer is 12.\nDONE"];
     await postPicture({ step: 1, utterance: "the second one", history: [{ said: "walk me through this sum step by step" }] });
     expect(streamCalls()[0]!.body.model).toBe("google/gemini-3.1-flash-lite");
-    expect(streamCalls()[0]!.body.max_tokens).toBe(1000);
+    expect(streamCalls()[0]!.body.max_tokens).toBe(1000 + THINK_ROOM);
   });
 
   it("and has room for a worked answer of up to 24 sentences", async () => {
@@ -1119,13 +1139,21 @@ describe("the text path, v2", () => {
     ]);
   });
 
-  it("a poem written as one SAY and plain lines is said whole; a plain line anywhere else is still dropped", async () => {
+  it("a poem written as one SAY and plain lines is said whole; an answer written with no SAY at all is said, not thrown away", async () => {
     llm.plan = ["SAY Rain taps softly on the pane,\nWashing rooftops, streets, and grain.\nClouds drift by.\nDONE"];
     const res = await post(step({ utterance: "write me a short poem about rain" }));
     expect(res.evs.filter((e) => e.t === "say").map((e) => (e as { text: string }).text)).toEqual(["Rain taps softly on the pane,", "Washing rooftops, streets, and grain.", "Clouds drift by."]);
-    llm.plan = ["Here is some prose.\nDONE"];
-    const prose = await post(step({ utterance: "what is this?" }));
-    expect(prose.evs.filter((e) => e.t === "say")).toHaveLength(0);
+    llm.plan = ["**Skip them** at full price.\nPlenty of reviews mention fading.\nDONE"];
+    const prose = await post(step({ utterance: "should I buy these or not?" }));
+    expect(prose.evs.filter((e) => e.t === "say").map((e) => (e as { text: string }).text)).toEqual(["Skip them at full price.", "Plenty of reviews mention fading."]);
+    // Beside a line that was said, a plain one before it is the model talking to itself.
+    llm.plan = ["Let me look at this.\nSAY It's a chart.\nDONE"];
+    const both = await post(step({ utterance: "what is this?" }));
+    expect(both.evs.filter((e) => e.t === "say").map((e) => (e as { text: string }).text)).toEqual(["It's a chart."]);
+    // An order is done by commands: prose does nothing, and is not read out as if it had.
+    llm.plan = ["I have pressed Export for you.\n"];
+    const order = await post(step({ utterance: "press the export thing in the corner please" }));
+    expect(order.evs.some((e) => e.t === "say" && (e as { text: string }).text.includes("pressed"))).toBe(false);
   });
 
   it("LOOK ends the step with a look, in either mode, and nothing after it is read", async () => {

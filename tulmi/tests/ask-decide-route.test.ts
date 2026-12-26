@@ -32,7 +32,7 @@ describe("POST /v1/ask/decide", () => {
   it("keeps what it decided for Ask, by the words and by the goal", async () => {
     brain.answer = { do: "answer", screen: true, goal: "What does this error on the checkout page mean" };
     expect((await post({ words: "what does it mean", field: null })).body.do).toBe("answer");
-    expect(takeDecision("u1", "what does this error on the checkout page mean")).toEqual({ do: "answer", screen: true });
+    expect(takeDecision("u1", "what does this error on the checkout page mean")).toEqual({ do: "answer", screen: true, depth: "quick" });
   });
 
   it("keeps nothing from a private window, nothing that is typed, and no guess", async () => {

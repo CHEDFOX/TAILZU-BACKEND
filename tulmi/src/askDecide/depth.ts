@@ -4,7 +4,7 @@
  *   depthOf(words) -> { depth: "quick" | "think", why: string[] }
  *
  * think is for what a small model most often gets confidently wrong: maths past a sum in the head, a why or a how asked in depth,
- * a comparison, a plan, code. Everything else is quick. The decide model may raise quick to think (its `depth`); it never lowers
+ * a comparison, a plan, code, and a JUDGEMENT they will act on (should I buy, sign, take, trust this). Everything else is quick. The decide model may raise quick to think (its `depth`); it never lowers
  * what these rules read (askDecide/index.ts). English, Hinglish and Hindi. Pure: the same words give the same answer.
  */
 
@@ -25,8 +25,32 @@ const PERCENT = /\d[\d,.]*\s*%\s*(?:of|on|off|on\s+top)\b|\b(?:gst|vat|tds|tax|d
 const DEEP = /\b(?:in\s+(?:depth|detail)|step\s+by\s+step|walk\s+me\s+through|explain\s+(?:how|why)|how\s+(?:exactly|does\s+\w+(?:\s+\w+)?\s+work)|why\s+(?:exactly|really)|root\s+cause|reason\s+(?:through|it\s+out)|think\s+(?:it\s+)?through|detail\s+mein|vistar\s+se|samjha(?:o|iye)\s+(?:detail|vistar))\b/i;
 const DEEP_HI = hindi(["विस्तार\\s+से", "कैसे\\s+काम\\s+करता", "समझाओ"]);
 
+/**
+ * A judgement they will act on: whether to buy, sign, take, trust or do something, whether it is any good, true, safe or fair. Answered at
+ * once by the quickest model it was a shrug ("I can't judge the quality from this ad"), and it is the question where being right matters most.
+ */
+const JUDGE = new RegExp([
+  String.raw`\b(?:should|shall|ought|must) (?:i|we)\b[^.?!]*\b(?:buy|get|sign|accept|take|join|sell|invest|trust|believe|pay|go for|choose|pick|switch|upgrade|quit|leave|worry|be worried|see a doctor|reply|agree|skip|wait|order|book|rent|keep|return|go ahead|proceed)\b`,
+  String.raw`\b(?:can|do|would|could) (?:i|we|you) (?:really |actually )?(?:trust|believe|rely on|count on)\b`,
+  String.raw`\bworth\b`,
+  String.raw`\b(?:any|no) good\b`,
+  String.raw`\b(?:quality|reality|sanity|fact|background|safety)[- ]?check\b`,
+  String.raw`\b(?:audit|critique|evaluate|assess|vet|fact-?check)\b`,
+  String.raw`\b(?:review|judge|rate) (?:this|that|it|these|those|them|my|the)\b`,
+  String.raw`\b(?:is|are|was|were|does|do|will) (?:this|that|it|these|those|they|the|he|she|my)\b[^.?!]*\b(?:good|bad|legit|legitimate|genuine|real|fake|original|authentic|a scam|scam|fraud|safe|risky|dangerous|reliable|trustworthy|true|fair|reasonable|overpriced|expensive|durable|last|fit|suit)\b`,
+  String.raw`\b(?:good|bad|fair|decent|great|terrible) (?:deal|price|idea|buy|offer|choice|investment|value|time to)\b`,
+  String.raw`\b(?:what(?:'s| is| are|re)? (?:your|ur) (?:opinion|take|verdict|thoughts?|advice|view)|what do you (?:think|reckon|suggest|recommend|make of)|what would you (?:do|pick|choose|buy))\b`,
+  String.raw`\b(?:recommend|recommendation|suggest (?:me|a|an|some|the)|how (?:good|bad|reliable|safe|legit|accurate|true|big a deal) (?:is|are)|red flags?|too good to be true|or not\s*$|buy or)\b`,
+  // The best of something to pick from: "best phones under 20,000", "the best restaurant in Delhi". Not a way of doing it ("the best way to boil eggs").
+  String.raw`\bbest\s+(?!(?:way|ways|practices?|regards|wishes|friends?|part|of luck)\b)(?:[\w-]+\s+){1,4}?(?:under|below|within|around|near|for|in|to\s+(?:buy|get|eat|visit|watch|use))\b`,
+  // Hinglish: "lena chahiye", "ye pant kaisi hai", "sahi rahega", "asli hai kya", "paisa vasool". How the weather or someone is ("mausam kaisa
+  // rahega", "aap kaise ho") is no judgement: kaisa counts only of a thing pointed at.
+  String.raw`\b(?:chahiye|chaiye|chahie)\b|\b(?:ye|yeh|yah|woh?|is|iska|iski|iske|inka|inki)\b[^.?!]*\bkais[aei] (?:hai|hain|rahega|rahegi|lag)|\b(?:sahi|theek|thik|accha|acha|achha|badhiya|bekar|bakwas|asli|nakli|faltu)\b[^.?!]*\b(?:hai (?:kya|na|ya)|hain (?:kya|ya)|rahega|rahegi|hoga|hogi)\b|\bkya\b[^.?!]*\b(?:sahi|theek|thik|accha|acha|achha|badhiya|bekar|bakwas|asli|nakli)\b|\bpaisa vasool\b`,
+].join("|"), "i");
+const JUDGE_HI = hindi(["चाहिए", "(?:ये|यह|वो|वह|इस|इसका|इसकी)(?=\\s)[^.?!।]*कैस[ाीे]\\s+(?:है|हैं|रहेगा|रहेगी)", "सही\\s+(?:है|रहेगा)", "अच्छ[ाीे]\\s+(?:है|हैं|रहेगा)", "असली", "नकली", "ठीक\\s+(?:है\\s+क्या|रहेगा)"]);
+
 /** Weighing one thing against another. */
-const COMPARE = /\b(?:compare|comparison|versus|vs\.?|better\s+than|difference\s+between|differences?\s+(?:of|in)|pros\s+and\s+cons|trade-?offs?|which\s+(?:is|one\s+is|should\s+i)\s+(?:better|best|cheaper|faster|pick|choose|buy)|kaun\s*sa\s+(?:behtar|accha|achha)|farak|fark)\b/i;
+const COMPARE = /\b(?:compare|comparison|versus|vs\.?|better\s+than|difference\s+between|differences?\s+(?:of|in)|pros\s+and\s+cons|trade-?offs?|which\s+(?:[\w-]+\s+){0,3}?(?:is|are|should\s+i|do\s+i|to)\s+(?:the\s+)?(?:better|best|cheaper|faster|safer|pick|choose|buy|get|take)|kaun\s*sa\s+(?:behtar|accha|achha)|farak|fark)\b/i;
 const COMPARE_HI = hindi(["तुलना", "अंतर", "फ़र्क", "फर्क", "कौन\\s+सा\\s+बेहतर"]);
 
 /** A plan: steps, a schedule, a strategy. */
@@ -45,6 +69,7 @@ export function depthOf(raw: string): { depth: Depth; why: string[] } {
   if (COMPARE.test(w) || COMPARE_HI.test(w)) why.push("compare");
   if (PLAN.test(w) || PLAN_HI.test(w)) why.push("plan");
   if (CODE.test(w)) why.push("code");
+  if (JUDGE.test(w) || JUDGE_HI.test(w)) why.push("judge");
   return { depth: why.length ? "think" : "quick", why };
 }
 

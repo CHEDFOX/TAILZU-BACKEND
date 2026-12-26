@@ -8,10 +8,13 @@
  *
  *   1. THE CACHE. The plan is normalised (intent, sorted queries, sources, site,
  *      freshness) and a search with the same plan, asked in the last 6 hours (24
- *      for a package lookup), is answered from memory: `cached: true`, no source
+ *      for a package lookup, half an hour for a question about the world), is answered from memory: `cached: true`, no source
  *      asked. A search made with a GitHub token is never WRITTEN to the cache,
  *      which everyone shares: a token can see private repositories.
  *   2. OUR OWN INDEX (index.ts), at most 5 chunks of documentation we already hold.
+ *      Not for a question that is not about software (plan.ts isEveryday): it is an
+ *      index of coding docs, and its chunks outranked the web's best page on "should
+ *      I buy these pants".
  *   3. THE DIRECT SOURCES the plan names (sources/): registries, GitHub, Stack
  *      Overflow, MDN, Hacker News, Wikipedia, in parallel (Promise.allSettled), so
  *      one that is slow or down costs only itself.
@@ -22,7 +25,12 @@
  *      SearXNG (WEB_SEARXNG_URL, ours), then DuckDuckGo's HTML page (a free guest,
  *      low volume, one request every two seconds), then Brave (BRAVE_SEARCH_KEY).
  *      `allowDiscovery` is asked before each query's turn, so a caller can hold a
- *      person to a daily number of them.
+ *      person to a daily number of them. A question about the world starts here at
+ *      once, beside Wikipedia, not after it: the engines are what answers it.
+ *
+ * `unreached` says that the general web was wanted and no engine could be asked (all
+ * blocked, busy, failing, or the day's number used up). What came back then is not
+ * what the web holds, the caller says so, and it is not cached.
  *
  * Then the results of all of them are merged, deduped and ranked (rank.ts), and
  * the best `limit` returned.
@@ -39,7 +47,7 @@ import { getConfig } from "../../config.js";
 import { WebError } from "../error.js";
 import { DIRECT, DISCOVERY } from "./sources/index.js";
 import { clip } from "./sources/util.js";
-import { planByRules, planSearch } from "./plan.js";
+import { isEveryday, planByRules, planSearch } from "./plan.js";
 import { rankResults, STRONG_SCORE, type Group } from "./rank.js";
 import { prepareQuery, searchCacheKey, searchStore, searchTtlMs, tokenize, type IndexHit, type SearchStore } from "./index.js";
 import {
@@ -53,6 +61,10 @@ export const CACHE_RESULTS_MAX = 20;
 export const INDEX_HITS_MAX = 5;
 /** Longest a search keeps trying discovery engines. */
 const SEARCH_BUDGET_MS = 30_000;
+/** For a caller with a clock of its own (Ask, Talk): the longest one engine is waited for while another could still be asked. */
+const ENGINE_SHARE_MS = 4_000;
+/** A coding search the web was not reached for is kept only this long: its direct sources are worth something, but it is not the whole answer. */
+const UNREACHED_TTL_MS = 10 * 60_000;
 
 export interface SearchOptions {
   ctx?: PlanCtx;
@@ -75,7 +87,12 @@ export interface SearchOptions {
   allowDiscovery?: () => boolean;
   /** Waits. Tests only. */
   sleep?: (ms: number) => Promise<void>;
+  /** Past it nothing more is waited for: what has come in is what there is. */
   signal?: AbortSignal;
+  /** ENGINE_SHARE_MS, for tests. */
+  engineShareMs?: number;
+  /** Their country ("IN"), used only for a question about the world. */
+  region?: string;
 }
 
 export interface SearchOutcome {
@@ -84,6 +101,8 @@ export interface SearchOutcome {
   /** Where the results came from, in the order they were asked: "cache", or "index", the direct sources, then the discovery engine. Only those that found something. */
   via: string[];
   cached: boolean;
+  /** The general web was wanted, and no engine could be asked: these results are not what the web holds. */
+  unreached?: true;
   /** What went wrong or was stood aside from, as "source:code" ("ddg:blocked", "npm:timeout", "discovery:daily_cap"). Never any query. */
   notes?: string[];
 }
@@ -100,6 +119,17 @@ export function searchEnvFromConfig(): SearchEnv {
   } catch {
     return {};
   }
+}
+
+/** The answer, or the code it is given up with once the caller's time is up. What was asked goes on by itself and is dropped (each request has its own limit). */
+function until<T>(p: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return p;
+  return new Promise<T>((resolve, reject) => {
+    const late = () => reject(new WebError("timeout"));
+    if (signal.aborted) { p.catch(() => { /* nobody waits for it */ }); late(); return; }
+    signal.addEventListener("abort", late, { once: true });
+    p.then(resolve, reject).finally(() => signal.removeEventListener("abort", late));
+  });
 }
 
 /** A word without its ending, so "timings" meets "timing" and "searching" meets "search". */
@@ -138,15 +168,18 @@ export async function search(question: string, opts: SearchOptions = {}): Promis
   const env = opts.env ?? searchEnvFromConfig();
   const store = opts.store === undefined ? searchStore() : opts.store;
   const notes: string[] = [];
+  let unreached = false;
   const done = (plan: SearchPlan, results: Ranked[], via: string[], cached: boolean): SearchOutcome =>
-    ({ plan, results, via, cached, ...(notes.length ? { notes } : {}) });
+    ({ plan, results, via, cached, ...(unreached ? { unreached: true as const } : {}), ...(notes.length ? { notes } : {}) });
 
   if (!String(question ?? "").trim() && !opts.plan) return done(planByRules(""), [], [], false);
   const plan = opts.plan ?? await planSearch(question, opts.ctx, { ask: opts.ask, signal: opts.signal });
   const queries = depth === "quick" ? plan.queries.slice(0, 1) : plan.queries;
 
   // 1. the cache
-  const key = searchCacheKey(plan, queries);
+  const everyday = isEveryday(plan);
+  const region = everyday && opts.region && /^[A-Z]{2}$/.test(opts.region) ? opts.region : undefined;
+  const key = searchCacheKey(plan, queries, region);
   if (store) {
     try {
       const hit = await store.getCache(key, now());
@@ -157,15 +190,45 @@ export async function search(question: string, opts: SearchOptions = {}): Promis
   }
 
   const sopts: SourceOpts = {
-    ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}), limit: 10, now, intent: plan.intent, freshness: plan.freshness, env,
+    ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}), limit: 10, now, intent: plan.intent, freshness: plan.freshness, env, ...(region ? { region } : {}),
     ...(opts.sleep ? { sleep: opts.sleep } : {}),
   };
   const pick = (id: ResultSource): Source | undefined =>
     opts.sources?.[id] ?? (id in DIRECT ? DIRECT[id as SourceId] : id in DISCOVERY ? DISCOVERY[id as DiscoveryId] : undefined);
   const groups: Group[] = [];
 
+  // Discovery (4), as something to start: at once for a question about the world, after the direct sources for the rest.
+  const discover = async (): Promise<Group[]> => {
+    const out: Group[] = [];
+    let reached = false;
+    const engines = DISCOVERY_SOURCES.filter((id) => (id === "searxng" ? Boolean(env.searxngUrl) : id === "brave" ? Boolean(env.braveKey) : true));
+    const dqs = (depth === "quick" ? queries.slice(0, 1) : queries.slice(0, 2)).map((q, i) => (i === 0 ? withSite(q, plan.site) : q));
+    for (const q of dqs) {
+      if (now() - started > SEARCH_BUDGET_MS || opts.signal?.aborted) { notes.push("discovery:out_of_time"); break; }
+      if (opts.allowDiscovery && !opts.allowDiscovery()) { notes.push("discovery:daily_cap"); break; }
+      for (const [i, id] of engines.entries()) {
+        // The caller has gone: nothing more is started, least of all the one that is paid for.
+        if (opts.signal?.aborted) break;
+        const engine = pick(id);
+        if (!engine) continue;
+        const share = opts.signal && i < engines.length - 1 ? AbortSignal.any([opts.signal, AbortSignal.timeout(opts.engineShareMs ?? ENGINE_SHARE_MS)]) : opts.signal;
+        try {
+          const res = await until(engine.search(q, sopts), share);
+          reached = true;
+          if (res.length) { out.push({ source: id, results: res }); break; }
+          notes.push(`${id}:empty`);
+        } catch (err) {
+          notes.push(noteOf(id, err));
+        }
+      }
+    }
+    unreached = !reached;
+    return out;
+  };
+  const early = everyday ? discover() : null;
+
   // 2. our own index
-  if (store) {
+  if (store && !everyday) {
     const asks = depth === "quick" ? queries.slice(0, 1) : queries.slice(0, 2);
     const found = await Promise.allSettled(asks.map((q) => store.searchIndex(q, INDEX_HITS_MAX)));
     const best = new Map<string, IndexHit>();
@@ -187,7 +250,7 @@ export async function search(question: string, opts: SearchOptions = {}): Promis
     if (!pick(id)) continue;
     for (const q of queries.slice(0, id === "github" ? 1 : perSource)) tasks.push({ id, q });
   }
-  const settled = await Promise.allSettled(tasks.map((t) => pick(t.id)!.search(t.q, sopts)));
+  const settled = await Promise.allSettled(tasks.map((t) => until(pick(t.id)!.search(t.q, sopts), opts.signal)));
   const byId = new Map<SourceId, Result[]>();
   settled.forEach((s, i) => {
     const id = tasks[i]!.id;
@@ -209,34 +272,18 @@ export async function search(question: string, opts: SearchOptions = {}): Promis
   // 4. discovery, if what we have is thin
   const first = rankResults(plan, groups, now(), CACHE_RESULTS_MAX);
   const strong = first.filter((r) => r.score >= STRONG_SCORE).length;
-  if (plan.intent === "general" || plan.intent === "how_to" || strong < limit) {
-    const engines = DISCOVERY_SOURCES.filter((id) => (id === "searxng" ? Boolean(env.searxngUrl) : id === "brave" ? Boolean(env.braveKey) : true));
-    const dqs = (depth === "quick" ? queries.slice(0, 1) : queries.slice(0, 2)).map((q, i) => (i === 0 ? withSite(q, plan.site) : q));
-    for (const q of dqs) {
-      if (now() - started > SEARCH_BUDGET_MS || opts.signal?.aborted) { notes.push("discovery:out_of_time"); break; }
-      if (opts.allowDiscovery && !opts.allowDiscovery()) { notes.push("discovery:daily_cap"); break; }
-      for (const id of engines) {
-        const engine = pick(id);
-        if (!engine) continue;
-        try {
-          const res = await engine.search(q, sopts);
-          if (res.length) { groups.push({ source: id, results: res }); break; }
-          notes.push(`${id}:empty`);
-        } catch (err) {
-          notes.push(noteOf(id, err));
-        }
-      }
-    }
-  }
+  if (early) groups.push(...await early);
+  else if (plan.intent === "general" || plan.intent === "how_to" || strong < limit) groups.push(...await discover());
 
   const ranked = rankResults(plan, groups, now(), CACHE_RESULTS_MAX);
   const via = [...new Set(groups.filter((g) => g.results.length).map((g) => g.source))];
 
   // A search made with a token may have seen private repositories: it goes to nobody else.
   const withToken = Boolean(env.githubToken) && plan.sources.includes("github");
-  if (store && ranked.length && !withToken) {
+  // Nor is one the web was not reached for kept, or one cut short by its caller's clock: it would stand in for the whole for as long as it is served.
+  if (store && ranked.length && !withToken && !opts.signal?.aborted && !(everyday && unreached)) {
     try {
-      await store.putCache(key, { plan, results: ranked, expiresAt: now() + searchTtlMs(plan) });
+      await store.putCache(key, { plan, results: ranked, expiresAt: now() + (unreached ? Math.min(UNREACHED_TTL_MS, searchTtlMs(plan)) : searchTtlMs(plan)) });
     } catch {
       notes.push("cache:unwritable");
     }

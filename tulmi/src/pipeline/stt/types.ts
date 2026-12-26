@@ -71,4 +71,6 @@ export interface SttInput {
    *  what a bilingual speaker needs: one exemplar can only prime one script,
    *  and priming the wrong one is how Hindi came back romanized. */
   languages?: string[];
+  /** A few names from what is in front of them (near.ts): what they are talking about is usually there, and a name is heard worst. */
+  near?: string[];
 }

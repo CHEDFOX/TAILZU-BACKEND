@@ -54,6 +54,7 @@ import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { ModelTier } from "../code/brain/tiers.js";
 import { neutral } from "../bots/prompt.js";
 import { langOf } from "../pipeline/lang.js";
+import { detectScript, romanHindiHits } from "../pipeline/script.js";
 import { readRoutine } from "../routines/words.js";
 import { asked, messageTo, sendSaid } from "./acts.js";
 import { canText } from "./can.js";
@@ -79,6 +80,8 @@ export interface AskBotLite { slug: string; name: string; purpose?: string }
 export interface DecideInput {
   /** What was said, as heard (any language, any script). */
   words: string;
+  /** What a second recogniser heard of the same recording, where the two disagreed (pipeline/stt/otherReading.ts). */
+  other?: string;
   /** The app in front, and its window's title (a chat's name, a page's). */
   app?: string;
   title?: string;
@@ -194,6 +197,7 @@ export function decideUser(i: DecideInput): string {
   const talk = i.talk?.trim();
   if (talk) parts.push(fenced("This talk so far, oldest first", neutral(talk.slice(0, TALK_MAX))));
   parts.push(fenced("Said", neutral(forModel(oneLine(i.words, WORDS_MAX)))));
+  if (i.other?.trim()) parts.push(fenced("The same recording, as a second recogniser heard it: where they differ, go by the one that fits the screen and what came before, in goal too", neutral(forModel(oneLine(i.other, WORDS_MAX)))));
   return parts.join("\n");
 }
 
@@ -205,7 +209,7 @@ export function resetAskDecideCacheForTests(): void { kept.clear(); }
 function keyOf(userId: string, i: DecideInput): string {
   const f = i.field === undefined ? "?" : i.field === null ? (i.boxUnsure ? "-?" : "-") : i.field.selection?.trim() ? `s:${i.field.selection.length}:${i.field.selection.slice(0, 80)}` : "f";
   return createHash("sha256").update(JSON.stringify([
-    userId, i.words.trim().toLowerCase(), i.app ?? "", i.title ?? "", f, !!i.notesOn, (i.last ?? []).slice(-3), (i.bots ?? []).map((b) => b.slug), i.context?.text ?? "", i.talk ?? "",
+    userId, i.words.trim().toLowerCase(), i.app ?? "", i.title ?? "", f, !!i.notesOn, (i.last ?? []).slice(-3), (i.bots ?? []).map((b) => b.slug), i.context?.text ?? "", i.talk ?? "", i.other ?? "",
   ])).digest("base64url");
 }
 
@@ -348,6 +352,18 @@ function botAddressed(words: string, bots: readonly AskBotLite[]): AskBotLite | 
     `^(?:ask|tell)\\s+(?:my\\s+|the\\s+)?${esc(n)}(?![\\p{L}\\p{M}\\p{N}'’])|^${esc(n)}(?:\\s*[,:]|\\s+(?:se|ko|से|को)\\s+(?:puch|pooch|kaho|kah|bol|bata|पूछ|कह|बोल|बता))`, "iu").test(w)));
 }
 
+/**
+ * Said in one language, are these words of the same? Refused only when it is plain that they are not: another script, English beside words with
+ * Hindi in them, or two languages both known. Words too few to tell ("the baggy ones") are no mismatch: a good goal was thrown away for them.
+ */
+function sameTongue(a: string, b: string): boolean {
+  if (detectScript(a) !== detectScript(b)) return false;
+  const [x, y] = [langOf(a), langOf(b)];
+  if (x === y) return true;
+  if ((x === "en" && romanHindiHits(b) > 0) || (y === "en" && romanHindiHits(a) > 0)) return false;
+  return x === "und-Latn" || y === "und-Latn";
+}
+
 /** The model's answer, held to what can be done here. */
 function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision["by"], reasons: string[], sure: number, paise: number, now: number): AskDecision {
   // THEIR OWN WORDS are the goal, except for a follow-up the model had to make whole ("send it to Dev too"): a
@@ -356,7 +372,7 @@ function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision
   // Hinglish and English share a script, and a goal turned into Hinglish is not theirs).
   const made = oneLine(r.goal ?? "", 600);
   const before = (i.last ?? []).length > 0 || (i.context?.turns ?? 0) > 0 || !!i.talk;
-  const goal = before && made && langOf(made) === langOf(words) ? made : words;
+  const goal = before && made && sameTongue(made, words) ? made : words;
   // chat is answered: this route's `do` keeps its seven kinds, and `chat` says it was small talk.
   const chat = r.do === "chat";
   let kind: AskDo = r.do === "chat" ? "answer" : r.do;

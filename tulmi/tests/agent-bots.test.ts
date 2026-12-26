@@ -247,7 +247,7 @@ describe("the door", () => {
     const post = async (_m: "GET" | "POST", _u: string, body?: Record<string, unknown>) => { posted.push(body); return { status: 200, body: {} }; };
     await botDoor({ bots: async () => [], post, privateWindow: true }).hand("nudj", "plan my day");
     await botDoor({ bots: async () => [], post }).hand("nudj", "plan my day");
-    expect(posted.map((b) => b?.keep)).toEqual([undefined, "made"]);
+    expect(posted.map((b) => [b?.keep, b?.private])).toEqual([[undefined, true], ["made", undefined]]);
   });
 
   it("Xode works on the project the words name, bringing the repo in from GitHub first when it is no project yet", async () => {

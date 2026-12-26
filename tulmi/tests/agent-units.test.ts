@@ -811,7 +811,7 @@ describe("the vision prompt", () => {
     // fraction of a cent with the pen's section and no example.
     expect(VISION.length).toBeGreaterThan(3700);
     expect(VISION.length).toBeLessThan(6000);
-    for (const must of ["first SAY answers it directly", "x²", "√", "π", "∫", "≤", "a/b", "Never LaTeX", "never markdown", "about 90 words", "about 250 words", "One sentence per SAY", "Never act", "POINT", "the notes of <history>", "the said: parts of <history>"]) {
+    for (const must of ["first SAY answers it directly", "x²", "√", "π", "∫", "≤", "a/b", "Never LaTeX", "never markdown", "about 90 words", "about 250 words", "One sentence per SAY", "Nothing is pressed, typed or opened here", "120 for a verdict", "POINT", "the notes of <history>", "the said: parts of <history>"]) {
       expect(VISION, must).toContain(must);
     }
     // It answers; it never acts or asks to look.

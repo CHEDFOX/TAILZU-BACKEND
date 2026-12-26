@@ -170,12 +170,16 @@ export interface LessonDeps {
 /** Room for a whole lesson: seven steps of drawing and talk, written out. */
 export const LESSON_MAX_TOKENS = 3_000;
 
+/** They asked for the board itself, or a drawing: a lesson whatever else is known of the ask. */
+export const wantsBoard = (said: string): boolean => new RegExp(ON_A_BOARD.source).test(said.toLowerCase());
+
 /**
  * The lesson, start to finish: the board up, each step drawn and said, done. Returns the model that taught it and how
- * many steps were said, for the log; never any of the words.
+ * many steps were said, for the log; never any of the words. `pass`: no board was opened and nothing said, because it is not a thing a
+ * board can teach (PASS: what is best to buy, what costs what today) or no lesson came: the planner, which can look things up, answers.
  */
 export async function teach(req: AgentStepRequest, topic: string, said: string, deps: LessonDeps, sink: EventSink,
-  effort: "low" | "medium" | "high" = "medium"): Promise<{ model?: string; steps: number }> {
+  effort: "low" | "medium" | "high" = "medium"): Promise<{ model?: string; steps: number; pass?: true }> {
   const lang = req.language && req.language !== "auto" ? `Their language: ${req.language}.` : "";
   // Ask's manner, in the message as in every step's (prompt.ts): the stable block is the role's (principles/roles.ts ask_lesson).
   const user = [ASK_PERSONALITY, req.capabilities?.includes("VoiceTags") ? VOICE_NOTE : "", lang, `They asked: ${said}`, `Teach: ${topic}`].filter(Boolean).join("\n");
@@ -223,13 +227,22 @@ export async function teach(req: AgentStepRequest, topic: string, said: string, 
     }
   };
   let buf = "";
-  for await (const chunk of deps.plan(stableBlock("ask_lesson"), user, deps.signal, undefined, effort, LESSON_MAX_TOKENS)) {
-    model = chunk.model || model;
-    buf += chunk.delta;
-    let nl: number;
-    while ((nl = buf.indexOf("\n")) >= 0) { line(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+  try {
+    for await (const chunk of deps.plan(stableBlock("ask_lesson"), user, deps.signal, undefined, effort, LESSON_MAX_TOKENS)) {
+      model = chunk.model || model;
+      buf += chunk.delta;
+      // The first word says it is no lesson: nothing more is waited for.
+      if (!opened && !steps && /^\s*PASS\b/.test(buf)) return { ...(model ? { model } : {}), steps: 0, pass: true };
+      let nl: number;
+      while ((nl = buf.indexOf("\n")) >= 0) { line(buf.slice(0, nl)); buf = buf.slice(nl + 1); }
+    }
+  } catch (err) {
+    // No model would teach it, and nothing has been drawn: the planner has a ladder of its own.
+    if (opened || steps) throw err;
+    return { steps: 0, pass: true };
   }
   line(buf);
+  if (!opened && !steps && !items.length) return { ...(model ? { model } : {}), steps: 0, pass: true };
   flush();
   return { ...(model ? { model } : {}), steps };
 }

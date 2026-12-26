@@ -145,9 +145,32 @@ describe("everyday questions (the everyday bots search with the same planner)", 
       expect(p.confidence, q).toBeLessThan(PLAN_CONFIDENCE_MIN);
     }
   });
+  // "Powerlook baggy cargo pants review" was read as a Rust package called "pants": Ask then told the person that the web only knew
+  // about software. A word both worlds use (cargo, yarn, package, install, java, code, repo) is not evidence on its own.
+  const SHARED = ["Powerlook baggy cargo pants review", "black cargo pants for men", "cargo shorts under 1000", "air cargo rates Delhi to Dubai", "pip boy replica",
+    "tour package to Kerala", "best holiday package for Goa", "which package should I take for Europe", "compare internet packages", "what does the premium package cover",
+    "install ceiling fan cost", "install split ac price", "install whatsapp on tablet", "yarn for knitting a sweater", "crate of mangoes price", "dog crate size for labrador",
+    "gym module", "best library for studying in Delhi", "python snake bite treatment", "java coffee beans", "earthquake in Java Indonesia", "docker boat shoes",
+    "error code e4 lg washing machine", "pin code of Andheri", "my locker code", "RBI repo rate", "PHP to INR", "css profile deadline", "birthday bash ideas",
+    // initials, a title and a name, a site, a brand with a capital inside it: none is an API's name
+    "U.S. election results", "weather at 5 p.m. today", "Dr.Reddy's share price", "amazon.co.uk return policy", "eBay return policy", "boAt airdopes 141 review", "5000 mAh battery life"];
+  it("are not sent to the coding sites by a word both worlds use, and keep their own words", () => {
+    for (const q of SHARED) {
+      const p = planByRules(q);
+      expect(p.sources, q).toEqual(["wikipedia"]);
+      expect(p.queries, q).toEqual([cleanQuestion(q)]);
+    }
+  });
+  it("are still software's when a second sign stands beside such a word", () => {
+    for (const q of ["reverse a string in python", "decorators in python", "python docker image size", "docker compose up fails", "css grid center", "rust ownership", "flask vs django",
+      "cargo install ripgrep", "yarn add react-query", "what does the serde crate do", "using the zod package", "import the requests module", "java 21 release notes", "my code crashes on start",
+      "git push rejected", "null pointer exception java", "homebrew install node", "express middleware error handler"]) {
+      expect(planByRules(q).sources, q).not.toEqual(["wikipedia"]);
+    }
+  });
   it("ask for fresh pages when they ask about now", () => {
-    for (const q of ["latest news on ISRO", "IPL score today", "board exam results"]) expect(planByRules(q).freshness, q).toBe("month");
-    for (const q of ["how to make biryani", "Delhi metro timings"]) expect(planByRules(q).freshness, q).toBe("any");
+    for (const q of ["latest news on ISRO", "IPL score today", "who won the match, the score"]) expect(planByRules(q).freshness, q).toBe("month");
+    for (const q of ["how to make biryani", "Delhi metro timings", "what is a good credit score", "board exam results 2019"]) expect(planByRules(q).freshness, q).toBe("any");
   });
   it("leave software questions to the coding sites, from their words, marks, names or the project", () => {
     for (const q of ["how do I center a div", "explain closures in javascript", "fix this: `x.map is not a function`", "useEffect cleanup", "rust ownership vs borrowing in cargo builds",

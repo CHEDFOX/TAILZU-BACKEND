@@ -32,6 +32,7 @@
     "bench:locate": "tsx evals/locate/run.ts",
     "bench:secrets": "tsx evals/secrets/run.ts",
     "eval:prompts": "tsx scripts/eval-prompts.ts",
+    "eval:ask": "tsx scripts/ask-judge.ts",
     "e2e": "tsx e2e/run.ts",
     "e2e:repos": "tsx e2e/repos.ts",
     "e2e:mine": "tsx e2e/mine.ts",

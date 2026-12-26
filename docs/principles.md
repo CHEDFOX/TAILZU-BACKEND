@@ -291,6 +291,8 @@ NODE_ENV=development GROQ_API_KEY=k npx tsx --import ./scripts/claude-door.ts sc
 * `tests/principles-sweep.test.ts`: no example, no written-out system prompt, every site composes, every role is used.
 * `tests/principles-evals.test.ts`: the fixtures are usable, the checker does what it says, a known-good answer for each role passes its fixture and is read by the real parser, and the runner against a stand-in model (money cap included).
 
+**Is the answer any use?** The fixtures look for words, and an answer that said nothing passed them. `npm run eval:ask` (`scripts/ask-judge.ts`) puts some twenty everyday questions through the real step of Ask, with the search results written in the script, and has a strong model answer yes or no: a verdict first, a fact under it, no work handed back, useful as it is, and what each case is about. On 26 December 2026, the same questions before and after the change that brought it: 11 of 20 answers met every question, then 16 to 17; the misses left are mostly the wording of one sentence. Models are not deterministic: `EVAL_RUNS=3` before reading much into one.
+
 ## 8. Where the old text went
 
 | It was | It is |

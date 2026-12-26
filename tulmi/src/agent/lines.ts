@@ -758,7 +758,9 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 /** What one line comes to: an event to send now, or the step's action. */
 export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { bot: { to: string; message: string } }
   /** The person's own words are the drawing's, or a question the planner is to settle itself (ReaderRules.decide). */
-  | { sketch: string } | { asked: string };
+  | { sketch: string } | { asked: string }
+  /** The answer was about to give up, or send them off to look, before anything was looked up; or to open something on a run that only answers. */
+  | { gaveUp: string } | { shut: string };
 
 export interface ReaderRules {
   /** The device obeys flow instructions (it asked for them): a BYE may tell it to close the conversation. */
@@ -807,6 +809,73 @@ export interface ReaderRules {
    * it really cannot go on without.
    */
   decide?: boolean;
+  /**
+   * A question that can still be looked up, and has not been: a SAY that gives up ("I can't judge the quality from this ad"), sends them
+   * off ("check their website for reviews") or offers the looking up instead of doing it goes back to be found out (run.ts DIG_NOTE).
+   * Once a step: what comes after that is what there is.
+   */
+  dig?: boolean;
+  /** Something was looked up for this answer: a sentence about the looking (ABOUT_SEARCH) is left out of it. */
+  quiet?: boolean;
+  /** A round is left on a run that only answers: an OPEN there goes back too, to be answered or looked up, where it used to vanish. */
+  back?: boolean;
+}
+
+const CANNOT = "(?:can(?:no|')t|cannot|couldn'?t|could not|unable to|not able to|don'?t (?:have|know)|do not (?:have|know)|have no way to)\\b(?! (?:see|find|spot) (?:any|a single|anything) (?:errors?|mistakes?|typos?|problems?|issues?|bugs?|wrong|faults?))";
+const TOLD_OF = "(?:tell|judge|say|know|verify|vouch|check|confirm|assess|audit|determine|find|look|see|make out|access|browse|do (?:a|an|that|this)|give (?:you )?(?:a|an)|enough|details?|information|info|reviews?)\\b";
+/**
+ * Nothing found out, and said as the answer: "I can't tell from this ad", "I couldn't find any reviews", "pata nahi". Not a finding ("I can't
+ * see any errors"), and not somebody else's: "the app started, but can't find the module", "Rahul ko pata nahi tha". So it is "I", or a
+ * sentence that opens with it and is about telling ("Can't tell from this ad").
+ */
+const GIVES_UP = new RegExp([
+  `(?:^|[.;:,–—] ?|\\b(?:but|so|and|sorry|afraid|unfortunately|honestly|because|though)[, ]+)i(?:'m| am)? (?:\\w+ )?${CANNOT}(?: \\w+){0,3}? ?${TOLD_OF}`,
+  `\\b(?:sorry|unfortunately|honestly)[, ]+(?:but )?${CANNOT}(?: \\w+){0,3}? ?${TOLD_OF}`,
+  `(?:^|[.;–—] )${CANNOT}(?: \\w+){0,2}? ?(?:tell|judge|say|verify|vouch|confirm|assess|make out|find (?:any|much|anything|out)|enough|details?|information|reviews?)\\b`,
+  "\\bthere(?:'s| is) no way (?:for me )?to (?:tell|know|judge|say|verify)\\b",
+  "(?<!\\b(?:ko|use|unhe|unhein|usko|unko|inko|isko|kisiko) )\\bpata nahi\\b(?! (?:tha|thi|the|chal\\w*)\\b)|\\bnahi (?:bata sakt[aie]|keh sakt[aie])\\b",
+  "(?<!(?:को|उसे|उन्हें|इसे|इन्हें|किसे) )पता नहीं(?! (?:था|थी|थे|चल))|नहीं (?:बता|कह) सकत",
+].join("|"), "iu");
+/** A question to them ("Can't find the button? It's under File."), and a tool's own words. */
+const NOT_GIVEN_UP = /^[^.!]*\?|\bcannot find module\b/i;
+export const givesUp = (text: string): boolean => GIVES_UP.test(text) && !(NOT_GIVEN_UP.test(text) && !/\bi\b/i.test(text));
+
+const LOOK_AT = "(?:check|visit|look (?:(?:it|that|this|them) )?(?:at|up|for|through|on)|read|search|google|refer to|head to|go to)";
+const LOOKING_AT = "(?:checking|visiting|looking (?:at|up|for|through|on)|reading|searching|googling|referring to|heading to|going to)";
+const THE_WORK = "[^.!?]{0,90}\\b(?:web ?sites?|sites?|product page|store page|listing|reviews?|ratings?|forums?|reddit|online|the web|google|return(?:s)? polic(?:y|ies))\\b";
+/** The looking handed back to them: "I suggest checking their official website for reviews", "look it up on Google". */
+const SENDS_AWAY = new RegExp(`(?:(?:^|\\b(?:you (?:should|could|can|may want to|might want to|will want to|'?d better|need to|have to)|(?:best|better|worth|try|please|just|then|and|so|to|but)|make sure (?:to|you)|be sure to) (?:\\w+ ){0,2}?)${LOOK_AT}|\\b(?:i(?:'d| would)? (?:suggest|recommend|advise)(?: you)?|it'?s (?:best|better|worth)(?: to)?|best|better|worth|try|by) (?:\\w+ ){0,2}?(?:${LOOKING_AT}|${LOOK_AT}))\\b${THE_WORK}`, "i");
+/** …but a step to take in an app ("go to Google Drive, right-click the file"), checking in, and what was found there ("look at the 1-star ratings:
+ *  most say the zip breaks") are the answer. */
+const A_STEP = /\b(?:click|right-click|tap|choose|press|select|toggle|turn (?:on|off)|settings?|menu|tab|button|allow|check in)\b|\bgoogle (?:drive|docs?|sheets?|slides?|calendar|play|maps?|flights?|photos?|pay|meet|chrome|account|translate|lens|keep|forms?|home|one)\b|:\s+\S+(?:\s+\S+){2,}/i;
+/** Told it is a trick, "check in the company's own app" is the way to be safe, and no hand-off of the work. */
+const TRICK = /\b(?:scams?|scammers?|fraud\w*|phish\w*|fake|dhokh?a|farzi|thag\w*)\b|धोखा|फर्जी|फ़र्ज़ी|ठग/iu;
+export const sendsAway = (text: string, before = ""): boolean => SENDS_AWAY.test(text) && !A_STEP.test(text) && !TRICK.test(`${before} ${text}`);
+/** The looking up offered instead of done: "Want me to search for reviews?" Not an offer of something else ("Want me to look for a better pair?"),
+ *  nor a look at what is their own ("Want me to check your calendar?"), which the web must never be asked about. */
+const OFFERS_TO_LOOK = /\b(?:(?:want|like) me to|(?:shall|should|can|may) i) (?:\w+ )?(?:search|google|dig|look (?:it |that |this |them |those )?up|look online|look for|check|find out)\b(.*)/i;
+const NOT_THE_WEB = /\b(?:your|you|e-?mails?|mail|inbox|calendar|files?|folders?|tabs?|messages?|chats?|contacts?|repl(?:y|ied)|spelling|grammar|notes?|better|another|similar|alternatives?|others?|instead)\b/i;
+export const offersToLook = (text: string): boolean => { const m = OFFERS_TO_LOOK.exec(text); return !!m && !NOT_THE_WEB.test(m[1]!); };
+
+/**
+ * Talk of its own searching: "my searches only returned a page about quality audits", "the search results are all about software", "खोज में
+ * Wikipedia का पेज आया". A miss is the assistant's to work round, and says nothing to the person who asked about trousers. A search for a
+ * missing plane, a job search and a search warrant are somebody else's, and are the answer.
+ */
+export const ABOUT_SEARCH = new RegExp([
+  "\\bmy (?:(?:web|online|quick|first|last|other) )?search(?:es)?\\b(?! (?:history|bar|box|terms?|ads?|engine))",
+  "\\b(?:the|these|those|all|both) (?:web |online )?search results?(?: \\w+)? (?:(?:only|just|mostly|mainly|all) )*(?:is|are|was|were|came|returned|gave|did(?:n'?t| not)|do(?:n'?t| not)|show(?:ed|s)? (?:only|just|nothing|no|pages?))\\b",
+  "\\b(?:the|this|that|a) (?:web |online )?search(?:es)? (?:(?:only|just|mostly|all) )*(?:returned|came (?:back|up)|turned up|brought (?:up|back)|gave|found|showed)\\b[^.!?]*\\b(?:pages?|results?|articles?|links?|websites?|unrelated|nothing (?:about|on|for))\\b",
+  "\\b(?:unrelated|irrelevant|off-topic) (?:\\w+ )?(?:pages?|results?|articles?)\\b",
+  "\\bi (?:searched|looked (?:it |this |that |them )?up|looked online)\\b[^.!?]*\\b(?:but|only|nothing|no|unrelated|didn'?t|did not)\\b",
+  "(?<!\\b(?:job|naukri) )\\bsearch (?:me|mein|se|karne)\\b[^.!?]*\\b(?:mil[aie]|aay[aei]|nahi mil\\w*)\\b",
+  "(?:खोज|सर्च)(?: के)? (?:में|से|करने|नतीज\\S*|परिणाम\\S*|रिज़?ल्ट\\S*)[^.!?।]*(?:मिला|मिली|मिले|आया|आई|आए)(?![\\p{L}\\p{M}])",
+].join("|"), "iu");
+
+/** The words without the sentences ABOUT_SEARCH is about; "" when that was all there was. */
+export function withoutSearchTalk(text: string): string {
+  if (!ABOUT_SEARCH.test(text)) return text;
+  return (text.match(/[^.!?।]+(?:\.(?=\S)[^.!?।]*)*[.!?।]*\s*/gu) ?? [text]).filter((s) => !ABOUT_SEARCH.test(s)).join("").trim();
 }
 
 /** Leave asked for, or an offer made, in place of doing it. */
@@ -953,7 +1022,16 @@ export class LineReader {
     this.sketch = rules.sketch === true && !this.answers;
     this.system = rules.system === true;
     this.decide = rules.decide === true && !this.answers;
+    this.dig = rules.dig === true && this.search;
+    this.back = rules.back === true;
+    this.quiet = rules.quiet === true;
   }
+
+  private readonly dig: boolean;
+  /** What it has said here so far. */
+  private told = "";
+  private readonly quiet: boolean;
+  private readonly back: boolean;
 
   private readonly sketch: boolean;
   private readonly system: boolean;
@@ -973,6 +1051,7 @@ export class LineReader {
     switch (line.verb) {
       case "SAY":
         if (this.decide && !this.acts && !this.says && ASKS_LEAVE.test(line.text)) { this.done = true; return [{ asked: line.text }]; }
+        if (this.dig && !this.acts && (givesUp(plainQuotes(line.text)) || sendsAway(line.text, this.told) || offersToLook(line.text))) { this.done = true; return [{ gaveUp: line.text }]; }
         return this.say(line.text);
       case "POINT":
         return this.point(line.id, line.caption);
@@ -994,6 +1073,7 @@ export class LineReader {
         return this.out({ t: "look", why: line.why ?? "the picture" });
       case "DONE":
         this.done = true;
+        if (line.text && this.quiet) { const text = withoutSearchTalk(line.text); return this.out(text ? { t: "done", text } : { t: "done" }); }
         return this.out(line.text ? { t: "done", text: line.text } : { t: "done" });
       case "BYE": {
         // With a picture it is only a sentence of the answer. Otherwise: its line said, the device told that nothing
@@ -1055,9 +1135,11 @@ export class LineReader {
 
   private say(text: string): ReaderOut[] {
     if (this.says >= this.saysMax) return [];
-    const said = this.picture ? plainMaths(text) : text;
+    const kept = this.quiet ? withoutSearchTalk(text) : text;
+    const said = this.picture ? plainMaths(kept) : kept;
     if (!said) return [];
     this.says += 1;
+    this.told = `${this.told} ${said}`.slice(-600);
     return this.out({ t: "say", text: said });
   }
 
@@ -1159,6 +1241,9 @@ export class LineReader {
       this.done = true;
       return [{ act: line }];
     }
+    // Words it would have typed for them after "Reply like this:": they are the answer.
+    if (this.mode === "show" && line.verb === "TYPE" && line.text && /:\s*$/.test(this.told)) return this.say(line.text);
+    if (this.mode === "show" && line.verb === "OPEN" && this.back) { this.done = true; return [{ shut: line.url ?? line.app }]; }
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
     if (line.verb === "SYSTEM" && !this.system) return [];
     const chained = this.acts > 0;
@@ -1188,6 +1273,9 @@ export class LineReader {
     return [{ emit: e }];
   }
 }
+
+/** A model's curly apostrophes, straight. */
+const plainQuotes = (t: string): string => t.replace(/[’‘]/g, "'");
 
 /** The most actions one step may carry, whatever config says. */
 const BATCH_MAX = 8;

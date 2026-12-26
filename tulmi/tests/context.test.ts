@@ -154,6 +154,17 @@ describe("the builder", () => {
     expect(getConfig().CONTEXT_MAX_CHARS).toBe(2000);
   });
 
+  it("gives up the facts furthest from the question before anything they said", async () => {
+    const w = world();
+    for (let i = 0; i < 4; i++) { await ask(w, { words: `question number ${i} about the trip`, field: null }, { do: "answer" }); w.tick(MIN); }
+    const facts = Array.from({ length: 18 }, (_, i) => `Fact ${i} ${"about them ".repeat(6)}`.trim());
+    const c = await contextFor(ME, { now: w.now, max: 1500 }, { store: w.store, on: w.deps.on, open: async () => ({ open: [], results: [] }), facts: async () => facts });
+    expect(c.trimmed).toEqual(["far_facts"]);
+    expect(c.parts.turns).toHaveLength(4);
+    expect(c.text).toContain("Fact 0 ");
+    expect(c.text).not.toContain("Fact 17 ");
+  });
+
   /**
    * The section limits are applied BEFORE the cap is measured and the cap only ever cuts, so while they were fixed a bigger
    * CONTEXT_MAX_CHARS bought nothing: a bigger empty room. They lift with the CONFIGURED budget now (build.ts forBudget), to
@@ -364,10 +375,23 @@ describe("the routes", () => {
     expect((await w.store.get("u1"))!.people.map((p) => p.name)).toEqual(["Dev"]);
     expect((await w.store.get("u2"))!.people.map((p) => p.name)).toEqual(["Riya"]);
 
+    // What Ask answered a moment ago, and the copy of their asks on Activities, are the same words: they go too, whichever they press.
+    const { eventStore, noteDid } = await import("../src/shell/events.js");
+    const { keepGoing, recentThread } = await import("../src/agent/recent.js");
+    const said = async () => {
+      await noteDid("u1", { said: "what is this offer letter about", result: "42 lakh at Zeta.", acted: true });
+      await keepGoing("desk", "u1", { asked: "what is this offer letter about", answered: "42 lakh at Zeta." });
+    };
+    const left = async () => [(await eventStore().list("u1", 0, 20, "did")).length, recentThread("desk:u1").length];
+    await said();
+    expect(await left()).toEqual([1, 1]);
     expect((await app.inject({ method: "DELETE", url: "/v1/context/turns", headers: who("u1") })).statusCode).toBe(204);
+    expect(await left()).toEqual([0, 0]);
+    await said();
     expect(await w.store.get("u1")).toMatchObject({ turns: [], summary: "", people: [{ name: "Dev" }] });
 
     expect((await app.inject({ method: "DELETE", url: "/v1/context", headers: who("u1") })).statusCode).toBe(204);
+    expect(await left()).toEqual([0, 0]);
     expect(await w.store.get("u1")).toBeNull();
     expect(await w.store.get("u2")).not.toBeNull();
   });
@@ -449,6 +473,28 @@ describe("the wiring", () => {
     expect(planner.seen[1]).toContain("- Riya, on WhatsApp: 1 time");
     await flush();
     expect((await w.store.get(ME))!.turns[0]!.result).toBe("Sent it to Riya.");
+    // It did something, so it stands in Activities as that.
+    const { eventStore } = await import("../src/shell/events.js");
+    const did = async () => (await eventStore().list("u1", 0, 20, "did")).map((e) => ({ said: e.title, result: e.result, acted: e.acted }));
+    expect(await did()).toEqual([{ said: "message Riya that the mockups are ready", result: "Sent it to Riya.", acted: true }]);
+    planner.answer = "SAY Paris.\nDONE\n";
+    await step({ runId: "run_abc124", utterance: "what is the capital of france" });
+    await flush();
+    expect((await did())[0]).toEqual({ said: "what is the capital of france", result: "", acted: false });
+    // Nothing of a private window's, nor of what holds a secret.
+    await step({ runId: "run_abc125", utterance: "what is the capital of spain", privateWindow: true });
+    await flush();
+    expect(await did()).toHaveLength(2);
+
+    // Words that open as an order and are answered in words did nothing; an ask minutes later, its card gone, is about the app in front.
+    planner.answer = "SAY Zeta offers you 42 lakh.\nDONE\n";
+    await step({ runId: "run_abc126", utterance: "summarise this letter" });
+    await flush();
+    expect((await did())[0]).toEqual({ said: "summarise this letter", result: "", acted: false });
+    planner.seen = [];
+    const bigger = await step({ runId: "run_abc127", utterance: "make it bigger", app: "Word", capabilities: ["UiEvents"] });
+    expect(bigger.body).not.toContain('"t":"ui"');
+    expect(planner.seen[0]).toContain("42 lakh");
 
     // An off-limits screen (privateField): refused, no context read, nothing kept.
     planner.seen = [];
