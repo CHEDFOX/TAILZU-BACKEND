@@ -504,4 +504,22 @@ export function payCaller(
   return sameHex(payToken(userId, exp, test), String(q.t ?? "")) ? { userId, test } : null;
 }
 
-
+/**
+ * An account id from an email address (or an id, given as one), for
+ * scripts/paylink.sh. Reads the accounts page by page through the admin API;
+ * null when there is no such account.
+ */
+export async function accountIdFor(emailOrId: string): Promise<string | null> {
+  const want = emailOrId.trim().toLowerCase();
+  if (UUID.test(want)) return want;
+  const sb = supabase();
+  if (!sb || !want.includes("@")) return null;
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new Error(error.message);
+    const hit = data.users.find((u) => String(u.email ?? "").toLowerCase() === want);
+    if (hit) return hit.id;
+    if (data.users.length < 1000) return null;
+  }
+  return null;
+}

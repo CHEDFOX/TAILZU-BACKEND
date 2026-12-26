@@ -4,10 +4,11 @@ Tulmi uses Supabase for **auth** (who the user is) and **data** (their
 personality profile, language/onboarding state, and usage metering). This guide
 takes a fresh project to fully working.
 
-The design goal: **everything works with just the public anon key.** The backend
-reads/writes user data through the signed-in user's JWT, so Row-Level Security
-(RLS) scopes every query to that user. The secret service-role key is *optional*
-(only needed if you want metering writes to bypass RLS).
+**Sign-in works with just the public anon key**, and so does a person's own data:
+without the secret service-role key the backend reads and writes it through the
+signed-in user's JWT, so Row-Level Security (RLS) scopes every query to that user.
+Counting use and giving out usernames need the service-role key: from migration
+0147 on only the server may write those.
 
 ---
 
@@ -25,7 +26,7 @@ It is idempotent (safe to re-run) and creates:
 
 | Table | Purpose | RLS |
 | --- | --- | --- |
-| `usage_events` | per-request metering | user reads + inserts own rows |
+| `usage_events` | per-request metering | user reads own rows; from 0147 on only the server adds them |
 | `personalities` | one style profile per user (JSON) | user manages own row |
 | `profiles` | language + onboarding state | user manages own row |
 
@@ -131,8 +132,9 @@ Dashboard → **Project Settings → API**:
 
 - **Project URL** and **anon/public key** — already wired into the app at
   `app/src/auth/supabaseConfig.ts` (the anon key is meant to ship in the client).
-- **service_role key** — SECRET. Optional. Only add it to the backend if you
-  want metering to write via an admin client. Never ship it to the app.
+- **service_role key** — SECRET. For the backend alone, which counts use and gives
+  out usernames with it (from 0147 on). Sign-in works without it. Never ship it to
+  the app.
 
 ## 5. Turn on real auth in the backend
 
@@ -145,11 +147,12 @@ In `tulmi/.env`:
 DEV_SKIP_AUTH=false
 SUPABASE_URL=https://<your-ref>.supabase.co
 SUPABASE_ANON_KEY=<anon key>          # enough for auth + RLS-scoped data
-# SUPABASE_SERVICE_KEY=<service key>  # optional: metering bypasses RLS
+SUPABASE_SERVICE_KEY=<service key>    # metering and usernames: from 0147 on only the server writes them
 ```
 
 Now the backend verifies each request's JWT (`/auth/v1/user`) and reads/writes
-that user's data under RLS. No service-role secret required.
+that user's data with the service key, or under RLS where there is none; use is then
+neither counted nor capped.
 
 ## How the data path works
 

@@ -18,12 +18,12 @@ revoke all on public.usage_monthly from anon, authenticated;
 revoke all on public.keyboard_quality from anon, authenticated;
 
 -- ---------------------------------------------------------------- usage only grows
--- A person may add their own usage row (0003), and a negative one gave the allowance back. NOT VALID: the rows there are stay as they are.
-do $$ begin
-  if not exists (select 1 from pg_constraint where conname = 'usage_events_not_negative') then
-    alter table public.usage_events add constraint usage_events_not_negative check (audio_seconds >= 0 and word_count >= 0) not valid;
-  end if;
-end $$;
+-- 0003 let a person add their own usage row, and a negative one gave the allowance back. No app ever added one: the server does, with its service key.
+revoke insert on public.usage_events from anon, authenticated;
+-- NaN is above every number here, so ">= 0" alone lets it in, and a sum with one in it never reaches a cap. NOT VALID: the rows there are stay as they are.
+alter table public.usage_events drop constraint if exists usage_events_not_negative;
+alter table public.usage_events
+  add constraint usage_events_not_negative check (audio_seconds >= 0 and audio_seconds < 'Infinity' and word_count >= 0) not valid;
 
 -- ---------------------------------------------------------------- a person's own profile, but for their name
 -- The username is given out by claim_username() alone. Everything else a person may change about themselves stays theirs to change.
