@@ -1,6 +1,7 @@
 /**
- * A VIDEO CALL WITH XOBE (docs/talk-door.md "Video call"): like calling a friend who knows a lot. Xobe fills the screen, a soft toy
- * another colour in another room each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks them through something.
+ * A VIDEO CALL WITH XOBE (docs/talk-door.md "Video call"): like calling a friend who knows a lot. Xobe fills the screen, another
+ * living creature in another room each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks
+ * them through something.
  *
  * WHAT THE APP IN PEOPLE'S HANDS CAN DO, AND NO MORE. The call is the live voice conversation Talk already holds (talkVoice.ts: VoiceRealtime,
  * the phone talking straight to the voice service), started at its own address so the server gives it the video call's two tools
@@ -88,7 +89,7 @@ export const MOOD_LOOP: Readonly<Record<Mood, CallLoop>> = {
 };
 
 /**
- * XOBE, THE WHOLE SCREEN: a room, and in front of it a real toy on nothing, the loop of what he is doing now (callXobe.ts): another bot and
+ * XOBE, THE WHOLE SCREEN: a room, and in front of it a living creature on nothing, the loop of what he is doing now (callXobe.ts): another bot and
  * another room each call. Where the pictures are is the page's own state (c.pic): drawn from a hat when the page opened, and a quiet
  * reload in the middle of a call keeps the state, and so who is seen, and where.
  *

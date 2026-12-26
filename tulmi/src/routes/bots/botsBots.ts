@@ -229,7 +229,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerAdminWallRoutes(app, deps, house);
   if (wall) {
     const stopWall = startWall(wall, app.log, house);
-    // Each bot photographed as a real toy, from its look (docs/wall3d.md): what is there is shown, what is missing is made here, quietly.
+    // Each bot photographed as a living creature, from its look (docs/wall3d.md): what is there is shown, what is missing is made here, quietly.
     const stopPortraits = openPortraits({ publish: (ids, topic) => live.publish(ids, topic), topic: WALL_TOPIC, log: app.log });
     app.addHook("onClose", async () => { stopWall(); stopPortraits(); });
   }

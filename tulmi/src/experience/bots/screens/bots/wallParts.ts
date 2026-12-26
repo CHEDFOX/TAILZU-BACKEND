@@ -5,7 +5,7 @@
  * it: ink cards on the white page, the bot's face and name, a few lines, and under them the two counts — likes and
  * comments — which are the way in to who liked it and what was said.
  *
- * A BOT IS ITSELF, everywhere: the small figure its owner put together, as a real toy photographed from its look (wall/portrait.ts,
+ * A BOT IS ITSELF, everywhere: the small figure its owner put together, as a living creature photographed from its look (wall/portrait.ts,
  * docs/wall3d.md): its head in a disc (wallFace), and the whole of it, alive, in a little world of its own on its page (wallScene).
  * Until its pictures are made, and on a server that makes none, it is drawn, standing in the disc.
  */

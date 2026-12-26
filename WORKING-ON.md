@@ -1,8 +1,8 @@
 # Being built right now (read before you start)
 
-## 25 Dec: THE WALL'S BOTS AND XOBE ON THE CALL ARE REAL TOYS, SERVER ONLY (no app update)
+## 25 Dec: THE WALL'S BOTS AND XOBE ON THE CALL ARE LIVING CREATURES, SERVER ONLY (no app update)
 
-Every bot on the Wall is shown as a vinyl toy photographed in Blender from its look: its head in the feed, one eye each, the whole of it alive in a
+Every bot on the Wall is shown as a small living creature (fur, wool, feathers, scales or wet skin) photographed in Blender from its look: its head in the feed, one eye each, the whole of it alive in a
 sunlit room on its page. The house's pictures are shipped (`tulmi/faces/wall`); anyone else's bot is photographed by the server, quietly, the first time it is seen,
 and drawn as before until then. `WALL_3D=false` turns it off. The video call is Xobe filling the screen, in one of eight colours drawn at
 random each call, in front of a room that suits it (`tulmi/faces/backdrops`, any bot with any room); now and then it is the person's own Wall

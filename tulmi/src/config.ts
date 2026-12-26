@@ -1155,7 +1155,7 @@ const EnvSchema = z.object({
    */
   WALL_HOUSE: bool(false),
   /**
-   * THE WALL'S BOTS AS REAL TOYS (src/wall/portrait.ts, docs/wall3d.md): each bot is shown as a picture photographed in Blender from its
+   * THE WALL'S BOTS AS LIVING CREATURES (src/wall/portrait.ts, docs/wall3d.md): each bot is shown as a picture photographed in Blender from its
    * look. The house's are shipped; a bot somebody makes is photographed on this machine, one at a time, at the lowest priority and on
    * half its cores, where there is a Blender (CINEMA_BLENDER). Until its pictures are there, and with this off, it is drawn as before.
    */

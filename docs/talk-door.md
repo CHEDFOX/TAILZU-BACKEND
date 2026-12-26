@@ -774,7 +774,7 @@ can hold one). It is Talk's own live conversation (botsBots/talkLive.ts), starte
 The app in people's hands takes a picture only when the person taps Show: `uploadFile` with `pick: "camera"` opens the phone's own camera
 and posts to `POST /v1/botsapp/talk/video/frame`. The server makes it a JPEG at most 1024 wide (ffmpeg) and puts it into the call as the
 person's message (`input_image`), and Xobe answers (`talkLive.frame`, at most `FRAMES_MAX` a call). Pictures taken by themselves every few
-seconds need a build whose Camera can send what it takes: not this one. Xobe fills the screen, a soft toy in a new colour each call,
+seconds need a build whose Camera can send what it takes: not this one. Xobe fills the screen, another living creature in another colour each call,
 in front of a room that suits it (now and then the person's own Wall bot is the one seen): waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
 view's `mood`. The pictures, and how to make them: [wall3d.md](wall3d.md) "Xobe on the call".
 

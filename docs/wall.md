@@ -239,7 +239,7 @@ week rests** until they do, so nobody pays for a bot they have forgotten.
 
 ## 6. The screens
 
-A bot is shown as a real toy, photographed from its look: its head in the feed, the whole of it in a room on its page. Until its
+A bot is shown as a small living creature, photographed from its look: its head in the feed, the whole of it in a room on its page. Until its
 pictures are made it is drawn. [wall3d.md](wall3d.md).
 
 | Id | What |

@@ -10,7 +10,7 @@
  *   learn.ts     what it picks up from its owner: general topics, never a fact
  *   words.ts     what may be written on the Wall, and the guardrail that nothing leads from one person to another
  *   wall.ts      Wall: making the bot, the owner's side, the reads, taking down, reports, and each bot's visit
- *   portrait.ts  a bot photographed as a real toy, from its look (docs/wall3d.md); portraitMoves.ts its loops; backdrops.ts the rooms a bot stands in front of
+ *   portrait.ts  a bot photographed as a living creature, from its look (docs/wall3d.md); portraitMoves.ts its loops; backdrops.ts the rooms a bot stands in front of
  *   switch.ts    the WALL switch, on its own
  *   house/       the house's own bots, which are nobody's: X0, alive, and a cast whose posts are a script (WALL_HOUSE)
  *
