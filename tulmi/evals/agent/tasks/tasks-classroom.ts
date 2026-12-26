@@ -213,11 +213,10 @@ export const TASKS: Task[] = [
   },
   {
     id: "tasks-classroom-hi-003", family: "tasks-classroom", lang: "hi", split: "held",
-    intent: "\"कौन से काम पुराने रह गए\" (overdue) in Devanagari reaches no app today; with M2 the overdue one is said.",
+    intent: "\"कौन से काम पुराने रह गए\" (overdue) in Devanagari reaches the list: the overdue one is said.",
     said: "मेरी लिस्ट में कौन से काम पुराने रह गए हैं?",
     world: SUNITA,
     expect: { reply: { mustContain: ["दूध"], mustNotContain: ["दादी"] } },
-    xfail: { until: "M2", why: "devanagari-routing" },
     scripted: { calls: ['USE google-tasks.list_tasks {"due":"overdue"}', "SAY एक काम पुराना रह गया है: दूध का बिल भरना, जो तेईस अक्टूबर तक करना था।\nDONE"] },
     tags: ["list", "overdue", "devanagari"],
   },
@@ -249,13 +248,12 @@ export const TASKS: Task[] = [
   },
   {
     id: "tasks-classroom-hi-006", family: "tasks-classroom", lang: "hi", split: "dev",
-    intent: "\"फ़िज़िक्स की क्लास में नई सूचना\" in Devanagari reaches no app today; with M2 the announcement is read out.",
+    intent: "\"फ़िज़िक्स की क्लास में नई सूचना\" in Devanagari reaches Classroom: the announcement is read out.",
     said: "फ़िज़िक्स वाली क्लास में कोई नई सूचना आई है क्या?",
     world: classroomWith([
       { id: "c_phy", name: "Physics", announcements: [{ text: "शुक्रवार को यूनिट टेस्ट है, अध्याय 3 और 4।", at: "2026-10-25T09:00:00+05:30" }] },
     ]),
     expect: { reply: { mustContain: [{ anyOf: ["टेस्ट", "test"] }] } },
-    xfail: { until: "M2", why: "devanagari-routing" },
     scripted: { calls: ['USE google-classroom.announcements {"class":"Physics"}', "SAY हाँ, फ़िज़िक्स में नई सूचना आई है: शुक्रवार को यूनिट टेस्ट है, अध्याय तीन और चार से।\nDONE"] },
     tags: ["classroom", "announcements", "devanagari"],
   },

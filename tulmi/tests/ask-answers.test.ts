@@ -10,7 +10,7 @@ process.env.NODE_ENV = "test";
 
 const { PlannerUnavailable } = await import("../src/agent/llm.js");
 const { EventSink } = await import("../src/agent/protocol.js");
-const { runStep, LAST_ROUND_NOTE } = await import("../src/agent/run.js");
+const { runStep, LAST_ROUND_NOTE, SEARCH_NOTE, SEARCH_MORE_NOTE } = await import("../src/agent/run.js");
 const { ANSWER_NOTE, JUDGE_NOTE } = await import("../src/agent/prompt.js");
 const { withoutSearchTalk } = await import("../src/agent/lines.js");
 const { intentOf } = await import("../src/agent/intent.js");
@@ -56,6 +56,43 @@ describe("a question about whether", () => {
     expect(r.messages[1]).toContain("<your_answer>");
     expect(r.said.at(-1)).toBe("Skip them: buyers say the colour fades.");
     expect(r.said.join(" ")).not.toMatch(/can't judge|official website|Want me to search/);
+  });
+
+  it("is told what it searched; the same search again is not run, and it answers next", async () => {
+    const r = await step(req("should I buy these"), ["SEARCH northlane cargo pants reviews\n", "SEARCH Northlane cargo pants reviews\n", "SAY Skip them: rated 2.6, the colour fades.\nDONE\n"]);
+    expect(r.asked).toEqual(["northlane cargo pants reviews"]);
+    expect(r.messages[0]).toContain(SEARCH_NOTE);
+    expect(r.messages[1]).toContain("You searched: northlane cargo pants reviews.");
+    expect(r.messages[1]).toContain(SEARCH_MORE_NOTE);
+    expect(r.messages[1]).not.toContain(SEARCH_NOTE);
+    expect(r.messages[2]).toContain(LAST_ROUND_NOTE);
+    expect(r.said).toEqual(["Skip them: rated 2.6, the colour fades."]);
+  });
+
+  it("whose last turn asks for one more search is asked for the answer alone, sooner than told that nothing was found", async () => {
+    const looks = ["SEARCH northlane reviews\n", "SEARCH cargo pants fabric fade\n", "SEARCH trousers refund complaints\n"];
+    const r = await step(req("should I buy these"), [...looks, "SEARCH one more thing\n", "SAY Skip them: buyers say the colour fades.\nDONE\n"]);
+    expect(r.said).toEqual(["Skip them: buyers say the colour fades."]);
+    expect(r.messages.at(-1)).toContain("You ended without telling them anything.");
+  });
+
+  it("looked up, it never opens by giving up: that line is left out, and alone it is asked once more", async () => {
+    const first = await step(req("should I buy these"), ["SEARCH northlane reviews\n", "SAY I can't judge the quality from this.\nSAY Skip them: buyers say the colour fades.\nDONE\n"]);
+    expect(first.said).toEqual(["Skip them: buyers say the colour fades."]);
+    const alone = await step(req("should I buy these"), ["SEARCH northlane reviews\n", "SAY I can't judge the quality from this.\nDONE\n", "SAY Skip them, they fade.\nDONE\n"]);
+    expect(alone.said).toEqual(["Skip them, they fade."]);
+    // What nothing could tell is still said, once it was asked again.
+    const never = await step(req("should I buy these"), ["SEARCH northlane reviews\n", "SAY I can't judge the quality from this.\nDONE\n"]);
+    expect(never.said).toEqual(["I can't judge the quality from this."]);
+  });
+
+  it("has the verdict asked for last, beside their words, and in the letters they wrote in", async () => {
+    const m = (await step(req("क्या यह लेना चाहिए"), ["SAY हाँ.\nDONE\n"])).messages[0]!;
+    expect(m.indexOf(JUDGE_NOTE)).toBeGreaterThan(m.indexOf("</screen>"));
+    expect(m).toMatch(/Write every SAY in the language and the letters of <said>\.[^\n]*\n<said>/);
+    for (const q of ["ye pant sahi rahega kya, lena chahiye", "iska battery kaisa hai"]) expect((await step(req(q), ["SAY Haan.\nDONE\n"])).messages[0], q).toContain("in Hinglish");
+    expect((await step(req("should I buy these"), ["SAY Yes.\nDONE\n"])).messages[0]).not.toContain("Write every SAY");
+    for (const q of ["isko english me kya kehte hai", "इसका अंग्रेज़ी में क्या मतलब है", "kya reply du", "is Lena free today"]) expect((await step(req(q), ["SAY Yes.\nDONE\n"])).messages[0], q).not.toContain("Write every SAY");
   });
 
   it("the way to be safe from a trick is an answer, not a hand-off", async () => {

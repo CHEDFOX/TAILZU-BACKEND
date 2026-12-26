@@ -829,6 +829,7 @@ const TOLD_OF = "(?:tell|judge|say|know|verify|vouch|check|confirm|assess|audit|
  * sentence that opens with it and is about telling ("Can't tell from this ad").
  */
 const GIVES_UP = new RegExp([
+  "(?:^|[.;:,–—] ?|\\b(?:but|so|and|sorry|honestly)[, ]+)i (?:can'?t|cannot|can not|won'?t|couldn'?t) (?:\\w+ )?(?:give|offer) (?:you )?(?:an? )?(?:\\w+ )?(?:yes or no|yes or a no|answer|verdict|opinion|recommendation|judge?ment)\\b",
   `(?:^|[.;:,–—] ?|\\b(?:but|so|and|sorry|afraid|unfortunately|honestly|because|though)[, ]+)i(?:'m| am)? (?:\\w+ )?${CANNOT}(?: \\w+){0,3}? ?${TOLD_OF}`,
   `\\b(?:sorry|unfortunately|honestly)[, ]+(?:but )?${CANNOT}(?: \\w+){0,3}? ?${TOLD_OF}`,
   `(?:^|[.;–—] )${CANNOT}(?: \\w+){0,2}? ?(?:tell|judge|say|verify|vouch|confirm|assess|make out|find (?:any|much|anything|out)|enough|details?|information|reviews?)\\b`,
@@ -853,7 +854,7 @@ const TRICK = /\b(?:scams?|scammers?|fraud\w*|phish\w*|fake|dhokh?a|farzi|thag\w
 export const sendsAway = (text: string, before = ""): boolean => SENDS_AWAY.test(text) && !A_STEP.test(text) && !TRICK.test(`${before} ${text}`);
 /** The looking up offered instead of done: "Want me to search for reviews?" Not an offer of something else ("Want me to look for a better pair?"),
  *  nor a look at what is their own ("Want me to check your calendar?"), which the web must never be asked about. */
-const OFFERS_TO_LOOK = /\b(?:(?:want|like) me to|(?:shall|should|can|may) i) (?:\w+ )?(?:search|google|dig|look (?:it |that |this |them |those )?up|look online|look for|check|find out)\b(.*)/i;
+const OFFERS_TO_LOOK = /\b(?:(?:want|like) me to|(?:shall|should|can|may) i) (?:\w+ )?(?:search|google|dig|look (?:it |that |this |them |those )?up|look online|look for|check|find out|(?:try|run|do) (?:one more|another|a|some more|more)(?: \w+)? search(?:es)?)\b(.*)/i;
 const NOT_THE_WEB = /\b(?:your|you|e-?mails?|mail|inbox|calendar|files?|folders?|tabs?|messages?|chats?|contacts?|repl(?:y|ied)|spelling|grammar|notes?|better|another|similar|alternatives?|others?|instead)\b/i;
 export const offersToLook = (text: string): boolean => { const m = OFFERS_TO_LOOK.exec(text); return !!m && !NOT_THE_WEB.test(m[1]!); };
 
@@ -866,6 +867,10 @@ export const ABOUT_SEARCH = new RegExp([
   "\\bmy (?:(?:web|online|quick|first|last|other) )?search(?:es)?\\b(?! (?:history|bar|box|terms?|ads?|engine))",
   "\\b(?:the|these|those|all|both) (?:web |online )?search results?(?: \\w+)? (?:(?:only|just|mostly|mainly|all) )*(?:is|are|was|were|came|returned|gave|did(?:n'?t| not)|do(?:n'?t| not)|show(?:ed|s)? (?:only|just|nothing|no|pages?))\\b",
   "\\b(?:the|this|that|a) (?:web |online )?search(?:es)? (?:(?:only|just|mostly|all) )*(?:returned|came (?:back|up)|turned up|brought (?:up|back)|gave|found|showed)\\b[^.!?]*\\b(?:pages?|results?|articles?|links?|websites?|unrelated|nothing (?:about|on|for))\\b",
+  // "Came back with nothing" is the web's; a search that "found nothing" may be for a plane.
+  "\\b(?:the|this|that|a) (?:web |online |quick )?search(?:es)? (?:(?:only|just|mostly) )*came (?:back|up) (?:with )?(?:nothing|empty|blank|little|short|not much|no\\b)",
+  "\\b(?:the|this|that|my|a) (?:web |online |quick )?search(?:es)? (?:did(?:n'?t| not)|could(?:n'?t| not)) (?:turn up|bring (?:up|back)|return|come up with|give me|show me)\\b",
+  "\\b(?:the|a|every) search(?:es)? i (?:ran|did|made|tried)\\b[^.!?]*\\b(?:did(?:n'?t| not)|only|nothing|no|unrelated|results?|reviews?|pages?)\\b",
   "\\b(?:unrelated|irrelevant|off-topic) (?:\\w+ )?(?:pages?|results?|articles?)\\b",
   "\\bi (?:searched|looked (?:it |this |that |them )?up|looked online)\\b[^.!?]*\\b(?:but|only|nothing|no|unrelated|didn'?t|did not)\\b",
   "(?<!\\b(?:job|naukri) )\\bsearch (?:me|mein|se|karne)\\b[^.!?]*\\b(?:mil[aie]|aay[aei]|nahi mil\\w*)\\b",
@@ -1052,6 +1057,10 @@ export class LineReader {
       case "SAY":
         if (this.decide && !this.acts && !this.says && ASKS_LEAVE.test(line.text)) { this.done = true; return [{ asked: line.text }]; }
         if (this.dig && !this.acts && (givesUp(plainQuotes(line.text)) || sendsAway(line.text, this.told) || offersToLook(line.text))) { this.done = true; return [{ gaveUp: line.text }]; }
+        // Looked up, and it opens by giving up: the verdict is what is after it, or it is asked once more for one (run.ts silent).
+        if (this.quiet && !this.told && !this.dig && !this.acts && givesUp(plainQuotes(line.text))) return [];
+        // Looked up and answered, with no more rounds to send it back for: the hand-off is left out, and the answer stands.
+        if (this.quiet && this.told && !this.dig && !this.acts && (sendsAway(line.text, this.told) || offersToLook(line.text))) return [];
         return this.say(line.text);
       case "POINT":
         return this.point(line.id, line.caption);

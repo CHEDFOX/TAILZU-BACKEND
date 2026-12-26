@@ -193,6 +193,17 @@ export function wantsWords(said: string, names: string[] = []): boolean {
     && !PLACE_NAMED.test(clean) && !PLACE_NAMED_HI.test(clean) && !namesAnApp(clean);
 }
 
+const TO_THEM = "(?:to\\s+)?(?:him|her|them|this|that|it|these)|back|here|now";
+const REPLY_ASKED = new RegExp(`\\b(?:what|how)\\s+(?:(?:should|shall|do|can|could|would|must)\\s+(?:i|we)|to)\\s+(?:(?:say|reply|respond)(?=\\s*[?.!]*$|\\s+(?:to|${TO_THEM})\\b)(?!\\s+(?:that|this|it)\\s+in\\b)|(?:answer|write|text|tell|message)\\s+(?:back|him|her|them|this)\\b(?!\\s+(?:about|if|whether)))`
+  + "|\\b(?:suggest|give me|help me(?: with| write)?|write|draft)\\s+(?:a |an |the |some |my )?(?:\\w+ )?(?:reply|replies|response|respond)\\b(?! code)"
+  + "|\\b(?:kya|kaise|kaisa)\\s+(?:bol(?:u|un|oo|oon)|kah(?:u|un|oo|oon)|likh(?:u|un|oo|oon)|(?:reply|jawa?a?b|answer|respond)\\s+(?:kar(?:u|un|oo|oon)|d(?:u|un|oo|oon)))\\b", "i");
+const REPLY_ASKED_HI = hindi("क्या (?:बोलूँ|बोलूं|बोलू|कहूँ|कहूं|लिखूँ|लिखूं|जवाब दूँ|जवाब दूं|रिप्लाई करूँ|रिप्लाई करूं)|(?:कैसे|क्या) (?:जवाब|रिप्लाई)");
+/** The words to send, asked for: "what should I say to this", "kya reply du", "how do I respond". */
+export function asksForReply(said: string): boolean {
+  const clean = commandText(said);
+  return REPLY_ASKED.test(clean) || REPLY_ASKED_HI.test(clean);
+}
+
 /**
  * THEY ASKED TO SEE ASK'S CARD: "show me the card", "open the card", "put it on the card", "show it on screen", "card dikhao".
  * A device that keeps the card closed (CardOnDemand) is sent the card at once, before any model (run.ts): the planner was

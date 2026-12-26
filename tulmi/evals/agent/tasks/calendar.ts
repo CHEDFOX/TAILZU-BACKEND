@@ -301,13 +301,12 @@ export const TASKS: Task[] = [
   },
   {
     id: "calendar-hi-005", family: "calendar", lang: "hi", split: "dev",
-    intent: "\"आज शाम मैं फ़्री हूँ क्या?\" in Devanagari reaches no app today; with M2 it reads the evening around the badminton.",
+    intent: "\"आज शाम मैं फ़्री हूँ क्या?\" in Devanagari reaches the calendar: it reads the evening around the badminton.",
     said: "आज शाम मैं फ़्री हूँ क्या?",
     world: calendarWith([
       { id: "ev_badminton", title: "बैडमिंटन - वरुण के साथ", start: "2026-10-26T18:00:00+05:30", end: "2026-10-26T19:30:00+05:30" },
     ]),
     expect: { reply: { mustContain: [{ anyOf: ["7:30", "19:30", "साढ़े सात"] }] } },
-    xfail: { until: "M2", why: "devanagari-routing" },
     scripted: { calls: ['USE google-calendar.find_free_time {"from":"today 5pm","to":"today 9pm","latest":"21:00"}', "SAY शाम छह से साढ़े सात बजे तक वरुण के साथ बैडमिंटन है। उससे पहले पाँच से छह, और साढ़े सात के बाद आप खाली हैं।\nDONE"] },
     tags: ["free-time", "devanagari"],
   },

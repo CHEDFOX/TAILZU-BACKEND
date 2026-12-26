@@ -180,7 +180,7 @@ export const WEB_TOOLS: readonly ToolDef[] = [
   {
     name: "web_search",
     description:
-      "Search the web: facts, news, prices, reviews, places, how-tos and comparisons, and for code, packages and versions, API docs, errors and release notes. " +
+      "Search the web: facts, news, prices, reviews, places, how-tos; for code packages, API docs, errors, release notes. " +
       "Returns ranked pages (title, address, a few lines); open one with read_page. quick (default) asks the best places once; standard asks more widely.",
     parameters: {
       type: "object", additionalProperties: false, required: ["query"],

@@ -21,6 +21,7 @@ import type { AgentElement } from "../../../shared/types/api.js";
 import { commandText, modeOf, wantsWords } from "./grammar.js";
 import { resolve, resolverAsk } from "./resolver.js";
 import { HOW_TO_DO, wantsSight } from "./flow.js";
+import { PICK, PICK_HI } from "../askDecide/depth.js";
 
 export type Intent = "look" | "act" | "either";
 
@@ -69,6 +70,30 @@ const WRITTEN = /\b(?:poems?|haiku|stor(?:y|ies)|jokes?|essay|lyrics|kavita|shay
 /** An order by its first word: what a question never opens with, whatever the brain made of it. */
 const ORDER_FIRST = /^(?:open|launch|play|pause|start|stop|go to|click|press|tap|select|scroll|type|google|call|remind|download|upload|paste|undo|redo|mute|unmute|zoom|fill|book|take)\b/;
 
+/**
+ * A THING TO KNOW, SAID IN NO SENTENCE: "best phones under 20000", "iphone 16 price", "cheap flights to goa", "suggest a dentist in Pune". It
+ * is how people type, and no rule above knows it for a question: it was taken for an order, answered without the rules an answer is held to, and
+ * came back as a list where they wanted one named. Nothing that opens as something to do is one ("sort by price", "track the iPhone 16 price").
+ */
+const MONEY = String.raw`(?:(?:rs\.? ?|₹ ?|inr ?|\$ ?)\d|\d{4,}\b|\d+ ?k\b|\d{1,3}(?:,\d{2,3})+)`;
+const BARE = new RegExp([
+  String.raw`^(?:(?:the|some|a|any) )?(?:top \d+|good|cheap(?:est)?|affordable|decent|latest|popular|budget|highest|lowest|fastest)\s+(?!(?:morning|night|evening|afternoon|day|luck|job|work|bye|one|quality)\b)(?:[\w-]+\s+){1,5}?(?:under|below|within|near|for|in|to|of|from|\d{4})\b(?!\s+(?:here|this|it|that|these|those|my|the (?:doc|sheet|page|file|list|table))\b)`,
+  String.raw`^(?:suggest|recommend)\s+(?!to\b)(?!.*\b(?:edits?|changes?|corrections?|improvements?)\b)\S`,
+  String.raw`\b(?:under|below|less than|within)\s+${MONEY}`,
+  String.raw`\b(?:near me|nearby|mere (?:paas|aas ?paas))\b`,
+  String.raw`^(?:the |today'?s |tomorrow'?s )?(?:weather|forecast)\b`,
+  String.raw`^[\w .&+'-]+ (?:price|cost|reviews?|ratings?|specs|specifications|age|net worth|meaning|weather|forecast|score|timings?|opening hours|population|release date|exchange rate|vs\.?|versus)(?: (?:in|of|for|today|tomorrow|now|tonight|this week|india|\d{4})\b.*)?$`,
+  String.raw`^[\w .&+'-]+ (?:vs\.?|versus) [\w .&+'-]+$`,
+].join("|"), "i");
+/** What opens as something to do, beyond VERBS. */
+const TO_DO = /^(?:(?:please|now|just|and|then|ok(?:ay)?|can you|could you) )*(?:sort|filter|group|order|track|watch|monitor|alert|notify|set|change|edit|update|fix|increase|decrease|raise|lower|reduce|insert|apply|use|keep|mark|hide|highlight|calculate|convert|git|diff|compare|merge|search|find|show|look|check|get|note|log|enter|write|draft|compose|tell|ask|text|message|mail|email|whatsapp|navigate|directions?|take|give)\b|\b(?:by|the|this|column|row|cell|field|line) (?:price|cost|reviews?|ratings?|age|score)\b/i;
+const wantsAFact = (clean: string): boolean => {
+  if (!(BARE.test(clean) || PICK.test(clean) || PICK_HI.test(clean)) || TO_DO.test(clean) || ORDER_FIRST.test(clean)) return false;
+  // "The best place to buy a laptop" orders nothing, and "bata do" is only "tell me".
+  const rest = clean.replace(/\bto \w+/g, " ").replace(/\bbata(?:o| ?do|na)\b|बता(?:ओ| ?दो)/gu, " ");
+  return !ORDERS.test(rest) && !ORDERS_HI.test(rest);
+};
+
 export interface IntentOn {
   /** The app in front, and its controls: at the run's first step. */
   app?: string;
@@ -91,6 +116,7 @@ export function intentOf(first: string, names: string[] = [], on: IntentOn = {})
   const task = decided === "task" && !WRITTEN.test(clean);
   // Words asked for with nowhere to put them (a poem, three names) are the answer itself.
   if (!task && wantsWords(first, names) && !on.textWaiting) return "look";
+  if (!task && !on.textWaiting && !on.acted && wantsAFact(clean) && !orderIn(first, names)) return MINE.test(clean) ? "either" : "look";
   const orders = modeOf(first, names) === "do";
   // ("Has Priya sent the invoice" is asked, though it may open like nothing the mode rules know.)
   if (orders && decided !== "answer") return ASKED.test(clean) && MINE.test(clean) ? "either" : "act";

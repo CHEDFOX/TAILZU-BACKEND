@@ -180,10 +180,18 @@ export const ANSWER_NOTE = "They want something they can use, from this one answ
   + "When a next step would help and you could do it, end with that one offer in a few words, never a list of them.";
 
 /** The same when they want a judgement (askDecide/depth.ts "judge"): whether to buy, sign, take, trust; whether it is any good, true, safe or fair. */
-export const JUDGE_NOTE = "They want your judgement, and will act on it. The first SAY is the verdict in plain words, before any sum, list or lead-in: yes, no, yes if one thing holds, or, of several, the one you would take, by name; never \"it depends\", and no fact before it. "
+export const JUDGE_NOTE = "They want your judgement, and will act on it. The first SAY is the verdict in plain words, before any sum, list, lead-in or word on what the thing is: yes, no, yes but only once one thing named is changed or true, or, of several, the ONE you would take, by name and with its price, and only then who should take another; never a list with a strength each, never \"it depends\", and no fact before it. "
   + "Then the two or three facts that decide it, each with where it comes from in a word or two (its buyers, the maker's page, the clause, the picture), and the one thing that could change it. "
   + "What those who have it say weighs more than what its seller says, and a complaint many share more than a high score. "
   + "Where little is found, judge from what you see and what is true of its kind, and say once how sure you are. Health, law and big money: the same, with the one thing to check first with someone who knows.";
+
+/**
+ * The same when they want words to send ("what should I say to this"). In JUDGE_NOTE's place, whose "verdict first" had the message told back
+ * to them before the reply.
+ */
+export const REPLY_NOTE = "They want the words to send. Your first SAY is those words and nothing else, as them, in the language the two of them write in, ready to send as they are: no lead-in, and never the message told back, they have read it. "
+  + "Where it takes a decision, choose the sensible answer, one answer, and write that: kind, clear, resting only on what the message says, with who asks and who owes whom the right way round. Never a sum, a date, a half offer or an excuse of your own. "
+  + "Then one short SAY, to them: why that answer, and the line to send instead if they would rather say the opposite.";
 
 /**
  * A TASK, FINISHED: X0 Bot's own line in a do-step's message on a computer. People hand Ask a whole task and expect it back done.

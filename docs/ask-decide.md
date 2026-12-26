@@ -14,6 +14,14 @@ The person holds one key and talks. Whatever they said is an ask; `POST /v1/ask/
 
 **What Ask then owes.** A question about whether (buy, sign, trust, take, which) is `think` by the rule `judge` (`depth.ts`), and Ask is told to give a verdict first, look things up itself, and never hand the looking back (`agent/prompt.ts` ANSWER_NOTE, JUDGE_NOTE). An answer that gives up or sends them to a website goes back to the planner once (`agent/lines.ts` GIVES_UP, SENDS_AWAY), a sentence about the search is left out (ABOUT_SEARCH), and a yes to an offer is the offer (`agent/offer.ts`). `npm run eval:ask` asks real models twenty such questions and has a strong one say whether the answers are any use.
 
+**How an answer is held to that** (`run.ts`, `lines.ts`):
+- What kind of answer is owed is told **last**, beside `<said>` (`toldBlock`): a verdict (`JUDGE_NOTE`), or for "what should I say to this" the words to send and nothing before them (`REPLY_NOTE`, `asksForReply`). Told at the top it was forgotten by the end of a long page.
+- A question in Hindi, Hinglish or any language not in English letters has its language told after that (`inTheirs`), but not when they ask for English or for words to send.
+- Once something was found, the planner is told what it searched and to answer from it (`SEARCH_MORE_NOTE`). The same search again (`sameSearch`) is not run: the next call answers. A last call that ends without a word, with something found, is asked once more for the answer alone (`closing`), so "I couldn't find that here" is never said over results in hand.
+- After a search, a line that opens by giving up, sends them off to look, or talks about the search is left out.
+- A thing to know said in no sentence ("best phones under 20000", "iphone 16 price") is a question (`intent.ts` `wantsAFact`), unless a text box is waiting for it or the brain that heard it read a job.
+- Whether something may be taken, given or mixed ("can I take this with ibuprofen") is a judgement (`depth.ts`), never the quickest model's first thought.
+
 Two reads go beside `do`, for the voice chat (docs/talk.md) and anything else that answers: `chat` (casual talk, a joke, a small question about nothing on screen; `do` is `answer`, so this route still has its seven kinds) and `depth`, `quick` or `think` (`askDecide/depth.ts`: maths, a deep why or how, a comparison, a plan, code). The depth is read by rules for nothing; the model may raise it, never lower it.
 
 ## How it decides (Xode's way)

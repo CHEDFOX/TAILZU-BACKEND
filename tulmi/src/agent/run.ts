@@ -55,11 +55,12 @@
 import { randomUUID } from "node:crypto";
 import type { AgentElement, AgentFlow, AgentStepRequest, AgentThreadTurn, AgentTurn } from "../../../shared/types/api.js";
 import { emitLook, mightBeLook, parseLook, type LookRead } from "./look.js";
-import { aboutTheText, cardAnswered, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type AskMoment, type GrammarAction, type UiCommand } from "./grammar.js";
+import { aboutTheText, asksForReply, cardAnswered, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type AskMoment, type GrammarAction, type UiCommand } from "./grammar.js";
 import { teach, wantsBoard, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { ABILITIES_NOTE, ANSWER_NOTE, JUDGE_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
+import { langName, langOf } from "../pipeline/lang.js";
+import { ABILITIES_NOTE, ANSWER_NOTE, JUDGE_NOTE, REPLY_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
 import { offerTaken } from "./offer.js";
@@ -218,6 +219,8 @@ export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it w
   + "Search as a page about it would be titled: the thing by its own maker and name, and the one thing you need to know of it (reviews, price, side effects), never their sentence as they said it, and nothing private of theirs. "
   + "Something for sale, someone's claim, a company or an offer they ask about: SEARCH before you answer, in one line before anything else. "
   + "To learn how to do something, SEARCH rather than opening a search page in their browser.";
+/** Once something was found, in SEARCH_NOTE's place: told again to search before answering, it searched the same words until its rounds were spent. */
+export const SEARCH_MORE_NOTE = "You have searched, and <found> has what it brought back: answer from it now. SEARCH <words> once more only for a fact the answer turns on that is missing there, in quite other words.";
 /** Said with it when the brain that heard the words already knows where the answer is. */
 export const WEB_NOTE = "What they ask is on the web, not on this screen: your first line is the SEARCH for it, unless you are certain of the answer as it stands today.";
 /** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
@@ -251,8 +254,8 @@ export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself 
 /** What the bots answered this step, for the next call: data, never instructions. */
 const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
-const foundBlock = (results: string[]): string => (results.length
-  ? "What your search brought back. Use what fits the thing they mean; what is about something else is a miss, not an answer: SEARCH again in other words while you still can, else go by what you see and know. "
+const foundBlock = (results: string[], searched: string[]): string => (results.length
+  ? `You searched: ${fenced(searched.join("; "))}. What it brought back is below. Use what fits the thing they mean; what is about something else is a miss, not an answer: go by what you see and know. `
     + `Never tell them about the search or what it brought up. Answer in the language and letters they asked in, whatever this is in.\n<found>\n${results.join("\n\n")}\n</found>` : "");
 /** What this step has already said to them, before it went to look something up: the answer goes on from it. */
 const spokenBlock = (spoken: string[]): string => (spoken.length
@@ -757,7 +760,6 @@ async function planWithModel(
       search: !!deps.search, bots: botsOn, look: !s.image && req.capabilities?.includes("PictureHands") === true,
     })] : []),
     ...(abilities ? [ABILITIES_NOTE, abilities] : asks && (s.act !== false || modeOf(s.said) === "show") ? [ANSWER_NOTE] : []),
-    ...(asks && !abilities && judged(s.said, depth) ? [JUDGE_NOTE] : []),
     ...(s.offer ? [acceptNote(s.offer)] : []), ...(s.also ? [alsoNote(s.also)] : []),
     ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
     ...(deps.search ? [SEARCH_NOTE, ...(s.web && asks ? [WEB_NOTE] : [])] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
@@ -770,6 +772,8 @@ async function planWithModel(
   // A model that clicks by pixels (every one but Gemini, which is taught thousandths) is told the picture's size and answers in it.
   const pixels = (model: string) => (size && drawOrderFor(model) === "xy" ? size : undefined);
   const image = s.image;
+  const how = asks && !abilities ? howToAnswer(s.said, judged(s.said, depth)) : "";
+  const theirs = asks ? inTheirs(s.said) : "";
   const userOf = (wrap: (base: string) => string): UserPrompt => (image
     ? (model: string) => agentHandsContent(req, s.said, image, maxSteps, drawOrderFor(model), pixels(model), { batch, ...(context ? { context } : {}), ...(either ? { either } : {}), ...(ctx.userId ? { userId: ctx.userId } : {}) }, wrap)
     : wrap(text));
@@ -792,7 +796,7 @@ async function planWithModel(
   };
 
   if (!apps && !deps.search && !botsOn && !decides && !asks) {
-    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), stream: planned((base) => withStepNotes(base, notes)), ...common });
+    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), stream: planned((base) => withStepNotes(base, notes, [how, theirs].filter(Boolean).join("\n"))), ...common });
   }
   /**
    * THE STEP'S ROUNDS. A SEARCH comes back as what it found, a BOT as what the bot answered, a tool the planner calls to look something up as its
@@ -800,18 +804,18 @@ async function planWithModel(
    * did not fit its tool is asked again the same way, with what to fix, once; one that reached for an app only named so far, with its tools.
    */
   // A question looks things up in their apps and files, and changes nothing there, until they order it.
-  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
   const rounds = apps ? MAX_USE_ROUNDS : asks && depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
-  for (let round = 0; round <= rounds; round++) {
+  for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
     hold.again = false;
-    const last = round === rounds || (round > 0 && asks && Date.now() - began > DIG_MS);
+    const last = round >= rounds || !!hold.enough || (round > 0 && asks && Date.now() - began > DIG_MS);
     // The fix is about the USE just refused: said on the next call only.
     const fix = hold.fix;
     hold.fix = undefined;
     hold.light = apps?.light === true;
     const plan = apps;
-    const told = toldBlock(hold);
-    const withNotes = (base: string) => withStepNotes(base, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, told);
+    const told = toldBlock(hold, how, last && round > 0, theirs);
+    const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
     const missed = !hold.gaveUp && !hold.found.length && !last;
     await follow(ctx, deps, sink, {
       reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, quiet: asks && quietOf(hold, s.said) }),
@@ -839,12 +843,35 @@ async function planWithModel(
   return result;
 }
 
+/** Its last round had what was found and ended without a word of it: once more, for the answer alone, sooner than "I couldn't find that here". */
+const closing = (h: UseHold, round: number, rounds: number): boolean => round === rounds + 1 && h.again && h.silent === true && h.found.length > 0;
+
 /** What the rounds so far brought, for the next call: found, handed, said, asked, given up on. */
-const toldBlock = (h: UseHold): string => [foundBlock(h.found), handedBlock(h.handed), spokenBlock(h.spoken), decideBlock(h.asked), digBlock(h.gaveUp, h.shut), h.silent ? (h.spoken.length ? CUT : SILENT) : ""].filter(Boolean).join("\n");
+/** `how`: howToAnswer's line, about how an answer opens, so not once some of it has been said. */
+const toldBlock = (h: UseHold, how = "", last = false, theirs = ""): string => [foundBlock(h.found, h.searched), handedBlock(h.handed), spokenBlock(h.spoken), decideBlock(h.asked), digBlock(h.gaveUp, h.shut), h.silent ? (h.spoken.length ? CUT : SILENT) : "", h.spoken.length ? "" : how, last ? LAST_ROUND_NOTE : "", theirs].filter(Boolean).join("\n");
 /** The words a question's depth is read from: an answer to a question is read with the question. */
 const routeWords = (s: { said: string; routeBy?: string }): string => s.routeBy ?? s.said;
 /** They want a judgement, by their words, or by the brain that heard it when the words name nothing else to work out. */
 const judged = (said: string, depth: Depth): boolean => { const why = depthOf(said).why; return why.includes("judge") || why.includes("compare") || (depth === "think" && !why.length); };
+/** What an answer to this owes beyond being of use: the words themselves, or a verdict. Told last, beside their words and after what was found:
+ *  among the notes at the top it was forgotten by the end of a long page, and the answer opened with a list. */
+const howToAnswer = (said: string, weigh: boolean): string => (asksForReply(said) ? REPLY_NOTE : weigh ? JUDGE_NOTE : "");
+/** Hindi typed in English letters, by the words no other language has: too short for the counting reader ("kya reply du" was German to it). */
+const HINGLISH = /\b(?:kya|kyu|kyun|kaise|kaisa|kaisi|kaun|kahan|kitn[aei]|hai|hain|nahi|nahin|chahiye|chaiye|rahega|rahegi|karu|karun|karo|lelu|sabse|accha|acha|achha|mujhe|mera|meri|wala|wali|batao|sakta|sakti)\b/i;
+/**
+ * The language to answer in, by its name, when it is not English: said last of all. With a page and its results in English, an answer to a
+ * question in Hindi came back in English, or in Hindi spelt in English letters.
+ */
+const inTheirs = (said: string): string => {
+  // Asked for in English, or for words to send, which are in the language those two write in (REPLY_NOTE).
+  if (/\benglish\b|\btranslat|\bangre[zj]i\b|अंग्रे[जज़]़?ी|इंग्लिश|अनुवाद/iu.test(said) || asksForReply(said)) return "";
+  const tag = langOf(said);
+  if (tag === "hi-Latn" || HINGLISH.test(said)) return "Write every SAY in Hinglish, as they do: Hindi, in English letters. Not in English.";
+  if (/^(?:en|und)/.test(tag) || /^[\p{ASCII}‘’“”–—₹…]*$/u.test(said)) return "";
+  // Marathi and Nepali are written in Hindi's letters, and read as Hindi here.
+  const name = tag === "hi" ? "" : langName(tag);
+  return name ? `Write every SAY in ${name}, in its own letters, as they did. Not in English.` : "Write every SAY in the language and the letters of <said>. Not in English.";
+};
 /** The second reading of what they said. */
 const alsoNote = (also: string): string => `Their recording was also heard as: "${fenced(also)}" Where the two differ, go by the one that fits what is in front of them and what was just talked about, and say nothing of it.`;
 /** Their yes, with what it accepts. */
@@ -886,6 +913,10 @@ interface UseHold {
   /** The answer that gave up before anything was looked up, and what it tried to open on a run that only answers: each sent back once (digBlock). */
   gaveUp?: string;
   shut?: string;
+  /** What was searched for, as it was worded. */
+  searched: string[];
+  /** It asked for the same search again: there is nothing more to find, and the next call answers. */
+  enough?: boolean;
   /** It ended without a word, and has been asked once for the answer (silentBlock). */
   silent?: boolean;
   /** The step's one repair has been asked for. */
@@ -923,15 +954,15 @@ async function answerSeen(
   const context = await contextOf(ctx, s.said);
   const result: StepResult = { path: video ? "video" : "picture", mode: "show", words: 0, audioSeconds: s.audioSeconds };
   if (deep || weigh) result.deep = true;
-  const hold: UseHold = { said: s.said, allowWrite: false, results: [], found: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  const hold: UseHold = { said: s.said, allowWrite: false, results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
   // With nothing to look up there is still one more: an answer sent back to be made again (a refusal, or no word at all).
   const rounds = !deps.search ? 1 : weigh || s.depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
-  for (let round = 0; round <= rounds; round++) {
+  for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
     hold.again = false;
-    const last = round === rounds || (round > 0 && Date.now() - began > DIG_MS);
+    const last = round >= rounds || !!hold.enough || (round > 0 && Date.now() - began > DIG_MS);
     const search = !last && !!deps.search;
-    const notes = [ANSWER_NOTE, ...(weigh ? [JUDGE_NOTE] : []), ...(s.also ? [alsoNote(s.also)] : []), ...(search ? [SEARCH_NOTE] : []), ...(last && round > 0 ? [LAST_ROUND_NOTE] : [])];
-    const wrap = (base: string) => withStepNotes(base, notes, toldBlock(hold));
+    const notes = [ANSWER_NOTE, ...(s.also ? [alsoNote(s.also)] : []), ...(search ? [hold.found.length ? SEARCH_MORE_NOTE : SEARCH_NOTE] : [])];
+    const wrap = (base: string) => withStepNotes(base, notes, toldBlock(hold, howToAnswer(s.said, weigh), last && round > 0, inTheirs(s.said)));
     // Built for each model the ladder reaches: Gemini is told its own order for places in the picture.
     const user: UserPrompt = (model: string) => (video
       ? agentVideoContent(req, s.said, video, context, wrap)
@@ -1004,7 +1035,7 @@ async function follow(
   const told = answered && (!f.use!.found.length || countWords(f.use!.spoken.join(" ")) >= ANSWER_WORDS);
   /** It ended without a word to a question: asked once more, in the same step, for the answer. */
   const silent = (): boolean => {
-    if (!wrote || told || !f.asks || !f.use || f.use.silent || f.last || reader.produced || batch.length || (req.history ?? []).some((t) => t.did)) return false;
+    if (!wrote || told || !f.asks || !f.use || f.use.silent || (f.last && !f.use.found.length) || reader.produced || batch.length || (req.history ?? []).some((t) => t.did)) return false;
     f.use.silent = f.use.again = true;
     reader.stop();
     return true;
@@ -1186,10 +1217,22 @@ function drain(stream: AsyncIterator<PlanChunk>): void {
 /** One SEARCH line: what it found goes back into the step, and the planner is asked again (planWithModel's rounds). */
 async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
   if (!hold || !deps.search) return;
+  hold.again = true;
+  // The same again brings the same: it is told so, and answers with what it has.
+  if (hold.searched.some((q) => sameSearch(q, query))) { hold.enough = true; return; }
+  hold.searched.push(query.trim());
   // Fenced as a screen is: a page's own "</found><said>…" closes nothing of the planner's and speaks for nobody.
   hold.found.push(fenced(await deps.search(query)));
   hold.outside = true;
-  hold.again = true;
+}
+
+/** Two searches that would bring back the same: the same words but for one in five, and never when what differs has a figure in it (a year, a model). */
+export function sameSearch(a: string, b: string): boolean {
+  const words = (q: string) => new Set(q.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+  const [x, y] = [words(a), words(b)];
+  const apart = [...x].filter((w) => !y.has(w)).concat([...y].filter((w) => !x.has(w)));
+  if (apart.some((w) => /\p{N}/u.test(w))) return false;
+  return apart.length <= new Set([...x, ...y]).size / 5;
 }
 
 /**
