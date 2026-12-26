@@ -111,10 +111,12 @@ for (const name of names) {
   }
   // Made up to the whole tall frame, so he and what is behind him are cut the same by any phone's screen.
   const whole = `pad=${size.width}:${size.height}:0:oh-ih:color=black@0`;
+  // A coat's edge is kept without loss, every stray hair of it: evened out by one point it is a third lighter and looks the same.
+  const tidy = "format=rgba,median=radius=1:planes=8";
   await ff(["-i", shot(0), "-vf", `${whole},${softEdge(15)}`, "-c:v", "libwebp", "-q:v", "78", "-compression_level", "6"], path.join(dir, callPictureName(name, "rest")));
   for (const l of CALL_LOOPS) {
     await Promise.all(ticks[l].map((i, n) => copyFile(shot(i), path.join(work, `${l}-${String(n).padStart(3, "0")}.png`))));
-    await ff(["-framerate", String(FPS), "-i", path.join(work, `${l}-%03d.png`), "-vf", `${whole},${softEdge(5)}`, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "55", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
+    await ff(["-framerate", String(FPS), "-i", path.join(work, `${l}-%03d.png`), "-vf", `${whole},${tidy},${softEdge(5)}`, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "32", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
   }
   if (!process.env.WORK) await rm(work, { recursive: true, force: true });
   console.log(`${name}: ${Math.round((Date.now() - t) / 1000)}s`);
