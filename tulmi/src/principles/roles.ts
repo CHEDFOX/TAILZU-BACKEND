@@ -31,6 +31,7 @@
  */
 import { orderOf, principleText, type PrincipleId } from "./library.js";
 import { EYE_FIELD } from "../cinema/treatment/tell.js";
+import { SAFETY_ROLES } from "./safety.js";
 
 export interface Role {
   /** One line: who the model is for this call, and what it is given. */
@@ -1436,6 +1437,7 @@ Answer with JSON only: {"style":"the brief"}`,
     contract: '{"summary":"one sentence","findings":[{"severity":blocker|major|minor|note,"path":"as in the diff","line":number or null,"text":"under 300 characters: what is wrong and what to do","how":"for a blocker or a major: what someone controls, what it reaches, what comes of it"}]}\n'
       + "blocker: the task is not done, or data or security is put at risk. major: a bug that will show. minor: a smaller defect. note: a suggestion. ",
   },
+  ...SAFETY_ROLES,
 
   // ------------------------------------------------------------------ Ask, on the device (agent/): the planner and the picture reader
   ask_planner: {

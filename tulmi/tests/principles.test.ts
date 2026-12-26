@@ -49,6 +49,7 @@ const { ConflictVerdict } = await import("../src/code/agent/merge.js");
 const { SplitReply } = await import("../src/code/team/split.js");
 const { PartReviewVerdict } = await import("../src/code/team/review.js");
 const { JobReviewVerdict } = await import("../src/code/agent/review.js");
+const { ThreatReply, HuntReply, ChainReply, RefuteReply, RecheckReply } = await import("../src/code/safety/replies.js");
 const { NameReply, PickReply: WhichPickReply } = await import("../src/code/chat/naming.js");
 const { ReferentReply } = await import("../src/code/agent/referent.js");
 const { BotDraftReply } = await import("../src/bots/builder.js");
@@ -319,6 +320,11 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   code_name: 563, // 511 measured
   code_referent: 1098, // 998 measured
   code_which: 755, // 686 measured
+  safety_threat: 1785, // 1623 measured
+  safety_hunt: 4071, // 3701 measured
+  safety_chain: 3179, // 2890 measured
+  safety_refute: 1723, // 1566 measured
+  safety_recheck: 2004, // 1822 measured
   agent_fold: 528, // 480 measured
   index_files: 477, // 433 measured
   index_cards: 676, // 634 measured
@@ -492,6 +498,11 @@ describe("the contracts say what the parsers read", () => {
     ["plan_change", PlanReply],
     ["agent_fold", FoldReply],
     ["code_review", JobReviewVerdict],
+    ["safety_threat", ThreatReply],
+    ["safety_hunt", HuntReply],
+    ["safety_chain", ChainReply],
+    ["safety_refute", RefuteReply],
+    ["safety_recheck", RecheckReply],
     ["code_name", NameReply],
     ["code_referent", ReferentReply],
     ["code_which", WhichPickReply],

@@ -40,6 +40,7 @@ import type { ContextStrategy } from "./mask.js";
 import type { AgentRunner } from "./runner.js";
 import type { RewindStore } from "./rewind.js";
 import type { SettingsStore } from "./settings.js";
+import type { SafetyStore } from "../safety/store.js";
 import type { DesignViewport, JobMode } from "./types.js";
 
 /** What the loop asks of the project brain. */
@@ -129,6 +130,8 @@ export interface AgentDeps {
   worklog?: WorklogStore;
   /** The staged edits after each step, for the person to rewind to (rewind.ts). Absent: none are kept, and a rewind says so. */
   rewind?: RewindStore;
+  /** Where a safety check keeps its run, its ledger and what it found (code/safety/store.ts). Absent: the process's own. */
+  safety?: SafetyStore;
   /** How the project's jobs are worked, as the person set it (settings.ts). Absent: every job is worked in the server's default mode (free-form), with no plan-first. */
   settings?: SettingsStore;
   intake?: IntakeStore;

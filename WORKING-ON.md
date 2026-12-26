@@ -68,6 +68,25 @@ Holds: `tulmi/src/code/localize/`, `code/flow/localizePlan.ts`, `routes/bots/bot
 loop,report,changeset,fit,sources,screens,deps}.ts` (and a few lines in `types.ts` and `orchestrator.ts`, held below), `code/{github,projects,policy}.ts`,
 `code/project/{index,store}.ts`, `web/browser/{cloudflare,types}.ts`, `jobs/src/world.ts`, `principles/roles.ts`, tests localize-*. Remove this item when it lands.
 
+## 24 Dec: /safety, XODE CHECKS A PROJECT FOR WEAK SPOTS AND FIXES WHAT THE PERSON PICKS, SERVER AND TERMINAL (no app update)
+
+Typed in Xode's chat or in the terminal, or the shield on a project's page. It opens a page and spends nothing until Start. One read-only
+job reads the whole project at one commit and keeps a ledger of what was looked at, what does not apply and what could not be read; the
+person ticks findings; a second job fixes them as a lead with helpers on one draft pull request, then checks each is really closed.
+Off until `CODE_SAFETY=true` (or `CODE_SAFETY_USERS`); migration 0146. Not yet tried with real models (docs/code-safety.md).
+
+Built, and attacked by four reviewers with models that only play their part. Still to do before anyone but the owner has it: a trial with real models
+on a project or two (how many real flaws it finds, what a check costs), with `CODE_SAFETY_USERS` set to the owner's account.
+
+Any job that pushes to the branch of a fix makes its pull request a draft first (`code/safety/hold.ts`, called from `agent/run.ts`). Keep that call
+when you change how a job pushes.
+
+Holds: `tulmi/src/code/safety/` (new), `principles/safety.ts` (new) and one line of `principles/roles.ts` (the cinema and `screen_draw` roles are
+not touched), `code/agent/{loop,deps,phases,report,review,context,run,runner,tools}.ts`, `code/team/{lead,spawn,report,review}.ts`,
+`code/{policy,github}.ts`, `code/prcare/engine.ts`, `code/secrets/gitleaks.ts`, `code/work/model.ts`, `code/jobs/router.ts`, `routes/code/codeJobs.ts`,
+`routes/bots/{botsCodeSafety,botsCode,botsXode}.ts`, `botsCodeWork/read.ts`, `screens/code/{safety,projectHome}.ts`, `screens/code.ts`,
+`screens/codeWork/{flow,failed,parts}.ts`, the `CODE_SAFETY*` lines of `config.ts`, tests code-safety-*. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

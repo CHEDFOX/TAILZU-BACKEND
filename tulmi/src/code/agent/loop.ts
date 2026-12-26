@@ -2,6 +2,7 @@
  * THE AGENT LOOP: THE PHASES IN ORDER, AND THE FOUR WAYS A RUN COMES TO AN END.
  *
  *   prepare -> (new_project) -> baseline -> locate -> plan -> work -> verify -> (design) -> commit -> pr -> report
+ *   a SAFETY CHECK, or the fixing of what one found (code/safety): starts in a phase of its own, "safety"; a check never leaves it for another
  *   a LEAD (a goal that is big, code/team):  ... plan -> split -> (work: the contracts) -> team <-> (merge) -> verify -> (design) -> commit -> pr -> report
  *
  * runLoop drives one job from wherever its checkpoint says it is (phases.ts), and returns how the run
@@ -42,6 +43,10 @@ import { designPhase } from "./design.js";
 import { screensPhase } from "./screens.js";
 import { mergePhase } from "./merge.js";
 import { splitPhase, teamPhase } from "../team/lead.js";
+import { safetyPhase } from "../safety/phase.js";
+import { stopping } from "../safety/hold.js";
+import { settleFix } from "../safety/recheck.js";
+import { isSafetyPhase } from "../safety/types.js";
 import { reportText } from "./report.js";
 import { topUpFor, type Phase } from "./types.js";
 
@@ -51,6 +56,9 @@ const PHASES: Record<Exclude<Phase, "done">, (r: Run) => Promise<void>> = {
   prepare, new_project: newProjectPhase, baseline, merge: mergePhase, locate: locatePhase, plan: planPhase, split: splitPhase, team: teamPhase, work: workPhase, verify: verifyPhase,
   design: designPhase, screens: screensPhase, commit: commitPhase, pr: prPhase, report: reportPhase,
 };
+
+/** What runs a phase. A phase this server does not know (a newer one made the job) is an error: the job fails, and is never taken for ordinary work. */
+const run = (p: string): ((r: Run) => Promise<void>) => (isSafetyPhase(p) ? safetyPhase : PHASES[p as Exclude<Phase, "done">]);
 
 const isBudget = (e: unknown): boolean => e instanceof BudgetStop || e instanceof BudgetExceeded || (e as { code?: unknown } | null)?.code === "budget_exceeded";
 
@@ -63,7 +71,7 @@ export async function runLoop(env: LoopEnv): Promise<LoopEnd> {
       const phase = r.state.phase;
       if (phase === "done") break;
       r.progress({ t: "phase", phase, at: r.now() });
-      await PHASES[phase](r);
+      await run(phase)(r);
       // A phase that got to its end is progress: the run of failures the backoff counts is over.
       if (r.state.errors) r.state.errors = undefined;
     }
@@ -93,6 +101,7 @@ async function endedWith(r: Run, err: unknown): Promise<{ end: LoopEnd; waitingO
     return { end: "parked", waitingOn: "team", waitMs: err.ms };
   }
   if (err instanceof Park) {
+    await safely(r);
     await park(r, err);
     return { end: "parked", waitingOn: err.waitingOn };
   }
@@ -107,6 +116,7 @@ async function endedWith(r: Run, err: unknown): Promise<{ end: LoopEnd; waitingO
   // Something nobody planned for. The driver backs off and tries again, and fails the job on the third time with a report (orchestrator.ts errored): all of it starts
   // from the checkpoint, so what this run holds in memory and has not saved (an edit staged by a call that then threw) is saved now, before the error goes up.
   await keepWhatIsStaged(r);
+  await safely(r);
   throw err;
 }
 
@@ -158,7 +168,7 @@ export async function advanceLoop(env: LoopEnv, o: { turns?: number } = {}): Pro
     if (env.signal.aborted) return { next: "end", why: "stopped" };
     if (r.state.phase !== "done") {
       r.progress({ t: "phase", phase: r.state.phase, at: r.now() });
-      await PHASES[r.state.phase](r);
+      await run(r.state.phase)(r);
       if (r.state.errors) {
         r.state.errors = undefined;
         await r.save();
@@ -185,6 +195,14 @@ export async function advanceLoop(env: LoopEnv, o: { turns?: number } = {}): Pro
 }
 
 // ------------------------------------------------------------ the ways out
+
+/** On the branch of a fix of /safety the pull request is a draft while nobody works, whoever marked it ready (code/safety/hold.ts). Best effort: a job that stops, stops. */
+async function safely(r: Run): Promise<boolean> {
+  try { return await stopping(r); } catch (err) {
+    if (err instanceof LostClaim) throw err;
+    return false;
+  }
+}
 
 /** The job waits for the person; the claim is let go; they are told. */
 async function park(r: Run, p: Park): Promise<void> {
@@ -213,12 +231,15 @@ async function over(r: Run, why: string): Promise<void> {
 /** The job stops for a reason, with a report that says what was and was not done. */
 async function failed(r: Run, why: string): Promise<void> {
   const s = r.state;
+  const onFix = await safely(r);
   const money = await r.money();
-  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "failed", why });
+  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "failed", why, ...(onFix ? { onFix } : {}) });
   s.report = { at: r.now(), outcome: "failed", text, ...(s.pr ? { prUrl: s.pr.url } : {}), costPaise: money.spent };
   s.waiting = undefined;
   s.phase = "done";
   await r.save({ notes: why.slice(0, 200) });
+  // What a fix of /safety had not come to is open again, so nothing on its page stays "being fixed". Best effort: the page puts it right when it is next read (code/safety/view.ts).
+  if (s.safety?.kind === "fix") await settleFix(r).catch((err) => { if (err instanceof LostClaim) throw err; });
   await r.closeSession("job_end");
   await r.deps.jobs.finishJob(r.jobId, { ok: false, reason: why });
   await over(r, "failed");
@@ -254,12 +275,13 @@ async function budgetStop(r: Run, needPaise: number): Promise<void> {
       } else throw err;
     }
   }
+  const onFix = await safely(r);
   const money = await r.money();
   const short = budgetShortfall(money, needPaise, await usageSpanWords(r.userId));
   // The top-up on offer covers what is short, not only half of what was spent: a job that stopped at 1% spent needs the step's price, not a rule of thumb.
   const top = Math.max(topUpFor(money.spent), short.kind === "short" ? Math.ceil((short.needPaise - short.leftPaise) / 100) * 100 : 0);
   const why = `${short.words} ${outcome}`.trim();
-  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "budget", why, continueWithPaise: top });
+  const text = reportText({ state: s, spentPaise: money.spent, budgetPaise: money.budget, outcome: "budget", why, continueWithPaise: top, ...(onFix ? { onFix } : {}) });
   s.report = { at: r.now(), outcome: "budget", text, ...(s.pr ? { prUrl: s.pr.url } : {}), costPaise: money.spent, continueWithPaise: top };
   s.waiting = { kind: "budget", needPaise, at: r.now() };
   await park(r, new Park("budget", `${short.ask} Keep going?`));

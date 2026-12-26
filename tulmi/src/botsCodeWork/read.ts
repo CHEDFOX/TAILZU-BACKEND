@@ -73,6 +73,8 @@ export interface JobRead {
   job: JobRow;
   steps: StepRow[];
   agent?: AgentView;
+  /** The job is a safety check's, or a fix of what one found (code/safety). */
+  safety?: { run: string; kind: string };
 }
 
 /** GET /v1/code/jobs/:id/log → entries (code/work/worklogStore.ts WorkEntry). */

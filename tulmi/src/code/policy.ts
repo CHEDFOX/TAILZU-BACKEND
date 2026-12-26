@@ -91,7 +91,8 @@ import { createHash } from "node:crypto";
 import { ConnectorError } from "../connectors/state.js";
 import type { Approval, ApprovalBook } from "./approvals.js";
 import { FILE_MAX_BYTES, LARGE_FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "./github.js";
-import { gitleaksKinds } from "./secrets/gitleaks.js";
+import { gitleaksKinds, gitleaksPlaces, placer, KEY_BLOCK_RULE, type PlaceOptions, type SecretPlace } from "./secrets/gitleaks.js";
+import { keyBlocks } from "./secrets/keyBlocks.js";
 import { SHADOW_PREFIX, isExactShadowSet, isReservedPath, isShadowBranch } from "./shadow.js";
 import type { CodeGrant, CodeProject, CodeStore, NewCodeGrant } from "./store.js";
 
@@ -382,6 +383,42 @@ export function scanForSecrets(files: readonly CommitFile[], opts: { gitleaks?: 
     if (kinds.size) hits.push({ path: f.path, kinds: [...kinds] });
   }
   return hits;
+}
+
+/**
+ * WHERE THE SECRETS ARE, for /safety: every place scanForSecrets' rules find one at (the fixed patterns, the named long values, Gitleaks' rules), with
+ * no size limit and every match, not only the first. Lines and columns, never the value. scanForSecrets decides what a commit may hold and stays as it
+ * is; code/safety/sweep/secrets.ts adds the rules that only a check of a whole project needs.
+ */
+export function secretPlaces(path: string, text: string, o: PlaceOptions = {}): SecretPlace[] {
+  const place = placer(text, o.key);
+  const out: SecretPlace[] = [];
+  const seen = new Set<string>();
+  const add = (p: SecretPlace): void => {
+    const k = `${p.line}|${p.from}|${p.lineTo}|${p.to}`;
+    if (!seen.has(k)) { seen.add(k); out.push(p); }
+  };
+  for (const b of keyBlocks(text)) add(place(KEY_BLOCK_RULE, "a private key", b.from, b.to));
+  for (const { kind, re } of FIXED) {
+    if (kind === "a private key") continue;
+    const id = kind.replace(/^an? /, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    for (const m of text.matchAll(new RegExp(re.source, `${re.flags}g`))) add(place(id, kind, m.index, m.index + m[0].length));
+  }
+  for (const p of gitleaksPlaces(path, text, o)) add(p);
+  for (const m of text.matchAll(GENERIC)) {
+    if (m[1] && looksRandom(m[1])) add(place("named-value", "a secret value", m.index + m[0].length - m[1].length, m.index + m[0].length));
+  }
+  if (isEnvFile(path)) {
+    let any = false;
+    for (const m of text.matchAll(/^[ \t]*(?:export[ \t]+)?[A-Za-z_][\w.-]*[ \t]*=[ \t]*(["']?)([^\s"'#][^\n]*)/gm)) {
+      const value = m[2]!.replace(/\s+$/, "");
+      const from = m.index + m[0].length - m[2]!.length;
+      any = true;
+      add(place("env-file", "an .env file", from, from + (m[1] && value.endsWith(m[1]) ? value.length - 1 : value.length)));
+    }
+    if (!any) add(place("env-file", "an .env file", 0, 0));
+  }
+  return out.sort((a, b) => a.line - b.line || a.from - b.from);
 }
 
 /** Whether a repo path is under `.github/workflows` (a path that was already checked, or not: case doesn't matter). */

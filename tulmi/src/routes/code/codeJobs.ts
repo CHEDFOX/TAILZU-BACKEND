@@ -14,10 +14,15 @@
  *                                             CODE_JOB_DEFAULT_BUDGET_PAISE (3,000 paise); a budgetPaise of 0 sent on purpose means no model calls.
  *                                             On a server that has the agent loop the job is the agent's to drive from here (it is queued for the
  *                                             orchestrator, which picks it up at once)
+ *                                             A safety check sends { safetyRun, safetyV } too (src/routes/bots/botsCodeSafety.ts, docs/code-safety.md): the job is then
+ *                                             that check's, or the fixing of what it found, and mode, planFirst, team and projects are not read. 409 safety_state for
+ *                                             a check that is not waiting for a job, or that has changed since,
+ *                                             404 safety_off while safety checks are off for this person
  *   GET    /v1/code/jobs                   -> { jobs }  newest first
  *   GET    /v1/code/jobs/:id               -> { job, steps, agent? }  the steps with where they ran, how they ended and the last 8 KB they printed;
  *                                             `agent` (agent jobs only) is where the agent is: the phase, what it waits for, the plan, what is
- *                                             staged, the pull request, the checks, the findings and the final report
+ *                                             staged, the pull request, the checks, the findings and the final report; `safety` ({ run, kind }, a safety check's
+ *                                             job only) is the check it belongs to
  *   POST   /v1/code/jobs/:id/cancel        -> { job }  nothing more is dispatched; a late result from the step that was out is refused
  *   POST   /v1/code/jobs/:id/compute-ok { maxPaise? }
  *                                          -> { job }  yes to paid compute for this job, after a compute_ask (409 not_waiting otherwise,
@@ -42,6 +47,7 @@
  *                                             after it: a NEW commit returns the files to that step, through the policy (history is never rewritten) and
  *                                             the job ends; or { kind: "needs_approval", approvalId, action, summary, faceId, expiresAt }: say yes by sending
  *                                             the same call with that approvalId. 404 not_found for a step with no point, 409 job_over
+ *                                             A safety check's job, and the fixing of what it found, is refused with 409 cannot_rewind
  *   GET    /v1/code/jobs/:id/checkpoints   -> { checkpoints: [{ step, at, note, files }] }  the points a rewind can go to, oldest first
  *   GET    /v1/code/projects/:id/settings  -> { settings: { mode, planFirst } }  how the project's jobs are worked: "guided" (locate, plan, work) or
  *   PUT    /v1/code/projects/:id/settings { mode?, planFirst? }  "freeform" (the model decides the order of explore, change and run); planFirst: every
@@ -163,6 +169,12 @@ function withShotLinks<V extends { report?: { shots?: ScreenShot[] } }>(view: V,
   return { ...view, report: { ...view.report, shots: shots.map((x) => ({ ...x, url: `${origin}${signJobShotPath({ secret, userId, jobId, shotId: x.id })}` })) } };
 }
 import { stateOf } from "../../code/agent/types.js";
+import { ConnectorError } from "../../connectors/state.js";
+import { beforeCommit, leftByStop } from "../../code/safety/hold.js";
+import { safetyOn } from "../../code/safety/on.js";
+import { SafetyNotWaiting, seedFor } from "../../code/safety/seed.js";
+import { safetyStore } from "../../code/safety/store.js";
+import { SAYS } from "../../code/safety/words.js";
 import type { Code } from "../../code/index.js";
 import type { PrCare } from "../../code/prcare/engine.js";
 import type { CareRow } from "../../code/prcare/types.js";
@@ -223,6 +235,15 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     return { jobs, user };
   };
 
+  /** On the branch of a fix of /safety, a job that is stopped leaves a draft (code/safety/hold.ts). The job is stopped already, so nothing that goes wrong here is an answer to Stop. */
+  const projects = code?.github ? { store: code.store, github: code.github, approvals: code.approvals, oauth: code.oauthWanted ? code.oauth : null } : null;
+  const stopped = async (userId: string, jobId: string): Promise<void> => {
+    if (!projects || !jobs) return;
+    try {
+      await leftByStop(projects, safetyStore(), await jobs.job(userId, jobId));
+    } catch (err) { app.log.warn({ error: (err as Error)?.name }, "code jobs: a pull request could not be looked at after Stop"); }
+  };
+
   // Leases that ran out and jobs waiting for a place, every 15 seconds once the server is ready, like the stuck-task sweeper.
   const tickEvery = deps.tickEveryMs === undefined ? TICK_MS : deps.tickEveryMs;
   if (jobs && tickEvery !== null) {
@@ -267,6 +288,38 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (b.team !== undefined && b.team !== "auto" && b.team !== "on" && b.team !== "off") {
       return reply.code(400).send({ code: "bad_request", message: 'team is "auto", "on" or "off".' });
     }
+    if (b.safetyRun !== undefined && (typeof b.safetyRun !== "string" || !UUID.test(b.safetyRun))) {
+      return reply.code(400).send({ code: "bad_request", message: "safetyRun is the id of a safety check." });
+    }
+    if (b.safetyV !== undefined && !(Number.isInteger(b.safetyV) && (b.safetyV as number) >= 0)) {
+      return reply.code(400).send({ code: "bad_request", message: "safetyV is a whole number." });
+    }
+    if (b.safetyRun !== undefined) {
+      // The same switch as the check's own page asks (routes/bots/botsCodeSafety.ts): a run made while it was on starts nothing once it is off.
+      if (!safetyOn(s.user.id)) return reply.code(404).send({ code: "safety_off", message: SAYS.safety_off });
+      const { agent } = deps;
+      if (!agent) return agentOff(reply);
+      try {
+        // The version is part of the body, so starting the same check again after a quick failure is a new job, and not the old one handed back.
+        return await guarded(deps.guard, req, reply, s.user, "job", async () => {
+          const seed = await seedFor({
+            store: safetyStore(), userId: s.user.id, projectId, branch, runId: b.safetyRun as string, v: (b.safetyV as number | undefined) ?? 0, now: Date.now(),
+          });
+          const job = await s.jobs.createJob(s.user.id, projectId, branch, seed.task, b.budgetPaise as number | undefined, { readOnly: seed.readOnly, agentState: seed.state as unknown as Record<string, unknown> });
+          try {
+            await seed.linked(job.id);
+          } catch (err) {
+            await s.jobs.cancelJob(job.id).catch(() => undefined);
+            throw err;
+          }
+          const made = await agent.enqueue(job.id);
+          return { status: 200, body: { job: stripAgent(made ?? job) } };
+        });
+      } catch (err) {
+        if (err instanceof SafetyNotWaiting) return reply.code(409).send({ code: "safety_state", message: err.message });
+        return fail(reply, err);
+      }
+    }
     try {
       // The other projects of a goal that spans several are the person's own, checked before anything is made.
       const projects = deps.agent ? await deps.agent.teamProjects(s.user.id, projectId, b.projects) : [];
@@ -300,7 +353,10 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     try {
       const { job, steps } = await s.jobs.jobWithSteps(s.user.id, req.params.id);
       const state = stateOf(job.checkpoint);
-      return reply.send({ job: stripAgent(job), steps, ...(state ? { agent: withShotLinks(viewOfState(state), s.user.id, job.id) } : {}) });
+      return reply.send({
+        job: stripAgent(job), steps, ...(state ? { agent: withShotLinks(viewOfState(state), s.user.id, job.id) } : {}),
+        ...(state?.safety ? { safety: { run: state.safety.runId, kind: state.safety.kind } } : {}),
+      });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -309,7 +365,9 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (!s) return reply;
     try {
       const job = await s.jobs.job(s.user.id, req.params.id);
-      return reply.send({ job: stripAgent(await s.jobs.cancelJob(job.id)) });
+      const ended = stripAgent(await s.jobs.cancelJob(job.id));
+      await stopped(s.user.id, job.id);
+      return reply.send({ job: ended });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -361,7 +419,9 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (!s) return reply;
     if (!deps.agent) return agentOff(reply);
     try {
-      return reply.send({ job: await deps.agent.stopJob(s.user.id, req.params.id) });
+      const ended = await deps.agent.stopJob(s.user.id, req.params.id);
+      await stopped(s.user.id, ended.id);
+      return reply.send({ job: ended });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -372,6 +432,15 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     try {
       const id = req.query.approvalId ?? bodyOf(req.body).approvalId;
       if (id !== undefined && (typeof id !== "string" || !id || id.length > 200)) return reply.code(400).send({ code: "bad_request", message: "approvalId is the id the question gave." });
+      // A check reads one commit and stages nothing, so there is no step of it to go back to; and the ordinary work a rewound job goes on with is not what it was made for.
+      const job = await s.jobs.job(s.user.id, req.params.id);
+      const state = stateOf(job.checkpoint);
+      const kind = state?.safety?.kind;
+      if (kind === "audit") throw new ConnectorError("cannot_rewind", "A safety check changes nothing, so there is nothing to rewind.");
+      // Half of it taken back would leave a list that calls closed what is open again.
+      if (kind) throw new ConnectorError("cannot_rewind", "This fix can't be taken back step by step. Close its pull request, and nothing it changed goes in.");
+      // After its commit a rewind is a new commit, and the branch may be one that holds a fix.
+      if (projects && state?.commits.length) await beforeCommit(projects, safetyStore(), { userId: s.user.id, projectId: job.projectId, branch: job.branch, now: Date.now() });
       return reply.send(await deps.agent.rewind(s.user.id, req.params.id, bodyOf(req.body).toStep, id as string | undefined));
     } catch (err) { return fail(reply, err); }
   });

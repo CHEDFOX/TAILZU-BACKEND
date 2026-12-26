@@ -157,6 +157,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       // Talking about code, a project's settings and PR care (migration 0034): the conversations' short summaries, how a person likes a job worked, and the pull requests
       // Tailzu looks after. A job's rewind points go with the job (code_job_checkpoints cascades from code_jobs).
       ["code_chat_threads", null], ["code_project_settings", null], ["code_pr_care", null],
+      // Safety checks of their projects (migration 0146): the runs, and with each its files and findings (both cascade from code_safety_runs).
+      ["code_safety_runs", null],
       // The bots platform (migration 0038): their bots, the API keys (only hashes), saved commands, and what their bots remember of them.
       ["bots", null], ["bot_keys", null], ["bot_commands", null], ["bot_facts", null], ["bot_threads", null],
       // A made bot's own rows (migration 0121): its inventory, its expenses. They cascade from the bot too.

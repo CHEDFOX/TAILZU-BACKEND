@@ -36,6 +36,9 @@ import type { JobRouter } from "../jobs/router.js";
 import type { JobStore } from "../jobs/store.js";
 import { isEnded, type CodeJob, type Notify, type NotifyData, type NotifyKind } from "../jobs/types.js";
 import { assertAccess, ownProject, repoRef, type ProjectDeps } from "../projects.js";
+import { runOn } from "../safety/branch.js";
+import { quietly } from "../safety/quiet.js";
+import { safetyStore } from "../safety/store.js";
 import type { CodeProject } from "../store.js";
 import { WorkLog, worklogStore, type Located, type WorklogStore } from "../work/index.js";
 import { cut, oneLine, type CallFn, type ModelCtx } from "../work/model.js";
@@ -75,7 +78,11 @@ export interface CareDeps {
 }
 
 /** One pull request, as it is being worked on: its row, its project, the repo, and the pull request as GitHub has it now. */
-interface Ctx { row: CareRow; project: CodeProject; repo: RepoRef; pull: PullInfo }
+interface Ctx {
+  row: CareRow; project: CodeProject; repo: RepoRef; pull: PullInfo;
+  /** Its branch holds a fix of /safety: what is written here says nothing about what was wrong (code/safety/quiet.ts). */
+  onFix: boolean;
+}
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -130,6 +137,20 @@ function worthLooking(event: string, p: Record<string, unknown>): boolean {
   if (event === "status") return str(p.state) !== "pending";
   return false;
 }
+
+/** Under a comment, for an answer that would say what was wrong. */
+const NO_MORE = "The details of this change are in X0 Bot.";
+/** What the status comment is written from, without a sentence that would say it. */
+const quietRow = (row: CareRow): CareRow => {
+  const s = row.state;
+  return {
+    ...row, state: {
+      ...s, notes: s.notes.filter((n) => quietly(n.text, "") !== ""),
+      ...(s.ci ? { ci: { ...s.ci, note: quietly(s.ci.note, "") } } : {}), ...(s.conflict ? { conflict: { ...s.conflict, note: quietly(s.conflict.note, NO_MORE) } } : {}),
+      ...(s.waiting ? { waiting: { ...s.waiting, text: quietly(s.waiting.text, "A question is waiting for you in X0 Bot.") } } : {}),
+    },
+  };
+};
 
 export class PrCare {
   private readonly store: CareStore;
@@ -317,8 +338,10 @@ export class PrCare {
     try { await assertAccess(this.d.projects, row.userId, project); } catch (err) { this.warn(err, "access"); return null; }
     const repo = { ...repoRef(this.d.projects, row.userId, project) };
     const pull = await this.d.projects.github.getPull(repo, row.prNumber);
-    return { row, project, repo, pull };
+    return { row, project, repo, pull, onFix: await this.holdsFix(row) };
   }
+
+  private async holdsFix(row: CareRow): Promise<boolean> { return (await runOn(safetyStore(), row.projectId, row.branch)) !== null; }
 
   private async process(projectId: string, prNumber: number, event: string, action: string): Promise<void> {
     let row = await this.store.get(projectId, prNumber);
@@ -384,7 +407,7 @@ export class PrCare {
     row.state.handled = row.state.handled.slice(-HANDLED_KEEP);
     row.state.jobs = row.state.jobs.slice(-JOBS_KEEP);
     try {
-      const w = await writeStatus(this.d.projects.github, c.repo, row, this.now());
+      const w = await writeStatus(this.d.projects.github, c.repo, c.onFix ? quietRow(row) : row, this.now());
       row.statusCommentId = w.id;
       row.state.statusHash = w.hash;
     } catch (err) { this.warn(err, "the status comment"); }
@@ -393,7 +416,7 @@ export class PrCare {
 
   private async writeStatusOf(row: CareRow, project: CodeProject): Promise<void> {
     const repo = repoRef(this.d.projects, row.userId, project);
-    const w = await writeStatus(this.d.projects.github, repo, row, this.now());
+    const w = await writeStatus(this.d.projects.github, repo, (await this.holdsFix(row)) ? quietRow(row) : row, this.now());
     row.statusCommentId = w.id;
   }
 
@@ -511,6 +534,7 @@ export class PrCare {
   /** A reply under a reviewer's comment: in its thread, or, for a comment in the conversation, a comment that names them. Never throws. */
   private async replyUnder(c: Ctx, t: { threadId: string | null; commentId: number; author: string }, text: string): Promise<void> {
     const g = this.d.projects.github;
+    if (c.onFix) text = quietly(text, NO_MORE);
     try {
       if (t.threadId) await g.replyToReviewComment(c.repo, c.row.prNumber, t.commentId, text);
       else await g.createIssueComment(c.repo, c.row.prNumber, `@${t.author} ${text}`);
@@ -612,12 +636,14 @@ export class PrCare {
   // ------------------------------------------------------------------ reviews
 
   /** What the job that made this pull request wrote down, for answering a question about why: its decisions and steps, in order. */
-  private async workLogOf(row: CareRow): Promise<string> {
+  private async workLogOf(row: CareRow, onFix: boolean): Promise<string> {
+    // The answer is public, and what a fix of /safety wrote down says what was wrong. Whatever else was done on its branch may say it too.
+    if (onFix) return "";
     try {
       for (const j of await this.d.jobStore.listJobs(row.userId, 60)) {
         if (j.projectId !== row.projectId || j.branch !== row.branch) continue;
         const st = stateOf(j.checkpoint);
-        if (st?.care || st?.pr?.number !== row.prNumber) continue;
+        if (st?.care || st?.safety || st?.pr?.number !== row.prNumber) continue;
         const log = new WorkLog(j.id, { store: this.d.worklog ?? worklogStore() });
         const entries = await log.entries({ kinds: ["step", "decision", "finding", "edit", "question"] });
         return entries.map((e) => `[${e.kind}] ${e.text}${e.files?.length ? ` (${e.files.slice(0, 3).join(", ")})` : ""}`).join("\n");
@@ -669,7 +695,7 @@ export class PrCare {
       // Only somebody who may write to the repo can ask Tailzu for a change.
       const perm = await g.permissionOf(repo, cand.author);
       if (perm !== "write" && perm !== "admin") { handled.add(cand.id); continue; }
-      workLog ??= await this.workLogOf(row);
+      workLog ??= await this.workLogOf(row, c.onFix);
       const code = cand.path ? await this.codeAround(c, cand.path, cand.line) : undefined;
       const verdict = await readComment(this.modelCtx(row.userId), {
         title: pull.title, author: cand.author, body: cand.body, ...(cand.path ? { path: cand.path } : {}), ...(cand.line ? { line: cand.line } : {}), ...(code ? { code } : {}), workLog,

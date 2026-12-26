@@ -80,6 +80,7 @@ import { isWorkerRuntime } from "../config.js";
 import { ConnectorError } from "../connectors/state.js";
 import { normalizePem, toPkcs8Pem } from "./appKey.js";
 import { AppAccess, DEFAULT_BOT, withCoAuthor, type BotIdentity, type GitAccess, type Person } from "./access.js";
+import { isBinaryPath } from "./project/lang.js";
 import { SHADOW_PREFIX } from "./shadow.js";
 
 export const GITHUB_API = "https://api.github.com";
@@ -457,6 +458,11 @@ export function githubError(status: number, json: any, what: string): ConnectorE
 const refName = (branch: string): string => {
   if (!validBranchName(branch)) throw new ConnectorError("bad_branch", "That isn't a branch name I can use.");
   return branch;
+};
+/** The requests GitHub says are left in this token's hour (X-RateLimit-Remaining), or null when it doesn't say. */
+const rateLeft = (h: Headers): number | null => {
+  const said = h.get("x-ratelimit-remaining");
+  return said !== null && Number.isFinite(Number(said)) ? Number(said) : null;
 };
 const encodePath = (p: string): string => p.split("/").map(encodeURIComponent).join("/");
 
@@ -1380,6 +1386,16 @@ export class GithubApp {
     }
   }
 
+  /** Makes a pull request that is ready a draft again, so that nobody merges it by mistake (GraphQL's convertPullRequestToDraft). */
+  async backToDraft(repo: RepoRef, pull: PullInfo): Promise<void> {
+    const data = await this.graphql(
+      repo, "mutation($id: ID!) { convertPullRequestToDraft(input: { pullRequestId: $id }) { pullRequest { isDraft } } }", { id: pull.nodeId },
+    );
+    if (data?.convertPullRequestToDraft?.pullRequest?.isDraft !== true) {
+      throw new ConnectorError("rejected", "GitHub didn't make the pull request a draft again.");
+    }
+  }
+
   /** Closes a pull request without merging it. */
   async closePull(repo: RepoRef, number: number): Promise<void> {
     const r = await this.rsend(repo, "PATCH", `${this.path(repo)}/pulls/${number}`, { state: "closed" });
@@ -1572,10 +1588,25 @@ export class GithubApp {
    * what counts as a binary file is the caller's to decide.
    */
   async blobBytes(repo: RepoRef, sha: string): Promise<Buffer> {
+    return (await this.blobRead(repo, sha)).bytes;
+  }
+
+  /** `blobBytes`, with how many requests GitHub says are left in this token's hour, for a caller that reads many and has to know when to stop. */
+  async blobRead(repo: RepoRef, sha: string): Promise<{ bytes: Buffer; rateRemaining: number | null }> {
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new ConnectorError("bad_request", "That isn't a file id.");
     const r = await this.rsend(repo, "GET", `${this.path(repo)}/git/blobs/${sha}`);
     if (r.status !== 200 || typeof r.json?.content !== "string" || r.json.encoding !== "base64") throw githubError(r.status, r.json, "that file");
-    return Buffer.from(r.json.content, "base64");
+    return { bytes: Buffer.from(r.json.content, "base64"), rateRemaining: rateLeft(r.headers) };
+  }
+
+  /** Whether the repo is private now (GET /repos/{full name}, asked each time and never kept). Null: GitHub did not say, and the caller takes it as public. */
+  async privateNow(repo: RepoRef): Promise<boolean | null> {
+    try {
+      const r = await this.rsend(repo, "GET", this.path(repo));
+      return r.status === 200 && typeof r.json?.private === "boolean" ? r.json.private : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -1601,10 +1632,10 @@ export class GithubApp {
     return res;
   }
 
-  /** The newest commits on a branch, newest first: sha, first line of the message, when. `perPage` is GitHub's, 100 at most. */
-  async recentCommits(repo: RepoRef, branch: string, perPage = 100): Promise<Array<{ sha: string; message: string; at: number; body: string }>> {
+  /** The newest commits on a branch, newest first: sha, first line of the message, when. `perPage` is GitHub's, 100 at most; `page` counts from 1. */
+  async recentCommits(repo: RepoRef, branch: string, perPage = 100, page = 1): Promise<Array<{ sha: string; message: string; at: number; body: string }>> {
     const n = Math.min(Math.max(Math.trunc(perPage) || 1, 1), 100);
-    const r = await this.rsend(repo, "GET", `${this.path(repo)}/commits?sha=${encodeURIComponent(refName(branch))}&per_page=${n}`);
+    const r = await this.rsend(repo, "GET", `${this.path(repo)}/commits?sha=${encodeURIComponent(refName(branch))}&per_page=${n}${page > 1 ? `&page=${Math.trunc(page)}` : ""}`);
     if (r.status !== 200 || !Array.isArray(r.json)) throw githubError(r.status, r.json, "the branch's history");
     return r.json
       .filter((c: any) => c && typeof c.sha === "string")
@@ -1625,13 +1656,27 @@ export class GithubApp {
     if (!/^[0-9a-f]{40}$/.test(sha)) throw new ConnectorError("bad_request", "That isn't a commit.");
     const r = await this.rsend(repo, "GET", `${this.path(repo)}/commits/${sha}`);
     if (r.status !== 200) throw githubError(r.status, r.json, "that commit");
-    const left = Number(r.headers.get("x-ratelimit-remaining"));
     const all: any[] = Array.isArray(r.json?.files) ? r.json.files : [];
     return {
       files: all.filter((f) => f && typeof f.filename === "string").map((f) => f.filename as string),
       truncated: all.length >= DIFF_FILES_MAX,
-      rateRemaining: r.headers.get("x-ratelimit-remaining") !== null && Number.isFinite(left) ? left : null,
+      rateRemaining: rateLeft(r.headers),
     };
+  }
+
+  /**
+   * One commit's text patches, as GitHub gives them: lines that start with "+" and "-", under "@@" headers. A file GitHub sent no patch for is counted in
+   * `cut`: it changed and is too big, or it isn't text. A picture, a font or a film is not counted (there are no words in one to miss), nor is a file that
+   * only moved. A commit of 300 files or more, GitHub's limit, counts one for what was left out. `message` is the commit's own, whole.
+   */
+  async commitPatches(repo: RepoRef, sha: string): Promise<{ message: string; files: Array<{ path: string; patch: string }>; cut: number; rateRemaining: number | null }> {
+    if (!/^[0-9a-f]{40}$/.test(sha)) throw new ConnectorError("bad_request", "That isn't a commit.");
+    const r = await this.rsend(repo, "GET", `${this.path(repo)}/commits/${sha}`);
+    if (r.status !== 200) throw githubError(r.status, r.json, "that commit");
+    const all: any[] = (Array.isArray(r.json?.files) ? r.json.files : []).filter((f: any) => f && typeof f.filename === "string");
+    const files = all.filter((f) => typeof f.patch === "string").map((f) => ({ path: f.filename as string, patch: f.patch as string }));
+    const cut = all.filter((f) => typeof f.patch !== "string" && !(f.status === "renamed" && !f.changes) && !isBinaryPath(f.filename)).length;
+    return { message: String(r.json?.commit?.message ?? ""), files, cut: cut + (all.length >= DIFF_FILES_MAX ? 1 : 0), rateRemaining: rateLeft(r.headers) };
   }
 
   /**

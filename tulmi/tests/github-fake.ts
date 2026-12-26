@@ -47,9 +47,15 @@
  * the token) and `POST .../actions/runs/:id/cancel` cancels one (Actions:
  * write); `finishRun` ends one the way a test says. A token can't ask for
  * Actions or Workflows beyond what the install was given, as before.
+ *
+ * For /safety (src/code/safety): a file's id is git's own hash of its bytes; a file can be had by it (`GET /git/blobs/{sha}`); the code of a commit is served
+ * where the redirect leads, as `git archive` makes it (export-ignore, export-subst, links, repos inside the repo: `addOdd`), or broken (`brokenArchive`);
+ * `/commits` has pages, one commit has its patches (none for bytes, or past `patchMax`), `callsLeft` counts down what GitHub says is left, and a repo can be
+ * made public by setting `private`.
  */
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { jwtVerify, importSPKI } from "jose";
+import { responseOf, tgz, type TarSpec } from "./project-fixtures.js";
 
 export interface FakeRepo {
   id: number;
@@ -73,6 +79,8 @@ interface RepoGit {
   /** Branch protection: branch -> what is refused. */
   protection: Map<string, { checks: boolean }>;
   pulls: FakePull[];
+  /** Paths that are not plain files: a link (its blob holds where it leads) or a repo inside the repo (its sha is a commit of another one). */
+  odd: Map<string, "link" | "submodule">;
 }
 
 export interface FakePull {
@@ -118,10 +126,18 @@ const sha = (s: string) => createHash("sha1").update(s).digest("hex");
 const BINARY_BLOB = "\u0000base64:";
 export const bytesOf = (stored: string | undefined): Buffer | null => (stored?.startsWith(BINARY_BLOB) ? Buffer.from(stored.slice(BINARY_BLOB.length), "base64") : null);
 
+/** A file's bytes, however the fake holds it. */
+const rawOf = (stored: string): Buffer => bytesOf(stored) ?? Buffer.from(stored);
+/** Git's own name for a file: what a reader compares the bytes it got with. */
+const blobSha = (stored: string): string => { const b = rawOf(stored); return createHash("sha1").update(`blob ${b.length}\0`).update(b).digest("hex"); };
+
 export interface AppKeys { privateKeyPem: string; publicKeyPem: string }
 
 /** Where a job's log is fetched from after GitHub's redirect: another host, reached with no token. */
 const LOGS_HOST = "logs.actions.test";
+
+/** Where the code of a repo is downloaded from after GitHub's redirect, reached with no token either. */
+const CODE_HOST = "codeload.github.com";
 
 /** A fresh RSA key pair, the private half in GitHub's own format (PKCS#1). */
 export function appKeys(): AppKeys {
@@ -161,6 +177,12 @@ export class FakeGithub {
   refCollisions = 0;
   /** Every request to this host path-prefix answers this status (e.g. 500). */
   failWith: { prefix: string; status: number } | null = null;
+  /** How many calls GitHub says are left, on the answers that say so (a file by its id, one commit). Null: it does not say. Each such call uses one up. */
+  callsLeft: number | null = null;
+  /** A change of a file longer than this comes with no patch, as on GitHub. */
+  patchMax = 100_000;
+  /** The code's download is not an archive. */
+  brokenArchive = false;
   /** Workflow runs by repo id, oldest first. */
   private runs = new Map<number, FakeRun[]>();
   /** Repos where no workflow run is ever made (Actions off, or the free minutes used up). */
@@ -202,12 +224,12 @@ export class FakeGithub {
       archived: o.archived ?? false, installationId,
     };
     this.repos.push(repo);
-    const g: RepoGit = { blobs: new Map(), trees: new Map(), commits: new Map(), refs: new Map(), tagObjects: new Map(), protection: new Map(), pulls: [] };
+    const g: RepoGit = { blobs: new Map(), trees: new Map(), commits: new Map(), refs: new Map(), tagObjects: new Map(), protection: new Map(), pulls: [], odd: new Map() };
     this.git.set(repo.id, g);
     if (o.empty) return repo;
     const tree = new Map<string, string>();
     for (const [path, text] of Object.entries(o.files ?? { "README.md": "# hello\n" })) {
-      const b = sha("blob:" + text);
+      const b = blobSha(text);
       g.blobs.set(b, text);
       tree.set(path, b);
     }
@@ -292,6 +314,10 @@ export class FakeGithub {
   commitCount(repo: FakeRepo): number { return this.git.get(repo.id)!.commits.size; }
   /** Someone else changes a pull request: `patch` is applied to it. */
   editPull(repo: FakeRepo, number: number, patch: Partial<FakePull>) { Object.assign(this.git.get(repo.id)!.pulls.find((x) => x.number === number)!, patch); }
+  /** GitHub won't make a ready pull request a draft again. */
+  refuseDraft = false;
+  /** Every pull request that is asked for as a draft is refused, as for a private repo on the free plan. */
+  noDrafts = false;
   /** A tool token's permissions, by the token. */
   tokenPermissions(token: string) { return this.tokens.get(token)?.permissions; }
   /** The files on a branch as {path: text}. */
@@ -300,12 +326,12 @@ export class FakeGithub {
     const c = g.commits.get(g.refs.get(`heads/${branch}`)!)!;
     return Object.fromEntries([...g.trees.get(c.tree)!].map(([p, b]) => [p, g.blobs.get(b)!]));
   }
-  /** Someone else pushes a commit to the branch. Returns its sha. */
-  push(repo: FakeRepo, branch: string, files: Record<string, string>, message = "someone else"): string {
+  /** Someone else pushes a commit to the branch; null takes a file away. Returns its sha. */
+  push(repo: FakeRepo, branch: string, files: Record<string, string | null>, message = "someone else"): string {
     const g = this.git.get(repo.id)!;
     const parent = g.refs.get(`heads/${branch}`)!;
     const tree = new Map(g.trees.get(g.commits.get(parent)!.tree)!);
-    for (const [p, text] of Object.entries(files)) { const b = sha("blob:" + text); g.blobs.set(b, text); tree.set(p, b); }
+    for (const [p, text] of Object.entries(files)) { if (text === null) { tree.delete(p); continue; } const b = blobSha(text); g.blobs.set(b, text); tree.set(p, b); }
     const t = this.treeSha(tree);
     g.trees.set(t, tree);
     const commit: Commit = { tree: t, parents: [parent], message };
@@ -313,6 +339,33 @@ export class FakeGithub {
     g.commits.set(c, commit);
     g.refs.set(`heads/${branch}`, c);
     return c;
+  }
+  /** Puts a link (`to`: where it leads) or a repo inside the repo (`to`: the commit of the other one) on the branch. Returns the new commit. */
+  addOdd(repo: FakeRepo, branch: string, path: string, kind: "link" | "submodule", to: string): string {
+    const g = this.git.get(repo.id)!;
+    const parent = g.refs.get(`heads/${branch}`)!;
+    const tree = this.flat(g, parent);
+    const id = kind === "link" ? blobSha(to) : to;
+    if (kind === "link") g.blobs.set(id, to);
+    g.odd.set(path, kind);
+    tree.set(path, id);
+    const c = this.addCommit(g, { tree: this.addTree(g, tree), parents: [parent], message: `add ${path}` });
+    g.refs.set(`heads/${branch}`, c);
+    return c;
+  }
+  /** A file made of bytes on the branch. Returns the new commit. */
+  pushBytes(repo: FakeRepo, branch: string, path: string, bytes: Uint8Array): string {
+    return this.push(repo, branch, { [path]: BINARY_BLOB + Buffer.from(bytes).toString("base64") });
+  }
+  /** What the tree of a commit says of each file: what a reader is handed. */
+  entriesOf(repo: FakeRepo, commit: string): Array<{ path: string; type: string; sha: string; size: number; mode: string }> {
+    const g = this.git.get(repo.id)!;
+    return [...this.flat(g, commit)].map(([path, b]) => this.entryOf(g, path, b));
+  }
+  private entryOf(g: RepoGit, path: string, b: string) {
+    const kind = g.odd.get(path);
+    if (kind === "submodule") return { path, mode: "160000", type: "commit", size: 0, sha: b };
+    return { path, mode: kind === "link" ? "120000" : "100644", type: "blob", size: rawOf(g.blobs.get(b)!).length, sha: b };
   }
   /** The workflow runs of a repo, oldest first. */
   runsOf(repo: FakeRepo): FakeRun[] { return this.runs.get(repo.id) ?? []; }
@@ -439,7 +492,7 @@ export class FakeGithub {
     }
     return { tree: out, conflict };
   }
-  private lines(g: RepoGit, blob: string | undefined): string[] { return blob === undefined ? [] : g.blobs.get(blob)!.split("\n").filter((l) => l !== ""); }
+  private lines(g: RepoGit, blob: string | undefined): string[] { return blob === undefined ? [] : (g.blobs.get(blob) ?? "").split("\n").filter((l) => l !== ""); }
   /** How a branch differs from where it left the default branch: files, with line counts. */
   private diffFiles(g: RepoGit, from: Map<string, string>, to: Map<string, string>) {
     const files: Array<{ filename: string; status: string; additions: number; deletions: number }> = [];
@@ -501,6 +554,7 @@ export class FakeGithub {
     if (this.failWith && url.pathname.startsWith(this.failWith.prefix)) return this.reply(this.failWith.status, { message: "boom" });
     try {
       if (url.hostname === LOGS_HOST) return this.log(call);
+      if (url.hostname === CODE_HOST) return this.code(call);
       return url.hostname === "github.com" ? await this.oauth(call) : await this.api(call);
     } catch (e) {
       if (e instanceof Response) return e;
@@ -514,6 +568,54 @@ export class FakeGithub {
     const text = m ? this.jobLogs.get(Number(m[1])) : undefined;
     if (c.headers["authorization"]) return new Response("the log address takes no token", { status: 400 });
     return text === undefined ? new Response("gone", { status: 404 }) : new Response(text, { status: 200, headers: { "content-type": "text/plain" } });
+  }
+
+  /**
+   * The code at a commit as a gzipped archive, made as `git archive` makes it: a file `.gitattributes` marks export-ignore is left out, one it marks
+   * export-subst has its `$Format:%H$` filled in, a link is a link, and a repo inside the repo is an empty folder.
+   */
+  private code(c: Call): Response {
+    if (c.headers["authorization"]) return new Response("the download address takes no token", { status: 400 });
+    const m = c.url.pathname.match(/^\/([^/]+\/[^/]+)\/legacy\.tar\.gz\/([0-9a-f]{40})$/);
+    const repo = m && this.repos.find((r) => r.fullName === m[1]);
+    const g = repo && this.git.get(repo.id);
+    if (!m || !g?.commits.has(m[2]!)) return new Response("gone", { status: 404 });
+    if (this.brokenArchive) return new Response("this is not an archive", { status: 200 });
+    const tree = this.flat(g, m[2]);
+    const rules = (g.blobs.get(tree.get(".gitattributes") ?? "") ?? "").split("\n").map((l) => l.trim().split(/\s+/)).filter((w) => w.length > 1);
+    const has = (path: string, what: string): boolean => rules.some(([glob, ...marks]) => marks.includes(what)
+      && new RegExp(`^${glob!.replace(/^\//, "").replace(/\/$/, "/**").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\u0001").replace(/\*/g, "[^/]*").replace(/\u0001/g, ".*")}$`).test(glob!.includes("/") ? path : path.split("/").pop()!));
+    const top = `${m[1]!.replace("/", "-")}-${m[2]!.slice(0, 7)}`;
+    const specs: TarSpec[] = [{ path: `${top}/`, type: "5" }];
+    for (const [path, b] of tree) {
+      const kind = g.odd.get(path);
+      if (has(path, "export-ignore")) continue;
+      if (kind === "submodule") { specs.push({ path: `${top}/${path}/`, type: "5", pax: true }); continue; }
+      if (kind === "link") { specs.push({ path: `${top}/${path}`, type: "2", pax: true }); continue; }
+      const raw = rawOf(g.blobs.get(b)!);
+      specs.push({ path: `${top}/${path}`, data: has(path, "export-subst") ? Buffer.from(raw.toString("latin1").replaceAll("$Format:%H$", m[2]!), "latin1") : raw, pax: true });
+    }
+    return responseOf(tgz(specs), 4096, { headers: { "content-type": "application/x-gzip" } });
+  }
+  /** The headers of an answer that says how many calls are left, when a test said how many there are. Each one uses one up. */
+  private rate(): Record<string, string> {
+    if (this.callsLeft === null) return {};
+    this.callsLeft = Math.max(0, this.callsLeft - 1);
+    return { "x-ratelimit-remaining": String(this.callsLeft) };
+  }
+  /** A file's change as GitHub words it: what both ends share is left out, but for one line before. */
+  private patchOf(g: RepoGit, a: string | undefined, b: string | undefined): string | undefined {
+    const [was, is] = [a, b].map((x) => (x === undefined ? "" : g.blobs.get(x) ?? ""));
+    if ([was, is].some((t) => t!.startsWith(BINARY_BLOB) || t!.includes("\0") || t!.length > this.patchMax)) return undefined;
+    const split = (t: string): string[] => (t === "" ? [] : t.replace(/\n$/, "").split("\n"));
+    const old = split(was!), now = split(is!);
+    let from = 0;
+    while (from < old.length && from < now.length && old[from] === now[from]) from++;
+    let end = 0;
+    while (end < old.length - from && end < now.length - from && old[old.length - 1 - end] === now[now.length - 1 - end]) end++;
+    const lead = from > 0 ? [` ${old[from - 1]}`] : [];
+    const gone = old.slice(from, old.length - end), come = now.slice(from, now.length - end);
+    return [`@@ -${from + 1 - lead.length},${gone.length + lead.length} +${from + 1 - lead.length},${come.length + lead.length} @@`, ...lead, ...gone.map((l) => `-${l}`), ...come.map((l) => `+${l}`)].join("\n");
   }
 
   private reply(status: number, json: unknown, headers: Record<string, string> = {}): Response {
@@ -787,7 +889,7 @@ export class FakeGithub {
       if (!tree) return this.reply(404, { message: "Not Found" });
       return this.reply(200, {
         sha: "x", truncated: false,
-        tree: [...tree].map(([path, b]) => ({ path, mode: "100644", type: "blob", size: Buffer.byteLength(git.blobs.get(b)!), sha: b })),
+        tree: [...tree].map(([path, b]) => this.entryOf(git, path, b)),
       });
     }
     if (c.method === "GET" && (r = wanted(/^\/contents\/(.+)$/))) {
@@ -810,9 +912,12 @@ export class FakeGithub {
       const commit = git.commits.get(r[1]!);
       return commit ? this.reply(200, { sha: r[1], tree: { sha: commit.tree }, parents: commit.parents.map((s) => ({ sha: s })) }) : this.reply(404, { message: "Not Found" });
     }
-    if (c.method === "GET" && (r = wanted(/^\/git\/blobs\/([0-9a-f]+)$/))) {
-      const text = git.blobs.get(r[1]!);
-      return text === undefined ? this.reply(404, { message: "Not Found" }) : this.reply(200, { sha: r[1], size: Buffer.byteLength(text), encoding: "base64", content: Buffer.from(text).toString("base64") });
+    if (c.method === "GET" && (r = wanted(/^\/git\/blobs\/([0-9a-f]{40})$/))) {
+      const held = git.blobs.get(r[1]!);
+      const rate = this.rate();
+      if (held === undefined) return this.reply(404, { message: "Not Found" }, rate);
+      const raw = rawOf(held);
+      return this.reply(200, { sha: r[1], size: raw.length, encoding: "base64", content: raw.toString("base64") }, rate);
     }
     if (c.method === "POST" && rest === "/git/blobs") {
       // Bytes, as base64. Kept as a marked string so a test can read them back (BINARY_BLOB).
@@ -821,7 +926,7 @@ export class FakeGithub {
       const bytes = Buffer.from(c.body.content, "base64");
       // Text too big to go in a tree is a blob too: it reads back as the text it is.
       const text = bytes.length > 1024 * 1024 && !bytes.includes(0) ? bytes.toString("utf8") : BINARY_BLOB + c.body.content;
-      const b = sha("blob:" + text);
+      const b = blobSha(text);
       git.blobs.set(b, text);
       return this.reply(201, { sha: b });
     }
@@ -839,7 +944,7 @@ export class FakeGithub {
           if (!git.blobs.has(e.sha)) return this.reply(422, { message: `GitRPC::BadObjectState: ${e.sha} is not a blob` });
           tree.set(e.path, e.sha);
         } else {
-          const b = sha("blob:" + e.content);
+          const b = blobSha(e.content);
           git.blobs.set(b, e.content);
           tree.set(e.path, b);
         }
@@ -915,6 +1020,7 @@ export class FakeGithub {
       if (git.refs.get(`heads/${head}`) === git.refs.get(`heads/${base}`)) {
         return this.reply(422, { message: "Validation Failed", errors: [{ resource: "PullRequest", code: "custom", message: `No commits between ${base} and ${head}` }] });
       }
+      if (draft === true && this.noDrafts) return this.reply(422, { message: "Draft pull requests are not supported in this repository.", documentation_url: "https://docs.github.com/rest/pulls/pulls#create-a-pull-request" });
       const number = git.pulls.length + 1;
       git.pulls.push({ number, head, base, title, body, draft: draft === true, state: "open", merged: false, headSha: git.refs.get(`heads/${head}`), reviewComments: [], issueComments: [] });
       return this.reply(201, { number, html_url: `https://github.com/${repo.fullName}/pull/${number}`, draft: draft === true });
@@ -933,9 +1039,26 @@ export class FakeGithub {
 
     // --- the first commit of an empty repo, and any later file through the contents API
     if (c.method === "GET" && rest === "/commits") {
-      const head = git.refs.get(`heads/${repo.defaultBranch}`);
-      if (git.commits.size === 0 || !head) return this.reply(409, { message: "Git Repository is empty." });
-      return this.reply(200, [{ sha: head, commit: { message: git.commits.get(head)!.message } }]);
+      if (git.commits.size === 0) return this.reply(409, { message: "Git Repository is empty." });
+      const from = c.url.searchParams.get("sha") ?? repo.defaultBranch;
+      const head = git.refs.get(`heads/${from}`) ?? (git.commits.has(from) ? from : undefined);
+      if (!head) return this.reply(404, { message: "Not Found" });
+      // Newest first: a commit was added to the map after its parents.
+      const reach = this.ancestors(git, head);
+      const all = [...git.commits.keys()].filter((s) => reach.has(s)).reverse();
+      const per = Number(c.url.searchParams.get("per_page") ?? 30), page = Number(c.url.searchParams.get("page") ?? 1);
+      return this.reply(200, all.slice((page - 1) * per, page * per).map((s) => ({ sha: s, commit: { message: git.commits.get(s)!.message } })));
+    }
+    if (c.method === "GET" && (r = wanted(/^\/commits\/([0-9a-f]{40})$/))) {
+      const commit = git.commits.get(r[1]!);
+      const rate = this.rate();
+      if (!commit) return this.reply(404, { message: "Not Found" }, rate);
+      const before = this.flat(git, commit.parents[0]), after = this.flat(git, r[1]);
+      const files = this.diffFiles(git, before, after).slice(0, 300).map((f) => {
+        const patch = git.odd.has(f.filename) ? undefined : this.patchOf(git, before.get(f.filename), after.get(f.filename));
+        return { ...f, changes: f.additions + f.deletions, ...(patch === undefined ? {} : { patch }) };
+      });
+      return this.reply(200, { sha: r[1], commit: { message: commit.message }, parents: commit.parents.map((s) => ({ sha: s })), files }, rate);
     }
     if (c.method === "PUT" && (r = wanted(/^\/contents\/(.+)$/))) {
       this.mustWrite(token, "contents");
@@ -943,7 +1066,7 @@ export class FakeGithub {
       const branch = String(c.body?.branch ?? repo.defaultBranch);
       if (typeof c.body?.message !== "string" || typeof c.body?.content !== "string") return this.reply(422, { message: "Invalid request." });
       const text = Buffer.from(c.body.content, "base64").toString("utf8");
-      const blob = sha("blob:" + text);
+      const blob = blobSha(text);
       git.blobs.set(blob, text);
       const parent = git.refs.get(`heads/${branch}`);
       const tree = this.flat(git, parent);
@@ -1146,6 +1269,13 @@ export class FakeGithub {
       if (pr.state !== "open") return this.reply(200, { data: null, errors: [{ message: "Pull request is not open" }] });
       pr.draft = false;
       return this.reply(200, { data: { markPullRequestReadyForReview: { pullRequest: { isDraft: false } } } });
+    }
+    if (/convertPullRequestToDraft/.test(query)) {
+      if (permissions.pull_requests !== "write") return this.reply(200, { data: null, errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] });
+      if (pr.state !== "open") return this.reply(200, { data: null, errors: [{ message: "Pull request is not open" }] });
+      if (this.refuseDraft) return this.reply(200, { data: null, errors: [{ message: "Drafts are not available here" }] });
+      pr.draft = true;
+      return this.reply(200, { data: { convertPullRequestToDraft: { pullRequest: { isDraft: true } } } });
     }
     if (/reviewThreads/.test(query)) {
       return this.reply(200, {

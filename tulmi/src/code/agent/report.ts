@@ -19,6 +19,9 @@
  */
 import { scopeLine } from "./scope.js";
 import { reviewLines } from "./review.js";
+import { LOOK_AT } from "../safety/hold.js";
+import { quietBody, quietCommit, quietTitle } from "../safety/quiet.js";
+import { DONT_MERGE, ON_A_FIX, READ_FIRST } from "../safety/words.js";
 import { redactText } from "../work/index.js";
 import { cut, oneLine } from "../work/model.js";
 import { ANSWER_MAX_CHARS, type AgentState, type CheckSummary } from "./types.js";
@@ -36,6 +39,7 @@ const list = (items: readonly string[], max = 15): string[] => items.slice(0, ma
 
 /** The first line of a commit: the project's own style when it has one (Conventional Commits), otherwise a plain sentence. */
 export function commitMessage(state: AgentState, o: { conventional?: boolean; jobId: string }): string {
+  if (state.safety) return quietCommit(state, o.jobId);
   const type = state.classification?.type;
   const first = (state.work.doneSummary ?? state.task).split(/[.\n]/)[0] ?? state.task;
   let title = safe(first, 90).replace(/^["'`]|["'`]$/g, "");
@@ -65,6 +69,7 @@ function checkLines(checks: readonly CheckSummary[]): string[] {
 // ------------------------------------------------------------------ the PR
 
 export function prTitle(state: AgentState): string {
+  if (state.safety) return quietTitle;
   const first = (state.work.doneSummary ?? state.task).split(/[.\n]/)[0] ?? state.task;
   const t = safe(first, 90);
   return cut(t.charAt(0).toUpperCase() + t.slice(1) || "X0 Bot change", 70);
@@ -74,6 +79,7 @@ export function prTitle(state: AgentState): string {
 export interface PrTeam { reason: string; table: string; review: readonly string[]; notes: readonly string[]; links: readonly string[] }
 
 export function prBody(state: AgentState, o: { worklog: string; jobId: string; spentPaise: number; design?: readonly string[]; team?: PrTeam }): string {
+  if (state.safety) return quietBody(state, o.jobId);
   const out: string[] = [];
   out.push("## What this does", "", safe(state.work.doneSummary ?? state.task, 1500), "");
   if (state.plan?.steps.length) {
@@ -129,15 +135,19 @@ export interface ReportInput {
   team?: readonly string[];
   /** Real screenshots of the change, or why there are none (screens.ts screensLines). */
   screens?: readonly string[];
+  /** A fix of /safety: which findings are closed and which are not, by number (code/safety/recheck.ts fixLine). */
+  fixed?: string;
+  /** An ordinary job that pushed to the branch of a fix of /safety (code/safety/hold.ts stopping). */
+  onFix?: boolean;
 }
 
 export function reportText(i: ReportInput): string {
   const s = i.state;
   const out: string[] = [];
-  const task = safe(s.task, 100);
+  const task = s.safety ? quietTitle : safe(s.task, 100);
   // A lead's work is its helpers' parts, merged: the files are theirs (code/team).
-  // So are a localize job's layers (layers.ts).
-  const files = (s.team || s.layers?.length) && !s.work.staged.length ? (s.committedPaths ?? []).map((p) => `${p} (changed)`)
+  // So are a localize job's layers (layers.ts). A fix of /safety may commit in several rounds, and before the first of them.
+  const files = (s.team || s.layers?.length || (s.safety && i.outcome === "done" && s.committedPaths?.length)) && !s.work.staged.length ? (s.committedPaths ?? []).map((p) => `${p} (changed)`)
     : s.commit?.files?.length ? s.commit.files : s.work.staged.map((f) => `${f.path} (${f.action === "delete" ? "deleted" : f.action === "create" ? "added" : "changed"})`);
   // An answer is the answer: no headline echoing the question back ("Here is the answer: what do you…").
   const headline = {
@@ -152,6 +162,7 @@ export function reportText(i: ReportInput): string {
     if (i.outcome === "answer") out.push(keepLines(s.work.doneSummary, ANSWER_MAX_CHARS), "");
     else out.push("What I did", safe(s.work.doneSummary, 1500), "");
   }
+  if (i.fixed) out.push(safe(i.fixed, 1500), "");
   if (i.outcome !== "answer") {
     if (files.length) out.push(i.outcome === "done" ? "What changed" : "What I changed but did not commit", ...list(files, 20), "");
     else if (i.outcome === "done") out.push("Nothing needed changing.", "");
@@ -190,20 +201,34 @@ export function reportText(i: ReportInput): string {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+/** What to do with the pull request of a fix of /safety. It is never "merge it when you are happy": what a reader found to hold is still to be read by the person. */
+function safetySteps(i: ReportInput): string[] {
+  const { pr, safety } = i.state;
+  if (!pr) return [];
+  // Nothing is known to be open: what is left is for the person's eyes, and then the word is theirs.
+  const looks = i.fixed?.includes(LOOK_AT) && !i.fixed.includes("Still open:") && !safety!.unseen && i.state.verify?.ran && i.state.verify.ok && !i.state.review?.blocking;
+  if (!safety!.clean && !pr.ready && looks) return ["Don't merge the pull request yet: read what I could not prove closed first. If it is right, mark the pull request ready."];
+  if (!safety!.clean) return [pr.ready ? DONT_MERGE : "Don't merge the pull request yet: it is a draft until everything in it holds and the checks are green."];
+  const read = i.fixed?.includes(READ_FIRST) ? [] : [READ_FIRST];
+  return pr.ready ? read : [...read, "Then mark the pull request ready."];
+}
+
 function nextSteps(i: ReportInput): string[] {
   const s = i.state;
   const next: string[] = [];
+  if (s.safety?.kind === "fix") next.push(...safetySteps(i));
+  if (i.onFix) next.push(s.pr?.ready ? DONT_MERGE : ON_A_FIX);
   if (i.outcome === "budget") {
     next.push("Keep going, and I pick up where I stopped.");
     next.push("Or stop here: nothing has been lost, the work so far is saved.");
     return next;
   }
   if (i.outcome === "failed") {
-    if (s.work.staged.length) next.push("What I had changed but not committed is kept with this job; nothing on the branch was touched.");
+    if (s.work.staged.length) next.push(`What I had changed but not committed is kept with this job${s.safety && s.commits.length ? "." : "; nothing on the branch was touched."}`);
     next.push("Look at the failing checks above. If you still want this, start a new job with more detail about what should happen.");
     return next;
   }
-  if (s.pr) {
+  if (s.pr && !s.safety && !i.onFix) {
     next.push(s.pr.ready ? "Review the pull request, then merge it when you are happy." : "Review the draft pull request; mark it ready when you are happy with it.");
   }
   if (s.verify && !s.verify.ran) next.push("Run the project's checks yourself before merging: they could not be run here.");

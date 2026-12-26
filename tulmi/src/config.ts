@@ -843,6 +843,14 @@ const EnvSchema = z.object({
   CODE_JOB_REVIEW: bool(true),
   /** Scheduled code work: a project's own standing job, started by the clock (code/schedule, docs/code-schedule.md). */
   CODE_SCHEDULES: bool(false),
+  /**
+   * /safety: a person's check of their own project for weak spots, and the fixing of what they pick (code/safety, docs/code-safety.md). Off by default;
+   * CODE_SAFETY_USERS, a comma-separated list of account ids, is the stage before everyone, as SCREEN_DRAW_USERS is.
+   */
+  CODE_SAFETY: bool(false),
+  CODE_SAFETY_USERS: orDefault(""),
+  /** The most one check, or one fixing of what it found, may spend, in paise. */
+  CODE_SAFETY_BUDGET_MAX_PAISE: z.coerce.number().int().min(2_500).max(1_000_000).default(60_000),
   CODE_CONTEXT_STRATEGY: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim().toLowerCase() : undefined), z.enum(["mask", "summary", "hybrid", "transcript"]).optional()),
   /**
    * HOW A NEW CODE JOB IS WORKED WHEN NEITHER THE JOB NOR ITS PROJECT SAYS (src/code/agent/orchestrator.ts enqueue, docs/code-agent.md): "freeform" (the

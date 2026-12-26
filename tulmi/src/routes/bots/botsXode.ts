@@ -16,6 +16,9 @@
  * "/localize hindi, spanish" in either of the last two is a command (code/flow/localizePlan.ts): it makes the plan itself, with no model, and
  * waits for the same yes.
  *
+ * "/safety" typed in the chat, to either of the last two, opens the project's safety check (code/safety): { ..., safety: true }, before anything is asked of
+ * a model or of the plan. With other words around it, or while the check is not on for the account, it is talk like any other.
+ *
  * Every write goes through the routes that already own the thing (the book, branches, jobs, a job's message, the ask road), as the same
  * person, so their checks are all made again. Models: the cheap tier, a few paise a call, on the person's own spend.
  */
@@ -31,6 +34,9 @@ import { localizeAsk, localizePlan, lookFor, planBudget, type Seen } from "../..
 import { approvedNote, jobNote, triage } from "../../code/flow/triage.js";
 import type { OwnerAnswers, ProjectBook } from "../../code/project/book.js";
 import { bookForPlan } from "../../code/project/book.js";
+import { safetyOn } from "../../code/safety/on.js";
+import { isSafety } from "../../code/safety/slash.js";
+import { SAYS } from "../../code/safety/words.js";
 import type { CallFn, ModelCtx } from "../../code/work/model.js";
 import type { CodeProject } from "../../code/store.js";
 import { ownProject, workspace } from "../../code/projects.js";
@@ -92,6 +98,13 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       id: threadId, userId, projectId, summary: "", turns: 0, lastQuestion: "", lastCites: [], lastLocated: null, history: [], createdAt: now(), updatedAt: now(),
     };
     await threads().put({ ...t, plan, updatedAt: now() });
+  };
+  /** "/safety" was typed, and the check is on for them. The project has to be theirs: else the answer has been sent, and this is null. */
+  const asksSafety = async (reply: FastifyReply, s: { user: { id: string }; code: NonNullable<BotsAreaDeps["code"]> }, projectId: string, said: string): Promise<boolean | null> => {
+    if (!isSafety(said) || !safetyOn(s.user.id)) return false;
+    if (await s.code.store.getProject(s.user.id, projectId)) return true;
+    reply.code(404).send({ code: "not_found", message: "No such project" });
+    return null;
   };
   /** A mockup in the project's own look, beside the talk: the ask road's design, never a change to the code. */
   const mockupOf = (req: FastifyRequest, projectId: string, words: string): Promise<string | undefined> =>
@@ -191,6 +204,9 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     if (!UUID.test(threadId) || (!said && !attachments.length)) return reply.code(400).send({ code: "bad_request", message: "Say something, in this chat." });
     try {
       const t = await threadOf(s.user.id, id, threadId);
+      const safety = await asksSafety(reply, s, id, said);
+      if (safety === null) return reply;
+      if (safety) return reply.send({ answer: SAYS.opening, next: [], plan: t?.plan ?? null, changed: false, safety: true });
       const { plan: was, job } = await current(req, t?.plan);
       const words = localizeAsk(said);
       if (words && was) {
@@ -281,6 +297,9 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     const attachments = Array.isArray(b.attachments) ? b.attachments.slice(0, 4) : [];
     if (!UUID.test(threadId) || (!said && !attachments.length)) return reply.code(400).send({ code: "bad_request", message: "Say something, or send a picture." });
     try {
+      const safety = await asksSafety(reply, s, id, said);
+      if (safety === null) return reply;
+      if (safety) return reply.send({ kind: "safety", say: SAYS.opening, safety: true });
       const t = await threadOf(s.user.id, id, threadId);
       const { plan, job } = await current(req, t?.plan);
       if (!plan || !job || ENDED.has(job.job.state)) return reply.code(409).send({ code: "no_work", message: "Nothing is being worked on in this chat right now." });
