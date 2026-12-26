@@ -7,13 +7,13 @@
  *   - and, where ffmpeg is installed, a real cut: three clips (one silent, one dissolve), a voice-over and music, to one MP4 of the right
  *     length and frame, with a subtitle track; and frames and the last frame read from a take
  */
-import { spawnSync } from "node:child_process";
-import { rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assOf, capsOf, cuesOf, cutArgs, fitFilter, frameOf, gradeOf, musicLevel, PEAK_CEILING, readLoudness, readPeak, readSeconds, srtOf, timeline, trim, type CutShot } from "../src/cinema/cut.js";
-import { blackSpans, contactSheet, cut, frames, probe, readLevels, seconds, slice } from "../src/cinema/ffmpeg.js";
+import { blackSpans, sceneCuts, contactSheet, cut, frames, probe, readLevels, seconds, slice } from "../src/cinema/ffmpeg.js";
 
 const shot = (over: Partial<CutShot> = {}): CutShot => ({ video: "a.mp4", seconds: 4, hasAudio: true, link: "cut", vo: null, lines: [], ...over });
 
@@ -241,8 +241,22 @@ describe.skipIf(!hasFfmpeg)("with ffmpeg", () => {
     // Three across and two down, at 512 a tile.
     expect(info.width).toBeGreaterThan(1500);
     expect(info.height).toBeGreaterThan(500);
+    // With a mark on each frame it is the same size, and not the same picture.
+    const marked = (await contactSheet(shots, shots.map((_, i) => `${i + 1}: ${i}.0s`)))!;
+    expect(await probe(marked, "jpg")).toMatchObject({ width: info.width, height: info.height });
+    expect(marked.equals(sheet)).toBe(false);
     expect(await contactSheet(shots.slice(0, 1))).toBeNull();
   }, 120_000);
+  it("finds where one shot ends and the next begins, two dark ones too", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cuts-"));
+    const p = join(dir, "c.mp4");
+    const shot = (c: string) => ["-f", "lavfi", "-i", `color=${c}:s=320x180:r=24:d=1`];
+    execFileSync("ffmpeg", ["-loglevel", "error", "-y", ...shot("0xffee88"), ...shot("0x102040"), ...shot("0x306030"), "-filter_complex", "concat=n=3:v=1", p]);
+    expect((await sceneCuts(readFileSync(p))).map((t) => Math.round(t * 10) / 10)).toEqual([1, 2]);
+    expect(await sceneCuts(clip(2, false))).toEqual([]);
+    expect(await sceneCuts(Buffer.from("no"))).toEqual([]);
+    rmSync(dir, { recursive: true, force: true });
+  }, 60_000);
 
   it("reads frames and the last frame from a take", async () => {
     const out = await frames(clip(3, false), 4);

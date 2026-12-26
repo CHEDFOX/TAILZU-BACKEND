@@ -75,6 +75,9 @@ import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
 import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
+import { sinceGap, TALK_SLUG } from "./routes/bots/botsTalk.js";
+import { makeTarget } from "./botsBots/makeAsk.js";
+import { talkChat } from "./botsBots/chat.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
@@ -141,9 +144,14 @@ import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { lingoRoad, SAY_PAISE } from "./lingo/road.js";
 import { lingoStore } from "./lingo/store.js";
+import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
+import { createEditService } from "./cinema/edit/index.js";
+import { filmsOn } from "./cinema/films.js";
+import { createTalkMakes, type TalkMakes } from "./cinema/make.js";
+import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
@@ -584,9 +592,13 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 let botSites: BotSites | null = null;
 // The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
 let talkPictures: TalkPictures | null = null;
+// Videos, songs and changes to what is in the talk (cinema/make.ts), built with it.
+let talkMakes: TalkMakes | null = null;
 // THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
 const theBook = getConfig().BOOK ? bookService() : null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes,
+  // "It", for a bot's make_media tool: what they sent, else the newest thing in their talk of this sitting.
+  makeTarget: async (userId, sent) => makeTarget(sent.map((f) => ({ ...f, kind: "file", bytes: 0 })), sinceGap(await talkChat()?.recent(userId, TALK_SLUG, 6).catch(() => []) ?? [], Date.now())) }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -703,7 +715,7 @@ if (errands) {
 let talkOrders: TalkOrders | null = null;
 const talkLingo = lingoRoad({ store: lingoStore, ctx: (userId) => ({ userId, budget: { maxPaise: SAY_PAISE } }) });
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
+  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
   // Babbl's lessons and "how do you say" (src/lingo/road.ts): asked at each message, since LINGO is read then.
@@ -1005,9 +1017,14 @@ const dubbing = cinema ? createDubService(media, cinema) : null;
 // Like dubbing it reads their own upload, and a job that was going when the server stopped carries on a minute after it starts.
 const subtitling = cinema ? createSubtitleService(media, cinema) : null;
 registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing, subs: subtitling });
-if (dubbing || subtitling) {
+// The edit desk (src/cinema/edit, docs/edit.md): any picture, film, video, sound or song changed as the person likes, every version kept;
+// songs from words. An edit that was going when the server stopped carries on a minute after it starts.
+const editing = cinema ? createEditService(media, cinema) : null;
+registerCinemaEditRoutes(app, { rateLimit: AUTHED_RL, bots, edits: editing });
+if (dubbing || subtitling || editing) {
   const resume = setTimeout(() => {
     if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));
+    if (editing) void editing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the edit recovery failed"));
     if (subtitling) void subtitling.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the subtitle recovery failed"));
   }, 60_000);
   resume.unref?.();
@@ -1032,6 +1049,7 @@ if (cinema) {
       return { id: p.id, type: p.type, note: p.note ?? null };
     },
   };
+  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn });
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
   // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,

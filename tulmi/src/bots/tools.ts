@@ -11,6 +11,7 @@
  *   files      search_knowledge                 the bot's own files, by the question's words (knowledge.ts)
  *   everyday   flights_search, hotels_search, currency_convert, weather   src/everyday: live, free, no sign-in of the person's; Nomaz
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
+ *   making     make_media                       a video, a song, or a change to what is in the talk (cinema/make.ts): Talk's runs only, one an answer
  *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
  *   book       book_keep, book_find, book_change   src/book: the person's own book (money owed, things lent, dates, promises); only a built-in bot on
  *                                               the owner's own turn (ToolEnv.book, decided in run.ts), the money added up by code
@@ -56,6 +57,7 @@ import { withCard } from "./cards.js";
 import { LINGO_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
+import { secondsIn, shapeIn, type MakeAsk } from "../botsBots/makeAsk.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
@@ -72,6 +74,8 @@ export interface ToolRecord {
   notes: string[];
   /** The pictures make_picture made, shown under the answer. */
   images: Array<{ id: string; type: string }>;
+  /** What make_media started, as the mark its turn is drawn by. */
+  make?: string;
 }
 
 export const newRecord = (): ToolRecord => ({ cards: [], tools: [], approvals: [], artifacts: [], opens: [], notes: [], images: [] });
@@ -99,6 +103,8 @@ export interface ToolEnv {
   sites?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
+  /** The pictures, videos and sounds sent with this message: what make_media works on. */
+  media?: Array<{ id: string; name: string; mime: string }>;
   /** A background job's step (src/errands): held to what connectors/background.ts says, in every tool. */
   background?: Background;
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
@@ -121,6 +127,26 @@ export const MAKE_PICTURE_TOOL: ToolDef = {
   parameters: {
     type: "object", additionalProperties: false, required: ["words"],
     properties: { words: { type: "string", minLength: 2, maxLength: 2000, description: "Everything the picture should show, or how the photo should change." } },
+  },
+};
+
+/**
+ * A video or a song, or a change to the picture, video or song in the talk. The words rule (botsBots/makeAsk.ts) catches the plain ways
+ * of asking before any model is asked; this is for the rest. It only starts the work: the talk draws it as it is made.
+ */
+export const MAKE_MEDIA_TOOL: ToolDef = {
+  name: "make_media",
+  description:
+    "Start a video or a song, bring a picture to life, or change the picture, video, sound or song that is in this talk (the one they just "
+    + "sent or that was just made): crop, colour, words on it, remove or replace things, cut, speed, music, voice, and so on. It costs them "
+    + "money, so only when they asked for it. Never ask for settings first: what they did not say is chosen for them and easy to change after. "
+    + "words: what they want, in full, in their own words.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["what", "words"],
+    properties: {
+      what: { type: "string", enum: ["video", "song", "animate", "change", "undo"], description: "video or song: a new one. animate: the picture in the talk, moving. change or undo: the thing in the talk." },
+      words: { type: "string", minLength: 2, maxLength: 2000, description: "What they want, in full." },
+    },
   },
 };
 
@@ -429,6 +455,36 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         const e = err as { status?: unknown; message?: unknown } | null;
         if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
         return { content: "The picture could not be made just now.", ok: false };
+      }
+    });
+  }
+
+  // ---- a video, a song, or a change to what is in the talk: only where the answer is drawn in Talk (env.sites is a Talk run's)
+  const makes = env.sites && !env.background && (bot.id === CINEMA_SLUG || bot.id === TALK_BOT) ? ports.makes?.() ?? null : null;
+  if (makes && (makes.can("film") || makes.can("edit"))) {
+    defs.push(MAKE_MEDIA_TOOL);
+    handlers.set(MAKE_MEDIA_TOOL.name, async (a) => {
+      const words = typeof a.words === "string" ? a.words.trim().slice(0, 2000) : "";
+      if (words.length < 2) return { content: "make_media needs the words for it.", ok: false };
+      if (env.record.make) return { content: "One at a time: the first is being made.", ok: false };
+      const seconds = secondsIn(words), aspect = shapeIn(words);
+      const long = seconds ? { seconds } : {};
+      const ask: MakeAsk = a.what === "video" ? { do: "film", words, ...long, ...(aspect ? { aspect } : {}) }
+        : a.what === "song" ? { do: "song", words, instrumental: /\binstrumental\b/i.test(words), ...long }
+        : a.what === "animate" ? { do: "move", words, ...long } : a.what === "undo" ? { do: "undo", to: "last" } : { do: "change", words };
+      if (!makes.can(ask.do === "film" ? "film" : "edit")) return { content: "That can't be made here just now.", ok: false };
+      try {
+        const media = env.media ?? [];
+        const target = ask.do === "film" || ask.do === "song" ? null : await ports.makeTarget?.(userId, media) ?? null;
+        const made = await makes.make(userId, ask, target, media.map((m) => m.id).filter((id) => id !== target?.id));
+        env.record.make = made.ref;
+        if (made.ref.startsWith("ask:")) return { content: `One thing to know first, and it is asked under your answer with taps. Say only this: ${made.say}`, ok: true };
+        return { content: `Started. It is shown under your answer as it is made, and they are told when it is ready. Say this in one short line: ${made.say}`, ok: true };
+      } catch (err) {
+        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+        const e = err as { status?: unknown; message?: unknown } | null;
+        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
+        return { content: "That could not be started just now.", ok: false };
       }
     });
   }

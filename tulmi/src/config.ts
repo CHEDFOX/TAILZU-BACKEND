@@ -1116,6 +1116,25 @@ const EnvSchema = z.object({
    */
   CINEMA_SUBS: bool(true),
   CINEMA_SUBS_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  /**
+   * THE EDIT DESK (src/cinema/edit, docs/edit.md): any picture, film, video, sound or song changed by saying it or with tools, every
+   * version kept; and songs made from words. ON with the cinema bot; false hides it and its routes answer 404 edit_off. The tools are
+   * ffmpeg and free; CINEMA_EDIT_MAX_PAISE is the most the models may spend on one go of edits.
+   * SONGS are made by SONG_MODEL (Lyria 4) through OpenRouter. Changing one from the inside needs GEMINI_API_KEY (SECRET: .env only; songs
+   * are then made and changed at Google's own address), or SONG_EDIT_OPENROUTER once scripts/song-check.ts has shown that OpenRouter can.
+   * MUSIC_STUDIO_URL is an ACE-Step 1.5 server of the owner's own (open source, needs a graphics card): the other way to change a
+   * song from the inside, and the one that takes a recording with singing. With none of these, such an edit is refused in words. MUSIC_STUDIO_KEY (SECRET: .env only) is that server's ACESTEP_API_KEY. The two models
+   * are the ones loaded on it: the quick one, and the base one that adds instruments.
+   */
+  CINEMA_EDIT: bool(true),
+  CINEMA_EDIT_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  SONG_MODEL: orDefault("google/lyria-4"),
+  GEMINI_API_KEY: z.string().optional(),
+  SONG_EDIT_OPENROUTER: bool(false),
+  MUSIC_STUDIO_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  MUSIC_STUDIO_KEY: z.string().optional(),
+  MUSIC_STUDIO_MODEL: orDefault("acestep-v15-turbo"),
+  MUSIC_STUDIO_BASE_MODEL: orDefault("acestep-v15-base"),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),

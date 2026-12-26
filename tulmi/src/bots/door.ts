@@ -33,7 +33,7 @@ import type { FrontCtx } from "../front/types.js";
 import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
 import { filmsOn } from "../cinema/films.js";
-import { dubOn, subsOn } from "../cinema/switches.js";
+import { dubOn, editOn, subsOn } from "../cinema/switches.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -178,6 +178,10 @@ const CINEMA_DUB = /\b(?:dub(?:bing|bed)?\s+(?:it|this|that|my|our|the|a|an)\b|d
  *  a video ("add captions to my reel"): "write a caption for my post" is a post's text, and stays with whoever writes it. */
 const CINEMA_SUBS = /\b(?:(?:add|make|create|generate|get|write|put|burn|need|want)\s+(?:\w+\s+){0,2}?(?:subtitles?|srt)\b|(?:add|put|burn)\s+(?:\w+\s+){0,2}?captions?\s+(?:to|on|in|into)\b|closed\s+captions?|subtitle\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|srt(?:\s+file)?)\s+(?:for|to|on)\s+(?:my|this|the|our|a|an|it)\b|(?:subtitles?|captions?)\s+(?:lagao|laga\s+do|daalo|dalo|bana\s+do|banao))/i;
 
+/** Kutt's edit desk (cinema/edit): a video, a film, a sound or a song of theirs to be changed, or a song to be made. "Edit my essay",
+ *  "play a song" and "write a song" (its words) are other bots'. */
+const CINEMA_EDIT = /\b(?:(?:edit|trim|crop|cut|shorten|speed\s+up|slow\s+down|reverse|remix|mute)\s+(?:my|this|the|our|a|an)\s+(?:\w+\s+){0,2}?(?:video|reel|clip|film|song|audio|recording|podcast|photo|picture|image)\b|(?:make|compose|create|generate)\s+(?:me\s+)?(?:a|an|my|our)\s+(?:\w+\s+){0,2}?(?:song|jingle|background\s+music|beat)\b|(?:remove|take\s+out|isolate)\s+(?:the\s+)?(?:vocals?|background\s+noise)\b|(?:gaana|gana)\s+(?:bana\s+do|banao))/i;
+
 /** Kutt's 3D, while films are off (cinema/films.ts): a thing built in 3D, in so many words. */
 const CINEMA_3D = /\b(?:3d\s+(?:model|object|scene|version|render|print|asset)s?|(?:make|turn|build|convert)\s+(?:it|this|that|a|an|the|my)?\s*(?:\w+\s+){0,3}?(?:in|into)\s+3d|in\s+3d\b)/i;
 
@@ -207,7 +211,7 @@ const HINTS: Readonly<Record<string, ReadonlyArray<{ re: RegExp; points: number;
   lingo: [{ re: LINGO, points: 9, id: "lingo:learn" }],
   meet: [{ re: MEET, points: 8, id: "meet:meetings" }],
   cinema: [{ re: CINEMA, points: 8, id: "cinema:make" }, { re: CINEMA_HI, points: 8, id: "cinema:make_hi" }, { re: CINEMA_3D, points: 9, id: "cinema:3d" },
-    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }, { re: CINEMA_SUBS, points: 9, id: "cinema:subs" }],
+    { re: CINEMA_DUB, points: 9, id: "cinema:dub" }, { re: CINEMA_SUBS, points: 9, id: "cinema:subs" }, { re: CINEMA_EDIT, points: 9, id: "cinema:edit" }],
 };
 
 // ------------------------------------------------------------------ the rules
@@ -262,7 +266,7 @@ export function scoreBots(
     let hinted = false;
     for (const h of HINTS[bot.slug] ?? []) {
       // A part switched off sends nobody to its bot (cinema/switches.ts).
-      if ((h.id === "cinema:dub" && !dubOn()) || (h.id === "cinema:subs" && !subsOn())) continue;
+      if ((h.id === "cinema:dub" && !dubOn()) || (h.id === "cinema:subs" && !subsOn()) || (h.id === "cinema:edit" && !editOn())) continue;
       if (h.re.test(text)) { add(h.points, h.id); hinted = true; }
     }
 
@@ -355,7 +359,7 @@ const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;
 export function builtinBrief(slug: string): { for: string; not?: string } | undefined {
   const b = BRIEF[slug];
   if (!b || slug !== "cinema") return b;
-  const more = [filmsOn() ? "films and videos" : "", dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : ""].filter(Boolean);
+  const more = [filmsOn() ? "films and videos" : "", dubOn() ? "dubbing their video or recording into another language with the lips re-synced" : "", subsOn() ? "subtitling their video or recording in any language" : "", editOn() ? "editing a picture, a video, a sound or a song of theirs, and making songs" : ""].filter(Boolean);
   return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
 }
 

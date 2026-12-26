@@ -137,7 +137,8 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     case "bots.home": case "bots.empty-home": return [home, bots];
     // TALK, the one screen (docs/talk-door.md): its own thread, and every bot — an answer can come from any of them,
     // and a turn can land from somewhere else entirely (a routine's answer, a job finishing, another device).
-    case "bots.talk": return [botTopic("talk"), bots, activity];
+    // A video or a song being made in it says how far it has got as the cinema bot's news.
+    case "bots.talk": return [botTopic("talk"), bots, activity, botTopic("cinema")];
     case "bots.activity": return [activity];
     // ACTIVITIES, and one part of it whole: every bot's work, so whatever a bot's own records are published under. A Xode job says `activity` for each of its
     // steps, held back to one in three seconds (writes.ts), so `code` would only be the same news again. Not `notes`: a recording says it every few seconds.

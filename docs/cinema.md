@@ -561,13 +561,12 @@ names its **kind**, the way a production office sends a job to the right departm
   as a picture of the idea and is built in 3D from the one they like (docs/cinema-3d.md §2a);
 * **a film** is anything that moves through time, has sound or tells something: a video, a reel, an ad, a clip.
 
-When their words fit two, the cheaper is proposed and the card says the other is a tap away ("Just a picture instead", "Make it a short film
-instead", "Just the picture"): the card holds both, so the tap changes only what is showing, with the same concept, and asks no model. A kind
-the model does not name, or names wrongly, is a film, which is exactly what every answer meant before kinds existed. A picture or a 3D idea
+When their words fit two, the cheaper is proposed. The card is what it understood,
+one line ("24 seconds · 4:5") and Create, with nothing to fill in: to change it, they say so and it is proposed again. A kind the model does not name, or names wrongly, is a film, which is exactly what every answer meant before kinds existed. A picture or a 3D idea
 has no length (it is not asked of the model and the card shows none), so only a film is refused for lacking one.
 
 Create sends each kind to its own door and draws the result in the talk where it happened. A film is `POST /v1/cinema/films`, as always. A
-picture, and the picture a 3D idea starts as, is `POST /v1/cinema/pictures` with the card's words, the shape chosen on it (`aspect`, used
+picture, and the picture a 3D idea starts as, is `POST /v1/cinema/pictures` with the card's words, the shape on it (`aspect`, used
 instead of the model's own reading of the words when it is a shape pictures are made in) and the session (`session`, so `madeIn` lists it
 for that talk, the one thing a `cinema_pictures.session_id` already held in migration 0102 but nothing wrote). The picture drawn in the talk
 offers **Make it 3D** (the same `POST /v1/cinema/scenes { picture }` the 3D page sends) only where this server can render, and **See it in
@@ -700,8 +699,7 @@ Five things hold the staging together, and a new recipe has to keep them:
   theirs - the one film worth knowing about and him doing what matches it: the board clapped for a film that needs a decision (Open it), the
   film thrown in the air for one that is ready (Watch it), the frame found with his hands while one is being filmed (See how it's going).
   One director to a page: this card, or the invitation at the bottom when there is nothing at all. Then the films waiting for the person (a
-  script or a storyboard to approve, a shot to look at, today's limit); a new film (their words; Length, Frame and Quality as segmented
-  controls; Write the script); a picture; the other films with their first still; the pictures; the cast.
+  script or a storyboard to approve, a shot to look at, today's limit); one button to Xobe, where things are made by asking (docs/talk-door.md section 3c); the other films with their first still; the pictures; the cast.
 * **A film** (`bots.cinema.film`, params `f`): the title and where it stands, then the decision as one card at the top (Make the
   storyboard; Film it; paused for today, with the plans; the finished film's still with a play mark, Watch, Download, Share or Copy link, the
   subtitles; or what is happening now). Then, once it is cut, **Other cuts of this film**: the ones already made, each ready to watch and
@@ -734,7 +732,8 @@ what is waiting and why, and points to the page to make or change anything.
 * What a person types for a film or a picture, and the photos they send for an edit, go to OpenRouter and the model's maker to make it. Their
   AI consent is asked first (every step runs as them, through the server's guarded fetch). Video generation is not covered by OpenRouter's zero
   data retention.
-* Reference images and first frames are sent as data, never as links to our storage. Nothing here logs a prompt, a picture or a link.
+* Reference images and first frames are sent as data, never as links to our storage. (The edit desk may lend a video model a signed address
+  for minutes: docs/edit.md.) Nothing here logs a prompt, a picture or a link.
 * The films, takes and pictures are the person's: in R2 under their own folder, rows readable by the server alone, deleted with the film or the
   account (`forAccountDelete`).
 * The director refuses real people's likenesses, brands they did not ask for, sexual content involving minors, gore and hate; the eye marks an
@@ -773,8 +772,7 @@ Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 013
   department (a film, a picture or a 3D idea read from the answer, a film when it is not said, a picture or a 3D idea needing no length, a
   film still refused without one, the shape defaulted by kind)
 * `cinema-session-page`: a session's screen, on the phone and the window: the talk, the dotted line, the film as it stands; the card for each
-  kind (a picture's has no length, a 3D idea's says a picture comes first, a film's is as it was), what Create sends, the line to the
-  neighbouring kind, and Make it 3D on a picture only where this server can render
+  kind and what Create sends, and Make it 3D on a picture only where this server can render
 * `cinema-cut`: the timeline, the reading time and the overlap of subtitles, the captions a few words at a time and the ASS they are written
   to, the crop that leans towards the subject, the two-pass loudness and the peak readers, where a film goes blank, and, where ffmpeg is
   installed, a real cut of three clips with a voice-over and music, the same takes cut to another shape, the words drawn into the picture (and

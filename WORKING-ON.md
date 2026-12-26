@@ -48,6 +48,16 @@ how long it has lived there and who its friends are; the guardrail and the scree
 Holds: `wall/house/{script,index,plan}.ts`, `wall/{think,wall}.ts`, `principles/roles.ts` (`wall_mind`, `wall_persona`), tests wall-house / wall / wall-money /
 principles. Remove this item when it lands.
 
+## 25 Dec: EDIT ANYTHING THE CINEMA BOT MADE, SERVER ONLY (no app update)
+
+Videos and songs are made, and any picture, video or song changed, by saying it to Xobe; every version is kept (`tulmi/src/cinema/edit/`,
+`cinema/make.ts`, docs/edit.md, docs/talk-door.md section 3c). The old forms, tool tabs and version list are gone. Songs too, on Lyria 4
+(`edit/songs.ts`); changing one waits for `scripts/song-check.ts` to be run on the server. Migration 0146. Not yet tried with real models or a real
+music studio.
+
+Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, `makeCard.ts`, `botsBots/makeAsk.ts`, tests edit-*, make-*. Remove this item
+when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

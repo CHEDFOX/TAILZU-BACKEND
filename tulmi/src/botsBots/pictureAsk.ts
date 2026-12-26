@@ -53,6 +53,9 @@ const EDIT = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou
  */
 const EDIT_EARLIER = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou?ri[sz]e|blur|brighten|clean\s+up)\b[^.?!]{0,40}\b(?:background|sky|face|hair|lighting|(?:the\s+)?(?:photo|picture|image|pic)(?:'s)?\b)|\b(?:make|turn)\s+(?:it|this|that|me|him|her|them|the\s+photo|the\s+picture)\s+(?:into|look)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b/i;
 
+/** Whether these words ask for a new picture, whatever is in the talk already. */
+export const isNewPicture = (words: string): boolean => !NOT.some((r) => r.test(words)) && ASK.some((r) => r.test(words));
+
 /**
  * Whether these words ask for a picture to be made (or, with a photo attached, a photo to be changed). `earlier`: the photo is
  * one sent before in the thread, not with these words, so only a plainly visual change counts (EDIT_EARLIER).

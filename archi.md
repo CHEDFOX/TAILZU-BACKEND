@@ -350,6 +350,7 @@ ads/               Meta and Google Tag Manager events
 | X0 doing a thing on a connected site on their phone while they watch: looks at the page, one step, looks again; paying, the order button, passwords and codes stay theirs, one yes before anything of theirs changes (`site_do`; docs/site-act.md) | `tulmi/src/sites/act/`, `routes/bots/botsSiteAct.ts`, `experience/bots/screens/sites/act.ts`; the phone's SiteView mode `act` (capability `SiteViewAct`) |
 | Looking into a thing before ordering it: the site's own search read on the phone, three picked, what buyers wrote, the best pick with a buyer's words (Talk, `talkOrders.plan` in `server.ts`) | `tulmi/src/sites/research/`, `routes/bots/botsSiteResearch.ts`, screens `experience/bots/screens/sites/research.ts` and `bestCard` in `orderCard.ts`, the thread in `screens/bots/talkDoor.ts`, `sites/history/ask.ts` (`asksForBest`), migration 0131, the roles `site_candidates` and `site_verdict` (docs/site-research.md) |
 | The right sites to connect, offered inside an ask or a job, which goes on by itself after the sign-in | `tulmi/src/sites/{offer,whereabouts}.ts`, the tool `site_connect` in `bots/tools.ts`, the need `site` in `botsBots/needs.ts`, `botsBots/talkResume.ts` (docs/sites.md "Offered inside an ask") |
+| The edit desk: a picture, a film, a video, a sound or a song changed as often as they like by saying it in the talk (`botsBots/makeAsk.ts`, `cinema/make.ts`, `makeCard.ts`, docs/talk-door.md section 3c), every version kept; songs from words; a song changed from the inside | `tulmi/src/cinema/edit/` (`ops.ts` the list of edits, `ask.ts` words into edits, `pixels.ts` `clips.ts` `sounds.ts` the free tools, `made.ts` what models make, `songs.ts` and `songWords.ts` the song model, `studio.ts` the music studio, `service.ts` the projects), `routes/bots/cinemaEdit.ts`, the screen `experience/bots/screens/bots/cinemaEdit.ts`, migration 0146 (docs/edit.md) |
 | Jobs X0 does by itself from one ask | `tulmi/src/errands/`, `routes/bots/errands.ts`, the card `experience/bots/screens/bots/errandCard.ts`, what a call with nobody watching may do `connectors/background.ts`, migration 0145 (docs/errands.md) |
 | A person's own servers: health, logs, files, commands, over xode's own connection or SSH | `tulmi/src/servers/` (`service.ts` first), `routes/servers/{servers,installScript}.ts`, the page `experience/bots/screens/you/serversPage.ts`, what is run `shared/servers/` (a copy of TAILZU-DESKTOP `cli/src/server/{ops,output}.js`), the code kind `server` in `auth/deviceLink.ts`, migration 0146 (docs/servers.md) |
 | Routines | `tulmi/src/routines/`, `routes/bots/routines.ts`, screens `experience/bots/screens/routines.ts` (docs/routines.md) |
@@ -434,9 +435,9 @@ with signed calls both ways (`code/jobs/handoff/`).
   checks what matters is live. DEPLOY.md covers the first setup and every optional service (Caddy, the media
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
   `tulmi/supabase/migrations/` (docs/SUPABASE.md).
-- **Scripts run in the container**: `scripts/live-check.ts`, `scripts/speech-check.ts` and
+- **Scripts run in the container**: `scripts/live-check.ts`, `scripts/speech-check.ts`, `scripts/song-check.ts` and
   `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
-  `.dockerignore` lets these three into the image).
+  `.dockerignore` lets these four into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
   `make-app-icons.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`), the render check and
   preview (`bots-render/`), the quality harness (`quality.sh`), prompt tools (`prompt-dump.ts`, `prompt-sizes.ts`,

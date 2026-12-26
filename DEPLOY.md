@@ -1518,6 +1518,23 @@ is the dubbing studio's (`DUB_STT_MODELS`, through `OPENROUTER_API_KEY`).
    line should start as its words are said. `docker compose logs backend | grep "\[subs\]"` shows a failed step by its kind, never a
    line of what was said.
 
+#### The edit desk (`CINEMA_EDIT`, on with the cinema bot)
+
+Any picture, film, video, sound or song changed by saying it or with taps, every version kept (docs/edit.md).
+
+1. **Migration.** 0146 runs on deploy with the others (by hand: `./deploy/migrate.sh 0146`). It makes `cinema_edits`, the server's alone and
+   deleted with the account.
+2. **`PUBLIC_ORIGIN`** must be the server's public https address: some video models read the clip through a signed link.
+3. **Optional settings** in `tulmi/.env`: `CINEMA_EDIT=false` switches it off; `CINEMA_EDIT_MAX_PAISE` is the most one go may spend (₹300).
+4. **Changing songs from the inside** ("add a flute", "a bigger chorus"). Songs are made with nothing more to set up. To change them, first find
+   out whether OpenRouter can (two songs, about $0.20, a few minutes): `docker compose exec backend node dist/tulmi/scripts/song-check.js`.
+   YES: set `SONG_EDIT_OPENROUTER=true` in `tulmi/.env`. NO: set `GEMINI_API_KEY` there (a key from Google AI Studio, billing on). Then
+   restart. Only songs made after that can be changed.
+   **Optional: the music studio**, the one way that takes a recording with singing. An ACE-Step 1.5 server on a machine with a graphics card, then
+   `MUSIC_STUDIO_URL` and `MUSIC_STUDIO_KEY` (docs/edit.md, "The music studio").
+5. **Check.** Send Xobe a photo with "crop it square": it comes back square in the chat, and "undo" brings the first back. Then say
+   "make the sky a sunset". "Make a video of a chai stall" should ask only for its shape. `docker compose logs backend | grep "\[edit\]"` shows a failed edit by its kind, never a word of what was asked.
+
 #### Dubbing (`CINEMA_DUB`, off for now)
 
 A video or a recording, dubbed into another language in the same voices, the lips re-synced where someone is seen speaking (docs/dubbing.md).

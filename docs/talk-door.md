@@ -312,7 +312,7 @@ message being written:
 ### 3b. Pictures, made when asked
 
 "Make a poster for Riya's birthday", "draw a cat on a skateboard", "logo banao mere cafe ke liye", or a photo sent with "remove
-the background": Talk makes the picture and the **Cinema** bot answers with it, under its words. A tap opens it whole.
+the background": Talk makes the picture and the **Cinema** bot answers with it, under its words. A tap opens it to change (section 3c).
 
 * **What counts** is read off the words alone, with no model (`botsBots/pictureAsk.ts`): a verb of making and a picture word close
   together, in English or Hinglish, or an edit with a photo attached. Narrow on purpose: a picture costs money and most of a
@@ -338,6 +338,29 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
   (`cinema/media.ts`).
 * **Off with the cinema bot** (`CINEMA`): with no engine, an ask for a picture goes through the door like anything else.
 * The door is not asked for these, so a picture has no Activity row.
+
+### 3c. Videos, songs, and changing anything by saying it (25 Dec)
+
+"Make a 10 second vertical video of a chai stall in the rain", "make a birthday song for Riya", then "make it warmer", "cut the first 3
+seconds", "undo". It all happens in the thread. No form, no settings, no other page.
+
+1. **Read off the words** (`botsBots/makeAsk.ts`, no model asked): a song, a video, a picture brought to life, a change, or undo. A change is
+   about a file sent with the message, else the newest thing in the talk (`makeTarget`), and needs a doing word. Further back than the last
+   exchange, only words that can be about nothing else count ("remove the background", not "make it shorter"). Right there, plain ways of putting it count
+   too: "take out the red house", "play it backwards", "only the voice"; "play it again" and "take out the trash" do not. With a song right there, "make
+   the song longer", "take out the guitar" and "sing it in Hindi" change it; "make another song" is a new one. A question, a mail, a
+   reminder or a booking is never taken. A new picture, and several photos put together, stay with section 3b. What the rule misses, the bots
+   can still start with their `make_media` tool, in Talk only, one an answer.
+2. **One question, only when something that matters is missing** (`missing`): a video's shape, when neither the words nor where it is going say
+   it ("a reel" does), and what it is about, when they gave nothing. The shape is one card of three taps; typing or saying the answer does the
+   same (`answered`). Said something else instead? The question is dropped. Everything smaller is chosen: ten seconds, a two-minute song.
+3. **Started at once** (`cinema/make.ts`). A video up to 15 seconds is filmed straight through; a longer one shows its storyboard first and
+   waits for one yes. The turn keeps a mark (`did.make`), and the thread draws it as it stands (`screens/bots/makeCard.ts`).
+4. **There**: the thing itself, with Edit and Save under the newest. An older turn keeps the version it made, so scrolling back is the
+   history. A tap opens the edit screen (docs/edit.md): the thing, one box, three quick changes.
+
+Refusals (today's limit, still on the last change) are said as the answer. With the cinema bot or the edit desk off, the words go through the
+door as before.
 
 ## 4. Xobe is the one door: nothing to pick
 

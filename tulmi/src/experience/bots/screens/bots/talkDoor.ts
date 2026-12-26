@@ -64,6 +64,12 @@ import { loadReaders, type Reader } from "../sites/data.js";
 import { loadTrace, UNSEEN_MOST } from "../sites/dossier.js";
 import type { ErrandView } from "../../../../errands/service.js";
 import { errandCard } from "./errandCard.js";
+import { makeCard, type MakeShown, under } from "./makeCard.js";
+import { editThis } from "./cinemaEdit.js";
+import { openMedia } from "../media.js";
+import { editOn } from "../../../../cinema/switches.js";
+import { readRef } from "../../../../botsBots/makeAsk.js";
+import { vocab2 } from "../../../sdui2/build.js";
 import { loadResearchTurn, researchNodes, researchReader, withoutReader, type ResearchShown } from "../sites/research.js";
 import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
@@ -155,6 +161,8 @@ export interface TalkData {
   trace?: TraceReader[];
   /** The researched orders of the newest two turns that have one, by turn id (sites/research). */
   research?: Record<string, ResearchShown>;
+  /** What is being made or changed in these turns, by its mark (src/cinema/make.ts): drawn on the turn (makeCard.ts). */
+  makes?: Record<string, MakeShown>;
   /** The jobs X0 took on in these turns, by id (src/errands). Each is drawn under its newest turn only. */
   errands?: Record<string, ErrandView>;
   down?: boolean;
@@ -195,8 +203,9 @@ export function lighten<T extends { turns?: ChatTurn[] } | undefined>(read: T, k
   return { ...read, turns: turns.map((t, i) => (i < cut ? lightTurn(t) : t)) };
 }
 const lightTurn = (t: ChatTurn): ChatTurn => {
-  const { show: _show, did: _did, ...rest } = t as ChatTurn & { show?: unknown; did?: unknown };
-  return { ...rest, approvals: [] } as ChatTurn;
+  const { show: _show, did, ...rest } = t;
+  // What was made stays where it was made: it is the answer.
+  return { ...rest, ...(did?.make ? { did: { make: did.make } } : {}), approvals: [] } as ChatTurn;
 };
 
 /** Talk's data, smaller (bots/index.ts drawLoaded): every turn but the newest ten light, then their words cut short, then fewer turns. */
@@ -204,7 +213,7 @@ export function smallerTalk(d: TalkData): TalkData | null {
   const turns = d.turns ?? [];
   if (turns.length <= 10) return null;
   const old = turns.slice(0, -10);
-  if (old.some((t) => (t as { show?: unknown; did?: unknown }).show || (t as { did?: unknown }).did || t.approvals?.length)) return lighten(d, 10);
+  if (old.some((t) => (t as { show?: unknown; did?: unknown }).show || (t.did && Object.keys(t.did).some((k) => k !== "make")) || t.approvals?.length)) return lighten(d, 10);
   if (old.some((t) => t.text.length > OLD_WORDS)) {
     return { ...d, turns: [...old.map((t) => (t.text.length > OLD_WORDS ? { ...t, text: `${t.text.slice(0, OLD_WORDS).trimEnd()}…` } : t)), ...turns.slice(-10)] };
   }
@@ -371,7 +380,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`path`), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -406,8 +415,10 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; next?: ChatTurn
   const finds = o.finds && o.finds.turn === t.id ? findsCards(ctx, o.finds.cards) : [];
   return col([
     byLine(ctx, t),
-    ...words,
-    ...(t.images?.length ? [madePictures(ctx, t.images)] : []),
+    // A thing made or changed says what it is with itself: "On it." has done its work once it is there.
+    ...(o.make?.replaces ? [] : words),
+    ...(o.make?.nodes ?? []),
+    ...(t.images?.length ? [madePictures(ctx, t.images, o.newestMade === true)] : []),
     ...drawn,
     ...routine,
     ...finds,
@@ -462,7 +473,7 @@ function unseenUsed(ctx: BotsCtx, d: TalkData): { used: number; waitRoom: number
  * THE THREAD. Oldest first, newest at the bottom, and only the newest answer is live (its choices can be used, its
  * pictures spring in) — the same rule every chat here follows.
  */
-function thread(ctx: BotsCtx, d: TalkData): Node[] {
+function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>): Node[] {
   // Every turn read: the window has already decided how far back (botsBots/talkWindow.ts), the older ones light (lighten).
   const turns = d.turns ?? [];
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
@@ -472,18 +483,38 @@ function thread(ctx: BotsCtx, d: TalkData): Node[] {
   // The person's newest turn, on the phone: what they just sent, whose pictures this phone still has (sentFiles `underlay`).
   const lastMine = inThread(ctx) ? [...turns].reverse().find((t) => t.role === "me") : undefined;
   const out: Node[] = [];
+  const lastMade = [...turns].reverse().find((t) => t.images?.length || t.did?.make)?.id;
   const errandAt = new Map(turns.flatMap((t) => (t.did?.errand ? [[t.did.errand, t.id] as const] : [])));
   turns.forEach((t, i) => {
     // ONE CHAT, THROUGHOUT: a line where each session begins and where the day changes (parts.ts threadBreak).
     const line = threadBreak(ctx, turns[i - 1], t, { days: true });
     if (line) out.push(line);
     out.push(talkTurn(ctx, t, {
+      ...(cards.has(t.id) ? { make: cards.get(t.id) } : {}), ...(t.id === lastMade ? { newestMade: true } : {}),
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
       ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
     }));
   });
   return out;
+}
+
+/**
+ * WHAT IS BEING MADE OR CHANGED, turn by turn (makeCard.ts). A thing changed five times is five turns, each with the version it made; the
+ * newest of them carries what is happening to it now and the buttons.
+ */
+function madeCardsOf(ctx: BotsCtx, d: TalkData): Map<string, ReturnType<typeof makeCard>> {
+  const turns = d.turns ?? [];
+  const thing = (ref: string): string => { const r = readRef(ref); return !r ? "" : "ask" in r ? "ask" : "film" in r ? r.film : r.edit; };
+  const newest = new Map(turns.flatMap((t) => (t.did?.make ? [[thing(t.did.make), t.id] as const] : [])));
+  const last = turns.at(-1)?.id;
+  // The same version on two turns (undone, or a change that did not work and was asked again) is drawn on the later one only.
+  const lastOf = new Map(turns.flatMap((t) => (t.did?.make ? [[t.did.make, t.id] as const] : [])));
+  const say = (words: string): ActionRef => sendWords(ctx, words, false, newestOf(d));
+  return new Map(turns.flatMap((t) => (t.did?.make && lastOf.get(t.did.make) === t.id ? [[t.id, makeCard(ctx, t.did.make, d.makes?.[t.did.make], {
+    // A question is there to be tapped only while nothing has been said since.
+    newest: newest.get(thing(t.did.make)) === t.id && (thing(t.did.make) !== "ask" || t.id === last), color: t.by?.color ?? C.ink, say,
+  })] as const] : [])));
 }
 
 /**
@@ -611,9 +642,9 @@ function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {
 const newestOf = (d: TalkData): string => (d.turns ?? []).at(-1)?.id ?? "none";
 
 /** A starter chip, or anything else with fixed words: sent as if typed. */
-function sendWords(ctx: BotsCtx, words: string, voice = false): ActionRef {
+function sendWords(ctx: BotsCtx, words: string, voice = false, newest = "none"): ActionRef {
   // Starters are drawn on an empty thread only, so the thread ends at "none" when one is sent.
-  return seq(setState("fixed", words), send(ctx, { words: "$state.fixed", from: "fixed", newest: "none", ...(voice ? { voice } : {}) }));
+  return seq(setState("fixed", words), send(ctx, { words: "$state.fixed", from: "fixed", newest, ...(voice ? { voice } : {}) }));
 }
 
 /** A build that draws the "/" and "@" field as Talk needs it: a bot picked by "/" becomes a chip (MentionCommands). */
@@ -831,8 +862,9 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   // over the box. Live first where Talk's live conversation is on for this person. Every other build gets Talk exactly as it was.
   const voice = data.down ? null : talkVoice(ctx, { live: liveFor(ctx) });
   const desk = ctx.client === "desktop";
+  const cards = data.down ? new Map() as ReturnType<typeof madeCardsOf> : madeCardsOf(ctx, data);
   const foot = moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice);
-  return page(ctx, {
+  const built = page(ctx, {
     tab: "talk", title: "Xobe", nav: "talk",
     state: { ...TALK_STATE, ...(inThread(ctx) ? { [TALK_AT]: newestOf(data), [TALK_WAIT]: "" } : {}), ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}), ...(voice?.state ?? {}) },
     ...(voice ? { actions: voice.actions } : {}),
@@ -865,7 +897,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
       ...(!data.down && turns.length ? [chatTop(ctx, data)] : []),
       // "Hey Xo" from another screen: the conversation starts as this opens (talkVoice.ts vWake), and answers what was said.
       ...(data.wakeStart && voice ? [{ type: "Stack", style: { height: 0 }, on: { onAppear: "vWake" } } as Node] : []),
-      ...(data.down ? [downNote()] : turns.length ? (voice ? quietTaps(thread(ctx, data)) : thread(ctx, data)) : sentHides(ctx, starters(ctx, welcome ? { back: nt.back === true } : undefined, !!voice))),
+      ...(data.down ? [downNote()] : turns.length ? (voice ? quietTaps(thread(ctx, data, cards)) : thread(ctx, data, cards)) : sentHides(ctx, starters(ctx, welcome ? { back: nt.back === true } : undefined, !!voice))),
       // The phone: what was sent and the answer as it comes, at the end of the thread (threadMoment).
       ...(inThread(ctx) && !data.down ? threadMoment(ctx, data, canUpload(ctx)) : []),
       // Unseen: off the screen at a phone's size (forYou.ts historyReaders), so the thread looks as it did.
@@ -883,6 +915,8 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     ...(!data.down && turns.length && !data.start ? { onStart: earlierOf(data) } : {}),
     gap: 18,
   });
+  // A video that plays where it was made is a block of its own: said, so a build without it is never sent one (makeCard.ts asks first).
+  return [...cards.values()].some((c) => c.v2) ? vocab2(built) : built;
 }
 
 /** Thirty more of this chat's earlier turns, the page drawn again with them (POST /v1/botsapp/talk/earlier). */
@@ -971,18 +1005,21 @@ const isPicture = (f: TurnFile): boolean => f.mime.startsWith("image/") && f.mim
 
 /**
  * A PICTURE THE BOT MADE (the cinema bot's picture engine, routes/bots/botsTalk.ts): drawn under its words by a signed link
- * made fresh each time the thread is drawn (cinema/media.ts), and a tap opens it whole, to look at or save.
+ * made fresh each time the thread is drawn (cinema/media.ts). A tap opens it to be changed (cinemaEdit.ts), or whole where that is off;
+ * the newest has Edit and Save under it.
  */
-function madePictures(ctx: BotsCtx, images: readonly TurnImage[]): Node {
+function madePictures(ctx: BotsCtx, images: readonly TurnImage[], newest = false): Node {
   const userId = ctx.user?.id ?? "";
   const size = ctx.client === "desktop" ? 320 : images.length === 1 ? 280 : 160;
-  return row(images.map((im) => {
-    let url = "";
-    try { url = `${publicOrigin()}${signMedia(pictureKey(userId, im.id, im.type))}`; } catch { url = ""; }
+  const urlOf = (im: TurnImage): string => { try { return `${publicOrigin()}${signMedia(pictureKey(userId, im.id, im.type))}`; } catch { return ""; } };
+  const all = row(images.map((im) => {
+    const url = urlOf(im);
     if (!url) return box([], { width: size, height: size, borderRadius: 18, backgroundColor: C.surface });
     // A tap opens it whole; a long press copies it (copy.ts).
-    return copyablePicture(ctx, labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), { kind: "openUrl", url }, "Open the picture"), url, "Picture");
+    return copyablePicture(ctx, labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), editOn() ? editThis("picture", im.id) : { kind: "openUrl", url }, "Open the picture"), url, "Picture");
   }), { gap: 8, flexWrap: "wrap" });
+  const one = images.length === 1 && newest && editOn() ? images[0]! : null;
+  return one && urlOf(one) ? col([all, under(editThis("picture", one.id), openMedia({ url: urlOf(one), name: "Picture", mime: one.type }))], { gap: 10 }) : all;
 }
 
 /** A node that does something when pressed, with words for a screen reader. */

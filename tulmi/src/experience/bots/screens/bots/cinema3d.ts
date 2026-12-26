@@ -29,6 +29,8 @@ import type { CinemaPageData } from "./cinemaPage.js";
 import { openMedia } from "../media.js";
 import { watchEntry } from "./cinemaWatch.js";
 import { dubEntry } from "./cinemaDub.js";
+import { editThis } from "./cinemaEdit.js";
+import { editOn } from "../../../../cinema/switches.js";
 import { subsEntry } from "./cinemaSubs.js";
 import { thingsEntry } from "./cinemaThings.js";
 import { howIRead } from "./cinemaRead.js";
@@ -136,6 +138,7 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
 
     // THEIR IDEAS: each picture, large, with what to do next. One built already opens its 3D instead of building it twice.
     if (o.pictures.length) {
+      const editing = editOn();
       const built = new Map(scenes.filter((s) => s.from).map((s) => [s.from!, s]));
       body.push(col([
         sectionLabel("Your ideas"),
@@ -149,7 +152,7 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
             box([wide(p.url, desk ? 280 : 220, 12, plain(p.words).slice(0, 60))], {}, viewPicture(p.url, plain(p.words))),
             text(plain(p.words), { size: 14, lineHeight: 20, lines: 3 }),
             ...howIRead(p.id, p),
-            ...(next ? [row([next])] : []),
+            ...(next || editing ? [row([...(next ? [next] : []), ...(editing ? [button("Edit", editThis("picture", p.id), { kind: next ? "quiet" : "secondary", size: "md" })] : [])], { gap: 8 })] : []),
           ], { gap: 12, padding: 12 });
         }),
       ], { gap: 10 }));

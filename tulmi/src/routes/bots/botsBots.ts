@@ -179,6 +179,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   readFiles?: Front["readFiles"];
   /** Talk's picture engine (the cinema bot's), asked for at each message because it is built after this (botsTalk.ts). */
   pictures?: TalkRoutesParts["pictures"];
+  /** Videos, songs and changes in Talk (cinema/make.ts). */
+  makes?: TalkRoutesParts["makes"];
   /** Talk's orders (src/sites/history), asked for at each message because they are built after this (botsTalk.ts). */
   orders?: TalkRoutesParts["orders"];
   /** Talk's quick road for the book (src/book), asked for at each message (botsTalk.ts). */
@@ -204,7 +206,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerPlanInRoutes(app, deps, { ease: parts.ease, spaces: spacesArea }); // Nudj: the work calendar's link, captures, bills (routes/bots/planIn.ts)
   // TALK: the one screen's one thread (routes/bots/botsTalk.ts, docs/talk-door.md). It answers nothing itself: every message
   // goes through POST /v1/shell/ask, and this keeps the pair of turns so the thread reads as one conversation.
-  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}), ...(o.lingo ? { lingo: o.lingo } : {}) });
+  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.makes ? { makes: o.makes } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}), ...(o.lingo ? { lingo: o.lingo } : {}) });
   // Talk's voice mode as one live conversation (routes/bots/talkLive.ts, botsBots/talkLive.ts): the phone talks straight to the voice
   // service, and every question the voice cannot answer itself goes through the route above, as the person.
   registerTalkLiveRoutes(app, deps, { chat: parts.chat });

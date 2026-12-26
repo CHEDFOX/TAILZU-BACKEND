@@ -76,6 +76,8 @@ const SPACE_TABLES = [
   "cinema_dubs",
   // migration 0129: the cinema bot's subtitles (src/cinema/subs)
   "cinema_subtitles",
+  // migration 0146: the cinema bot's edit desk (src/cinema/edit)
+  "cinema_edits",
   // migration 0124: the engagement models the app trains from its own checks (src/cinema/watch/learn.ts)
   "watch_heads",
   // migration 0126: what a person chose to read things in (wall/translate.ts)

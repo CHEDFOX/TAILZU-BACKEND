@@ -73,3 +73,41 @@ describe("making the picture", () => {
     expect(r).toEqual({ ok: false, content: "The picture could not be made just now." });
   });
 });
+
+describe("make_media", () => {
+  const kit = async (id: string, o: { talk?: boolean; can?: boolean; make?: (ask: any, target: any, files: readonly string[]) => Promise<{ ref: string; say: string }> } = {}) => {
+    const record = newRecord();
+    const seen: any[] = [];
+    const makes = { can: () => o.can !== false, make: async (_u: string, ask: any, target: any, files: readonly string[]) => { seen.push({ ask, target, files }); return o.make ? o.make(ask, target, files) : { ref: "film:f1", say: "On it." }; } };
+    const k = await buildTools({
+      bot: { id, name: id, skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: [] } as never, knowledge: [] },
+      userId: "u1", runId: "r1", ports: { makes: () => makes, makeTarget: async (_u: string, sent: any[]) => (sent[0] ? { from: "upload", id: sent[0].id, kind: "image", sent: true, near: true } : null) } as never, meter: new Meter(1000),
+      call: (async () => ({ text: "" })) as never, record, media: [{ id: "a", name: "a", mime: "image/png" }, { id: "b", name: "b", mime: "image/png" }], ...(o.talk === false ? {} : { sites: {} as never }),
+    });
+    return { k, record, seen };
+  };
+  const call = (a: object) => ({ id: "1", name: "make_media", arguments: JSON.stringify(a) });
+
+  it("is the cinema bot's and Talk's, only where the talk draws it", async () => {
+    expect(names((await kit("cinema")).k)).toContain("make_media");
+    expect(names((await kit("talk")).k)).toContain("make_media");
+    for (const c of [await kit("travel"), await kit("cinema", { talk: false }), await kit("cinema", { can: false })]) expect(names(c.k)).not.toContain("make_media");
+  });
+  it("starts one thing an answer, reading the length and the shape off the words, with what was sent", async () => {
+    const { k, record, seen } = await kit("cinema");
+    expect((await k.run(call({ what: "video", words: "a 20 second reel of the sea" }))).ok).toBe(true);
+    expect(seen[0]).toMatchObject({ ask: { do: "film", seconds: 20, aspect: "9:16" }, target: null, files: ["a", "b"] });
+    expect(record.make).toBe("film:f1");
+    expect((await k.run(call({ what: "song", words: "a song" }))).ok).toBe(false);
+    const c = await kit("cinema");
+    await c.k.run(call({ what: "change", words: "add this logo" }));
+    expect(c.seen[0]).toMatchObject({ ask: { do: "change" }, target: { id: "a" }, files: ["b"] });
+  });
+  it("tells the bot when a question was asked instead, and passes a refusal on in words", async () => {
+    const q = await kit("cinema", { make: async () => ({ ref: "ask:shape:a video", say: "Which shape?" }) });
+    expect((await q.k.run(call({ what: "video", words: "the sea" }))).content).toContain("Which shape?");
+    const no = await kit("cinema", { make: async () => { throw Object.assign(new Error("Used up."), { status: 429 }); } });
+    expect(await no.k.run(call({ what: "video", words: "the sea" }))).toEqual({ ok: false, content: "Used up." });
+    expect(no.record.make).toBeUndefined();
+  });
+});

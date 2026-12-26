@@ -22,6 +22,8 @@ export interface ImageModel {
   resolutions: string[];
   maxRefs: number;
   formats: string[];
+  /** It can give a picture with a see-through background. */
+  clear?: boolean;
 }
 
 export type ImageTrait = "realism" | "faces" | "text" | "edit" | "stylized" | "vector" | "product" | "consistency";
@@ -86,6 +88,7 @@ export function parseImageLive(body: unknown): ImageModel[] {
       resolutions: values(sp.resolution),
       maxRefs: typeof refs?.max === "number" ? refs.max : 0,
       formats: values(sp.output_format),
+      clear: values(sp.background).includes("transparent"),
     });
   }
   return out;

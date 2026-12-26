@@ -298,12 +298,12 @@ export function vttOf(cues: readonly Cue[], language?: string): string {
   return `${head}\n${body}`;
 }
 
-const assClock = (t: number): string => {
+export const assClock = (t: number): string => {
   const cs = Math.max(0, Math.round(t * 100));
   return `${Math.floor(cs / 360_000)}:${two(Math.floor((cs % 360_000) / 6000))}:${two(Math.floor((cs % 6000) / 100))}.${two(cs % 100)}`;
 };
 /** Text as ASS draws it, and nothing else: braces would open an override, a backslash a command. */
-const assText = (s: string): string => clean(s).replace(/\\/g, "∖").replace(/\{/g, "(").replace(/\}/g, ")").replace(/\n/g, "\\N");
+export const assText = (s: string): string => clean(s).replace(/\\/g, "∖").replace(/\{/g, "(").replace(/\}/g, ")").replace(/\n/g, "\\N");
 
 /** How captions are drawn into a picture of this size: the type size, the line length that fits, and how high they sit. */
 export function captionLook(w: number, h: number, cjk: boolean): { size: number; line: number; marginV: number; marginH: number; outline: number } {

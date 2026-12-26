@@ -104,6 +104,7 @@ const { parseVerdict } = await import("../src/cinema/qc.js");
 const { readScreening } = await import("../src/cinema/screening.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
+const { readPlan, readReword } = await import("../src/cinema/edit/ask.js");
 const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
@@ -577,6 +578,22 @@ describe("a known-good answer for each role", () => {
       const out = readTranslated(JSON.parse(t), asked);
       if (out.size !== 3) throw new Error("misread");
       return [...out.values()];
+    },
+  },
+  cinema_edit_plan: {
+    text: '{"ops":[{"do":"trim","from":12},{"do":"clean"},{"do":"fade","pick":"out","amount":2}],"say":"The first 12 seconds are gone, the hiss is down and it fades out.","ask":""}',
+    reads: (t: string) => {
+      const p = readPlan(JSON.parse(t), { kind: "sound", seconds: 184.2, files: [], studio: false });
+      if (p.ops.length !== 3 || p.ops[0]!.from !== 12 || p.left.length) throw new Error("misread");
+      return p.ops;
+    },
+  },
+  cinema_song_words: {
+    text: '{"style":"A tender birthday song for Riya, a soft emotional Hindi male voice, acoustic guitar and strings, slow"}',
+    reads: (t: string) => {
+      const s = readReword(JSON.parse(t), "birthday song for Riya like Arijit Singh");
+      if (!s) throw new Error("misread");
+      return s;
     },
   },
   dub_spot: {

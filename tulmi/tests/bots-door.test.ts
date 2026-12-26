@@ -337,6 +337,21 @@ describe("subtitles reach the cinema bot (cinema/subs)", () => {
   });
 });
 
+describe("editing and songs reach the cinema bot (cinema/edit)", () => {
+  const CINEMA = custom({ slug: "cinema", name: "Kutt", purpose: "Makes clips, films and pictures. Edits any picture, video or sound as you say, and makes songs." });
+  const hints = (message: string): string[] => scoreBots(message, [...ALL, CINEMA], none).find((s) => s.bot.slug === "cinema")?.reasons ?? [];
+
+  it("in so many words", () => {
+    for (const m of ["trim my video to 10 seconds", "crop this photo to a square", "make me a birthday song for Riya", "remove the vocals from this", "ek gaana bana do"]) {
+      expect(hints(m), m).toContain("cinema:edit");
+      expect(scoreBots(m, [...ALL, CINEMA], none)[0]!.bot.slug, m).toBe("cinema");
+    }
+  });
+  it("but words, players and posts are other bots'", () => {
+    for (const m of ["edit my essay", "play a song", "write a song about rain", "make a post about my new song", "cut my bill"]) expect(hints(m), m).not.toContain("cinema:edit");
+  });
+});
+
 describe("dubbing is off for now (cinema/switches.ts)", () => {
   const CINEMA = custom({ slug: "cinema", name: "Kutt", purpose: "Makes clips, films and pictures, and subtitles your videos." });
   const hints = (message: string): string[] => scoreBots(message, [...ALL, CINEMA], none).find((s) => s.bot.slug === "cinema")?.reasons ?? [];
