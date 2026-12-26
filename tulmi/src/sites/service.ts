@@ -4,7 +4,8 @@
  *   signIn(userId, site, state)   keep the slip a browser came back with, after they signed in themselves
  *   watch(userId, url, label)     start watching a thing: an order on its way, an application going through
  *   checkOne(watch)               open the page as them, read it, write the card back
- *   dueNow(now)                   the things whose turn it is, for whatever runs the clock
+ *   dueNow(now)                   the things whose turn it is
+ *   dueHere(limit)                the ones among them this server's own browser may read, for whatever runs the clock
  *
  * THREE RULES THAT ARE THE WHOLE OF ITS MANNERS, and the reason this is safe to point at a real shop:
  *
@@ -16,6 +17,9 @@
  *
  * A failed read is not a blank card. The watch keeps what it had, because an empty card reads as "nothing is
  * happening", which is a lie about a parcel that is merely on a page we misread.
+ *
+ * AND A WATCH IS ONE ONLY WHILE ITS PAGE IS READ. However a read fails (the phone that holds the sign-in never opens it, the site is down, the page says nothing),
+ * it is not counted and not told apart here: past the time it has (life.ts) the watch is over by itself, in the store, and stands nowhere as being watched.
  */
 import { mergePlaces, placesOf } from "./map.js";
 import { hostOf, mayUseCloudBrowser, serverBrowserOn, siteAllowed, siteOf, watchLimits } from "./gate.js";
@@ -23,6 +27,7 @@ import { looksSignedOut, readCard, type ReadDeps } from "./read.js";
 import { catalogFor } from "./catalog.js";
 import { cleanSession, type SiteSession } from "./session.js";
 import { findOrdersPage } from "./ordersPage.js";
+import { ORDERS_LABEL } from "./life.js";
 import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteLogin, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
 import type { SiteCard } from "../../../shared/types/api.js";
 import type { SiteState, VisitOptions, VisitedPage } from "../web/browser/types.js";
@@ -48,10 +53,26 @@ export interface SitesDeps {
 /** How long a site whose orders page could not be found is left before it is looked for again. */
 export const ORDERS_LOOK_AGAIN_MS = 6 * 60 * 60_000;
 
-/** Their orders page on this site: the catalog's, else the one found on the site itself (ordersPage.ts). */
-/** What the watch on a site's own orders page is called: X0 starts that one by itself, nobody asked for it. */
-export const ORDERS_LABEL = "Your orders";
+export { ORDERS_LABEL };
 
+/** A sign-in found to be on somebody's phone is not looked up again for this long: the clock comes round every few seconds. */
+const PHONE_KNOWN_MS = 10 * 60_000;
+/** The most rows one round of the clock goes past to find what it may read. */
+const PAST_MOST = 500;
+
+/** One watched page for their phone to read, unseen: what comes of it goes to POST sites/watch/:id/read. */
+export interface PhoneRead { id: string; site: string; url: string }
+
+/** The watches whose turn it is on the sites the app itself holds the sign-in for (Sites.forPhone; botsBots/activityRead.ts). */
+export async function phoneReads(store: SiteStore, userId: string, now: number): Promise<PhoneRead[]> {
+  if (!mayUseCloudBrowser(userId)) return [];
+  const due = (await store.watchesOf(userId, ["open"])).filter((w) => w.label !== ORDERS_LABEL && (w.nextAt ?? 0) <= now);
+  if (!due.length) return [];
+  const held = new Set((await store.loginsOf(userId)).filter((l) => l.profile.onPhone && l.fails < FAILS_BEFORE_SIGN_IN).map((l) => l.site));
+  return due.filter((w) => held.has(w.site)).map((w) => ({ id: w.id, site: w.site, url: w.url }));
+}
+
+/** Their orders page on this site: the catalog's, else the one found on the site itself (ordersPage.ts). */
 export function ordersPageOf(site: string, login?: Pick<SiteLogin, "ordersUrl"> | null): string | undefined {
   return catalogFor(site)?.orders ?? login?.ordersUrl;
 }
@@ -63,6 +84,8 @@ export class Sites {
   private readonly looking = new Map<string, Promise<string | undefined>>();
   /** When an orders page was looked for and not found, by person and site. */
   private readonly missed = new Map<string, number>();
+  /** The due watches found to be for a phone to read, by id, and when that was found. */
+  private readonly phones = new Map<string, number>();
 
   constructor(private readonly d: SitesDeps) {
     this.store = d.store ?? siteStore();
@@ -166,9 +189,19 @@ export class Sites {
     await this.markOnPhone(userId, site, who);
   }
 
+  /**
+   * The app reads this site from now on: the watch X0 kept on its orders page here has nobody to read it (the phone reads the orders its own way, history/phone.ts),
+   * so it goes, and with it the place it took among the things they may have watched.
+   */
+  private async ordersToPhone(userId: string, site: string): Promise<void> {
+    const open = await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[]);
+    for (const w of open) if (w.site === site && w.label === ORDERS_LABEL) await this.store.setWatchState(w.id, "stopped");
+  }
+
   /** The row says the app reads this site, with its cookies, storage and who as they were (or none yet). */
   private async markOnPhone(userId: string, site: string, who?: string): Promise<void> {
     const was = await this.store.login(userId, site);
+    if (!was?.profile.onPhone) await this.ordersToPhone(userId, site);
     const profile: SiteProfile = { ...(was?.profile ?? { cookies: [] }), onPhone: true };
     await this.store.saveLogin(userId, site, profile, who ?? was?.who);
   }
@@ -198,6 +231,7 @@ export class Sites {
     const site = siteOf(host);
     this.allowed(userId, site);
     const { cookies, storage } = cleanSession(site, raw);
+    if (!(await this.store.login(userId, site))?.profile.onPhone) await this.ordersToPhone(userId, site);
     await this.store.saveSession(userId, site, { cookies, storage, onPhone: true });
   }
 
@@ -220,8 +254,12 @@ export class Sites {
     return this.took(w, { ...page, state: { cookies: [] } }, { fromPhone: true, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
   }
 
-  async signOut(userId: string, site: string): Promise<void> {
-    await this.store.forgetLogin(userId, siteOf(site));
+  /** Signed out: nothing on that site can be read as them any more, so nothing on it is being watched. */
+  async signOut(userId: string, rawSite: string): Promise<void> {
+    const site = siteOf(rawSite);
+    await this.store.forgetLogin(userId, site);
+    const open = await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[]);
+    for (const w of open) if (w.site === site) await this.store.setWatchState(w.id, "stopped");
   }
 
   async logins(userId: string) {
@@ -245,13 +283,20 @@ export class Sites {
     const login = await this.store.login(userId, site);
     if (!login) throw new SiteError("not_signed_in", "You are not signed in to that one yet.", 409);
     const { most } = watchLimits();
-    if (await this.store.openCount(userId) >= most) {
+    if (await this.store.openCount(userId) >= most && !(await this.makeRoom(userId, most))) {
       throw new SiteError("too_many", "You are already watching as many things as I can keep up with.", 409);
     }
     return this.store.addWatch({
       ownerId: userId, site, url, label: label.trim().slice(0, 80) || site,
       state: "open", nextAt: this.now(),
     });
+  }
+
+  /** They have as many as they may: the orders pages nobody here reads any more (the sign-in went to their phone, or is gone) give up their places. */
+  private async makeRoom(userId: string, most: number): Promise<boolean> {
+    const here = new Set((await this.store.loginsOf(userId)).filter((l) => !l.profile.onPhone).map((l) => l.site));
+    for (const w of await this.store.watchesOf(userId, ["open"])) if (w.label === ORDERS_LABEL && !here.has(w.site)) await this.store.setWatchState(w.id, "stopped");
+    return await this.store.openCount(userId) < most;
   }
 
   async stop(userId: string, id: string): Promise<void> {
@@ -262,9 +307,10 @@ export class Sites {
 
   async list(userId: string) {
     if (!mayUseCloudBrowser(userId)) return [];
-    const rows = await this.store.watchesOf(userId).catch(() => [] as SiteWatch[]);
+    // What is over by itself is not among them: the screens and the bots are told only what is being watched, or came to something.
+    const rows = await this.store.watchesOf(userId, ["open", "done"]).catch(() => [] as SiteWatch[]);
     return rows.map((w) => ({
-      id: w.id, site: w.site, label: w.label, state: w.state,
+      id: w.id, site: w.site, label: w.label, state: w.state as "open" | "done",
       ...(w.card ? { card: w.card } : {}), ...(w.readAt ? { readAt: w.readAt } : {}),
       // For the phone's reader: the page to open, and whether it is its turn. `due` is the same floor checkOne and
       // phoneRead keep, so a screen opened twice a minute does not read a site twice a minute.
@@ -276,6 +322,23 @@ export class Sites {
   dueNow(limit?: number) {
     return this.store.due(this.now(), limit);
   }
+
+  /**
+   * The things whose turn it is, without the ones that wait for somebody's phone. Those stay due until the phone reads them, and the oldest come first: five of
+   * them, anybody's, and no other page would ever be read again.
+   */
+  async dueHere(limit: number): Promise<SiteWatch[]> {
+    const now = this.now();
+    for (const [id, at] of this.phones) if (now - at >= PHONE_KNOWN_MS) this.phones.delete(id);
+    const due = await this.store.due(now, Math.min(PAST_MOST, limit + this.phones.size));
+    return due.filter((w) => !this.phones.has(w.id)).slice(0, limit);
+  }
+
+  /**
+   * The unseen reads a screen on their phone may do now: the watches whose turn it is, on the sites the app itself holds the sign-in for. Each is a page to
+   * open there and send back (phoneRead).
+   */
+  forPhone(userId: string): Promise<PhoneRead[]> { return phoneReads(this.store, userId, this.now()); }
 
   // ------------------------------------------------------------------ one look
 
@@ -299,8 +362,13 @@ export class Sites {
 
     // The app reads this one: the server's browser must not try, even with the account's cookies in the row — the big
     // shops block its address, and a refused visit would count as a sign-out. The app reads these (phoneRead), so the
-    // watch is left as it is, still due for the app.
-    if (login.profile.onPhone || !this.d.visit) return { card: null, outcome: "skipped" };
+    // watch is left as it is, still due for the app, until it does or its time is over (life.ts).
+    if (login.profile.onPhone) {
+      if (w.label === ORDERS_LABEL) await this.store.setWatchState(w.id, "stopped"); // the phone reads their orders its own way
+      else this.phones.set(w.id, this.now());
+      return { card: null, outcome: "skipped" };
+    }
+    if (!this.d.visit) return { card: null, outcome: "skipped" };
 
     let page: VisitedPage;
     try {
@@ -347,8 +415,9 @@ export class Sites {
       await this.store.saveRead(w.id, undefined, "open", this.now() + every);
       return { card: null, outcome: "failed" };
     }
-    // An orders page is never "done": it is where their next order shows up, so it is looked at for as long as they are signed in.
-    const done = card.done === true && !ordersPage;
+    // The watch X0 keeps on their orders page is never "done": it is where their next order shows up, so it is looked at for as long as they are signed in. One
+    // THEY asked for is about one order, though it is read on that same page, and ends when that order has come.
+    const done = card.done === true && w.label !== ORDERS_LABEL;
     await this.store.saveRead(w.id, card, done ? "done" : "open", done ? undefined : this.now() + every);
     return { card, outcome: done ? "done" : "read" };
   }

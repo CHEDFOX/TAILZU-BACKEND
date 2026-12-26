@@ -2,14 +2,15 @@
  * ACTIVITIES, WHAT THE WORK CAME TO (src/botsBots/activityWork.ts): one row a piece of work, never a conversation.
  *
  *   A ROW         is a record a bot left: named by the person's own words or the thing's own name, saying what it came to
- *   NOT A ROW     a question that was answered, an app only looked at, a link only opened, a helper's part of a job
- *   HOW IT STANDS waits on them only while they can still answer; "working" only while anything could be
+ *   NOT A ROW     an app only looked at, a helper's part of a job; and a question that was answered is one in a day's quiet number
+ *   HOW IT STANDS waits on them only while they can still answer; "working" only while anything could be: every kind, left alone, is over
  *   A YES         is only offered on a row that shows every word of what it is for
  *   ONE THING     is one row: a meeting speaks for its notes, somebody's "done" for the to-do it ticked
  *   NO MONEY      anywhere in what comes out
  */
 import { describe, expect, it } from "vitest";
 import { appCalls, changed, changeWords, lasted, MONEY, named, playing, readHere, trim, workFrom, YES_MS, type WorkInput, type WorkItem, type WorkJob } from "../src/botsBots/activityWork.js";
+import { boardOf } from "../src/botsBots/activityBoard.js";
 import type { ChatTurn } from "../src/botsBots/chat.js";
 import type { NeedsCard } from "../src/botsBots/planNeeds.js";
 import { previewOf } from "../src/connectors/tasks.js";
@@ -211,8 +212,12 @@ describe("a payment, and what an ask was missing", () => {
     expect(one({ appName, turns: [ask, need] }).ref).toBe("app:gmail");
     expect(work({ turns: [ask, need, turn({ role: "me", id: "c2", text: "never mind", at: N })] })).toEqual([]);
   });
-  it("a question that was answered is not work", () => {
-    expect(work({ turns: [turn({ role: "me", text: "what's the capital of Peru?" }), turn({ text: "Lima." })], events: [{ id: "e2", kind: "ask", bot: "tailzu", title: "what's the capital of Peru?", paise: 1, amountPaise: 0, payee: "", at: N }] })).toEqual([]);
+  it("a question that was answered is not work: a day of them is one quiet number, with no word of any, and a greeting is not one", () => {
+    const talk = (...said: string[]) => said.flatMap((text, i) => [turn({ role: "me", id: `m${i}`, text }), turn({ id: `b${i}`, text: "Lima." })]);
+    const events = [{ id: "e2", kind: "ask" as const, bot: "tailzu", title: "what's the capital of Peru?", paise: 1, amountPaise: 0, payee: "", at: N }];
+    const day = work({ turns: talk("what's the capital of Peru?", "and of Chile?", "thanks!"), events });
+    expect(said(day)).toEqual(["ask:day-2026-10-28 | 2 questions answered | In Talk | done"]);
+    expect([day[0]!.quiet, JSON.stringify(day).includes("Peru"), work({ turns: talk("hi", "ok"), events })]).toEqual([true, false, []]);
   });
   it("an order placed says what and where, never what it cost", () => {
     const o = { id: "amazon.in:404-1", site: "amazon.in", name: "Amazon", title: "Hair colour, 12 tubes", at: N - H };
@@ -403,6 +408,44 @@ describe("the plan", () => {
   });
   it("a missed call says what it was for", () => {
     expect(said(work({ missed: [{ id: "v1", name: "", line: "Pay the electricity bill", at: N - H, item: "pt:k9" }] }))).toEqual(["call:v1 | Pay the electricity bill | Missed call from X0 | failed"]);
+  });
+});
+
+describe("in progress is what there is recent evidence for", () => {
+  /** Every kind that can stand in progress, each as it is a minute after something last happened to it. */
+  const at = N - MIN;
+  const going: Partial<WorkInput> = {
+    jobs: [job({ id: "run", state: "running", createdAt: at, updatedAt: at }), job({ id: "queue", state: "queued", createdAt: at, updatedAt: at }), job({ id: "pc", state: "waiting_for_compute", createdAt: at, updatedAt: at }), job({ id: "rest", state: "paused", createdAt: at, updatedAt: at })],
+    tasks: [task({ id: "app", state: "running", createdAt: at, updatedAt: at, steps: [step("Notion: create page (you approved)", at)] })],
+    computer: (["waiting", "starting", "running"] as const).map((state) => ({ id: state, goal: "Sort the photos", state, createdAt: at, endedAt: null, updatedAt: at })),
+    films: ["writing", "boarding", "rendering", "cutting"].map((status) => ({ id: status, title: "Fox", status, hold: null, shots: 4, done: 1, seconds: 0, createdAt: at, updatedAt: at })).concat({ id: "limit", title: "Fox", status: "rendering", hold: "budget" as never, shots: 4, done: 1, seconds: 0, createdAt: at, updatedAt: at }),
+    scenes: [{ id: "3d", creation: "", ask: "A chair", status: "working", createdAt: at, updatedAt: at }],
+    subs: [{ id: "s", name: "Clip", state: "working", createdAt: at, doneAt: 0 }], dubs: [{ id: "d", name: "Clip", state: "working", createdAt: at, doneAt: 0 }], watches: [{ id: "w", name: "Clip", state: "working", createdAt: at, doneAt: 0 }],
+    meetings: [{ id: "join", title: "Standup", status: "joining", startedAt: null, endedAt: null, at, noteId: null }, { id: "in", title: "Standup", status: "in_call", startedAt: at, endedAt: null, at, noteId: null }, { id: "end", title: "Standup", status: "ended", startedAt: at, endedAt: at, at, noteId: null }],
+    notes: [{ id: "rec", status: "recording", title: "", startedAt: at, endedAt: null, seconds: 0 }, { id: "org", status: "organising", title: "", startedAt: at, endedAt: at, seconds: 0, updatedAt: at }],
+    rooms: [{ id: "hear", about: "", state: "recording", seconds: 0, at, updatedAt: at }, { id: "read", about: "", state: "reading", seconds: 0, at, updatedAt: at }],
+    calls: [{ id: "live", title: "", status: "live", minutes: 1, lastAt: at, business: null }],
+    errands: [{ id: "err", title: "Plan the party", state: "working", createdAt: at, updatedAt: at, nextAt: at, steps: [{ state: "doing" }] }, { id: "yes", title: "Plan the party", state: "working", createdAt: at, updatedAt: at, nextAt: at, steps: [{ state: "asking" }] }],
+    turns: [turn({ id: "m", role: "me", text: "find a phone", at }), turn({ id: "look", at, did: { research: "r" } })],
+    research: new Map([["r", { want: "phone", site: "Flipkart", host: "flipkart.com", state: "reading", at }]]),
+  };
+  const doing = (later: number): string[] => {
+    const now = N + later, l = workFrom({ now, tz: IST, look, ...going, calls: [{ ...going.calls![0]!, minutes: 1 + later / MIN }] });
+    return boardOf(l, [], { now, tz: IST }).doing.map((x) => x.id).sort();
+  };
+  const all = ["ask:e-err", "ask:e-yes", "ask:t-look", "computer:running", "computer:starting", "computer:waiting", "dub:d", "film:boarding", "film:cutting", "film:limit", "film:rendering", "film:writing",
+    "job:pc", "job:queue", "job:rest", "job:run", "meeting:end", "meeting:in", "meeting:join", "note:org", "note:rec", "rcall:live", "room:hear", "room:read", "scene:3d", "subs:s", "task:app", "watch:w"];
+  it("a minute on every one of them is; two days on with nothing happening, only what waits for a computer or was paused; nine days on, nothing", () => {
+    expect(doing(0)).toEqual(all);
+    expect(doing(2 * D)).toEqual(["computer:waiting", "job:pc", "job:rest"]);
+    expect(doing(9 * D)).toEqual([]);
+  });
+  it("what never finished says so and is no longer said to be going on tomorrow, or on now", () => {
+    const l = workFrom({ now: N + 3 * D, tz: IST, look, ...going, calls: [{ ...going.calls![0]!, minutes: 72 * 60 }] });
+    const line = (id: string) => said(l.filter((x) => x.id === id))[0]?.split(" | ").slice(2).join(" | ");
+    expect([line("job:run"), line("job:pc"), line("film:limit"), line("rcall:live"), line("ask:e-err"), line("ask:t-look")]).toEqual([
+      "Didn't finish | failed", "Waiting for a computer | held", "Didn't finish | failed", "Call | done", "Didn't finish | failed", "Didn't finish | failed",
+    ]);
   });
 });
 

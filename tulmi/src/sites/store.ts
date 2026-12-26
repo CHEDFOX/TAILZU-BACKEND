@@ -12,6 +12,10 @@
  * ONE PROFILE PER SITE, not one per person. A person signed in to four shops has four rows and four separate cookie
  * jars, so one shop's session being read tells you nothing about the other three, and no site can see its neighbour.
  *
+ * A WATCH THAT IS OVER IS ENDED BY WHOEVER READS IT. A row that says "open" is only believed while something says it is still being read (life.ts); one that is
+ * past that is written down as `ended` and given back so, here, where every reader comes: the list, the count that keeps a person to so many, and the clock's
+ * queue. So a watch nobody reads takes nobody's place, is told to no bot, and stands nowhere as being done.
+ *
  * Supabase with the service key when the server has one, else memory (a restart forgets it, as the other stores here).
  */
 import { placesFrom, type Place } from "./map.js";
@@ -19,6 +23,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { supabase } from "../auth/supabase.js";
 import { decrypt, encrypt } from "../connectors/crypto.js";
+import { overAt } from "./life.js";
 import type { SiteCard } from "../../../shared/types/api.js";
 
 /** The cookies and storage of ONE site, as the browser handed them over. Never anything else. */
@@ -59,10 +64,15 @@ export interface SiteWatch {
   site: string;
   url: string;
   label: string;
-  state: "open" | "done" | "stopped" | "lost";
+  /** `lost`: the site stopped believing the sign-in. `ended`: nobody could read it any more, or it ran its time (life.ts); the person did not stop it. */
+  state: "open" | "done" | "stopped" | "lost" | "ended";
   card?: SiteCard;
+  /** When it was asked for. */
+  createdAt?: number;
   readAt?: number;
   nextAt?: number;
+  /** Finished, or over by itself: since when. */
+  endedAt?: number;
 }
 
 /** Three refusals in a row and the site has stopped believing the slip: the person is asked to sign in again. */
@@ -74,7 +84,7 @@ export class SiteStore {
   private readonly logins = new Map<string, SiteLogin>();
   private readonly watches = new Map<string, SiteWatch>();
 
-  constructor(private readonly db: SupabaseClient | null = supabase()) {}
+  constructor(private readonly db: SupabaseClient | null = supabase(), private readonly now: () => number = Date.now) {}
 
   private key = (ownerId: string, site: string) => `${ownerId}\u0000${site}`;
 
@@ -210,50 +220,77 @@ export class SiteStore {
 
   // ------------------------------------------------------------------ the things watched
 
+  /** These rows as they stand now: what is over by itself is ended where it is kept, and given back as ended whether or not that could be written. */
+  private settle(rows: SiteWatch[]): Promise<SiteWatch[]> {
+    const now = this.now();
+    return Promise.all(rows.map(async (w) => {
+      const at = w.state === "open" ? overAt(w) : Infinity;
+      if (at > now) return w;
+      await this.end(w.id, at).catch(() => undefined);
+      const { nextAt: _none, ...rest } = w;
+      return { ...rest, state: "ended" as const, endedAt: at };
+    }));
+  }
+
+  /** Over by itself, since `at`. Only one still open: it may have been stopped or finished meanwhile. */
+  private async end(id: string, at: number): Promise<void> {
+    if (!this.db) {
+      const got = this.watches.get(id);
+      if (got?.state === "open") { got.state = "ended"; got.endedAt = at; delete got.nextAt; }
+      return;
+    }
+    await this.db.from("site_watches").update({ state: "ended", next_at: null, done_at: new Date(at).toISOString() }).eq("id", id).eq("state", "open");
+  }
+
   async watch(id: string): Promise<SiteWatch | null> {
-    if (!this.db) return this.watches.get(id) ?? null;
-    const { data } = await this.db.from("site_watches").select("*").eq("id", id).maybeSingle();
-    return data ? this.rowToWatch(data) : null;
+    const got = this.db ? (await this.db.from("site_watches").select("*").eq("id", id).maybeSingle()).data : null;
+    const row = this.db ? (got ? this.rowToWatch(got) : null) : this.watches.get(id) ?? null;
+    return row ? (await this.settle([row]))[0]! : null;
   }
 
   async watchesOf(ownerId: string, states: SiteWatch["state"][] = ["open", "done"]): Promise<SiteWatch[]> {
+    // One that still says "open" may be over by now: whoever asks for the ended ones is given it.
+    const look: SiteWatch["state"][] = states.includes("ended") && !states.includes("open") ? [...states, "open"] : states;
+    let rows: SiteWatch[];
     if (!this.db) {
-      return [...this.watches.values()].filter((w) => w.ownerId === ownerId && states.includes(w.state))
+      rows = [...this.watches.values()].filter((w) => w.ownerId === ownerId && look.includes(w.state))
         .sort((a, b) => (b.readAt ?? 0) - (a.readAt ?? 0));
+    } else {
+      const { data, error } = await this.db.from("site_watches").select("*").eq("owner_id", ownerId)
+        .in("state", look).order("read_at", { ascending: false, nullsFirst: false }).limit(50);
+      // Nothing watched and nothing read are not the same: Activities says which.
+      if (error) throw new Error(`site_watches: read failed: ${error.message}`);
+      rows = (data ?? []).map((r) => this.rowToWatch(r));
     }
-    const { data, error } = await this.db.from("site_watches").select("*").eq("owner_id", ownerId)
-      .in("state", states).order("read_at", { ascending: false, nullsFirst: false }).limit(50);
-    // Nothing watched and nothing read are not the same: Activities says which.
-    if (error) throw new Error(`site_watches: read failed: ${error.message}`);
-    return (data ?? []).map((r) => this.rowToWatch(r));
+    return (await this.settle(rows)).filter((w) => states.includes(w.state));
   }
 
+  /** How many are really being watched: a place is only taken by what is. */
   async openCount(ownerId: string): Promise<number> {
-    if (!this.db) return [...this.watches.values()].filter((w) => w.ownerId === ownerId && w.state === "open").length;
-    const { count } = await this.db.from("site_watches").select("id", { count: "exact", head: true })
-      .eq("owner_id", ownerId).eq("state", "open");
-    return count ?? 0;
+    if (!this.db) return (await this.watchesOf(ownerId, ["open"])).length;
+    const { data } = await this.db.from("site_watches").select("*").eq("owner_id", ownerId).eq("state", "open").limit(200);
+    return (await this.settle((data ?? []).map((r) => this.rowToWatch(r)))).filter((w) => w.state === "open").length;
   }
 
   async addWatch(w: Omit<SiteWatch, "id">): Promise<SiteWatch> {
     const id = randomUUID();
-    const made: SiteWatch = { ...w, id };
+    const made: SiteWatch = { createdAt: this.now(), ...w, id };
     if (!this.db) { this.watches.set(id, made); return made; }
     await this.db.from("site_watches").insert({
       id, owner_id: w.ownerId, site: w.site, url: w.url, label: w.label, state: w.state,
-      ...(w.nextAt ? { next_at: new Date(w.nextAt).toISOString() } : {}),
+      ...(w.nextAt ? { next_at: new Date(w.nextAt).toISOString() } : {}), created_at: new Date(made.createdAt!).toISOString(),
     });
     return made;
   }
 
   async saveRead(id: string, card: SiteCard | undefined, state: SiteWatch["state"], nextAt?: number): Promise<void> {
-    const now = Date.now();
+    const now = this.now();
     if (!this.db) {
       const got = this.watches.get(id);
       if (got) {
         // A failed read keeps the card it had: a blank card would read as "nothing is happening", which is a lie.
         if (card) got.card = card;
-        got.state = state; if (card) got.readAt = now;
+        got.state = state; if (card) got.readAt = now; if (state === "done") got.endedAt = now;
         if (nextAt) got.nextAt = nextAt; else delete got.nextAt;
       }
       return;
@@ -271,15 +308,18 @@ export class SiteStore {
     await this.db.from("site_watches").update({ state, next_at: null }).eq("id", id);
   }
 
-  /** The open things whose turn it is, oldest first. */
+  /** The open things whose turn it is, oldest first. What is over by itself is ended on the way, and never looked at again. */
   async due(now: number, limit = 20): Promise<SiteWatch[]> {
+    let rows: SiteWatch[];
     if (!this.db) {
-      return [...this.watches.values()].filter((w) => w.state === "open" && (w.nextAt ?? 0) <= now)
+      rows = [...this.watches.values()].filter((w) => w.state === "open" && (w.nextAt ?? 0) <= now)
         .sort((a, b) => (a.nextAt ?? 0) - (b.nextAt ?? 0)).slice(0, limit);
+    } else {
+      const { data } = await this.db.from("site_watches").select("*").eq("state", "open")
+        .lte("next_at", new Date(now).toISOString()).order("next_at", { ascending: true }).limit(limit);
+      rows = (data ?? []).map((r) => this.rowToWatch(r));
     }
-    const { data } = await this.db.from("site_watches").select("*").eq("state", "open")
-      .lte("next_at", new Date(now).toISOString()).order("next_at", { ascending: true }).limit(limit);
-    return (data ?? []).map((r) => this.rowToWatch(r));
+    return (await this.settle(rows)).filter((w) => w.state === "open");
   }
 
   private rowToWatch(r: Record<string, unknown>): SiteWatch {
@@ -287,6 +327,8 @@ export class SiteStore {
       id: String(r.id), ownerId: String(r.owner_id), site: String(r.site), url: String(r.url),
       label: String(r.label ?? ""), state: (r.state as SiteWatch["state"]) ?? "open",
       ...(r.card ? { card: r.card as SiteCard } : {}),
+      ...(ms(r.created_at as string) ? { createdAt: ms(r.created_at as string) } : {}),
+      ...(ms(r.done_at as string) ? { endedAt: ms(r.done_at as string) } : {}),
       ...(ms(r.read_at as string) ? { readAt: ms(r.read_at as string) } : {}),
       ...(ms(r.next_at as string) ? { nextAt: ms(r.next_at as string) } : {}),
     };

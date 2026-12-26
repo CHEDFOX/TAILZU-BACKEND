@@ -1,7 +1,7 @@
 /**
  * Bots app · ACTIVITIES (docs/activities.md; the screens are experience/bots/screens/bots/activities.ts, activityAll.ts and activityPage.ts).
  *
- *   GET /v1/botsapp/activities?tz=                -> { needs, doing, coming, earlier, counts, missing }    the tab
+ *   GET /v1/botsapp/activities?tz=                -> { needs, doing, coming, earlier, counts, missing, readers }    the tab
  *   GET /v1/botsapp/activities/all?part=&tz=      -> { part, coming | earlier, missing }                   one part, whole ("coming", "earlier")
  *   GET /v1/botsapp/activities/item?id=&tz=       -> WorkOne                                               one piece of work, whole; 404 when it isn't there
  *
@@ -11,7 +11,9 @@
  * ONLY THE ROWS THE TAB SHOWS are sent to it, with how many there are: the rest is a tap away, on a page that is not loaded until then. `missing` says what
  * could not be read, so a list with a hole in it never looks like a day on which nothing happened.
  *
- * Everything is the signed-in person's own, and nothing said in a chat is in any answer here. No amount of money a bot, an app or a page gave is either: one a
+ * `readers`: watched pages on sites only the phone is signed in to, whose turn it is. The tab reads them unseen (POST sites/watch/:id/read), at most two at a time.
+ *
+ * Everything is the signed-in person's own, and nothing X0 said in a chat is in any answer here; what they asked for is the name of what came of it. No amount of money a bot, an app or a page gave is either: one a
  * person wrote themselves (their to-do "Pay ₹500 to Ravi") stays as they wrote it, and a change they agreed to has its exact words, on its own page.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -22,10 +24,11 @@ import { readOne } from "../../botsBots/activityOne.js";
 import type { PlanItem } from "../../botsBots/activityPlan.js";
 import { looksOf, readActivity, type ActivityOptions, type ActivityParts, type Missing } from "../../botsBots/activityRead.js";
 import type { WorkItem } from "../../botsBots/activityWork.js";
+import type { PhoneRead } from "../../sites/service.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /** The tab: the first rows of each part (activityBoard.ts tabOf), and what could not be read. */
-export interface ActivitiesAnswer extends Tab { missing: Missing[] }
+export interface ActivitiesAnswer extends Tab { missing: Missing[]; readers?: PhoneRead[] }
 
 export interface ActivitiesAllAnswer {
   part: "coming" | "earlier";
@@ -74,8 +77,8 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     if (!user) return reply;
     const at = when(req);
     try {
-      const { board, missing } = await read(req, user, at);
-      const answer: ActivitiesAnswer = { ...tabOf(board, at), missing };
+      const { board, missing, readers } = await read(req, user, at);
+      const answer: ActivitiesAnswer = { ...tabOf(board, at), missing, ...(readers.length ? { readers } : {}) };
       return reply.send(answer);
     } catch (err) { return fail(req, reply, err); }
   });

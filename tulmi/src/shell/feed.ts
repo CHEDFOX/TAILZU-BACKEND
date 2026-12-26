@@ -72,12 +72,15 @@ export interface FeedTask {
 /** A row of shell/events.ts. */
 export interface FeedEvent {
   id: string;
-  kind: "ask" | "paid";
+  /** `did`: an Ask run on their computer that ended. `title` is what they said, `result` the words it ended with, `acted` whether it did something there or only answered. */
+  kind: "ask" | "paid" | "did";
   bot: string;
   title: string;
   paise: number;
   amountPaise: number;
   payee: string;
+  result?: string;
+  acted?: boolean;
   at: number;
 }
 
@@ -240,7 +243,7 @@ function eventRow(e: FeedEvent, i: FeedInput): FeedRow {
     };
   }
   return {
-    id: `ask:${e.id}`, type: "ask", bot: e.bot, title: `“${clip(e.title, 110)}”`, sub: `You asked · ${when}`, at: e.at, mark: "done",
+    id: `ask:${e.id}`, type: "ask", bot: e.bot, title: `“${clip(e.title, 110)}”`, sub: `You asked${e.kind === "did" ? " on your computer" : ""} · ${when}`, at: e.at, mark: "done",
     paise: e.paise,
     // Its own small page (screens/shell/activityItem.ts), not Ask again with the box filled in: a tap here is to look back at it.
     open: { screenId: "bots.activity.item", params: { id: `ask:${e.id}`, message: e.title, bot: e.bot, at: String(e.at) } },

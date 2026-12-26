@@ -18,7 +18,13 @@ const { computerTask } = await import("../src/computer/intent.js");
 const { systemCommand } = await import("../src/agent/system.js");
 const { commandText } = await import("../src/agent/grammar.js");
 const { makeComputerTasks, FRESH_MS, START_MS } = await import("../src/computer/service.js");
-const { MemoryComputerTaskStore } = await import("../src/computer/tasks.js");
+const { MemoryComputerTaskStore, RUN_MS, WAIT_MS } = await import("../src/computer/tasks.js");
+// Talk and all it reads take seconds to load: here, where no test is waiting on them.
+const { registerTalkRoutes } = await import("../src/routes/bots/botsTalk.js");
+const { registerBotsShellRoutes } = await import("../src/routes/bots/botsShell.js");
+const { botsAreaParts, resetAreaTablesForTests } = await import("../src/botsBots/index.js");
+const { MemoryEventStore } = await import("../src/shell/events.js");
+const { relay } = await import("../src/agent/relay.js");
 const { makeRelay } = await import("../src/agent/relay.js");
 const { registerComputerTaskSurface, resetComputerTasksForTests } = await import("../src/computer/index.js");
 const { answerSurface } = await import("../src/routes/surfaces.js");
@@ -193,6 +199,36 @@ describe("a task, from the phone to the computer and back", () => {
     expect(await tasks.pending("u1")).toEqual([]);
   });
 
+  it("a computer that never comes on: after a week the task is over in the store, never started weeks later, and nobody's place", async () => {
+    const store = new MemoryComputerTaskStore();
+    const tasks = makeComputerTasks({ store, relay: makeRelay(() => t), now: () => t });
+    for (let i = 0; i < 20; i++) await tasks.create("u1", `Task ${i}`);
+    t += WAIT_MS - 1000;
+    expect([(await tasks.pending("u1")).length, await tasks.create("u1", "One too many")]).toEqual([20, { full: true }]);
+    const id = (await tasks.pending("u1"))[0]!.id;
+    t += 1000;
+    expect(await tasks.pending("u1")).toEqual([]);
+    expect("task" in (await tasks.create("u1", "There is room"))).toBe(true);
+    const over = (await store.get("u1", id))!;
+    expect([over.state, over.why, over.endedAt! - over.createdAt, await tasks.start("u1", id)]).toEqual(["failed", "expired", WAIT_MS, false]);
+  });
+
+  it("a run nobody ended is over after three hours, since when it was last heard of; one still going is left alone", async () => {
+    const store = new MemoryComputerTaskStore();
+    const tasks = makeComputerTasks({ store, relay: makeRelay(() => t), now: () => t });
+    const a = await tasks.create("u1", "Sort the photos");
+    const id = "task" in a ? a.task.id : "";
+    await tasks.start("u1", id);
+    await tasks.onStep("u1", "run_a", 0, "ask", "Which folder?");
+    const heard = t;
+    t += RUN_MS - 1000;
+    await tasks.pending("u1");
+    expect((await store.get("u1", id))!.state).toBe("running");
+    t += 1000;
+    await tasks.pending("u1");
+    expect(await store.get("u1", id)).toMatchObject({ state: "failed", why: "lost", endedAt: heard });
+  });
+
   it("no more than twenty waiting at once", async () => {
     const { tasks } = rig();
     for (let i = 0; i < 20; i++) await tasks.create("u1", `Task ${i}`);
@@ -220,11 +256,6 @@ describe("the computer's card, and the phone's words", () => {
   });
 
   it("said to Xobe on the phone, it is handed to the computer with no model, and Talk says where it stands", async () => {
-    const { registerTalkRoutes } = await import("../src/routes/bots/botsTalk.js");
-    const { registerBotsShellRoutes } = await import("../src/routes/bots/botsShell.js");
-    const { botsAreaParts, resetAreaTablesForTests } = await import("../src/botsBots/index.js");
-    const { MemoryEventStore } = await import("../src/shell/events.js");
-    const { relay } = await import("../src/agent/relay.js");
     resetAreaTablesForTests();
     const tasks = makeComputerTasks({ store: new MemoryComputerTaskStore(), relay: relay() });
     resetComputerTasksForTests(tasks);

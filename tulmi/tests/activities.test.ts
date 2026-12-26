@@ -69,7 +69,7 @@ const computerTask = (o: Partial<ComputerTask> = {}): ComputerTask => ({
 });
 
 describe("GET /v1/botsapp/activities", () => {
-  it("is every bot's work in its four parts, and not one word of a chat", async () => {
+  it("is every bot's work in its four parts, and not one word of a chat: a plain answer is only counted", async () => {
     const { app, chat } = await served({ routines: [ROUTINE] });
     const cal = calendar();
     await cal.addTask(U, { title: "Book the cake", tz: IST });
@@ -80,13 +80,14 @@ describe("GET /v1/botsapp/activities", () => {
 
     const j = await get<ActivitiesAnswer>(app, TAB);
     expect([j.needs, j.doing.map((x) => x.id), j.coming.map((x) => x.id), j.missing]).toEqual([[], ["computer:c1"], ["routine:r1", expect.stringMatching(/^todo:/)], []]);
-    expect(j.earlier.map((x) => x.id)).toEqual([`todo:${milk.id}`, `run:r1:${ROUTINE.last.at}`]);
-    expect(j.counts).toEqual({ needs: 0, doing: 1, coming: 2, earlier: 2 });
+    expect(j.earlier.map((x) => x.id)).toEqual([expect.stringMatching(/^ask:day-/), `todo:${milk.id}`, `run:r1:${ROUTINE.last.at}`]);
+    expect([j.earlier[0]!.title, j.earlier[0]!.quiet]).toEqual(["1 question answered", true]);
+    expect(j.counts).toEqual({ needs: 0, doing: 1, coming: 2, earlier: 3 });
     expect(JSON.stringify(j)).not.toMatch(/sky|scatter|Nine of eleven/);
 
     // The same, whole.
     const c = await get<ActivitiesAllAnswer>(app, `${ALL}coming`), e = await get<ActivitiesAllAnswer>(app, `${ALL}earlier`);
-    expect([Object.keys(c).sort(), c.coming!.length, Object.keys(e).sort(), e.earlier!.length]).toEqual([["coming", "missing", "part"], 2, ["earlier", "missing", "part"], 2]);
+    expect([Object.keys(c).sort(), c.coming!.length, Object.keys(e).sort(), e.earlier!.length]).toEqual([["coming", "missing", "part"], 2, ["earlier", "missing", "part"], 3]);
     expect((await get<ActivitiesAllAnswer>(app, `${ALL}nonsense`)).part).toBe("earlier");
   });
 

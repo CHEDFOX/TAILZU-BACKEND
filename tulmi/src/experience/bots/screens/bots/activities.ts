@@ -6,9 +6,11 @@
  *   Needs you     somebody or something has stopped until they answer. The first is open: all of what is asked, and its buttons
  *   In progress   being done this minute: a call it sits in, a film being made, a job for Xode
  *   Coming up     the next few planned things: a tap opens each, and a to-do is ticked right here; all of them on activityAll.ts
- *   Earlier       what it came to, the latest first: one row a piece of work, and a tap opens the thing itself
+ *   Earlier       what it came to, the latest first: one row a piece of work, and a tap opens the thing itself. With nothing in it while the page has something else,
+ *                 it says so in a line: two rows and a blank page read as a page that did not load
  *
- * THE UNIT IS A PIECE OF WORK WITH AN OUTCOME, NEVER A CONVERSATION. No line of a chat is on this page and none is behind a row: Talk keeps the talking. What
+ * THE UNIT IS A PIECE OF WORK WITH AN OUTCOME, NEVER A CONVERSATION. Nothing X0 said in a chat is on this page: what it found or picked there is a row that opens that
+ * talk, and a day of plain answers is one quiet row with their number. What
  * counts as a piece of work, and which part it is in, is settled before it gets here (botsBots/activityWork.ts, activityPlan.ts, activityBoard.ts), and how a
  * row is drawn is activityParts.ts.
  *
@@ -17,17 +19,24 @@
  *
  * NOTHING LOOKS LIKE NOTHING. A part that could not be read is said in a line on top, and a page on which nothing could be read says that, not "Nothing here yet".
  *
+ * WHAT ONLY THIS PHONE CAN READ. A page watched on a site the app itself is signed in to is read here, unseen, when its turn has come (`readers`): opening this tab is
+ * what keeps "being watched" true. At most two at once, and only on a build that can.
+ *
  * AT THE FOOT, the mail bot and Keylessbord, a tap each.
  */
-import type { Node } from "../../../../../../shared/types/sdui.js";
-import type { WorkRow } from "../../../../botsBots/activityBoard.js";
+import { SITE_VIEW_WAIT } from "../../../../../../shared/types/sdui.js";
+import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
+import { EARLIER_DAYS, roomFor, type WorkRow } from "../../../../botsBots/activityBoard.js";
 import type { PlanItem } from "../../../../botsBots/activityPlan.js";
 import type { ActivitiesAnswer } from "../../../../routes/bots/botsActivities.js";
+import { FIND_LOGIN, PAGE_SHAPE, READ_PAGE } from "../../../../sites/phone.js";
 import { w } from "../../../say.js";
 import {
-  box, botRoute, C, col, grow, hasSpaces, icon, labelled, meta, open, page, roundButton, row, SCREENS, title as pageTitle, toTab, when, type BotsCtx,
+  box, botRoute, C, canSiteView, col, grow, hasSpaces, icon, labelled, meta, open, page, roundButton, row, SCREENS, siteView, title as pageTitle, toTab, when, type BotsCtx,
 } from "../../kit.js";
-import { emptyCard, idsOf, keepOpen, markOf, needRow, opensHere, part, planRow, pressActions, pressState, quietWord, workRows, type At } from "./activityParts.js";
+import { sitesOn, watchPath } from "../../sites.js";
+import { UNSEEN_MOST } from "../sites/dossier.js";
+import { emptyCard, headline, idsOf, keepOpen, markOf, needRow, opensHere, part, planRow, pressActions, pressState, quietWord, small, workRows, type At } from "./activityParts.js";
 import { isDesk, refresh, setState } from "./parts.js";
 
 /** What the screen reads (GET /v1/botsapp/activities), or that it could not be read at all. */
@@ -66,8 +75,27 @@ function rest(path: string, shown: number, sent: number, all: number): { right: 
 
 const allOf = (which: "coming" | "earlier") => open(SCREENS.activityAll, { part: which });
 
+/**
+ * The page's words. A page draws them a moment after it has loaded, so a build that can wait is asked to until there are some, two seconds apart, four times at most
+ * (as sites/dossier/phone.ts does): one read too early said nothing, and nothing read is a watch that ends.
+ */
+const READ_WHEN_DRAWN = `(function () {
+  var r = ${READ_PAGE};
+  window.__x0reads = (window.__x0reads || 0) + 1;
+  return String(r.text || "").length < 200 && window.__x0reads <= 4 ? { wait: true } : r;
+})()`;
+
+/** The watched pages whose turn it is, read by this phone: what each says goes to the server, and the tab is drawn again with it. */
+function unseen(ctx: BotsCtx, readers: NonNullable<ActivitiesData["readers"]>): Node[] {
+  if (!canSiteView(ctx) || !sitesOn(ctx.user?.id)) return [];
+  return readers.slice(0, UNSEEN_MOST).map((r) => siteView({
+    mode: "read", url: r.url, site: r.site, hosts: [r.site], scripts: { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: ctx.can.has(SITE_VIEW_WAIT) ? READ_WHEN_DRAWN : READ_PAGE },
+  }, { ctx, onResult: { kind: "callEndpoint", method: "POST", path: `${watchPath(r.id)}/read`, body: "$event", onSuccess: refresh } as ActionRef }));
+}
+
 export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): ReturnType<typeof page> {
-  const data: ActivitiesData = d ?? { down: true };
+  // What is to be read is no part of what is drawn: the page's mark is of what stands on it.
+  const { readers = [], ...data }: ActivitiesData = d ?? { down: true };
   const desk = isDesk(ctx);
   const rev = markOf(data);
   const at = (which: string): At => ({ ctx, part: which, rev });
@@ -75,7 +103,7 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
   const needs = data.needs ?? [], doing = data.doing ?? [], missing = data.missing ?? [];
   const show = desk ? SHOWN.desktop : { ...SHOWN.phone, doing: needs.length ? 2 : SHOWN.phone.doing };
   const coming = inTime((data.coming ?? []).slice(0, desk ? show.coming : comingShown(Math.min(needs.length, show.needs), Math.min(doing.length, show.doing))));
-  const earlier = (data.earlier ?? []).slice(0, show.earlier);
+  const earlier = roomFor(data.earlier ?? [], show.earlier);
   const counts = { needs: needs.length, doing: doing.length, coming: data.coming?.length ?? 0, earlier: 0, ...(data.counts ?? {}) };
   const empty = !needs.length && !doing.length && !coming.length && !earlier.length;
 
@@ -91,10 +119,16 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
     }),
   ];
   const held = earlier.reduce((n, x: WorkRow) => n + (x.parts?.length ?? 1), 0);
-  const before = part(at("earlier"), [w("Earlier")], workRows(at("earlier"), earlier, PICTURES), idsOf(earlier), {
-    // Always there: the whole list is also where a row is taken off.
-    right: [quietWord(counts.earlier > held ? w("See all {n}", { n: counts.earlier }) : w("See all"), allOf("earlier"))],
-  });
+  // Always there: the whole list is also where a row is taken off.
+  const seeAll = [quietWord(counts.earlier > held ? w("See all {n}", { n: counts.earlier }) : w("See all"), allOf("earlier"))];
+  // Not said where a part could not be read: what was finished may be in that one, and the line on top has said so.
+  const nothing = !earlier.length && !empty && !missing.length;
+  const before = nothing ? col([
+    // The answer to a press on the last row that stood here.
+    part(at("earlier"), [], [], []), headline([w("Earlier")], counts.earlier ? seeAll : []),
+    // Not that nothing was finished: they may have taken it off this list themselves. What they stopped or said no to is only on the whole one.
+    small([counts.earlier ? w("Only things you stopped or said no to") : w("Nothing here from the last {n} days", { n: EARLIER_DAYS })]),
+  ], { gap: 6 }) : part(at("earlier"), [w("Earlier")], workRows(at("earlier"), earlier, PICTURES), idsOf(earlier), { right: seeAll });
 
   const head = row([
     pageTitle("Activities", { size: desk ? 24 : 22 }),
@@ -127,7 +161,7 @@ export function activitiesPage(ctx: BotsCtx, d: ActivitiesData | undefined): Ret
     actions: pressActions(ctx),
     pullBot: { top: true, items: [...needs, ...doing, ...coming, ...earlier].map((x) => x.id) },
     // The space it takes is the one under the page's name.
-    body: [col([head, keepOpen(first)]), ...body()],
+    body: [col([head, keepOpen(first)]), ...body(), ...unseen(ctx, readers)],
     footer: quickPill(ctx),
     gap: 22,
   });

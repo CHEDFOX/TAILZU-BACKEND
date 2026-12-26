@@ -42,7 +42,7 @@ import { verbatim } from "../../../verbatim.js";
 import { leave } from "../../leave.js";
 import { answerAskPath } from "../../planShare.js";
 import {
-  atText, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, when, type BotsCtx, type IconName,
+  atText, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, toTab, when, type BotsCtx, type IconName,
 } from "../../kit.js";
 import { avatarOf, stageBars } from "../shell/parts.js";
 import { clearState, enc, isDesk, needAction, setState, toast } from "./parts.js";
@@ -496,6 +496,7 @@ const SIGNS: Readonly<Record<WorkKind, IconName>> = {
   film: "video", picture: "camera", scene: "spark", subs: "video", dub: "video", watch: "video", page: "notes", bot: "spark",
   meeting: "video", note: "mic", room: "people", rcall: "video", mail: "mail", maild: "mail",
   ask: "people", share: "people", todo: "check", capture: "clip", follow: "people", call: "phone", order: "bag", due: "rupee", late: "check",
+  found: "search", did: "computer", errand: "check", talk: "bubble",
 };
 
 /** A connected app by the name its own steps call it. */
@@ -518,9 +519,11 @@ export function signOf(a: At, x: WorkItem, thumb: boolean): Node {
   return disc(x.kind === "meeting" && x.state === "done" ? "notes" : x.kind === "todo" ? "rupee" : SIGNS[x.kind], x.bot.color);
 }
 
-/** Where a tap goes: its own page, else the one every kind without a page has. What is missing goes to where it is given. */
+/** Where a tap goes: its own page, the talk it was asked in, else the page every kind without one has. What is missing goes to where it is given. */
 export function placeOf(x: WorkItem): ActionRef | undefined {
   if (x.open) return goTo(x.open);
+  // Talk draws the talk that was last gone back to: that one is gone back to first (routes/bots/botsBots.ts session/:id/here). One that is gone leaves Talk as it is.
+  if (x.chat !== undefined) return x.chat ? call("POST", `/v1/botsapp/bots/session/${enc(x.chat)}/here`, {}, { ok: toTab("talk"), fail: toTab("talk") }) : toTab("talk");
   const need = x.kind === "need" ? needFromKey(x.ref) : null;
   return need ? needAction(need, x.title) : oneId(x.id) ? open(SCREENS.activityOne, { id: x.id }) : undefined;
 }

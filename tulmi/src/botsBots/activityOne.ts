@@ -2,10 +2,10 @@
  * ACTIVITIES: ONE PIECE OF WORK, WHOLE (its page is experience/bots/screens/bots/activityPage.ts).
  *
  *   readOne(deps, chat, user, id, { now, tz, look })  ->  WorkOne | null
- *   taskOne / runOne / computerOne / pictureOne / siteOne / codeOne   the same from one record, for the reader and the tests
+ *   taskOne / runOne / computerOne / didOne / pictureOne / siteOne / codeOne   the same from one record, for the reader and the tests
  *
  * Most work has a page of its own (a job, a film, a meeting's notes) and its row opens that. These have none anywhere in the app, so what came of them could be
- * seen nowhere: a routine's answer (its own page shows four lines of it), a change made in a connected app, a task done on the computer, a picture, a page being
+ * seen nowhere: a routine's answer (its own page shows four lines of it), a change made in a connected app, a task done on the computer, what Ask did there, a picture, a page being
  * watched; and Xode's standing work, which could be stopped nowhere. The row on the list is the same one: it is built by the same rule (activityWork.ts,
  * activityPlan.ts) from the same record.
  *
@@ -16,7 +16,8 @@
 import type { AuthedUser } from "../auth/supabase.js";
 import { signMedia } from "../cinema/media.js";
 import { cinemaStore } from "../cinema/store.js";
-import { computerTaskStore, type ComputerTask } from "../computer/tasks.js";
+import { computerTaskStore, settleTasks, type ComputerTask } from "../computer/tasks.js";
+import { secretish } from "../context/keep.js";
 import type { Task } from "../connectors/store.js";
 import { v, w } from "../experience/say.js";
 import { publicOrigin } from "../media/link.js";
@@ -26,8 +27,10 @@ import { withoutAmounts } from "../shell/parse.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteStore, type SiteWatch } from "../sites/store.js";
 import { planFrom, type PlanCodeSchedule } from "./activityPlan.js";
-import type { ActivityOptions } from "./activityRead.js";
-import { changeWords, MONEY, named, saidIn, trim, workFrom, type WorkInput, type WorkItem } from "./activityWork.js";
+import { asksOf, type ActivityOptions } from "./activityRead.js";
+import type { WorkAsk } from "./activityTalk.js";
+import { sumIn } from "./activityWords.js";
+import { changeWords, named, saidIn, trim, workFrom, type WorkInput, type WorkItem } from "./activityWork.js";
 import type { BotChat } from "./chat.js";
 import { readProjects } from "../shell/read.js";
 
@@ -53,12 +56,17 @@ export interface WorkOne {
 }
 
 /** The kinds that open here. */
-export const ONE_KINDS = ["run", "task", "computer", "picture", "site", "code"] as const;
+export const ONE_KINDS = ["run", "task", "computer", "did", "picture", "site", "code"] as const;
 export type OneKind = (typeof ONE_KINDS)[number];
 const ONE_ID = new RegExp(`^(${ONE_KINDS.join("|")}):([A-Za-z0-9_-]{1,80})(?::\\d{1,16})?$`);
-/** "run:<routine>:<when>", "task:<id>": the kind, and the record's id. */
+/** What Ask did on their computer is an "ask:" row like the rest of what was asked for (activityTalk.ts). */
+const DID_ID = /^ask:did-([A-Za-z0-9_-]{1,72})$/;
+/** "run:<routine>:<when>", "task:<id>", "ask:did-<id>": the kind, and the record's id. */
 export function oneId(id: unknown): { kind: OneKind; ref: string } | null {
-  const m = typeof id === "string" ? ONE_ID.exec(id) : null;
+  if (typeof id !== "string") return null;
+  const did = DID_ID.exec(id);
+  if (did) return { kind: "did", ref: did[1]! };
+  const m = ONE_ID.exec(id);
   return m ? { kind: m[1] as OneKind, ref: m[2]! } : null;
 }
 
@@ -102,6 +110,13 @@ export function computerOne(t: ComputerTask, o: OneContext): WorkOne | null {
   return item && { item, ...(t.result.trim() ? { text: t.result } : {}), ...(lost(item) ? { again: `On my computer, ${t.goal}` } : {}) };
 }
 
+/** What an Ask run on their computer ended with, whole: on the list its line is cut. */
+export function didOne(a: WorkAsk, o: OneContext): WorkOne | null {
+  const item = rowOf(o, { asks: [a] }, `ask:did-${a.id}`);
+  const text = a.result.trim();
+  return item && { item, ...(text && !secretish(text) && !sumIn(text) ? { text } : {}) };
+}
+
 export function pictureOne(p: { id: string; words: string; kind: string; key: string; createdAt: number }, o: OneContext): WorkOne | null {
   const url = `${publicOrigin()}${signMedia(p.key, { now: o.now })}`;
   const item = rowOf(o, { pictures: [{ id: p.id, words: p.words, kind: p.kind, url, createdAt: p.createdAt }] }, `picture:${p.id}`);
@@ -114,8 +129,8 @@ export function siteOne(s: SiteWatch, o: OneContext): WorkOne | null {
   if (!item) return null;
   const detail = s.card?.detail ? withoutAmounts(s.card.detail) : "";
   // What has happened, as the page itself wrote it. It says when in its own words, so there is no time of ours beside it.
-  const stages = (s.card?.stages ?? []).filter((x) => x.done && !MONEY.test(x.name)).map((x) => ({ name: trim(x.name, 60), ...(x.when ? { when: trim(x.when, 30) } : {}) }));
-  return { item, ...(detail && !MONEY.test(detail) ? { text: detail } : {}), ...(stages.length ? { stages } : {}), ...(/^https:\/\//.test(s.url) ? { link: s.url } : {}) };
+  const stages = (s.card?.stages ?? []).filter((x) => x.done && !sumIn(x.name)).map((x) => ({ name: trim(x.name, 60), ...(x.when ? { when: trim(x.when, 30) } : {}) }));
+  return { item, ...(detail && !sumIn(detail) ? { text: detail } : {}), ...(stages.length ? { stages } : {}), ...(/^https:\/\//.test(s.url) ? { link: s.url } : {}) };
 }
 
 /** Xode's standing work on a project: when it runs, whether it is on (and why not, where it stopped by itself), and the job it made last. */
@@ -152,10 +167,14 @@ export async function readOne(deps: BotsAreaDeps, chat: BotChat | null, user: Au
       const r = (await deps.routines?.list(me))?.find((x) => x.id === at.ref);
       return r ? runOne(r, o) : null;
     }
-    case "computer": { const t = await computerTaskStore().get(me, at.ref); return t ? computerOne(t, o) : null; }
+    case "computer": {
+      const t = await computerTaskStore().get(me, at.ref);
+      return t ? computerOne((await settleTasks(computerTaskStore(), [t], o.now))[0]!, o) : null;
+    }
+    case "did": { const a = (await asksOf(me, 0)).find((x) => x.id === at.ref); return a ? didOne(a, o) : null; }
     case "picture": { const p = await cinemaStore().getPicture(me, at.ref); return p ? pictureOne(p, o) : null; }
     case "site": {
-      const s = mayUseCloudBrowser(me) ? (await siteStore().watchesOf(me, ["open", "done", "lost"])).find((x) => x.id === at.ref) : undefined;
+      const s = mayUseCloudBrowser(me) ? (await siteStore().watchesOf(me, ["open", "done", "lost", "ended"])).find((x) => x.id === at.ref) : undefined;
       return s ? siteOne(s, o) : null;
     }
     case "code": {

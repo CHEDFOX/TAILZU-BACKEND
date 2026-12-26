@@ -20,7 +20,7 @@ vi.hoisted(() => {
 
 import type { ActionRef, Node } from "../shared/types/sdui.js";
 import { boardOf, COMING_MAX, EARLIER_MAX, TAB, tabOf } from "../src/botsBots/activityBoard.js";
-import { codeOne, computerOne, pictureOne, runOne, siteOne, taskOne, type WorkOne } from "../src/botsBots/activityOne.js";
+import { codeOne, computerOne, didOne, pictureOne, runOne, siteOne, taskOne, type WorkOne } from "../src/botsBots/activityOne.js";
 import { planFrom, type PlanEvent, type PlanInput, type PlanItem, type PlanTodo } from "../src/botsBots/activityPlan.js";
 import { MONEY, workFrom, type WorkInput, type WorkItem } from "../src/botsBots/activityWork.js";
 import type { NeedsCard } from "../src/botsBots/planNeeds.js";
@@ -34,6 +34,7 @@ const { fakeDeps, SAMPLE_BOTS } = await import("../src/experience/bots/fixtures.
 const { SCREENS } = await import("../src/experience/bots/ids.js");
 const { lintTree, walk } = await import("../src/experience/bots/lint.js");
 const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+const { READ_PAGE } = await import("../src/sites/phone.js");
 const { comingShown } = await import("../src/experience/bots/screens/bots/activities.js");
 const { comingGroups } = await import("../src/experience/bots/screens/bots/activityAll.js");
 const { notNow, PRESSES } = await import("../src/experience/bots/screens/bots/activityParts.js");
@@ -108,7 +109,15 @@ describe("the tab", () => {
       for (const x of ["You:", "conversation", "what's on tomorrow?", "Three things.", "Nudj", "bots.session"]) expect(all, x).not.toContain(x);
     }
     expect(parts(await tab({ work: { todos: HOME.work!.todos! } }))).toEqual(["Earlier"]);
-    expect(parts(await tab({ plan: { events: HOME.plan!.events! } }))).toEqual(["Coming up"]);
+    // What came of things is never only a blank page: with nothing in it, it says so.
+    const quiet = await tab({ plan: { events: HOME.plan!.events! } });
+    expect([parts(quiet), says(quiet).at(-1), says(quiet).includes("See all")]).toEqual([["Coming up", "Earlier"], "Nothing here from the last 30 days", false]);
+    // What they stopped is only on the whole list, and the line does not say there is nothing beside the way to it.
+    const stopped = await tab({ plan: { events: HOME.plan!.events! }, work: { computer: [{ id: "c1", goal: "Tidy the folder", state: "cancelled", createdAt: N - H, endedAt: N - H, updatedAt: N - H }] } });
+    expect([says(stopped).at(-1), says(stopped).includes("See all 1")]).toEqual(["Only things you stopped or said no to", true]);
+    // Not where a part could not be read: what was finished may be in that one. Nor on a page with nothing on it, which says so once.
+    expect(parts(await tab({ plan: { events: HOME.plan!.events! } }, "phone", ["code"]))).toEqual(["Coming up"]);
+    expect(parts(await tab({}))).toEqual([]);
   });
 
   it("opens the first thing that waits, with all of it and one filled button; the next is closed", async () => {
@@ -278,6 +287,58 @@ describe("the tab", () => {
   });
 });
 
+describe("what was asked for, on the tab", () => {
+  const turns = [
+    { id: "a1", role: "me", text: "order my usual", at: N - 3 * H, session: "s-1", opens: [], approvals: [], paise: 0 }, { id: "a2", role: "bot", text: "Ready.", at: N - 3 * H, session: "s-1", opens: [], approvals: [], paise: 0, did: { finds: "x" } },
+    { id: "b1", role: "me", text: "why is the sky blue?", at: N - 2 * H, session: "s-2", opens: [], approvals: [], paise: 0 }, { id: "b2", role: "bot", text: "Light.", at: N - 2 * H, session: "s-2", opens: [], approvals: [], paise: 0 },
+  ] as never;
+  const asks = [{ id: "k1", said: "sort my downloads", result: "Sorted 212 files.", acted: true, at: N - H }];
+  it("a tap opens the talk it was asked in, Talk itself for a day's answers, and its own page for what Ask did", async () => {
+    for (const client of CLIENTS) {
+      const s = await tab({ work: { turns, asks } }, client);
+      clean(s, client);
+      const p = play(s);
+      expect(p.says().filter((x) => /^(?:Order my usual|1 question answered|Sort my downloads|Sorted 212 files|Found for you|In Talk)$/.test(x))).toEqual(["Sort my downloads", "Sorted 212 files", "1 question answered", "In Talk", "Order my usual", "Found for you"]);
+      const tap = (words: string): string => JSON.stringify(walk(s.root!).filter((n) => n.on?.onPress && JSON.stringify(n.children ?? "").includes(words)).at(-1)?.on?.onPress ?? "");
+      expect(tap("Order my usual")).toMatch(/"path":"\/v1\/botsapp\/bots\/session\/s-1\/here"/);
+      expect([tap("question answered"), tap("Sort my downloads")].map((x) => [x.includes("/here"), x.includes("ask:did-k1")])).toEqual([[false, false], [false, true]]);
+    }
+  });
+  it("what Ask did opens to its closing words, and can be hidden", async () => {
+    const one = didOne(asks[0]!, { now: N, tz: IST, look })!;
+    for (const client of CLIENTS) {
+      const s = await item(one, client);
+      clean(s, client);
+      const all = says(s);
+      expect([all.includes("Sort my downloads"), all.some((x) => x.includes("Sorted 212 files.")), all.includes("Hide from Activities")]).toEqual([true, true, true]);
+    }
+  });
+});
+
+describe("a watched page only the phone can read", () => {
+  const readers = [1, 2, 3].map((n) => ({ id: `w${n}`, site: "swiggy.com", url: `https://www.swiggy.com/o/${n}` }));
+  const views = (s: Played) => walk(s.root!).filter((n) => n.type === "SiteView").map((n) => ({ url: n.props?.url, path: (n.on?.onResult as { path: string }).path }));
+  const with_ = (can?: string[]) => draw(SCREENS.activities, { [TAB_API]: { ...tabOf(boardFrom(HOME), { now: N, tz: IST }), missing: [], readers } }, "phone", {}, can ? { can } : {});
+  it("is read when the tab is opened, two at most, each into its own watch; a build that cannot reads nothing", async () => {
+    expect(views(await with_())).toEqual([1, 2].map((n) => ({ url: `https://www.swiggy.com/o/${n}`, path: `/v1/botsapp/bots/sites/watch/w${n}/read` })));
+    expect(views(await with_(["Something"]))).toEqual([]);
+    expect(views(await tab(HOME))).toEqual([]);
+  });
+  it("is read once its words have been drawn, by a build that can wait; never waited for past four times", async () => {
+    const script = async (can: string[]) => (walk((await with_(can)).root!).find((n) => n.type === "SiteView")!.props as { scripts: { read: string } }).scripts.read;
+    const read = await script(["SiteView", "SiteViewWait"]);
+    expect([read.includes(READ_PAGE), await script(["SiteView"])]).toEqual([true, READ_PAGE]);
+    // The same script, over a page that says what `words` holds.
+    const window = { words: "" } as { words: string };
+    const look = () => (new Function("window", `return ${read.replace(READ_PAGE, () => "({ text: window.words })")};`) as (w: object) => unknown)(window);
+    expect(look()).toEqual({ wait: true });
+    window.words = "Out for delivery ".repeat(20);
+    expect(look()).toEqual({ text: window.words });
+    window.words = "";
+    expect([look(), look(), look()]).toEqual([{ wait: true }, { wait: true }, { text: "" }]);
+  });
+});
+
 describe("something planned", () => {
   const one = (o: Partial<PlanInput>): PlanItem => { const [x] = plan(o); return x!; };
   const EVERY: Array<[string, PlanItem, string]> = [
@@ -378,7 +439,7 @@ describe("everything that was done", () => {
     }
   });
   it("what still waits for an answer is not on it, so it cannot be hidden by it; and an empty one has no Edit", async () => {
-    expect(boardFrom(HOME).earlier.map((x) => x.id)).toEqual(["todo:d1"]);
+    expect(boardFrom(HOME).earlier.map((x) => x.id)).toEqual(["ask:day-2026-10-28", "todo:d1"]);
     const p = play(await whole("earlier", []));
     expect([p.has("Edit"), p.says().includes("Nothing here yet")]).toEqual([false, true]);
   });

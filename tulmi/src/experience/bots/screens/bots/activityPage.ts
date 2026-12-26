@@ -6,8 +6,9 @@
  *   a routine's answer        the answer, to copy or share, and the routine's own buttons: Run now, Pause, Change, Delete
  *   a change in an app        the exact words that were agreed to, and the way to what X0 may do in that app
  *   a task on the computer    what was said there; Cancel while it waits
+ *   what Ask did there        the words it ended with
  *   a picture                 the picture: Share, Save, in 3D, Delete
- *   a page being watched      what it says now and what has happened there: Open the page, Stop watching
+ *   a page being watched      what it says now and what has happened there: Open the page, Stop watching. One nobody reads any more: what it said last, and when
  *   Xode's standing work      when it runs next: Run now, Pause, Delete, and the job it made last
  *
  * What came to nothing can be asked for again with one tap, in the words it was asked with. The steps it took are not here, and nor is the chat that asked for it.
@@ -98,6 +99,11 @@ function computerBody(a: At, one: WorkOne): Node[] {
   ];
 }
 
+/** What Ask did on their computer, in its own closing words. */
+function didBody(a: At, one: WorkOne): Node[] {
+  return one.text ? [quoted(answerBlocks(one.text, one.item.bot.color, 15, { ctx: a.ctx }))] : [];
+}
+
 function pictureBody(a: At, one: WorkOne, d: ActivityOneData): Node[] {
   const { ctx } = a;
   const { item } = one;
@@ -157,7 +163,7 @@ function codeBody(a: At, one: WorkOne): Node[] {
 }
 
 const BODY: Readonly<Record<OneKind, (a: At, one: WorkOne, d: ActivityOneData, at: Phrase) => Node[]>> = {
-  run: runBody, task: taskBody, computer: computerBody, picture: pictureBody, site: siteBody, code: codeBody,
+  run: runBody, task: taskBody, computer: computerBody, did: didBody, picture: pictureBody, site: siteBody, code: codeBody,
 };
 
 // ===================================================================== the page

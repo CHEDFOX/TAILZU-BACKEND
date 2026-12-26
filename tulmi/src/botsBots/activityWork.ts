@@ -7,8 +7,9 @@
  * ticked. Its id is that record's, so it is the same row on every read. Its title is the person's own words or the thing's own name. Its line is WHAT IT
  * CAME TO, put together here by rule from what is kept: never written by a model, so it can never say something that did not happen.
  *
- * WHAT IS NOT WORK, and so is nowhere here: a question that was answered, words spoken on the keyboard, an app that was only looked at, a link that was
- * only opened, a suggestion nobody took. Talk and Keylessbord keep those, each on its own page.
+ * WHAT IS NOT WORK, and so is nowhere here: words spoken on the keyboard, an app that was only looked at, a suggestion nobody took. A question that was only
+ * answered is not a piece of work either; a day of them is one quiet row with their number and none of their words (activityTalk.ts, which also has what Talk found,
+ * picked or made, and what Ask did on their computer). Talk and Keylessbord keep the rest, each on its own page.
  *
  * WHAT STANDS HOW
  *   needs     a bot, or somebody, has stopped and cannot go on until the person says something. Most of it runs out (a yes is good for an hour, a payment to
@@ -16,7 +17,9 @@
  *   working   being done now
  *   held      it stopped by itself and goes on by itself (a film past today's limit), or the person paused it
  *   done, failed, stopped    over: it came to something, it did not, or the person ended it (never drawn as a failure)
- *   A record that says "running" long after anything could be is a ghost (a server that restarted under it): it is over, not working.
+ *   IN PROGRESS IS WHAT THERE IS RECENT EVIDENCE FOR. A record that says "running" long after anything could be is a ghost (a server that restarted under it, a
+ *   phone that never looked again): it is over, not working. Every kind here that can be `working` or `held` has the longest it can stand so with nothing
+ *   happening, beside its own rule, and docs/activities.md lists them.
  *
  * WORDS. A line is PHRASES (experience/say.ts): our words, from a small fixed set, said in the person's language, with the names, numbers and times that go into
  * them kept apart. A name of the thing's own, or a person's own words, are left exactly as they are.
@@ -32,11 +35,15 @@ import { SCREENS } from "../experience/bots/ids.js";
 import { phraseText, v, w, type Line, type Phrase } from "../experience/say.js";
 import { stageOf, taskBot, type FeedCall, type FeedEvent, type FeedFollow, type FeedJob, type FeedOpen, type FeedTask } from "../shell/feed.js";
 import { upiOf } from "../shell/parse.js";
+import { talkRows, type WorkAsk, type WorkCart, type WorkErrand, type WorkResearch } from "./activityTalk.js";
 import { clock, DAY, dayKey, daySaid, HOUR, MIN, startOfDay } from "./activityWhen.js";
+import { count, lasted, MONEY, named, sumIn, TITLE, trim, up } from "./activityWords.js";
 import type { ChatTurn } from "./chat.js";
 import { needFromKey } from "./needs.js";
 import type { PersonLook } from "./personLook.js";
 import type { NeedsCard } from "./planNeeds.js";
+
+export { lasted, MONEY, named, trim, up } from "./activityWords.js";
 
 // ===================================================================== what a row is
 
@@ -50,11 +57,13 @@ export type WorkKind =
   | "film" | "picture" | "scene" | "subs" | "dub" | "watch" | "page" | "bot"
   | "meeting" | "note" | "room" | "rcall" | "mail" | "maild"
   | "ask" | "share" | "todo" | "capture" | "follow" | "call" | "order"
+  // What X0 did when it was asked (activityTalk.ts).
+  | "found" | "did" | "errand" | "talk"
   // Theirs to do, and it cannot wait (activityBoard.ts makes these two from the plan).
   | "due" | "late";
 
 /** What a row is about, for the filter: a person's kinds, never a bot's name (nobody has to know which bot does what). */
-export type WorkGroup = "plan" | "meet" | "mail" | "pay" | "made" | "apps" | "code";
+export type WorkGroup = "plan" | "meet" | "mail" | "pay" | "made" | "apps" | "code" | "asked";
 
 export interface WorkItem {
   /** "<kind>:<ref>", the record's own: stable, so a list can be compared, a row cleared, and its page opened by it. */
@@ -115,37 +124,14 @@ export interface WorkItem {
   app?: string;
   /** Done, and not all of it: never folded away with what was (activityBoard.ts foldOf). */
   part?: true;
+  /** The talk it was asked in, by its session; "": Talk as it stands. A tap opens it there. */
+  chat?: string;
+  /** Over, and not a thing that was finished: a day's plain answers, a page nobody could read any more. It is not counted, and takes no place from what was. */
+  quiet?: true;
 }
 
-/** "4 to-dos": the number goes into the words, so each language can put it where it wants. */
-const count = (n: number, one: string, many: string): Phrase => w(n === 1 ? one : many, { n });
-
-export const trim = (s: unknown, n: number): string => {
-  const t = String(s ?? "").replace(/\s+/g, " ").trim();
-  return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t;
-};
-const TITLE = 120;
-/** The first letter up: "school circular" is a name here, not the middle of a sentence. */
-export const up = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
-/** What a person or a thing is called, as a row has it. */
-export const named = (s: unknown): string => up(trim(s, TITLE));
 /** A name of its own, else ours for it. */
 const nameOr = (s: unknown, ours: string): { title: string; head?: Phrase } => (named(s) ? { title: named(s) } : { title: ours, head: w(ours) });
-
-/** An amount of money anywhere in some words. A number alone is not one: "Table for 4", "Draft 2". */
-export const MONEY = new RegExp([
-  "₹", "\\brs\\.?\\s?\\d", "\\binr\\b", "\\d\\s?\\/-", "[$€£¥]\\s?\\d", "\\d\\s?[€£¥]",
-  "\\b(?:inr|usd|eur|gbp|aed|sgd|cad|aud|jpy)\\s?\\d", "\\b\\d[\\d,.]*\\s?(?:rupees?|rs|inr|usd|eur|gbp|aed|sgd|dollars?|euros?|pounds|lakhs?|crores?)\\b",
-  "\\d\\s?(?:रुपये|रुपए|रु)",
-].join("|"), "i");
-
-/** "42 min", "1 h 5 min": as long as it ran. Nothing under a minute. */
-export function lasted(ms: number): Phrase[] {
-  const min = Math.round(ms / MIN);
-  if (!Number.isFinite(min) || min < 1) return [];
-  const h = Math.floor(min / 60), m = min % 60;
-  return [v(h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`)];
-}
 
 // ===================================================================== what is handed in
 
@@ -189,7 +175,8 @@ export interface WorkComputer {
   createdAt: number; endedAt: number | null; updatedAt: number;
 }
 
-export interface WorkSite { id: string; site: string; label: string; state: "open" | "done" | "stopped" | "lost"; line?: string; readAt?: number }
+/** `ended`: over by itself, because nobody could read its page any more or its time had run out (sites/life.ts). */
+export interface WorkSite { id: string; site: string; label: string; state: "open" | "done" | "stopped" | "lost" | "ended"; line?: string; readAt?: number }
 
 export interface WorkFilm {
   id: string; title: string; status: string; hold: "budget" | "shot" | null; shots: number; done: number; seconds: number; poster?: string; createdAt: number; updatedAt: number;
@@ -254,6 +241,14 @@ export interface WorkInput {
   events?: readonly FeedEvent[];
   /** Talk's latest turns, oldest first: a payment to press, a thing missing, and the words of a change that was agreed to. */
   turns?: readonly ChatTurn[];
+  /** There were more of them than were read: the first one's day is not whole. */
+  turnsCut?: boolean;
+  /** What Talk looked into on a site, by its run (a turn's `did.research`). */
+  research?: ReadonlyMap<string, WorkResearch>;
+  carts?: readonly WorkCart[];
+  errands?: readonly WorkErrand[];
+  /** Ask on their computer: what it did and what it answered. */
+  asks?: readonly WorkAsk[];
   /** The turns of their other chats, each with the bot whose chat it is: the words of a change, and a payment to press, asked for there. */
   elsewhere?: ReadonlyArray<{ bot: string; turns: readonly ChatTurn[] }>;
   routines?: readonly WorkRoutine[];
@@ -298,6 +293,8 @@ type Row = WorkItem | null;
 // ===================================================================== Xode: a job
 
 const JOB_RUNS: ReadonlySet<FeedJob["state"]> = new Set(["queued", "running", "waiting_for_compute"]);
+/** Every step a job takes, and every look at one that is out, is written on it (code/jobs/router.ts): a day without a word, and nobody is on it. */
+const JOB_MS = DAY;
 /** The five stages (shell/feed.ts STAGES), as they are said while they happen. */
 const STAGE_NOW = ["Reading the code", "Making a plan", "Writing it", "Checking it", "Sending it in"] as const;
 const JOB_ASKS: Readonly<Record<string, string>> = {
@@ -336,6 +333,11 @@ function jobRow(j: WorkJob, c: Ctx): Row {
   const where: Line = project ? [v(trim(project, 30))] : [];
   // Where a line is long already, only somebody with several projects needs to be told which.
   const which: Line = Object.keys(c.projects ?? {}).length > 1 ? where : [];
+  if (JOB_RUNS.has(j.state) && c.now - j.updatedAt >= JOB_MS) {
+    const over = { ...base, at: j.updatedAt, open: page(SCREENS.codeJob, { id: j.id }) };
+    // It can wait for a computer to be turned on, or for the month to turn over, and goes on by itself when one is there: it is waiting, and nothing is being done.
+    return j.state === "waiting_for_compute" ? { ...over, state: "held", line: [w("Waiting for a computer"), ...where] } : { ...over, state: "failed", line: [w("Didn't finish"), ...where] };
+  }
   if (JOB_RUNS.has(j.state)) {
     const s = stageOf(j.phase);
     return {
@@ -645,6 +647,7 @@ function computerRow(t: WorkComputer, c: Ctx): Row {
   const base = { id: `computer:${t.id}`, kind: "computer" as const, ref: t.id, group: "apps" as const, bot: c.bot("tailzu"), title: named(t.goal) };
   const ended = t.endedAt ?? t.updatedAt;
   switch (t.state) {
+    // A week, and it is over in the store too (computer/tasks.ts overOf).
     case "waiting": return { ...base, at: t.createdAt, state: "held", line: [w("Waiting for your computer")] };
     case "starting": case "running":
       return c.now - t.updatedAt < 3 * HOUR ? { ...base, at: t.createdAt, state: "working", line: [w("Working on your computer")] }
@@ -652,17 +655,21 @@ function computerRow(t: WorkComputer, c: Ctx): Row {
     case "done": return { ...base, at: ended, state: "done", line: [w("Done on your computer")] };
     // It stopped, and it has ended: nothing here can answer it. Either nobody gave the yes it wanted there, or its time was up.
     case "needs": return { ...base, at: ended, state: "failed", line: [w(/^(?:deadline|timeout)/.test(t.why ?? "") ? "Ran out of time on your computer" : "Your computer needed a yes")] };
-    case "failed": return { ...base, at: ended, state: "failed", line: [w("Couldn't do it on your computer")] };
+    case "failed": return { ...base, at: ended, state: "failed", line: [w(t.why === "expired" ? "Never started on your computer" : t.why === "lost" ? "Didn't finish on your computer" : "Couldn't do it on your computer")] };
     case "cancelled": return { ...base, at: ended, state: "stopped", line: [w("You stopped it")] };
   }
 }
 
+/** A page X0 reads for them now and then. It is being watched only while it is read: what nobody read for too long has ended, in the store as well (sites/life.ts). */
 function siteRow(s: WorkSite, c: Ctx): Row {
+  // Never read: there is nothing to say of it, neither that it is watched nor that it was.
   if (!s.readAt || s.state === "stopped") return null;
   const said = trim(s.line, 60);
   const base = { id: `site:${s.id}`, kind: "site" as const, ref: s.id, group: "apps" as const, bot: c.bot("tailzu"), title: named(s.label) || s.site, at: s.readAt };
   if (s.state === "lost") return { ...base, state: "failed", line: [w("Can't read it any more"), v(s.site)] };
-  const where: Line = [said && !MONEY.test(said) ? v(said) : w(s.state === "done" ? "Finished" : "Being watched"), v(s.site)];
+  // At the time it was read last: that is when the checking stopped, and what the page said then is no news now (its own page still has it).
+  if (s.state === "ended") return { ...base, state: "done", quiet: true, line: [w("Stopped checking"), v(s.site)] };
+  const where: Line = [said && !sumIn(said) ? v(said) : w(s.state === "done" ? "Finished" : "Being watched"), v(s.site)];
   return { ...base, state: s.state === "done" ? "done" : "working", line: where };
 }
 
@@ -681,6 +688,8 @@ function orderRow(o: WorkOrder, c: Ctx): Row {
 const WRITING_MS = 10 * MIN;
 /** Nothing on a film moves for this long: it will not. */
 const FILM_MS = DAY;
+/** Past today's limit it goes on tomorrow. Not the day after either, and "tomorrow" is not what is happening to it. */
+const LIMIT_MS = 2 * DAY;
 
 /** "0:30", "1:05": how long it plays. */
 export const playing = (seconds: number): string => {
@@ -698,7 +707,7 @@ function filmRow(f: WorkFilm, c: Ctx): Row {
   if (f.status === "failed") return { ...base, at: f.updatedAt, state: "failed", line: [w("Couldn't be made")] };
   if (f.status === "stopped") return { ...base, at: f.updatedAt, state: "stopped", line: [w("You stopped it")] };
   if (f.hold === "shot") return { ...base, at: f.updatedAt, state: "needs", line: [w("A shot needs a look")] };
-  if (f.hold === "budget") return { ...base, at: f.updatedAt, state: "held", line: [w("Goes on tomorrow")] };
+  if (f.hold === "budget") return quiet < LIMIT_MS ? { ...base, at: f.updatedAt, state: "held", line: [w("Goes on tomorrow")] } : { ...base, at: f.updatedAt, state: "failed", line: [w("Didn't finish")] };
   if (f.status === "script") return { ...base, at: f.updatedAt, state: "needs", line: [w("Script ready"), w("read it and say go")] };
   if (f.status === "board") return { ...base, at: f.updatedAt, state: "needs", line: [w("Storyboard ready"), w("look it over and say go")] };
   if (quiet > (f.status === "writing" ? WRITING_MS : FILM_MS)) return { ...base, at: f.updatedAt, state: "failed", line: [w("Didn't finish")] };
@@ -845,7 +854,8 @@ function callRow(r: WorkRoomCall, note: WorkNote | undefined, c: Ctx): Row {
     id: `rcall:${r.id}`, kind: "rcall" as const, ref: r.id, group: "meet" as const, bot: c.bot("mail"), at: r.lastAt, ...nameOr(r.title, "A call"),
     ...(r.business ? { open: page(SCREENS.mailCall, { b: r.business, r: r.id }) } : {}),
   };
-  if (r.status === "live") return { ...base, state: "working", line: [w("On now")] };
+  // Nobody talks for this long: everybody left, and the word of it was lost.
+  if (r.status === "live") return Math.max(r.minutes * MIN, c.now - r.lastAt) < CALL_MS ? { ...base, state: "working", line: [w("On now")] } : r.minutes ? { ...base, state: "done", line: [w("Call")] } : null;
   if (note?.status === "ready" && note.words !== 0) return { ...base, open: page(SCREENS.note, { id: note.id }), state: "done", line: found(note, r.minutes * MIN) };
   return { ...base, state: "done", line: [w("Call"), ...lasted(r.minutes * MIN)] };
 }
@@ -988,7 +998,7 @@ export function workFrom(input: WorkInput): WorkItem[] {
     ...rowsOf(input.meetings, (m) => meetingRow(m, m.noteId ? notes.get(m.noteId) : undefined, c), c), ...rowsOf((input.notes ?? []).filter((n) => !spoken.has(n.id)), noteRow, c),
     ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, (r) => callRow(r, r.noteId ? notes.get(r.noteId) : undefined, c), c), ...(input.mail ? mailRows(input.mail, c) : []),
     ...rowsOf(todos, todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c), ...rowsOf(input.standing, standingRow, c),
-    ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
+    ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c), ...talkRows(input, c.bot),
   ];
   const one = new Map<string, WorkItem>();
   for (const x of all) if (x.title && !one.has(x.id)) one.set(x.id, x);

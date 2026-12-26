@@ -1,6 +1,10 @@
 /**
  * WHAT THE PHONE ASKED THE COMPUTER TO DO (migration 0143, computer_tasks), with a memory twin for tests and a server with no
  * Supabase. The service around it is service.ts; the phone's words become one here in intent.ts.
+ *
+ * NOTHING STAYS OPEN FOR EVER (overOf). A computer that is never turned on again never says so, and neither does a run that nobody answered: a task that has stood
+ * still too long is over, and whoever reads the list writes that down (settleTasks). So it stops counting against how many may wait at once, it does not start on a
+ * computer weeks after everybody forgot it, and Activities never says "working" of something nothing is happening to.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
@@ -23,6 +27,33 @@ export interface ComputerTask {
   updatedAt: number;
 }
 export type ComputerTaskPatch = Partial<Pick<ComputerTask, "state" | "runId" | "result" | "why" | "startedAt" | "endedAt">>;
+
+const HOUR = 3_600_000;
+/** A Go is bound to the next Ask run within this long; after it, the task goes back to waiting. */
+export const START_MS = 2 * 60_000;
+/** A computer that has not taken it in a week is not going to. */
+export const WAIT_MS = 7 * 24 * HOUR;
+/** No run on a computer goes on for this long: its end was never told (it asked something there that nobody answered, or the machine was shut). */
+export const RUN_MS = 3 * HOUR;
+
+/** What a task that has stood still really is by now; null: as it says. Pure. */
+export function overOf(t: Pick<ComputerTask, "state" | "createdAt" | "updatedAt"> & { startedAt?: number | null }, now: number): ComputerTaskPatch | null {
+  if (t.state === "running") return now - t.updatedAt >= RUN_MS ? { state: "failed", why: "lost", endedAt: t.updatedAt } : null;
+  // A Go that no Ask run took up in time (the window was private, the machine locked) is waiting again.
+  const back = t.state === "starting" && now - (t.startedAt ?? t.updatedAt) > START_MS;
+  if (t.state !== "waiting" && !back) return null;
+  if (now - t.createdAt >= WAIT_MS) return { state: "failed", why: "expired", endedAt: t.createdAt + WAIT_MS };
+  return back ? { state: "waiting", startedAt: null, why: "it did not start" } : null;
+}
+
+/** These tasks as they stand now, what has changed written down on the way. Given back right even where it could not be written. */
+export function settleTasks(store: Pick<ComputerTaskStore, "move">, tasks: readonly ComputerTask[], now: number): Promise<ComputerTask[]> {
+  return Promise.all(tasks.map(async (t) => {
+    const over = overOf(t, now);
+    if (!over) return t;
+    return await store.move(t.userId, t.id, [t.state], over, now).catch(() => null) ?? { ...t, ...over };
+  }));
+}
 
 export interface ComputerTaskStore {
   add(t: ComputerTask): Promise<void>;

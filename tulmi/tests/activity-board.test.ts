@@ -8,7 +8,7 @@
  *   NO NAGS   what nobody answers in a week moves down, and what is cleared stays gone, but never a thing still waiting for an answer
  */
 import { describe, expect, it } from "vitest";
-import { allComing, ASKED_MS, boardOf, comingFirst, doneToday, EARLIER_DAYS, foldDays, type Board } from "../src/botsBots/activityBoard.js";
+import { allComing, ASKED_MS, boardOf, comingFirst, doneToday, EARLIER_DAYS, EARLIER_MAX, foldDays, roomFor, TAB, tabOf, type Board } from "../src/botsBots/activityBoard.js";
 import { planFrom, type PlanInput, type PlanItem, type PlanTodo } from "../src/botsBots/activityPlan.js";
 import { workFrom, type WorkItem } from "../src/botsBots/activityWork.js";
 import { lineText, phraseText, w } from "../src/experience/say.js";
@@ -229,6 +229,20 @@ describe("many late to-dos", () => {
   it("a hundred old ones never push what is coming off the list", () => {
     const { b, all } = see([...late(100, "2026-10-02"), ...late(30, "2026-10-26")]);
     expect([b.coming.length, b.coming.at(-1)!.id, all.length, all.at(-1), all.filter((x) => x.includes("10-26")).length]).toEqual([60, "event:e1", 60, "event:e1", 30]);
+  });
+});
+
+describe("what is only worth a glance", () => {
+  const did = (n: number, at = N - n * H): WorkItem => ({ id: `job:${n}`, kind: "job", ref: String(n), group: "code", bot: { slug: "code", ...look("code") }, title: `Job ${n}`, line: [w("Finished")], at, state: "done" });
+  const quiet = (n: number, at = N - n * H - 1): WorkItem => ({ ...did(n, at), id: `ask:day-${n}`, kind: "talk", quiet: true });
+  const list = (d: number, q: number): WorkItem[] => [...Array.from({ length: d }, (_, i) => did(i)), ...Array.from({ length: q }, (_, i) => quiet(i))].sort((a, b) => b.at - a.at);
+  it("takes only the places that what was done leaves, in its own order, on the tab and on the whole list; and is nothing finished today", () => {
+    expect(roomFor(list(2, 3), 4).map((x) => x.id)).toEqual(["job:0", "ask:day-0", "job:1", "ask:day-1"]);
+    expect(roomFor(list(5, 3), 4).map((x) => x.id)).toEqual(["job:0", "job:1", "job:2", "job:3"]);
+    const board = boardOf(list(EARLIER_MAX - 1, 9), [], { now: N, tz: IST });
+    expect([board.earlier.length, board.earlier.filter((x) => x.quiet).map((x) => x.id)]).toEqual([EARLIER_MAX, ["ask:day-0"]]);
+    expect(tabOf(boardOf(list(TAB.earlier, 3), [], { now: N, tz: IST }), { now: N, tz: IST }).earlier.some((x) => x.quiet)).toBe(false);
+    expect(doneToday(list(2, 3), N, IST)).toBe(2);
   });
 });
 

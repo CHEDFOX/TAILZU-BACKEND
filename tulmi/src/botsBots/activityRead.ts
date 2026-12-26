@@ -1,18 +1,22 @@
 /**
  * ACTIVITIES: THE READING (the rules are activityWork.ts, activityPlan.ts and activityBoard.ts; the route is routes/bots/botsActivities.ts).
  *
- *   readActivity(deps, parts, user, { now, tz, over })  ->  { work, board, missing }
+ *   readActivity(deps, parts, user, { now, tz, over })  ->  { work, board, missing, readers }
  *   mailWritten(userId)                                 ->  their mail changed: what was kept of it is let go
  *
  * EVERY PART'S OWN RECORDS, SIDE BY SIDE, once each: Xode's jobs, the connected apps' tasks, payments, Talk's latest turns, routines, the computer's tasks,
  * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, calls, mail, the calendar, what Nudj asks, and who asks
- * for a share of their plan. Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
+ * for a share of their plan; and what X0 did when it was simply asked: Talk's turns with what they found or picked, the carts it filled, the jobs it took on, and
+ * what Ask did on their computer (activityTalk.ts). Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
  *
  * A PART THAT IS OFF IS NONE OF IT. A PART THAT COULD NOT BE READ IS SAID (`missing`): a list with a hole in it that says nothing about the hole
  * reads as "nothing happened". No part is waited for past READ_MS, so the slowest never decides when the page opens.
  *
  * MAIL lives on another server and may take its time. It is waited for a moment, then its last answer stands in, and the late one is kept for the next draw.
  * With no last answer the page is drawn without it, and told to draw again when it comes.
+ *
+ * WHAT ONLY THEIR PHONE CAN READ (`readers`): a watched page on a site whose sign-in the app itself holds. No server ever opens those, so the tab, when it is opened,
+ * reads the ones whose turn it is, unseen; without that a watch would stand as being checked by nobody.
  *
  * NO MONEY is read on the way: a payment's amount, a job's cost and a routine's cost stop here.
  */
@@ -30,10 +34,12 @@ import { watchCheck } from "../cinema/watch/index.js";
 import { stateOf } from "../code/agent/types.js";
 import { jobName, jobSays } from "../code/jobs/name.js";
 import { isHelperJob, type CodeJob } from "../code/jobs/types.js";
-import { computerTaskStore } from "../computer/tasks.js";
+import { computerTaskStore, settleTasks } from "../computer/tasks.js";
 import { getConfig } from "../config.js";
+import { contextStore } from "../context/store.js";
 import { ALWAYS_ON, CATALOG } from "../connectors/catalog.js";
 import { DEVICE_DEF } from "../connectors/device.js";
+import { errandStore } from "../errands/store.js";
 import { botLook } from "../experience/bots/palette.js";
 import { cleanShare, PLAN_SHARE_API, planShareOn } from "../experience/bots/planShare.js";
 import { TOPIC } from "../live/topics.js";
@@ -53,11 +59,14 @@ import { feedJob, readProjects } from "../shell/read.js";
 import { catalogFor } from "../sites/catalog.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { historyStore } from "../sites/history/store.js";
-import { ORDERS_LABEL } from "../sites/service.js";
+import { researchStore } from "../sites/research/store.js";
+import type { Research } from "../sites/research/types.js";
+import { ORDERS_LABEL, phoneReads, type PhoneRead } from "../sites/service.js";
 import { siteStore } from "../sites/store.js";
 import { youStore } from "../you/store.js";
 import { boardOf, EARLIER_DAYS, type Board } from "./activityBoard.js";
 import { planFrom, type PlanCodeSchedule, type PlanMail, type PlanTrip } from "./activityPlan.js";
+import type { WorkAsk, WorkCart, WorkErrand, WorkResearch } from "./activityTalk.js";
 import { DAY, dayKey } from "./activityWhen.js";
 import { workFrom, type WorkInput, type WorkItem, type WorkJob, type WorkMail, type WorkShare, type WorkVideo } from "./activityWork.js";
 import type { BotChat } from "./chat.js";
@@ -77,6 +86,13 @@ const MAIL_WAIT_MS = 1_500, MAIL_KEEP_MS = 10 * 60_000;
 /** How far ahead the calendar is read. */
 const PLAN_DAYS = 14;
 const TALK = "talk";
+/** Talk is read back this far (chat.ts CHAT_KEEP hands back no more). */
+const TURNS_MAX = 200;
+/** The sites whose carts are read, the ones used last; and the looks on a site read back. */
+const CART_SITES = 12, RESEARCH_MAX = 40;
+const ASKS_MAX = 300;
+/** What was kept of an ask, and what was written down when its run ended, are the same run this close together (context/keep.ts). */
+const SAME_ASK_MS = 30 * 60_000;
 
 /** What could not be read, in the kinds the page says it in. */
 export type Missing = "plan" | "mail" | "meetings" | "made" | "code" | "apps" | "rest";
@@ -101,6 +117,8 @@ export interface ActivityData {
   missing: Missing[];
   /** What they took off the list. */
   cleared: ReadonlySet<string>;
+  /** Watched pages for their phone to read now, unseen. */
+  readers: PhoneRead[];
 }
 
 // ===================================================================== mail, kept a while
@@ -241,6 +259,47 @@ export function notImported<T extends { doneAt: number | null; createdAt?: numbe
   return list.filter((t) => !born(t) || (together.get(Math.floor(t.doneAt! / 1_000)) ?? 0) < 3);
 }
 
+// ===================================================================== what X0 did when it was asked
+
+/** What came of a look on a site, as a row needs it: no price, no budget. */
+const researchOf = (r: Research): WorkResearch => ({ want: r.brief.want || r.words, site: catalogFor(r.site)?.name ?? r.site, host: r.site, state: r.state, at: r.doneAt ?? r.at, ...(r.options?.[0]?.place ? { pick: r.options[0].place } : {}) });
+
+/** The looks these turns began, by their id. One that is gone, or could not be read, is not in it, and its turn is a plain answer. */
+async function looksIn(ids: readonly string[], me: string): Promise<Map<string, WorkResearch>> {
+  const got = await Promise.all([...new Set(ids)].slice(-RESEARCH_MAX).map((id) => researchStore().get(id)));
+  return new Map(got.flatMap((r) => (r && r.ownerId === me ? [[r.id, researchOf(r)] as const] : [])));
+}
+
+/** The carts X0 filled for them, on the sites they are signed in to. */
+async function cartsOf(me: string, since: number): Promise<WorkCart[]> {
+  const sites = [...new Set((await siteStore().loginsOf(me)).map((l) => l.site))].slice(0, CART_SITES);
+  const all = await Promise.all(sites.map(async (site) => (await historyStore().didOf(me, site, 20)).filter((d) => d.kind === "cart" && d.at >= since).map((d) => ({
+    id: `${site}-${d.ref}`.replace(/[^A-Za-z0-9_.-]+/g, "-").slice(0, 70), site, name: catalogFor(site)?.name ?? site, title: withoutAmounts(d.title), at: d.at,
+  }))));
+  return all.flat();
+}
+
+/**
+ * ASK ON THEIR COMPUTER. Every run that ended and may be kept is written down as it ends (shell/events.ts noteDid). Before that was there, and for a run it missed, the few
+ * latest asks kept for Ask's own memory stand in: only what was to be done and came to something, because the rest of a day is not all there and a number of it would
+ * be a wrong one.
+ */
+export async function asksOf(me: string, since: number): Promise<WorkAsk[]> {
+  const [noted, kept] = await Promise.all([eventStore().list(me, since, ASKS_MAX, "did"), contextStore().get(me)]);
+  const out: WorkAsk[] = noted.map((e) => ({ id: e.id, said: e.title, result: e.result ?? "", acted: !!e.acted, at: e.at }));
+  const said = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
+  for (const t of kept?.turns ?? []) {
+    if (t.at < since || !t.result || (t.did !== "task" && t.did !== "send")) continue;
+    if (!noted.some((e) => Math.abs(e.at - t.at) <= SAME_ASK_MS && [t.said, t.goal ?? ""].some((s) => said(s) === said(e.title)))) out.push({ id: t.id, said: t.said, result: t.result, acted: true, at: t.at });
+  }
+  return out;
+}
+
+const errandsOf = async (me: string, since: number): Promise<WorkErrand[]> => (await errandStore().list(me, 20)).filter((e) => e.updatedAt >= since).map((e) => ({
+  id: e.id, title: e.title || e.said, state: e.state, createdAt: e.createdAt, updatedAt: e.updatedAt, nextAt: e.nextAt,
+  steps: e.steps.map((s) => ({ state: s.state, ...(s.needsAt ? { needsAt: s.needsAt } : {}) })),
+}));
+
 /** A bot's name and colour, from the person's own bots: what a row wears. */
 export function looksOf(bots: ReadonlyArray<{ slug: string; name: string; colour?: string }>): WorkInput["look"] {
   const named = new Map(bots.map((b) => [b.slug, b]));
@@ -279,7 +338,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
 
   const [
     bots, projects, jobs, went, tasks, events, turns, elsewhere, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
-    open, week, done, captures, added, cards, shares, follows, held, missed, trips, code, settings,
+    open, week, done, captures, added, cards, shares, follows, held, missed, trips, code, settings, carts, asks, errands, readers,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
@@ -288,11 +347,11 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     // Every ask that so much as looked into an app leaves a record, and most of them are no row: fifty would be gone through in days.
     from("apps", [], () => deps.connectors?.tasks.list(me, 200).then((l) => l.filter((t) => t.updatedAt >= since))),
     from("rest", [], () => eventStore().list(me, since, 100, "paid")),
-    from("rest", [], () => parts.chat?.recent(me, TALK, 200)),
+    from("rest", [], () => parts.chat?.recent(me, TALK, TURNS_MAX)),
     from("rest", [], () => parts.chat?.elsewhere(me, TALK, 300)),
     from("plan", [], () => deps.routines?.list(me)),
-    from("apps", [], () => computerTaskStore().recent(me, 20)),
-    from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me, ["open", "done", "lost"]).then((l) => l.filter((x) => x.label !== ORDERS_LABEL)) : null)),
+    from("apps", [], () => computerTaskStore().recent(me, 20).then((l) => settleTasks(computerTaskStore(), l, now))),
+    from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me, ["open", "done", "lost", "ended"]).then((l) => l.filter((x) => x.label !== ORDERS_LABEL)) : null)),
     from("apps", [], () => (mayUseCloudBrowser(me) ? historyStore().placedSince(me, since, 20) : null)),
     from("made", [], () => (cinemaService() ? cinemaStore().listFilms(me, 12) : null)),
     from("made", [], () => (cinemaService() ? cinemaStore().listPictures(me, 40) : null)),
@@ -323,7 +382,13 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("rest", [], () => parts.trips?.list(me, 10)),
     from("code", [] as PlanCodeSchedule[], () => o.over<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((r) => { if (r.failed) throw new Error("schedules"); return r.body?.schedules ?? []; })),
     from("rest", null, () => youStore().getSettings(me)),
+    from("apps", [], () => (mayUseCloudBrowser(me) ? cartsOf(me, since) : null)),
+    from("rest", [], () => asksOf(me, since)),
+    from("rest", [], () => (config.ERRANDS ? errandsOf(me, since) : null)),
+    // What the phone cannot be given to read now, it is given the next time: nothing is missing from the page for it.
+    mayUseCloudBrowser(me) ? phoneReads(siteStore(), me, now).catch(() => []) : [],
   ]);
+  const research = await from("rest", new Map<string, WorkResearch>(), () => looksIn(turns.flatMap((t) => (t.at >= since && t.did?.research ? [t.did.research] : [])), me));
   if (mail.missing) missing.add("mail");
 
   const look = looksOf(bots);
@@ -339,7 +404,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""), went)),
     tasks,
     events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),
-    turns, elsewhere,
+    turns: turns.filter((t) => t.at >= since), turnsCut: turns.length >= TURNS_MAX && turns[0]!.at >= since, elsewhere, research, carts, asks, errands,
     routines: routines.map((r) => ({ id: r.id, bot: r.bot, task: r.task, when: r.when, status: r.status, pausedWhy: r.pausedWhy, next: r.next, last: r.last ? { at: r.last.at, status: r.last.status } : null })),
     computer,
     // Where it has got to, in the site's words, and never what is owed there (`card.owed`), nor an amount it wrote beside it.
@@ -384,5 +449,5 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   });
 
   const cleared = new Set(settings?.privacy.cleared ?? []);
-  return { work, board: boardOf(work, plan, { now, tz, cleared }), missing: [...missing], cleared };
+  return { work, board: boardOf(work, plan, { now, tz, cleared }), missing: [...missing], cleared, readers };
 }
