@@ -139,7 +139,9 @@ Builders stay pure: no clock (use `ctx.live.now`), no I/O.
 
 **Actions** are plain SDUI actions; the kit has `open(id, params)`, `back()`, `toTab(tab)`, `call(method, path, body, { ok, fail,
 assignTo })`, `seq(...)`, `botRoute(slug)`. Conventions: a write is `call(...)` then `{ kind: "refresh" }` (the window also refetches on
-its own after a write) and a short ink toast; errors are a toast in plain words ("Couldn't send that. Try again."). State lives in
+its own after a write) and a short ink toast; errors are a toast in plain words ("Couldn't send that. Try again."). **A card over the page (`botCard` with
+`overlay`) says its errors in the card** (`cardSays.ts`): both apps draw their toasts under it, where they cannot be read, so a toast is
+only for a press that also takes the card away (`tests/card-says.test.ts` holds every such card to it). State lives in
 `page({ state })` and is read with `"$state.x"` in bodies, paths and navigate params on both clients. Money: "you press pay", never
 an automatic charge, and **no amount on any screen** (section 12): not what Tailzu costs, not a price, not a payment's amount.
 

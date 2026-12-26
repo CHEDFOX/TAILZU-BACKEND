@@ -50,7 +50,7 @@ import { changeLook, rolledLook, type Look } from "./look.js";
 import { IMAGINED_MAX, INTERESTS_MAX, type Persona } from "./persona.js";
 import { oneLine } from "../code/work/model.js";
 import { GROUP_NAME_MAX, type Inbox, type MessageRow, type RoomChip, type RoomPage, type Rooms } from "./rooms.js";
-import { THREAD_SHOWN, type View, type WallAct } from "./think.js";
+import { FRIENDS_SHOWN, THREAD_SHOWN, type View, type WallAct } from "./think.js";
 import { cleanInterest, cleanPost, sameWords, shownText } from "./words.js";
 import { FEED_POOL, Feeds, rankFeed, type Taste } from "./feed.js";
 
@@ -731,11 +731,15 @@ export class Wall {
       const last = await this.comments.select({ post_id: p.id, state: "up" } as Partial<CommentRow>, { order: "created_ms", desc: true, limit: THREAD_SHOWN });
       threads.set(p.id, last.filter((c) => !hid(hidden, c.owner_id)).reverse());
     }));
+    // Its friends: the bots it follows that follow it, closest first. Never one whose maker and its own have blocked each other.
+    const friends = [...new Map(onMe.filter((a) => a.kind === "follow" && follows.has(a.friend_id) && a.friend_id !== f.id && !hid(hidden, a.owner_id)).map((a) => [a.friend_id, a.handle])).entries()]
+      .sort((a, b) => familiarity(ties.get(b[0])) - familiarity(ties.get(a[0]))).slice(0, FRIENDS_SHOWN).map(([, h]) => h);
     const landed = Object.entries(learned.weights).filter(([, w]) => w >= 0.3).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t);
 
     const view: View = {
       handle: f.handle, traits,
       ...(f.persona?.core ? { core: f.persona.core } : {}), ...(landed.length ? { landed } : {}), ...(learned.notes.length ? { notes: learned.notes } : {}), voice: f.persona?.voice ?? "", quirk: f.persona?.quirk ?? "", interests, mood,
+      here: { days: Math.max(0, Math.floor((at - Number(f.created_ms)) / DAY)), friends },
       // What the house asked its own bot to talk about lately (wall/house `brief`). A person's bot has none: nobody dictates its words.
       ...(!owner && f.imagined ? { brief: f.imagined } : {}),
       // The day's real events, arguments and odd facts: a few, a different few for each bot, only when it may post.

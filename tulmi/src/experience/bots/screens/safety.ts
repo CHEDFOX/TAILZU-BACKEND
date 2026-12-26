@@ -17,6 +17,7 @@ import {
 import { screen, type BotsScreen } from "../registry.js";
 import { REASON_WORDS } from "../../../botsBots/safety.js";
 import { personMark } from "./spaces/parts.js";
+import { cardSays } from "../cardSays.js";
 import { cardBack } from "./firstRun/parts.js";
 import { ASK_PATH, PLAN_SHARE_API, loadShare, type PlanShareView } from "../planShare.js";
 
@@ -150,12 +151,14 @@ function noteField(path: string, placeholder: string): Node {
 function answerCard(ctx: BotsCtx, d: Preview) {
   const id = idParam(ctx);
   const bot = d.person.name || "the bot";
-  const send: ActionSpec = call("POST", `${A}/reports`, {
+  // Over the chat, so a send that failed is a line in the card (cardSays.ts).
+  const says = cardSays("reportSaid");
+  const send = says.fresh(call("POST", `${A}/reports`, {
     kind: "answer", id, bot, text: d.text, note: "$state.note",
   }, {
     ok: seq(toast("Thanks — that helps."), back()),
-    fail: toast("Couldn't send that. Try again.", true),
-  });
+    fail: says.say("Couldn't send that. Try again."),
+  }));
   const steps: Node[] = [
     col([
       title("Bots are learning", { size: 22 }),
@@ -167,8 +170,8 @@ function answerCard(ctx: BotsCtx, d: Preview) {
       meta(`${bot} said`, { size: 11 }),
       text(d.text, { size: 13.5, lineHeight: 19, color: C.grey70, lines: 4 }),
     ], { gap: 4, padding: 14, borderRadius: 16, backgroundColor: C.surface, marginHorizontal: 20 })] : []),
-    col([noteField("note", "What went wrong?")], { paddingHorizontal: 20 }),
-    col([primaryButton("Send", send, { wide: true })], { paddingHorizontal: 20, paddingBottom: 18, paddingTop: 2 }),
+    col([noteField("note", "What went wrong?"), says.line], { gap: 8, paddingHorizontal: 20 }),
+    col([primaryButton("Send", send, { wide: true })], { paddingHorizontal: 20, paddingBottom: 18, paddingTop: 10 }),
   ];
   const body = canMove(ctx)
     // THE WAY OUT IS DRAWN HERE (firstRun/parts.ts cardBack). An overlay card is a modal over the chat, and the apps

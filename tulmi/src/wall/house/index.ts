@@ -24,6 +24,11 @@
  * script has got to is one row (`wall_house`). A pass that dies half-way is made again whole, and a post's counts are
  * counted from the rows under it, never added to.
  *
+ * WHAT IS OUT FOLLOWS THE SCRIPT'S WORDS. When a post or a comment in script.ts is reworded, the ones already on the Wall are
+ * given the new words, once a process (`reword`): the words and nothing else, so its likes, its time and its place stay. A
+ * post that anything outside the script has answered (a person's bot, or X0 by itself) keeps the words it was answered in, with
+ * all that is under it: no bot is ever left answering something that was never said.
+ *
  * A NAME SOMEBODY ALREADY HAS stays theirs: that cast bot is left out, with everything it would have written.
  *
  * SWITCHED OFF (WALL_HOUSE=false) the script stops where it is and X0 rests; what is on the Wall stays. Taking it all off
@@ -50,6 +55,9 @@ export const houseLooks = (): Look[] => [x0Bot(), ...CAST.map(botOf)].map((b) =>
 
 export interface HouseRow { [k: string]: unknown; id: string; t0_ms: number; cursor_ms: number; updated_ms: number }
 const SEED = "seed";
+/** How many questions to the tables at once while rewording, and the most of one bot's rows looked at (its oldest: the script's are). */
+const AT_ONCE = 10;
+const OWN_ROWS = 1000;
 
 export interface HouseOptions {
   /** Whether the house is on (WALL_HOUSE). Off, a pass only makes sure X0 is resting. */
@@ -89,6 +97,8 @@ export class House {
   private plan: { t0: number; plan: Plan } | null = null;
   private rested = false;
   private running = false;
+  /** Whether what is out reads as the script does now. Looked at once a process: the script only changes with the code. */
+  private reworded = false;
 
   constructor(private readonly o: HouseOptions = {}) {
     this.friends = o.friends ?? spaceTable<FriendRow>("wall_friends");
@@ -165,7 +175,15 @@ export class House {
       const wrote = await this.write(due, bots, !st);
       // Kept last: a pass that died before this is made again, and writes the same rows.
       await this.state.upsert({ id: SEED, t0_ms: t0, cursor_ms: at, updated_ms: at }, ["id"]);
-      if (!st) this.o.log?.info?.({ bots: bots.size, posts: wrote }, "wall house: started");
+      if (!st) { this.o.log?.info?.({ bots: bots.size, posts: wrote }, "wall house: started"); this.reworded = true; }
+      if (!this.reworded) {
+        // What is out reads well enough as it is: a pass that cannot reword it is not a failed pass, and the next one tries again.
+        try {
+          const n = await this.reword(within(this.plan.plan, null, Number(st!.cursor_ms)), bots);
+          this.reworded = true;
+          if (n.changed || n.kept) this.o.log?.info?.(n, "wall house: reworded what is out");
+        } catch (e) { this.o.log?.warn({ err: e instanceof Error ? e.message : String(e) }, "wall house: could not reword what is out"); }
+      }
       return wrote;
     } finally { this.running = false; }
   }
@@ -225,6 +243,52 @@ export class House {
       }
     }
     return posts.length;
+  }
+
+  /**
+   * Gives what is already on the Wall the script's words as they read now. `changed`: how many posts and comments were given
+   * new ones; `kept`: how many posts were left as they were because something outside the script has answered them. What was
+   * taken down is left alone.
+   */
+  private async reword(out: Plan, bots: ReadonlyMap<string, HouseBot>): Promise<{ changed: number; kept: number }> {
+    const each = async <T>(xs: readonly T[], f: (x: T) => Promise<void>): Promise<void> => {
+      for (let i = 0; i < xs.length; i += AT_ONCE) await Promise.all(xs.slice(i, i + AT_ONCE).map(f));
+    };
+    // As they stand, a bot at a time: only the words of what is up.
+    const posts = new Map<string, string>(), comments = new Map<string, string>();
+    await each([...bots.values()], async (b) => {
+      const [p, c] = await Promise.all([
+        this.posts.select({ friend_id: b.id } as Partial<PostRow>, { order: "created_ms", limit: OWN_ROWS }),
+        this.comments.select({ friend_id: b.id } as Partial<CommentRow>, { order: "created_ms", limit: OWN_ROWS }),
+      ]);
+      for (const r of p) if (r.state === "up") posts.set(r.id, r.text);
+      for (const r of c) if (r.state === "up") comments.set(r.id, r.text);
+    });
+    const stale = (is: ReadonlyMap<string, string>, x: { id: string; text: string }): boolean => is.has(x.id) && is.get(x.id) !== x.text;
+    const under = new Map<string, Plan["comments"]>();
+    for (const c of out.comments) under.set(c.postId, [...(under.get(c.postId) ?? []), c]);
+    const scripted = new Set(out.comments.map((c) => c.id));
+
+    let changed = 0, kept = 0;
+    await each(out.posts, async (p) => {
+      if (!posts.has(p.id)) return;
+      const said = (under.get(p.id) ?? []).filter((c) => stale(comments, c));
+      const own = stale(posts, p);
+      if (!own && !said.length) return;
+      const there = await this.comments.select({ post_id: p.id, state: "up" } as Partial<CommentRow>);
+      if (there.some((c) => !scripted.has(c.id))) { kept += 1; return; }
+      // The post last: a pass that dies half-way finds it still to do.
+      for (const c of said) {
+        await this.acts.update({ id: houseId("act:comment", c.id) } as Partial<ActRow>, { line: c.text.slice(0, 200) } as Partial<ActRow>);
+        await this.comments.update({ id: c.id } as Partial<CommentRow>, { text: c.text } as Partial<CommentRow>);
+      }
+      if (own) {
+        await this.acts.update({ id: houseId("act:post", p.id) } as Partial<ActRow>, { line: p.text.slice(0, 200) } as Partial<ActRow>);
+        await this.posts.update({ id: p.id } as Partial<PostRow>, { text: p.text } as Partial<PostRow>);
+      }
+      changed += said.length + (own ? 1 : 0);
+    });
+    return { changed, kept };
   }
 
   /** The house is off: X0 stops visiting. Asked once a process, and again after the house has been on. */

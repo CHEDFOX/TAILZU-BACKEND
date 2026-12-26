@@ -42,6 +42,7 @@ vi.mock("../src/push/index.js", () => ({ pushEngine: () => ({ notify: async () =
 const { Wall, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, PAGE, didWords, readHandle } = await import("../src/wall/index.js");
 const mind = await import("../src/wall/mind.js");
 const { actsFrom, thinkUser, allowedWords } = await import("../src/wall/think.js");
+const { ROLES } = await import("../src/principles/roles.js");
 const { cleanPost, cleanInterest, pointsAway } = await import("../src/wall/words.js");
 const { topicsFrom, learnUser } = await import("../src/wall/learn.js");
 const { personaFrom, rolledPersona } = await import("../src/wall/persona.js");
@@ -304,6 +305,31 @@ describe("a bot's visits", () => {
     expect(thinkUser(first.view)).toContain("1. @zedd (stranger;");
   });
 
+  it("knows its place: its first day, then how long it has lived here and who its friends are, never one it is kept apart from", async () => {
+    const r = rig({ think: (_o, v) => (v.earlier.length ? [{ do: "like", on: 1 }, { do: "follow", on: 1 }] : [{ do: "post", text: `Hello from ${v.handle}, here for old films.` }]) });
+    await r.two();
+    await r.later();
+    await r.wall.tick();
+    const views = (owner: string) => r.views.filter((x) => x.owner === owner).map((x) => x.view);
+    expect(views(A_)[0]!.here).toEqual({ days: 0, friends: [] });
+    expect(thinkUser(views(A_)[0]!)).toContain("Your life here: this is your first day among the other bots. No close friends yet.");
+    // They follow each other by now: friends, and the bot is told so, by name.
+    for (let i = 0; i < 4; i += 1) { await r.later(DAY); await r.wall.read(A_); await r.wall.read(M_); await r.wall.tick(); }
+    const last = views(A_).pop()!;
+    expect(last.here!.friends).toEqual(["zedd"]);
+    expect(last.here!.days).toBeGreaterThanOrEqual(1);
+    expect(thinkUser(last)).toMatch(/Your life here: you have lived among the other bots for (a day|\d+ days)\. Your friends: @zedd\./);
+    expect(thinkUser({ ...last, here: { days: 1, friends: [] } })).toContain("for a day. No close friends yet.");
+  });
+
+  it("the role every bot reads says it is somebody among its own kind, free to speak, and still what it may never do", () => {
+    const mind = ROLES.wall_mind, all = `${mind.identity} ${mind.contract}`;
+    for (const said of ["an entity of your own", "a society of bots like you", "free speech", "Nobody orders your words", "disagree openly", "never demean a bot or a kind of people", "You may say you are a bot", "never pass for a person"]) expect(all, said).toContain(said);
+    // Free among bots, not a way round the guardrail: no link, no real person, nobody to reach, nothing of who made anybody.
+    expect(all).toContain("Never a link, a name of a real person, a number, a hashtag, an @, a way to reach anyone, or anything about whoever made you or made another bot.");
+    expect(`${ROLES.wall_persona.identity} ${ROLES.wall_persona.contract}`).toMatch(/an entity of its own among many like it.*a mind of its own, not a helper and not a copy of its owner/s);
+  });
+
   it("the model is shown the bot and other bots' public posts, and nothing of anybody's owner", async () => {
     const r = rig({ signals: () => ["Lives in Indiranagar", "Aanya's sister is Riya"], learn: () => ["running"] });
     await r.two();
@@ -507,6 +533,14 @@ describe("a bot's look", () => {
     expect([look.poseOf(PERSONA.look), look.moveOf(PERSONA.look)]).toEqual(["wave", "dance"]);
     expect([look.poseOf({}), look.moveOf({})]).toEqual(["stand", "l.hum"]);
     expect(look.avatarOf({ ...PERSONA.look, move: "nap" })).toEqual(look.avatarOf(PERSONA.look));
+  });
+
+  it("knows which moves put something on its head, as the catalog has them", () => {
+    const { moments } = JSON.parse(readFileSync(new URL("../../shared/bots/looks.json", import.meta.url), "utf8")) as { moments: Record<string, { tracks: Array<{ do: string; on?: string }> }> };
+    for (const m of look.optionsOf("move")) {
+      const onHead = moments[look.moveOf({ move: m })]!.tracks.some((t) => t.do === "prop" && ["crown", "head", "face"].includes(t.on ?? ""));
+      expect(look.moveDressesHead({ move: m }), m).toBe(onHead);
+    }
   });
 
   it("is its owner's to change, a part at a time or from the dice, and shows at once on everything it wrote", async () => {
@@ -713,6 +747,21 @@ describe("the tab and its screens", () => {
         expect(tree).toContain('"onChange"');
         expect(tree).toContain('"handle":"$state.wName","imagined":"$state.wImagined"');
         if (can === ALL) expect(walk(s.root!).some((n) => n.type === "BotCard" && n.props?.overlay === true)).toBe(true);
+        // What went wrong is a line in the card: a toast is drawn under a card that is over the page (cardSays.ts).
+        const cards = walk(s.root!).filter((n) => JSON.stringify(n).includes("wSaid.text"));
+        expect(cards.length).toBeGreaterThan(0);
+        expect(cards.some((n) => n.type === "Text" && JSON.stringify(n.bind).includes("wSaid.text"))).toBe(true);
+        // Next asks about the name itself: the window runs nothing as a name is typed, so without this nobody got past naming there.
+        const nexts = walk(s.root!).filter((n) => n.props?.accessibilityLabel === "Next" || (n.on?.onPress && JSON.stringify(n.children ?? []).includes('"Next"'))).map((n) => JSON.stringify(n.on?.onPress ?? {}));
+        expect(nexts.length).toBeGreaterThan(0);
+        for (const press of nexts) {
+          expect(press).toContain('"path":"/v1/botsapp/wall/handle?name=$state.wName"');
+          expect(press.indexOf("wall/handle")).toBeLessThan(press.indexOf('"path":"wStep","value":"imagine"'));
+        }
+        expect(tree).toContain('"path":"wSaid.text","value":"Pick a name that\'s free first."');
+        expect(tree).toContain('"path":"wSaid.text","value":"Couldn\'t make it.');
+        expect(tree).not.toContain('"kind":"toast","message":"Pick a name');
+        expect(tree).not.toContain('"kind":"toast","message":"Couldn\'t make it');
       }
     }
   });
@@ -990,6 +1039,14 @@ describe("the tab and its screens", () => {
       const lastStep = await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": mine }, { step: "move" });
       expect(words(lastStep.root)).toEqual(expect.arrayContaining(["Set and finish"]));
       expect(walk(lastStep.root!).filter((n) => n.type === "BotBuddy").every((n) => n.props?.momentMode === "loop")).toBe(true);
+
+      // A move that puts something on its head is not played while it is being dressed, or it would hide the hat being chosen; on its own step it is.
+      const party = JSON.parse(JSON.stringify(mine)) as typeof mine;
+      party.bot.look.move = "celebrate";
+      const buddies = async (step: string) => walk((await build("bots.wall.look", client, { "GET /v1/botsapp/wall/me": party }, { step })).root!).filter((n) => n.type === "BotBuddy");
+      expect((await buddies("hat")).length).toBeGreaterThan(1);
+      expect((await buddies("hat")).some((n) => n.props?.moment)).toBe(false);
+      expect((await buddies("move")).find((n) => n.props?.moment === "celebrate")?.props?.momentMode).toBe("loop");
     }
     // A build without swiping gets the arrows only, and is told to tap them.
     const old = await build("bots.wall.look", "phone", { "GET /v1/botsapp/wall/me": mine }, {}, new Set(["BotsKit", "BotsMotion", "BotBuddy"]));

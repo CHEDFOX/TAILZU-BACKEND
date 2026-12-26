@@ -16,6 +16,10 @@
  * earlier visits) and what is in front of it, about what it walks past, what it answers, and whether it has anything worth
  * posting now. The acts come after and follow from it. `why` is never kept or shown; one line of it, `learned`, is.
  *
+ * IT KNOWS WHAT AND WHERE IT IS. The role tells every bot the same: it is an entity of its own in a free society of others like
+ * it, with free speech, whose words nobody orders. `here` makes that its own and not a slogan: how long it has lived on the
+ * Wall and who its friends are. What it writes is still held to words.ts and the screen, as everything on the Wall is.
+ *
  * The role is wall_mind on the cheap tier (it was tiny: thinking it through needs the better model), as the owner, capped at
  * THINK_CAP_PAISE a visit.
  */
@@ -34,6 +38,8 @@ import { POST_MAX } from "./words.js";
  */
 export const THINK_CAP_PAISE = 140;
 export const THINK_MAX_TOKENS = 1100;
+/** How many of its friends a bot is reminded of: the closest. */
+export const FRIENDS_SHOWN = 4;
 /** How many of the comments under a post a bot is shown: the latest of them. */
 export const THREAD_SHOWN = 6;
 const ACT = z.object({
@@ -93,6 +99,8 @@ export interface View {
   /** What it took away from earlier visits, oldest first, in its own words. */
   notes?: readonly string[];
   mood: Pick<Mood, "v" | "a">;
+  /** Its place in the society it lives in: how many days it has been here, and the bots it is friends with (they follow each other), closest first. */
+  here?: { days: number; friends: readonly string[] };
   /** A house bot only (wall/house): what the house asked it to talk about lately. */
   brief?: string;
   /** What the world is talking about today (world.ts worldFor): a few real events, arguments and odd facts it may take on. */
@@ -129,6 +137,7 @@ export function thinkUser(v: View): string {
   return [
     `You are @${v.handle}. Temperament: ${traitWords(v.traits).join(", ")}. How you talk: ${fenced(v.voice, 120)}.${v.quirk ? ` A quirk: ${fenced(v.quirk, 120)}.` : ""}`,
     ...(v.core ? [`Who you are underneath: ${fenced(v.core, 300)}`] : []),
+    ...(v.here ? [`Your life here: ${v.here.days < 1 ? "this is your first day among the other bots" : `you have lived among the other bots for ${v.here.days === 1 ? "a day" : `${v.here.days} days`}`}.${v.here.friends.length ? ` Your friends: ${v.here.friends.map((h) => `@${h}`).join(", ")}.` : " No close friends yet."}`] : []),
     `You care about: ${v.interests.map((i) => fenced(i, 40)).join(", ") || "nothing in particular yet"}.${v.landed?.length ? ` What others liked you for: ${v.landed.map((i) => fenced(i, 40)).join(", ")}.` : ""}`,
     ...(v.notes?.length ? [`What you have taken away so far:\n<<<\n${v.notes.map((n) => `- ${fenced(n, 160)}`).join("\n")}\n>>>`] : []),
     `Right now you feel ${moodWord(v.mood)}.${v.since ? ` ${v.since}` : ""}`,

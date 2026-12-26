@@ -13,6 +13,7 @@
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, botCard, box, C, call, col, icon, labelled, row, segmented, seq, text, when, whenEq } from "../../kit.js";
 import type { CircleView } from "../../../../oracle/people.js";
+import { cardSays, type CardSays } from "../../cardSays.js";
 import { genderChips } from "../firstRun/aboutCard.js";
 import { cardBack, line, permitStep, setState, toast } from "../firstRun/parts.js";
 
@@ -106,23 +107,31 @@ export function personInitial(name: string, size: number, on = false): Node {
 }
 
 const refresh: ActionSpec = { kind: "refresh" } as ActionSpec;
-const pick = (ref: string, name: string): ActionRef => call("PUT", `${PEOPLE}/active`, { ref }, {
-  ok: seq(setState(PP.open, false), toast(`Reading for ${name}`), refresh), fail: toast("Couldn't pick them. Try again."),
-});
+/**
+ * What went wrong is said in the card (cardSays.ts), under the row it is about: the card is taller with every person in it. Each row
+ * has words of its own inside PEOPLE_SAID, so the card's way out takes them all away.
+ */
+const PEOPLE_SAID = "pp_said";
+const rowSays = (i: string): CardSays => cardSays(`${PEOPLE_SAID}.${i}`);
+const shutPeople = seq(setState(PP.open, false), { kind: "clearState", path: PEOPLE_SAID } as ActionSpec);
+const pick = (ref: string, name: string, says: CardSays): ActionRef => says.fresh(call("PUT", `${PEOPLE}/active`, { ref }, {
+  ok: seq(setState(PP.open, false), toast(`Reading for ${name}`), refresh), fail: says.say("Couldn't pick them. Try again."),
+}));
 
-function personRow(o: { ref: string; name: string; sub: string; on: boolean; ready: boolean; extra?: Node[] }): Node {
+function personRow(o: { ref: string; name: string; sub: string; on: boolean; ready: boolean; says: CardSays; extra?: Node[] }): Node {
   return col([
     labelled(row([
       personInitial(o.name, 36, o.on),
       col([text(o.name, { size: 16, weight: 600, lineHeight: 21, lines: 1 }), text(o.sub, { size: 12, color: C.meta, lineHeight: 16, lines: 2 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       ...(o.on ? [icon("check", { size: 18, color: C.ink, weight: 2.4 })] : []),
-    ], { gap: 12, alignItems: "center", minHeight: 52 }, o.on || !o.ready ? undefined : pick(o.ref, o.name)), o.on ? `${o.name}, picked` : `Read for ${o.name}`),
+    ], { gap: 12, alignItems: "center", minHeight: 52 }, o.on || !o.ready ? undefined : pick(o.ref, o.name, o.says)), o.on ? `${o.name}, picked` : `Read for ${o.name}`),
     ...(o.extra ?? []),
+    o.says.line,
   ], { gap: 8, padding: 12, borderRadius: 16, borderWidth: o.on ? 1.5 : 1, borderColor: o.on ? C.ink : C.line, backgroundColor: C.paper });
 }
 
 /** Who a chart is shared with, as chips to tap on and off (only the spaces they are in). */
-function shareChips(ref: string, sharedIn: string[], spaces: CircleView["spaces"], i: string): Node[] {
+function shareChips(ref: string, sharedIn: string[], spaces: CircleView["spaces"], i: string, says: CardSays): Node[] {
   if (!spaces.length) return [];
   const open = `pp_sh_${i}`;
   return [
@@ -132,7 +141,7 @@ function shareChips(ref: string, sharedIn: string[], spaces: CircleView["spaces"
       const on = sharedIn.includes(s.id);
       return labelled(row([...(on ? [icon("check", { size: 13, color: C.paper, weight: 2 })] : []), text(s.name, { size: 13, weight: 500, lineHeight: 17, color: on ? C.paper : C.ink })], {
         gap: 5, height: 32, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1, borderColor: on ? C.ink : C.outline, backgroundColor: on ? C.ink : C.paper,
-      }, call("PUT", `${PEOPLE}/share`, { ref, spaceId: s.id, on: !on }, { ok: seq(toast(on ? `No longer shared with ${s.name}` : `Shared with ${s.name}`), refresh), fail: toast("Couldn't share that. Try again.") })), on ? `Stop sharing with ${s.name}` : `Share with ${s.name}`);
+      }, says.fresh(call("PUT", `${PEOPLE}/share`, { ref, spaceId: s.id, on: !on }, { ok: seq(toast(on ? `No longer shared with ${s.name}` : `Shared with ${s.name}`), refresh), fail: says.say("Couldn't share that. Try again.") }))), on ? `Stop sharing with ${s.name}` : `Share with ${s.name}`);
     }), { gap: 6, flexWrap: "wrap" })),
   ];
 }
@@ -140,33 +149,34 @@ function shareChips(ref: string, sharedIn: string[], spaces: CircleView["spaces"
 export function peopleCard(ctx: BotsCtx, c: CircleView, look: { color: string; avatar?: string }): Node {
   const desk = ctx.client === "desktop";
   const me = c.me;
+  const mySays = rowSays("me");
   // Their own chart's gender, for Chamen only: the profile is left as it is.
   const meGender = row((["male", "female", "other"] as const).map((g) => {
     const on = me.gender === g;
     return labelled(row([text(g[0]!.toUpperCase() + g.slice(1), { size: 13, weight: 500, lineHeight: 17, color: on ? C.paper : C.ink })], {
       height: 30, paddingHorizontal: 12, borderRadius: 15, borderWidth: 1, borderColor: on ? C.ink : C.outline, backgroundColor: on ? C.ink : C.paper, justifyContent: "center",
-    }, on ? undefined : call("PUT", `${PEOPLE}/me`, { gender: g }, { ok: refresh, fail: toast("Couldn't change that. Try again.") })), `Read my chart as ${g}`);
+    }, on ? undefined : mySays.fresh(call("PUT", `${PEOPLE}/me`, { gender: g }, { ok: refresh, fail: mySays.say("Couldn't change that. Try again.") }))), `Read my chart as ${g}`);
   }), { gap: 6 });
   const mine = col([
-    personRow({ ref: "me", name: `${me.name} (you)`, sub: me.line ?? "Your birth details aren't complete yet", on: c.active === "me", ready: true, extra: [
-      text("Chamen reads your chart as", { size: 12, color: C.meta, lineHeight: 16 }), meGender, ...shareChips("me", me.sharedIn, c.spaces, "me"),
+    personRow({ ref: "me", name: `${me.name} (you)`, sub: me.line ?? "Your birth details aren't complete yet", on: c.active === "me", ready: true, says: mySays, extra: [
+      text("Chamen reads your chart as", { size: 12, color: C.meta, lineHeight: 16 }), meGender, ...shareChips("me", me.sharedIn, c.spaces, "me", mySays),
     ] }),
-    ...c.others.map((o, i) => personRow({
-      ref: o.ref, name: o.name, sub: o.line ?? "Birth details not complete", on: c.active === o.ref, ready: o.ready,
+    ...c.others.map((o, i) => { const says = rowSays(`o${i}`); return personRow({
+      ref: o.ref, name: o.name, sub: o.line ?? "Birth details not complete", on: c.active === o.ref, ready: o.ready, says,
       extra: [row([
-        ...shareChips(o.ref, o.sharedIn, c.spaces, String(i)),
+        ...shareChips(o.ref, o.sharedIn, c.spaces, String(i), says),
       ], { gap: 12, flexWrap: "wrap" }),
       labelled(row([text("Take out", { size: 13, weight: 500, lineHeight: 18, color: C.meta })], { minHeight: 28, alignSelf: "flex-start" },
-        call("DELETE", `${PEOPLE}/${encodeURIComponent(o.ref)}`, undefined, { ok: seq(toast(`${o.name} taken out`), refresh), fail: toast("Couldn't take them out. Try again.") })), `Take ${o.name} out`)],
-    })),
+        says.fresh(call("DELETE", `${PEOPLE}/${encodeURIComponent(o.ref)}`, undefined, { ok: seq(toast(`${o.name} taken out`), refresh), fail: says.say("Couldn't take them out. Try again.") }))), `Take ${o.name} out`)],
+    }); }),
     labelled(row([icon("plus", { size: 16, color: C.ink, weight: 2.4 }), text("Add someone", { size: 15, weight: 600, lineHeight: 20 })], { gap: 8, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 16, borderWidth: 1, borderStyle: "dashed", borderColor: C.outline },
-      seq(setState(PP.open, false), setState(PP.add, true))), "Add someone"),
+      seq(shutPeople, setState(PP.add, true))), "Add someone"),
   ], { gap: 10 });
-  const shared = col(c.shared.length ? c.shared.map((x) => personRow({
-    ref: x.ref, name: x.name, sub: `${x.name === x.by ? "Their own chart" : `Shared by ${x.by}`}${x.space ? ` · ${x.space}` : ""}`, on: c.active === x.ref, ready: x.ready,
+  const shared = col(c.shared.length ? c.shared.map((x, i) => personRow({
+    ref: x.ref, name: x.name, sub: `${x.name === x.by ? "Their own chart" : `Shared by ${x.by}`}${x.space ? ` · ${x.space}` : ""}`, on: c.active === x.ref, ready: x.ready, says: rowSays(`s${i}`),
   })) : [text("Nothing shared with you yet. When someone in your spaces shares a chart, it shows here, and you can ask Chamen about it.", { size: 13, color: C.meta, lineHeight: 19 })], { gap: 10 });
   return when({ truthy: PP.open }, botCard([
-    cardBack(setState(PP.open, false), "Close"),
+    cardBack(shutPeople, "Close"),
     col([
       col([text("Who to read for", { size: 20, weight: 600, tracking: -0.3, lineHeight: 25 }), line("One chat. Each question is read for the one picked here.")], { gap: 6 }),
       segmented([{ label: "Yours", value: "mine" }, { label: "Shared with you", value: "shared" }], PP.tab),
@@ -175,7 +185,7 @@ export function peopleCard(ctx: BotsCtx, c: CircleView, look: { color: string; a
     ], { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 20, gap: 14 }),
   ], {
     kind: "custom", color: look.color, stageHeight: 64, overlay: true, width: WIDTH[desk ? "desktop" : "phone"], label: "Chamen's people",
-    ...(look.avatar ? { avatar: look.avatar } : {}), closeWhen: { falsy: PP.open }, onLeave: setState(PP.open, false),
+    ...(look.avatar ? { avatar: look.avatar } : {}), closeWhen: { falsy: PP.open }, onLeave: shutPeople,
   }));
 }
 
@@ -184,13 +194,14 @@ export function peopleCard(ctx: BotsCtx, c: CircleView, look: { color: string; a
 export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string }): Node {
   const desk = ctx.client === "desktop";
   const step = (s: string): Condition => ({ eq: [PP.step, s] });
-  const close = seq(setState(PP.add, false), setState(PP.step, "who"));
-  const toWhen: ActionSpec = { kind: "condition", if: { truthy: PP.name }, then: setState(PP.step, "when"), else: toast("Add their name.") } as ActionSpec;
-  const toWhere: ActionSpec = { kind: "condition", if: wheelsPicked("ap"), then: setState(PP.step, "where"), else: toast("Pick the day, the month, the year and the time they were born.") } as ActionSpec;
+  const says = cardSays("ap_said");
+  const close = seq(setState(PP.add, false), setState(PP.step, "who"), says.clear);
+  const toWhen: ActionSpec = { kind: "condition", if: { truthy: PP.name }, then: setState(PP.step, "when"), else: says.say("Add their name.") } as ActionSpec;
+  const toWhere: ActionSpec = { kind: "condition", if: wheelsPicked("ap"), then: setState(PP.step, "where"), else: says.say("Pick the day, the month, the year and the time they were born.") } as ActionSpec;
   const base = { name: `$state.${PP.name}`, gender: `$state.${PP.gender}`, ...wheelBody("ap") };
   const done = (body: Record<string, unknown>): ActionSpec => call("POST", PEOPLE, body, {
     ok: seq({ kind: "haptic", style: "success" } as ActionSpec, close, toast("Added. Chamen reads for them now."), refresh),
-    fail: toast("Couldn't add them. Check the date and the place."),
+    fail: says.say("Couldn't add them. Check the date and the place."),
   }) as ActionSpec;
   const search = call("GET", `${PLACES}?q=$state.${PP.q}&s=$state.${PP.session}`, undefined, { assignTo: PP.found });
   const hit = (i: number): Node => when({ truthy: `${PP.found}.places.${i}` }, labelled(row([
@@ -200,8 +211,8 @@ export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string })
       text("", { size: 12, color: C.meta, lineHeight: 16, lines: 1, bind: `${PP.found}.places.${i}.sub` }),
     ], { gap: 1, flexShrink: 1, minWidth: 0 }),
   ], { gap: 12, minHeight: 48, alignItems: "center", paddingHorizontal: 4 },
-  done({ ...base, placeId: `$state.${PP.found}.places.${i}.id`, place: `$state.${PP.found}.places.${i}.label`, session: `$state.${PP.session}` })), "Pick this place"));
-  const typed: ActionSpec = { kind: "condition", if: { truthy: PP.q }, then: done({ ...base, place: `$state.${PP.q}` }), else: toast("Type the town or city they were born in.") } as ActionSpec;
+  says.fresh(done({ ...base, placeId: `$state.${PP.found}.places.${i}.id`, place: `$state.${PP.found}.places.${i}.label`, session: `$state.${PP.session}` }))), "Pick this place"));
+  const typed: ActionSpec = { kind: "condition", if: { truthy: PP.q }, then: done({ ...base, place: `$state.${PP.q}` }), else: says.say("Type the town or city they were born in.") } as ActionSpec;
   const field = (path: string, placeholder: string, o: { onChange?: ActionRef; capitalize?: boolean } = {}): Node => row([{
     type: "TextField", id: path, bind: { value: path },
     props: { placeholder, placeholderColor: C.idle, background: "transparent", borderWidth: 0, radius: 0, paddingHorizontal: 0, paddingVertical: 0, minHeight: 44, color: C.ink, autoCorrect: false, ...(o.capitalize ? { autoCapitalize: "words" } : {}) },
@@ -215,20 +226,20 @@ export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string })
       when: step("who"), title: "Who is it?",
       // No gender is picked for someone added: it is theirs to say (only the person's own chart starts from their profile).
       lines: [line("Their name, and their gender if you know it. Some ways of reading use the name, and some read a woman's chart differently.")],
-      extra: [field(PP.name, "Their name", { capitalize: true }), genderChips(desk, PP.gender)],
-      cta: { label: "Next", onPress: toWhen },
+      extra: [field(PP.name, "Their name", { capitalize: true, onChange: says.clear }), genderChips(desk, PP.gender), says.line],
+      cta: { label: "Next", onPress: says.fresh(toWhen) },
     }),
     permitStep({
       when: step("when"), title: "When were they born?",
       lines: [line("The date, and the time: the time is what fixes the sky to that moment.")],
-      extra: wheels(ctx, "ap"),
-      cta: { label: "Next", onPress: toWhere }, quiet: { label: "Back", onPress: setState(PP.step, "who") },
+      extra: [...wheels(ctx, "ap"), says.line],
+      cta: { label: "Next", onPress: says.fresh(toWhere) }, quiet: { label: "Back", onPress: says.fresh(setState(PP.step, "who")) },
     }),
     permitStep({
       when: step("where"), title: "Where were they born?",
       lines: [line("The town or city. Pick it from the list as you type.")],
-      extra: [field(PP.q, "Town or city", { onChange: search, capitalize: true }), col(Array.from({ length: HITS }, (_, i) => hit(i)), { gap: 0 })],
-      cta: { label: "Add", onPress: typed }, quiet: { label: "Back", onPress: setState(PP.step, "when") },
+      extra: [field(PP.q, "Town or city", { onChange: says.fresh(search), capitalize: true }), says.line, col(Array.from({ length: HITS }, (_, i) => hit(i)), { gap: 0 })],
+      cta: { label: "Add", onPress: says.fresh(typed) }, quiet: { label: "Back", onPress: says.fresh(setState(PP.step, "when")) },
     }),
   ], {
     kind: "custom", color: look.color, stageHeight: 80, overlay: true, width: WIDTH[desk ? "desktop" : "phone"], label: "Add someone",

@@ -10,16 +10,21 @@
  *   3. Set          POST /v1/botsapp/wall/me makes it; the bot cheers, the card goes, and the maker opens (wallLook.ts)
  *                   so they can give it a face of its own
  *
+ * WHAT WENT WRONG IS SAID IN THE CARD, not in a toast: both apps draw a toast under a card that is over the page, where nobody can
+ * read it (cardSays.ts). The line sits under the name and goes at the next keystroke.
+ *
  * "Not now" closes it for this visit: the Wall can be read without a bot, and the header offers to make one. The living card cannot
  * be brought back once it has gone (neither app can reopen a BotCard that went), so the header's button opens the same steps as a
  * plain card right under the Wall's head instead, and that one can come and go any number of times.
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, atText, botCard, box, button, call, canMove, col, C, FACE, icon, labelled, open, row, SCREENS, seq, text, when } from "../../kit.js";
-import { CARD_BOT, line, permitStep, setState, toast } from "../firstRun/parts.js";
+import { cardSays } from "../../cardSays.js";
+import { CARD_BOT, line, permitStep, setState } from "../firstRun/parts.js";
 import { HANDLE_MAX, HANDLE_MIN } from "../../../../wall/handle.js";
 
 const NAME = "wName", FREE = "wFree", STEP = "wStep", IMAGINED = "wImagined", DONE = "wDone", CLOSED = "wClosed", OPEN = "wOpen";
+const says = cardSays("wSaid");
 export { CLOSED as WALL_MAKE_CLOSED, OPEN as WALL_MAKE_OPEN };
 /**
  * What the Wall starts with while there is no bot. CLOSED: the living card was put away. OPEN: the plain card is showing. A build
@@ -32,6 +37,8 @@ export const wallMakeState = (ctx: BotsCtx, up = true) => ({
 });
 
 const WIDTH = { phone: 330, desktop: 380 };
+/** Is this name free: the server's whole say on it. */
+const CHECK = `/v1/botsapp/wall/handle?name=$state.${NAME}`;
 
 const refresh: ActionSpec = { kind: "refresh" };
 
@@ -54,7 +61,7 @@ function cardField(path: string, placeholder: string, o: { label: string; id: st
   return row([
     ...(o.lower ? [text(atText("@"), { size: 17, weight: 500, lineHeight: 22, color: C.meta })] : []),
     input,
-    ...(o.multiline ? [] : [labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, seq(setState(path, ""), setState(FREE, {}))), `Clear ${o.label}`)]),
+    ...(o.multiline ? [] : [labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, seq(setState(path, ""), setState(FREE, {}), says.clear)), `Clear ${o.label}`)]),
   ], { minHeight: o.multiline ? 84 : 52, alignItems: o.multiline ? "flex-start" : "center", gap: 4, borderWidth: 1.5, borderColor: C.ink, borderRadius: 16, paddingLeft: 14, paddingRight: o.multiline ? 14 : 4 });
 }
 
@@ -65,7 +72,7 @@ function cardField(path: string, placeholder: string, o: { label: string; id: st
 export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; headButton: Node } {
   const desk = ctx.client === "desktop";
   // Asked as it is typed. The answer is the server's whole say on the name: its shape, and whether somebody has it.
-  const check = call("GET", `/v1/botsapp/wall/handle?name=$state.${NAME}`, undefined, { assignTo: FREE });
+  const check = call("GET", CHECK, undefined, { assignTo: FREE });
   const verdict = col([
     when({ all: [{ truthy: NAME }, { truthy: `${FREE}.free` }] }, row([
       box([icon("check", { size: 11, color: C.paper, weight: 2.4 })], { width: 18, height: 18, borderRadius: 9, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
@@ -73,8 +80,14 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
     ], { gap: 8, alignItems: "center" })),
     when({ all: [{ truthy: NAME }, { truthy: `${FREE}.why` }] }, text("", { size: 13, lineHeight: 18, color: C.grey70, bind: `${FREE}.why` })),
     when({ falsy: NAME }, text(`One word, no spaces. ${HANDLE_MIN} to ${HANDLE_MAX} letters and numbers.`, { size: 13, lineHeight: 18, color: C.meta })),
-  ], { minHeight: 20 });
-  const toImagine: ActionSpec = { kind: "condition", if: { truthy: `${FREE}.free` }, then: seq({ kind: "haptic", style: "selection" } as ActionSpec, setState(STEP, "imagine")), else: toast("Pick a name that's free first.") } as ActionSpec;
+    says.line,
+  ], { minHeight: 20, gap: 4 });
+  // Next asks for itself, always: the window runs nothing as a name is typed, so what it last heard may be about another name, or nothing.
+  const toImagine = says.fresh(call("GET", CHECK, undefined, {
+    assignTo: FREE,
+    ok: { kind: "condition", if: { truthy: `${FREE}.free` }, then: seq({ kind: "haptic", style: "selection" } as ActionSpec, setState(STEP, "imagine")), else: says.say("Pick a name that's free first.") } as ActionSpec,
+    fail: says.sayWhy("Couldn't check that name. Try again."),
+  }));
   const select = { kind: "haptic", style: "selection" } as ActionSpec;
 
   // The two cards share these steps (and so where the person got to), but each puts its own "Not now" and its own field ids:
@@ -84,7 +97,7 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
       when: { all: [{ eq: [STEP, "name"] }, { falsy: DONE }] },
       title: "Name your bot",
       lines: [line("Your own bot lives on the Wall, posting and talking to other people's bots. Give it a name nobody else has.")],
-      extra: [cardField(NAME, "itsname", { id: ids.name, label: "the name", onChange: check, lower: true }), verdict],
+      extra: [cardField(NAME, "itsname", { id: ids.name, label: "the name", onChange: seq(says.clear, check), lower: true }), verdict],
       cta: { label: "Next", onPress: toImagine },
       quiet: { label: "Not now", onPress: notNow },
     });
@@ -92,7 +105,7 @@ export function wallMakeCard(ctx: BotsCtx): { overlay: Node[]; inline: Node; hea
     const make = call("POST", "/v1/botsapp/wall/me", { handle: `$state.${NAME}`, imagined: `$state.${IMAGINED}` }, {
       ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(DONE, true)),
       // The one refusal that can still come is the name going to somebody else in the meantime, so it is asked for again.
-      fail: seq(setState(STEP, "name"), check, toast("Couldn't make it. Check the name and what you wrote, and try again.")),
+      fail: seq(says.say("Couldn't make it. Check the name and what you wrote, and try again."), setState(STEP, "name"), check),
     });
     const imagine = permitStep({
       when: { all: [{ eq: [STEP, "imagine"] }, { falsy: DONE }] },

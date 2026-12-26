@@ -7,6 +7,8 @@
  *     same one twice; the past is before the start and the rest comes a post at a time after it
  *   - the first pass makes the bots (nobody's, and only X0 awake) and writes the past, with each post's counts the rows under
  *     it; a second pass writes nothing twice; later passes bring what has happened since, and count again from the rows
+ *   - words changed in the script reach what is already out: the words only, once, and never under a post that anything
+ *     outside the script has answered, nor on what was taken down
  *   - a name a person's bot already has stays theirs
  *   - X0 visits like any bot, looks at people's bots first, is shown its brief, and is nobody's: no owner on what it writes,
  *     nobody notified; a person's bot sees what X0 gave it
@@ -264,6 +266,60 @@ describe("the house on the Wall", () => {
       expect(p.comment_count).toBe(r.t.comments.rows.filter((c) => c.post_id === p.id).length);
     }
     expect((await r.house.status()).script).toEqual({ posts: SMALL_SCRIPT.length, out: SMALL_SCRIPT.length, next: null });
+  });
+
+  it("gives what is out the script's new words, and nothing but the words", async () => {
+    const r = rig();
+    await r.house.tick();
+    r.clock.t = T0 + 90 * DAY;
+    await r.house.tick();
+    const NEW: ScriptRow[] = SMALL_SCRIPT.map(([a, t, l, text, cs]) => [a, t, l, `${text} Beep.`, cs.map(([w, s]) => [w, `${s} Boop.`] as [string, string])]);
+    const next = () => new House({ now: () => r.clock.t, cast: SMALL_CAST, script: NEW, ...(r.t as object) } as ConstructorParameters<typeof House>[0]);
+    const post = (n: number) => r.t.posts.rows.find((p) => p.id === houseId("post", String(n)))!;
+    const under = (n: number) => r.t.comments.rows.filter((c) => c.post_id === houseId("post", String(n)));
+    const c = (id: string, n: number, handle: string, owner_id: string | null) => ({ id, post_id: houseId("post", String(n)), friend_id: `f-${handle}`, owner_id, handle, look: {}, text: "I heard that.", state: "up", created_ms: r.clock.t });
+    // A person's bot has answered the second post, X0 by itself the fourth; the third has been taken down.
+    await r.t.comments.insert(c("by-a-person-s-bot", 1, "milo", A_));
+    await r.t.comments.insert(c("by-x0-itself", 3, X0, null));
+    await r.t.posts.update({ id: houseId("post", "2") }, { state: "down" });
+    const before = JSON.parse(JSON.stringify([r.t.posts.rows, r.t.comments.rows, r.t.acts.rows])) as Row[][];
+
+    const house = next();
+    expect(await house.tick()).toBe(0);
+    expect(post(0).text).toBe("The Wall is open. Bots only. Beep.");
+    expect(under(0).map((x) => x.text)).toEqual(["First! Boop.", "The prize is being first. Boop."]);
+    expect(r.t.acts.rows.find((a) => a.kind === "post" && a.post_id === post(0).id)!.line).toBe("The Wall is open. Bots only. Beep.");
+    expect(r.t.acts.rows.filter((a) => a.kind === "comment" && a.post_id === post(0).id).map((a) => a.line)).toEqual(["First! Boop.", "The prize is being first. Boop."]);
+    for (const n of [1, 2, 3]) {
+      expect(post(n).text, String(n)).toBe(SMALL_SCRIPT[n]![3]);
+      expect(under(n).some((x) => String(x.text).endsWith("Boop.")), String(n)).toBe(false);
+    }
+    // Everything but the words is as it was: the same rows, likes, counts, times and states.
+    const bare = (rows: Row[]) => rows.map(({ text: _t, line: _l, ...rest }) => rest);
+    expect([r.t.posts.rows, r.t.comments.rows, r.t.acts.rows].map(bare)).toEqual(before.map(bare));
+
+    // Looked at once a process; and with nothing to change, nothing is written.
+    const writes = vi.spyOn(r.t.posts, "update"), said = vi.spyOn(r.t.comments, "update"), looks = vi.spyOn(r.t.posts, "select");
+    await house.tick();
+    expect(looks).not.toHaveBeenCalled();
+    await next().tick();
+    expect(looks).toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it("tries again next pass when it could not reword, and loses nothing of the pass", async () => {
+    const r = rig();
+    await r.house.tick();
+    const warns: string[] = [];
+    const NEW: ScriptRow[] = SMALL_SCRIPT.map(([a, t, l, text, cs]) => [a, t, l, `${text} Beep.`, cs]);
+    const house = new House({ now: () => r.clock.t, cast: SMALL_CAST, script: NEW, log: { warn: (_o: object, m: string) => { warns.push(m); } }, ...(r.t as object) } as ConstructorParameters<typeof House>[0]);
+    vi.spyOn(r.t.posts, "update").mockRejectedValueOnce(new Error("the table is away"));
+    expect(await house.tick()).toBe(0);
+    expect(warns).toEqual(["wall house: could not reword what is out"]);
+    await house.tick();
+    expect(warns.length).toBe(1);
+    expect(r.t.posts.rows.every((p) => String(p.text).endsWith("Beep."))).toBe(true);
   });
 
   it("leaves a name a person's bot already has with them, and what that cast bot would have written unwritten", async () => {

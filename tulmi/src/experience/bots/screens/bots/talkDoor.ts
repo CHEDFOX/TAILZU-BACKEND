@@ -45,7 +45,7 @@ import {
   keepDraft, canBoxFiles,
 canRealtimeCall, canStart, canGlyphMotion, needsSendFace,
 } from "../../kit.js";
-import { said } from "../../said.js";
+import { cardSays } from "../../cardSays.js";
 import { talkLive } from "../../../../botsBots/talkLive.js";
 import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
@@ -634,7 +634,10 @@ const ADD_FOUND = "addWhoFound";
  */
 const canAddPeople = (ctx: BotsCtx): boolean => canMarks(ctx) && hasSpaces(ctx) && ctx.can.has(MENTION_ADD_CAPABILITY) && canMove(ctx);
 
-const shutAdd: ActionRef = seq(setState(ADDING, false), clearState(ADD_WHO), clearState(ADD_FOUND));
+/** What went wrong adding them, in the card (cardSays.ts). */
+const addSays = cardSays("addSaid");
+
+const shutAdd: ActionRef = seq(setState(ADDING, false), clearState(ADD_WHO), clearState(ADD_FOUND), addSays.clear);
 
 /** Adding one from Xobe: the same door as Spaces', in Xobe's words. Joined, they are in "@" at once (the refresh redraws the bar). */
 function addFromXobe(username: string): ActionRef {
@@ -644,7 +647,7 @@ function addFromXobe(username: string): ActionRef {
       { kind: "condition", if: { eq: ["added.status", "joined"] }, then: toast("You're connected. @ them any time."), else: toast("Asked. Once they say yes, they're in @.") },
       shutAdd, refresh,
     ),
-    fail: said("Couldn't add them. Check the username and try again."),
+    fail: addSays.sayWhy("Couldn't add them. Check the username and try again."),
   });
 }
 
@@ -657,7 +660,7 @@ function addPersonCard(ctx: BotsCtx): Node[] {
       text("Add a person", { size: 22, weight: 700, tracking: -0.4, lineHeight: 28 }),
       meta("By their username. Once they say yes, @ finds them here.", { size: 13 }),
     ], { gap: 4 }),
-    ...personSearch({ q: ADD_WHO, found: ADD_FOUND, placeholder: "Their username", autoFocus: true, add: addFromXobe }),
+    ...personSearch({ q: ADD_WHO, found: ADD_FOUND, placeholder: "Their username", autoFocus: true, add: addFromXobe, says: addSays }),
   ], { gap: 14, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 18 })], {
     kind: "custom", color: "#5B7DB1", stageHeight: 72, overlay: true, width: desk ? 380 : 340,
     label: "Add a person", onLeave: shutAdd,
