@@ -1,9 +1,8 @@
-// GENERATED from TAILZU-DESKTOP cli/src/server/ops.js by cli/scripts/copy-ops.js. Change it there, not here.
 // WHAT X0 MAY ASK OF A SERVER, AND THE EXACT SCRIPT EACH ASK RUNS.
 //
 //   build(op, args) -> { script, change, timeoutSec }     or throws OpError with a sentence for the person
 //
-// Two things run these scripts: `xode server` on the server itself (agent.js), and X0's own server over SSH, for a server nothing
+// Two things run these scripts: `x0-server` on the server itself (agent.cjs), and X0's own server over SSH, for a server nothing
 // can be installed on. Both build them HERE, from the op's name and its arguments, so a look is the same look either way and the
 // agent never runs a script that was sent to it: it is sent a name and arguments, and what is not in this file does not exist.
 //
@@ -15,7 +14,6 @@
 // the server where a path really leads before it opens it. A command the person said yes to may do what that command does.
 //
 // Plain POSIX sh, so it runs on Debian, Alpine and a NAS alike. Every value goes in through q(), never pasted.
-// TAILZU-BACKEND keeps a copy, shared/servers/ops.cjs: `node cli/scripts/copy-ops.js ../TAILZU-BACKEND` writes it.
 
 "use strict";
 
@@ -66,7 +64,7 @@ const HEAD = [
 const SECRET = [
   "*/.env", "*/.env.*", "*/*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.keystore", "*.kdbx", "*.ppk",
   "*/id_rsa*", "*/id_dsa*", "*/id_ecdsa*", "*/id_ed25519*", "*/.ssh", "*/.ssh/*", "*/.aws", "*/.aws/*", "*/.gnupg", "*/.gnupg/*", "*/.kube", "*/.kube/*",
-  "*/.docker/config.json", "*/.config/gcloud", "*/.config/gcloud/*", "*/.config/gh", "*/.config/gh/*", "*/xode/server.json", "*/.npmrc", "*/.netrc", "*/.pgpass", "*/.my.cnf",
+  "*/.docker/config.json", "*/.config/gcloud", "*/.config/gcloud/*", "*/.config/gh", "*/.config/gh/*", "*/.config/xode/*", "*/x0/server.json", "*/.npmrc", "*/.netrc", "*/.pgpass", "*/.my.cnf",
   "*/.git-credentials", "*/.pypirc", "*/.htpasswd", "*_history", "*/credentials", "*/credentials.*", "*/secrets.*", "*/secrets", "*/secrets/*", "*.tfstate", "*.tfstate.*",
   "*/wp-config.php", "/etc/shadow*", "/etc/gshadow*", "/etc/sudoers", "/etc/sudoers.d", "/etc/sudoers.d/*", "/etc/ssh/*key*", "/etc/ssl/private", "/etc/ssl/private/*",
   "/proc", "/proc/*", "/sys", "/sys/*", "/dev", "/dev/*", "/run/secrets", "/run/secrets/*", "/run/credentials", "/run/credentials/*",
@@ -226,7 +224,7 @@ const OPS = {
 /** The script of one op. `change`: it needs the person's yes, and a server set to look only refuses it. */
 function build(op, args) {
   const def = Object.prototype.hasOwnProperty.call(OPS, op) ? OPS[op] : null;
-  if (!def) no("This server doesn't know how to do that. Update xode on it.");
+  if (!def) no("This server doesn't know how to do that. Run the line from the app on it again to update it.");
   const a = args && typeof args === "object" && !Array.isArray(args) ? args : {};
   const lines = def.script(a);
   // In braces, so the shell has read all of it before the first line runs: it comes in on stdin, and nothing in it may eat the rest.

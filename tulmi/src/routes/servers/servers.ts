@@ -8,15 +8,16 @@
  *   POST   /v1/servers/:id        { name? , lookOnly? } -> { ok, server }
  *                                 these three answer 200 { ok: false, message } for what the person can put right: a screen can only show
  *                                 the words of an answer that came through
- *   DELETE /v1/servers/:id        out: its key stops working at once, and xode on it stops
+ *   DELETE /v1/servers/:id        out: its key stops working at once, and what runs on it stops
  *
  * The server itself, with its key (Bearer xsv_…), which opens these and nothing else in the API:
  *   GET    /v1/servers/self       -> { id, name, online, lookOnly }
- *   DELETE /v1/servers/self       takes itself out (`xode server remove`)
+ *   DELETE /v1/servers/self       takes itself out (`x0-server remove`)
  *   WS     /v1/servers/connect    the connection it holds open (servers/links.ts)
  * A key that was good and is not any more gets 410, which its agent takes as "stop"; one never made gets 401.
  *
  *   GET    /server.sh             the one line's script (installScript.ts)
+ *   GET    /x0-server.js          what it puts on the server (serverTool.ts)
  *
  * With SERVERS off every one answers 404 servers_off. Nothing here logs a key.
  */
@@ -29,6 +30,7 @@ import { MESSAGE_MAX, type Socket } from "../../servers/links.js";
 import { servers as theServers, type Servers } from "../../servers/service.js";
 import type { ServerRow } from "../../servers/store.js";
 import { installScript } from "./installScript.js";
+import { serverTool } from "./serverTool.js";
 
 export const SERVERS_ORIGIN = (process.env.PUBLIC_ORIGIN || "https://api.x0bot.com").replace(/\/+$/, "");
 export const connectCommand = (origin = SERVERS_ORIGIN): string => `curl -fsSL ${origin}/server.sh | sh`;
@@ -120,6 +122,11 @@ export function registerServerRoutes(app: FastifyInstance, deps: ServerRoutesDep
   app.get("/server.sh", RL, async (_req, reply) => {
     if (!get()) return off(reply);
     return reply.header("cache-control", "public, max-age=300").type("text/x-shellscript; charset=utf-8").send(installScript(SERVERS_ORIGIN));
+  });
+
+  app.get("/x0-server.js", RL, async (_req, reply) => {
+    if (!get()) return off(reply);
+    return reply.header("cache-control", "public, max-age=300").type("text/javascript; charset=utf-8").send(serverTool().js);
   });
 
   app.addHook("onClose", async () => { get()?.close(); });

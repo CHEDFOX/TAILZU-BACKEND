@@ -4,14 +4,17 @@
  *   curl -fsSL https://api.x0bot.com/server.sh | sh                    X0 will work as the account that runs this
  *   curl -fsSL https://api.x0bot.com/server.sh | sh -s -- --look-only  and may only look
  *
- * It puts xode in a folder of its own (/opt/x0 for root, ~/.x0/app for anyone else), with Node beside it when the server has none new
- * enough, checked against nodejs.org's own checksums. Then `xode server connect` does the rest. Run again, it updates xode and keeps
- * the connection. A server with no `xode` of its own gets a two-line one in /usr/local/bin (~/.local/bin for anyone but root), so
- * `xode server status` works. Nothing else is touched, and `xode server remove` and deleting those undo it.
+ * It puts one file from this server (serverTool.ts, checked against the checksum written in here) in a folder of its own (/opt/x0 for root,
+ * ~/.x0/app for anyone else), with Node beside it when the server has none new enough, checked against nodejs.org's own checksums. Then
+ * `x0-server connect` does the rest. Run again, it updates the file and keeps the connection. `x0-server` itself is a two-line file in
+ * /usr/local/bin (~/.local/bin for anyone but root), so `x0-server status` works. Nothing else is touched, and `x0-server remove` and
+ * deleting those undo it.
  *
  * All of it is in a function called on the last line: a download cut off half way runs nothing.
  */
-export function installScript(origin: string): string {
+import { serverTool } from "./serverTool.js";
+
+export function installScript(origin: string, tool = serverTool()): string {
   return `#!/bin/sh
 # Connects this server to X0 Bot. Read it first if you like: ${origin}/server.sh
 set -eu
@@ -28,10 +31,10 @@ main() {
   mkdir -p "$app"
   tmp=$(mktemp -d); trap 'rm -rf -- "$tmp"' EXIT INT TERM
 
-  if has node && has npm && new_enough node; then :
+  if has node && new_enough node; then :
   elif [ -x "$app/node/bin/node" ] && new_enough "$app/node/bin/node"; then PATH="$app/node/bin:$PATH"
   else
-    if ls /lib/ld-musl-* >/dev/null 2>&1; then die "Install Node 20 or later first (apk add nodejs npm), then run this again."; fi
+    if ls /lib/ld-musl-* >/dev/null 2>&1; then die "Install Node 20 or later first (apk add nodejs), then run this again."; fi
     case "$(uname -m)" in
       x86_64|amd64) arch=x64 ;;
       aarch64|arm64) arch=arm64 ;;
@@ -55,18 +58,17 @@ main() {
   fi
   export PATH
 
-  say "Getting xode…"
-  npm install --prefix "$app" --no-audit --no-fund --no-save --no-update-notifier --loglevel=error "\${X0_XODE:-@xooteqlab/xode@latest}" >/dev/null || die "xode couldn't be installed. Run this again."
-  cli="$app/node_modules/@xooteqlab/xode/bin/xode.js"
   node=$(command -v node)
-  if ! has xode || grep -q '^# from server.sh$' "$bin/xode" 2>/dev/null; then
-    mkdir -p "$bin"
-    printf '#!/bin/sh\\n# from server.sh\\nexec "%s" "%s" "$@"\\n' "$node" "$cli" > "$bin/xode"
-    chmod 755 "$bin/xode"
-  fi
-  XODE_SERVER=${origin}; export XODE_SERVER
+  get "${origin}/x0-server.js?v=${tool.sha256.slice(0, 12)}" "$tmp/x0-server.js"
+  [ "$("$node" -p 'require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex")' "$tmp/x0-server.js")" = ${tool.sha256} ] || die "It didn't download whole. Run this again."
+  cli="$app/x0-server.js"
+  cp "$tmp/x0-server.js" "$cli.new" && mv -f "$cli.new" "$cli"
+  mkdir -p "$bin"
+  printf '#!/bin/sh\\nexec "%s" "%s" "$@"\\n' "$node" "$cli" > "$bin/x0-server"
+  chmod 755 "$bin/x0-server"
+  X0_SERVER=${origin}; export X0_SERVER
   rm -rf -- "$tmp"
-  exec "$node" "$cli" server connect "$@"
+  exec "$node" "$cli" connect "$@"
 }
 
 main "$@"

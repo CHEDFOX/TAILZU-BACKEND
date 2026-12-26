@@ -3,12 +3,11 @@
 A person connects their servers and X0 works on the live machine: it checks health, reads logs and files, and, asked each time, runs commands, edits
 files and restarts services. Builds, tests and deploys are commands like any other.
 
-**Off by default.** `SERVERS=true` turns it on. It needs `CONNECTORS=true`, `CONNECTOR_TOKEN_KEY` and migration 0146. Before turning it on, the xode on npm
-must be 0.2.0 or later: an older one does not know `xode server`.
+**Off by default.** `SERVERS=true` turns it on. It needs `CONNECTORS=true`, `CONNECTOR_TOKEN_KEY` and migration 0146. Nothing is published
+anywhere: what runs on a person's server is handed out by this one.
 
 Code: `tulmi/src/servers/` (the feature), `tulmi/src/routes/servers/` (HTTP, the socket, the install script), `experience/bots/screens/you/serversPage.ts`
-(the page), `shared/servers/*.cjs` (what is run, a copy: section 4), and in TAILZU-DESKTOP `cli/src/server/` with `cli/src/commands/server.js` (what runs on
-the server). Tests: `tests/servers*.test.ts`, `cli/test/server.test.js`.
+(the page), `shared/servers/*.cjs` (what runs on the server: section 4). Tests: `tests/servers*.test.ts`; `servers-agent.test.ts` runs the one line for real.
 
 ## 1. Two ways in
 
@@ -18,12 +17,13 @@ the server). Tests: `tests/servers*.test.ts`, `cli/test/server.test.js`.
 curl -fsSL https://api.x0bot.com/server.sh | sh
 ```
 
-It puts xode in a folder of its own (`/opt/x0` for root, `~/.x0/app` for anyone else; Node beside it when the server has none new enough), shows a code, and
+It fetches one file, `x0-server.js`, from the same server (checked against the checksum in the script) into a folder of its own (`/opt/x0` for root, `~/.x0/app` for
+anyone else; Node from nodejs.org beside it when the server has none new enough), shows a code, and
 the person approves it in the app (`bots.link`, a device link of kind `server`). The approved poll gives that server a key of its own (`xsv_…`; the table keeps
-its hash), kept there in `~/.config/xode/server.json`. A systemd service (`x0-server`) then holds one connection OUT to `WS /v1/servers/connect`: no port is
+its hash), kept there in `~/.config/x0/server.json`. A systemd service (`x0-server`) then holds one connection OUT to `WS /v1/servers/connect`: no port is
 opened. X0 can do what the account that ran the line can do. `… | sh -s -- --look-only` lets it look and never change anything, and only that server can undo it.
 
-On the server: `xode server status`, `xode server remove`, `journalctl -u x0-server` (every change is a line there).
+On the server: `x0-server status`, `x0-server remove`, `journalctl -u x0-server` (every change is a line there).
 
 **SSH**, where nothing can be installed. X0 makes a key pair for that one server and shows the line that puts the public half in `authorized_keys` (with
 `restrict`: no tunnels), or takes a private key the person pastes. The private half is encrypted with `CONNECTOR_TOKEN_KEY`. The server's own key is kept from the
@@ -54,14 +54,11 @@ A command that takes longer than 15 s goes on by itself, up to half an hour; `co
 
 ## 4. What is run
 
-`TAILZU-DESKTOP/cli/src/server/ops.js` is the only place a script is written: an operation's name and arguments in, a POSIX shell script out. The agent builds its
-own, so it never runs a script it was sent; over SSH the backend builds it with the copy in `shared/servers/`. After changing `ops.js` or `output.js`:
+`shared/servers/ops.cjs` is the only place a script is written: an operation's name and arguments in, a POSIX shell script out. The agent builds its own, so it
+never runs a script it was sent; over SSH this server builds it from the same file. The words on the wire are at the top of `agent.cjs`.
 
-```
-cd TAILZU-DESKTOP && node cli/scripts/copy-ops.js ../TAILZU-BACKEND
-```
-
-The words on the wire are at the top of `cli/src/server/agent.js`.
+`GET /x0-server.js` is those files as one (`routes/servers/serverTool.ts` puts them together as it starts), plain Node 20 with nothing to install. A deploy is a new
+version. A server already connected keeps the one it has until the line is run on it again, so what is sent over the socket must go on making sense to an older one.
 
 ## 5. Not there yet
 

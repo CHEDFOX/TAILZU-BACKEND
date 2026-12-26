@@ -206,7 +206,3 @@ npm publish --access public --otp=<the 6-digit code from the authenticator app>
 
 `curl -fsSL https://x0bot.com/install.sh | bash` (macOS, Linux) or `irm https://x0bot.com/install.ps1 | iex` (Windows): they
 check for Node.js 20+, then run `npm install -g @xooteqlab/xode@latest` (TAILZU-WEB `install.sh`, `install.ps1`).
-
-### A server connected to X0
-
-`xode server connect | run | status | remove` is a feature of its own, not this sign-in: docs/servers.md.

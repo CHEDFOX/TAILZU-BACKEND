@@ -1,6 +1,6 @@
 /**
- * SERVERS WITH XODE ON THEM: the sockets they hold open to X0 (WS /v1/servers/connect), and the jobs sent down them. The words on the
- * wire are listed in the agent's own file, TAILZU-DESKTOP cli/src/server/agent.js.
+ * SERVERS CONNECTED BY THE ONE LINE: the sockets they hold open to X0 (WS /v1/servers/connect), and the jobs sent down them. The words on the
+ * wire are listed in the agent's own file, shared/servers/agent.cjs.
  *
  * A job is sent once and never again, whatever happens to the connection: a deploy that ran must not run twice because an answer was
  * lost. When a socket drops, its jobs are kept BACK_MS. The agent says on its return which it still runs, and says again how the
