@@ -27,6 +27,15 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean | number>> = {
   "desktop.agent.listenMaxMs": 60000,
   "desktop.talk.pauseEndMs": 2000,
   "desktop.window.pauseEndMs": 1700,
+  // AN ANSWER IS SAID TO ITS END. The app gave each sentence 15 s from the moment it was sent, the making of its sound included, and
+  // then started the next one over it, or put the card away with the last one still being said. A sentence may be 240 characters
+  // (lines.ts SAY_MAX), which take 17 s and more to say, and longer in some languages. These are only for a voice that never reports
+  // that it has finished; one that does goes on at once. The same for Talk's, and for the whole answer, its card and its run.
+  "desktop.agent.voiceWaitMs": 60000,
+  "desktop.talk.voiceWaitMs": 60000,
+  "desktop.guide.relayPlayMs": 20000,
+  "desktop.agent.speechMaxMs": 600000,
+  "desktop.agent.deadlineMs": 150000,
   // NOTHING SAID WHILE IT THINKS. After three seconds the app said one of seven English lines picked by chance ("Ooh, good one…",
   // "Interesting…", "Right…"), whatever had been asked and in whatever language: the answer is the first thing heard now. Blip is
   // still seen thinking.

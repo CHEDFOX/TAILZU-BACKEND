@@ -68,10 +68,11 @@ const CARD_WHY: readonly AgentHandoverWhy[] = ["login", "code"];
 const TYPE_MAX = 1000;
 const INSTRUCTION_MAX = 500;
 /**
- * More SAYs than this in one step is a model rambling. Twelve, not three: Ask is also asked for words — tell me about this book, a
- * poem, an explanation — and those are SAID, a sentence a line (the planner's rule 6). Three cut a poem off after its second line.
+ * Only a model that never stops writes more SAYs than this in one step. Ask is also asked for words (a poem, a list, a story), said a
+ * line each, and what comes past the cap is dropped without a sign: at three a poem ended at its second line, at twelve in its third
+ * verse. How long an answer should be is the prompt's; how long it can be is the call's own limit (llm.ts).
  */
-const SAYS_MAX = 12;
+export const SAYS_MAX = 60;
 const POINTS_MAX = 6;
 const WHY_MAX = 120;
 /** A SEARCH line's words: a query, not a paragraph. */
@@ -779,8 +780,6 @@ export interface ReaderRules {
    *  does, but its frames moved while it was recorded, and a place in one
    *  of them is no place on the screen now: its marks name ids only. */
   places?: boolean;
-  /** SAY lines honoured in the step. */
-  says?: number;
   /** DRAW lines honoured in the step (AGENT_DRAW_MAX). */
   draws?: number;
   /**
@@ -928,7 +927,6 @@ export class LineReader {
   private readonly hands: boolean;
   private readonly answers: boolean;
   private cardSent = false;
-  private readonly saysMax: number;
   private readonly drawsMax: number;
   /** Events this reader has produced. */
   produced = 0;
@@ -955,7 +953,6 @@ export class LineReader {
     this.guide = rules.guide === true && !this.answers;
     this.bots = rules.bots === true && !this.answers;
     this.cardOnDemand = rules.cardOnDemand === true;
-    this.saysMax = rules.says ?? SAYS_MAX;
     this.drawsMax = Math.max(0, rules.draws ?? DRAWS_MAX);
     this.batch = Math.max(1, Math.min(BATCH_MAX, Math.round(rules.batch ?? 1)));
     this.flow = rules.flow === true;
@@ -1067,7 +1064,7 @@ export class LineReader {
   }
 
   private say(text: string): ReaderOut[] {
-    if (this.says >= this.saysMax) return [];
+    if (this.says >= SAYS_MAX) return [];
     const said = this.picture ? plainMaths(text) : text;
     if (!said) return [];
     this.says += 1;

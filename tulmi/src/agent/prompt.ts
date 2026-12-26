@@ -61,13 +61,13 @@ import type { AgentElement, AgentStepRequest } from "../../../shared/types/api.j
 import { getConfig } from "../config.js";
 import { fenceTags, stripFenceTags } from "../pipeline/assistPrompt.js";
 import type { SpotOrder } from "./lines.js";
-import { isGemini, type UserPart } from "./llm.js";
+import { isGemini, type UserContent, type UserPart, type UserPrompt } from "./llm.js";
 import type { AgentClip, AgentImage } from "./protocol.js";
 import { reducePage } from "../talk/page.js";
 import { foldTurn, foundIn, foundLine } from "../talk/session.js";
 import { oneLine } from "../code/work/model.js";
 
-const AGENT_TAG_NAMES = "screen|said|history|thread|job|context|page|bot_answer|abilities|found";
+const AGENT_TAG_NAMES = "screen|said|history|thread|job|context|page|bot_answer|abilities|found|written";
 const AGENT_TAGS = fenceTags(AGENT_TAG_NAMES);
 
 /** The "<" of anything a model would read as one of the fences' tags. */
@@ -158,6 +158,21 @@ export function withStepNotes(message: string, notes: string[], found = ""): str
     out = at >= 0 ? `${out.slice(0, at)}\n${found}${out.slice(at)}` : `${out}\n${found}`;
   }
   return out;
+}
+
+/** What goes with an answer that was cut off, for the rest of it (run.ts follow). */
+export const WRITTEN_NOTE = "<written> is the start of your answer, already said. Write only the lines that come after it, and repeat none.";
+
+/** A step's message again, with what its answer had already said. "" is the message as it was. */
+export function carryOn(user: UserPrompt, written: string): UserPrompt {
+  if (!written) return user;
+  const told = `${WRITTEN_NOTE}\n<written>\n${fenced(written)}\n</written>`;
+  const add = (c: UserContent): UserContent => {
+    if (typeof c === "string") return withStepNotes(c, [], told);
+    const at = c.findIndex((x) => x.type === "text" && x.text.includes("<said>"));
+    return at < 0 ? [...c, { type: "text", text: told }] : c.map((x, i) => (i === at && x.type === "text" ? { ...x, text: withStepNotes(x.text, [], told) } : x));
+  };
+  return typeof user === "function" ? (model) => add(user(model)) : add(user);
 }
 
 /**

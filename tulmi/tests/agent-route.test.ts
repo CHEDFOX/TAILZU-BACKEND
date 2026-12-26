@@ -615,7 +615,7 @@ describe("the model ladder", () => {
     const [first, second] = streamCalls();
     for (const c of [first!, second!]) {
       expect(c.body.stream).toBe(true);
-      expect(c.body.max_tokens).toBe(800);
+      expect(c.body.max_tokens).toBe(2000);
       expect(c.opts).toMatchObject({ maxRetries: 0, timeout: 500 });
       expect(c.opts!.signal).toBeInstanceOf(AbortSignal);
     }
@@ -761,7 +761,7 @@ describe("the picture path: what the vision model is sent", () => {
     // Streamed, bounded, unretried, unreasoned, with the picture path's budget,
     // and routed to the provider soonest to answer.
     expect(call.body.stream).toBe(true);
-    expect(call.body.max_tokens).toBe(450);
+    expect(call.body.max_tokens).toBe(1200);
     expect(call.body.reasoning).toEqual({ effort: "none" });
     expect(call.body.temperature).toBeUndefined();
     expect(call.body.provider).toEqual({ data_collection: "deny", sort: "latency" });
@@ -867,11 +867,11 @@ describe("the picture path: what it answers", () => {
     ]);
   });
 
-  it("up to ten sentences, and TeX written as symbols", async () => {
+  it("every sentence of it, and TeX written as symbols", async () => {
     llm.plan = [Array.from({ length: 14 }, (_, i) => `SAY Sentence ${i + 1} is $x^${i % 10}$.`).join("\n") + "\nDONE"];
     const res = await postPicture({ utterance: "what's this?" });
     const says = res.evs.filter((e) => e.t === "say");
-    expect(says).toHaveLength(10);
+    expect(says).toHaveLength(14);
     expect(says[0]).toEqual({ t: "say", text: "Sentence 1 is x⁰." });
     expect(says[2]).toEqual({ t: "say", text: "Sentence 3 is x².", append: true });
     expect(res.evs.at(-1)).toEqual({ t: "done" });
@@ -1017,8 +1017,8 @@ describe("the picture path: its ladders", () => {
     expect(res.evs.map((e) => e.t)).toEqual(["heard", "say", "done"]);
     expect(streamCalls().map((c) => c.body.model)).toEqual(["google/gemini-3.1-flash-lite", "anthropic/claude-haiku-5.5"]);
     const [deep, next] = streamCalls();
-    expect(deep!.body.max_tokens).toBe(1000);
-    expect(next!.body.max_tokens).toBe(1000);
+    expect(deep!.body.max_tokens).toBe(2400);
+    expect(next!.body.max_tokens).toBe(2400);
     expect(deep!.body.reasoning).toEqual({ effort: "none" });
     expect(deep!.body.messages[0].content).toBe(VISION);
   });
@@ -1027,13 +1027,13 @@ describe("the picture path: its ladders", () => {
     llm.plan = ["SAY The answer is 12.\nDONE"];
     await postPicture({ step: 1, utterance: "the second one", history: [{ said: "walk me through this sum step by step" }] });
     expect(streamCalls()[0]!.body.model).toBe("google/gemini-3.1-flash-lite");
-    expect(streamCalls()[0]!.body.max_tokens).toBe(1000);
+    expect(streamCalls()[0]!.body.max_tokens).toBe(2400);
   });
 
-  it("and has room for a worked answer of up to 24 sentences", async () => {
+  it("and says a worked answer whole", async () => {
     llm.plan = [Array.from({ length: 30 }, (_, i) => `SAY Step ${i + 1}.`).join("\n") + "\nDONE"];
     const res = await postPicture({ utterance: "explain this in detail" });
-    expect(res.evs.filter((e) => e.t === "say")).toHaveLength(24);
+    expect(res.evs.filter((e) => e.t === "say")).toHaveLength(30);
   });
 
   it("is checked against the day's pictures, and counted once answered", async () => {
@@ -1107,14 +1107,14 @@ describe("the picture part's caps", () => {
 
 describe("the text path, v2", () => {
   it("every SAY after the first is appended, here too", async () => {
-    // Twelve sentences at most on the text path (a poem, a book's summary); a thirteenth is a model rambling.
-    llm.plan = [["SAY Your disk is full.", "SAY Free up some space.", "SAY Then save again.", ...Array.from({ length: 9 }, (_, i) => `SAY More ${i + 1}.`), "SAY A thirteenth is too many.", "DONE"].join("\n")];
+    // However many there are: past twelve they were dropped without a sign, and a poem stopped in its third verse.
+    llm.plan = [["SAY Your disk is full.", "SAY Free up some space.", "SAY Then save again.", ...Array.from({ length: 12 }, (_, i) => `SAY More ${i + 1}.`), "DONE"].join("\n")];
     const res = await post(step({ utterance: "what does this error mean?" }));
     expect(res.evs.slice(1)).toEqual([
       { t: "say", text: "Your disk is full." },
       { t: "say", text: "Free up some space.", append: true },
       { t: "say", text: "Then save again.", append: true },
-      ...Array.from({ length: 9 }, (_, i) => ({ t: "say", text: `More ${i + 1}.`, append: true })),
+      ...Array.from({ length: 12 }, (_, i) => ({ t: "say", text: `More ${i + 1}.`, append: true })),
       { t: "done" },
     ]);
   });

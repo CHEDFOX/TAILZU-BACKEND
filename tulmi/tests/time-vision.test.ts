@@ -275,7 +275,7 @@ describe("a whole run, through the server's own planStream", () => {
     for (const c of llm.calls) {
       expect(c.stream).toBe(true);
       // The picture path's limit, and (for a model that must think, gemini 3 and later) the room its thinking takes besides: reasoning.ts.
-      expect(c.max_tokens).toBe(450 + (c.reasoning?.effort && c.reasoning.effort !== "none" ? REASONING_ALLOWANCE[c.reasoning.effort as keyof typeof REASONING_ALLOWANCE] : 0));
+      expect(c.max_tokens).toBe(1200 + (c.reasoning?.effort && c.reasoning.effort !== "none" ? REASONING_ALLOWANCE[c.reasoning.effort as keyof typeof REASONING_ALLOWANCE] : 0));
       expect(c.provider).toEqual({ data_collection: "deny", sort: "latency" });
       expect(c.messages[1].content[0]).toEqual({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${PICTURE_BASE64}` } });
       expect(c.messages[1].content[1].text.split("\n")[0]).toMatch(/^App: Slack\. The picture is one image from the window\. Now: .*\.$/);

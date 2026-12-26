@@ -22,7 +22,7 @@ const ALL_WAYS = { system: true, sketch: true, files: true, apps: true, search: 
 const NOTES: Record<string, [string, number]> = {
   JOB: [p.JOB_NOTE, 330], TALK: [p.TALK_NOTE, 330], ASK_PERSONALITY: [p.ASK_PERSONALITY, 440], PRIVATE: [p.PRIVATE_NOTE, 310],
   DO: [p.DO_NOTE, 710], FIND: [p.FIND_NOTE, 560], STUCK: [p.STUCK_NOTE, 160], LOOK_TO_ACT: [p.LOOK_TO_ACT_NOTE, 160],
-  ABILITIES: [p.ABILITIES_NOTE, 240], CONTEXT: [p.CONTEXT_NOTE, 350], PAGE: [p.PAGE_NOTE, 170], THREAD: [p.THREAD_NOTE, 190], SIGN_IN: [p.SIGN_IN_NOTE, 680],
+  WRITTEN: [p.WRITTEN_NOTE, 130], ABILITIES: [p.ABILITIES_NOTE, 240], CONTEXT: [p.CONTEXT_NOTE, 350], PAGE: [p.PAGE_NOTE, 170], THREAD: [p.THREAD_NOTE, 190], SIGN_IN: [p.SIGN_IN_NOTE, 680],
   ways: [p.waysNote(ALL_WAYS), 830], sight: [p.sightNote(["picture", "clip"]), 440], batch: [p.batchNote(5), 350],
   SEARCH: [r.SEARCH_NOTE, 280], CARD: [r.CARD_NOTE, 180], GUIDE: [r.GUIDE_NOTE, 160], SKETCH: [r.SKETCH_NOTE, 220], bot: [r.botNote([]), 380],
   VOICE: [VOICE_NOTE, 960], X0: [X0_NOTE, 260], EITHER: [EITHER_NOTE, 270],

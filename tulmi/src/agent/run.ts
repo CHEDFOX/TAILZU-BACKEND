@@ -59,7 +59,7 @@ import { aboutTheText, cardAnswered, commandText, grammar, grammarLine, modeOf, 
 import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
+import { carryOn, ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
 import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
@@ -308,10 +308,8 @@ const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const NOT_FOUND = "I couldn't find that here.";
 const NOT_SEEN = "I couldn't make that out in the picture.";
 const NOT_WATCHED = "I couldn't make out what was happening in that clip.";
-/** Sentences a picture answer may run to: about 90 words, or 250 for the
- *  worked one, with room over for short ones. */
-const PICTURE_SAYS = 10;
-const DEEP_SAYS = 24;
+/** How many times the rest of an answer that was cut off is asked for (follow). */
+const CARRY_ON_MAX = 2;
 
 /** Every turn's words and this one's, for the risk checks. */
 function everythingSaid(req: AgentStepRequest, said: string): string {
@@ -687,9 +685,9 @@ async function planWithModel(
   const userOf = (wrap: (base: string) => string): UserPrompt => (image
     ? (model: string) => agentHandsContent(req, s.said, image, maxSteps, drawOrderFor(model), pixels(model), { batch, ...(context ? { context } : {}), ...(either ? { either } : {}), ...(ctx.userId ? { userId: ctx.userId } : {}) }, wrap)
     : wrap(text));
-  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner")) => (image
-    ? deps.plan(stableBlock("ask_hands"), userOf(wrap), deps.signal, { deep: false }, think)
-    : deps.plan(system, userOf(wrap), deps.signal, undefined, think));
+  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner")) => (written: string) => (image
+    ? deps.plan(stableBlock("ask_hands"), carryOn(userOf(wrap), written), deps.signal, { deep: false }, think)
+    : deps.plan(system, carryOn(userOf(wrap), written), deps.signal, undefined, think));
   const rules = {
     draws: image ? 0 : drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand, ...penOf,
     ...(image ? { picture: true, hands: true } : {}),
@@ -705,7 +703,7 @@ async function planWithModel(
   };
 
   if (!apps && !deps.search && !botsOn && !decides && !guideOn) {
-    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), stream: planned((base) => withStepNotes(base, notes)), ...common });
+    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), ask: planned((base) => withStepNotes(base, notes)), ...common });
   }
   /**
    * THE STEP'S ROUNDS. A SEARCH comes back as what it found, a BOT as what the bot answered, a tool the planner calls to look something up as its
@@ -727,7 +725,7 @@ async function planWithModel(
     const withNotes = (base: string) => withStepNotes(base, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, told);
     await follow(ctx, deps, sink, {
       reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, guide: !last && guideOn && !hold.guided, bots: !last && botsOn, decide: decides && !last && !hold.asked }),
-      stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system),
+      ask: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system),
       ...common,
       use: hold,
     });
@@ -814,9 +812,9 @@ async function answerPicture(
     const user = (model: string) => agentPictureContent(req, s.said, s.image, drawOrderFor(model), context, (base) => withStepNotes(base, search ? [SEARCH_NOTE] : [], foundBlock(hold.found)));
     await follow(ctx, deps, sink, {
       reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-        picture: true, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx), search,
+        picture: true, draws: drawMax(ctx), search,
       }),
-      stream: deps.plan(stableBlock("ask_vision"), user, deps.signal, { deep }),
+      ask: (written) => deps.plan(stableBlock("ask_vision"), carryOn(user, written), deps.signal, { deep }),
       order: drawOrderFor,
       scene: { req, said: all },
       nothing: NOT_SEEN,
@@ -847,11 +845,12 @@ async function answerVideo(
   const deep = wantsDetail(all);
   const result: StepResult = { path: "video", mode: "show", words: 0, audioSeconds: s.audioSeconds };
   if (deep) result.deep = true;
+  const user = agentVideoContent(req, s.said, s.video, await contextOf(ctx, s.said));
   return follow(ctx, deps, sink, {
     reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-      picture: true, places: false, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx),
+      picture: true, places: false, draws: drawMax(ctx),
     }),
-    stream: deps.plan(stableBlock("ask_vision"), agentVideoContent(req, s.said, s.video, await contextOf(ctx, s.said)), deps.signal, { deep, video: true }),
+    ask: (written) => deps.plan(stableBlock("ask_vision"), carryOn(user, written), deps.signal, { deep, video: true }),
     order: drawOrderFor,
     scene: { req, said: all },
     nothing: NOT_WATCHED,
@@ -860,8 +859,13 @@ async function answerVideo(
 }
 
 /**
- * One planner stream, read a line at a time into the step's events, until
- * the reader has its ending or the stream runs out.
+ * One planner answer, read a line at a time into the step's events, until
+ * the reader has its ending or the answer runs out.
+ *
+ * AN ANSWER THAT WAS CUT OFF IS FINISHED. A model that drops, goes silent or runs out of room after it has begun (PlanChunk.cut) used
+ * to end the answer there, in the middle of a sentence. What it wrote whole has been said, so the rest is asked for with it in the
+ * message (prompt.ts carryOn), at most CARRY_ON_MAX times. Not once the step has an action: what it planned goes, and the next step
+ * sees the screen. A half-written line is never acted on.
  */
 async function follow(
   ctx: StepContext,
@@ -869,7 +873,8 @@ async function follow(
   sink: EventSink,
   f: {
     reader: LineReader;
-    stream: AsyncIterable<PlanChunk>;
+    /** The planner asked, with what it had already written of this answer ("" the first time). */
+    ask: (written: string) => AsyncIterable<PlanChunk>;
     /** How the model that wrote a line places things in the picture. */
     order: (model: string) => SpotOrder;
     /** The picture's size, when the model that wrote a line clicks by its pixels (the hands, a model that is not Gemini). */
@@ -953,20 +958,37 @@ async function follow(
     }
   };
 
-  const stream = f.stream[Symbol.asyncIterator]();
+  // The whole lines written so far; `repeats` while a carried-on answer may still be opening with some of them again.
+  const written: string[] = [];
+  let repeats = false;
   try {
-    for (let next = await stream.next(); !next.done; next = await stream.next()) {
-      result.model ??= next.value.model;
-      for (const raw of splitter.push(next.value.delta)) {
-        await take(raw, next.value.model);
-        if (reader.ended) break;
+    for (let asked = 0; ; asked++) {
+      const stream = f.ask(written.join("\n"))[Symbol.asyncIterator]();
+      let cut = false;
+      repeats = asked > 0;
+      for (let next = await stream.next(); !next.done; next = await stream.next()) {
+        result.model ??= next.value.model;
+        if (next.value.cut) cut = true;
+        for (const raw of splitter.push(next.value.delta)) {
+          const line = raw.trim();
+          if (!line || (repeats && written.includes(line))) continue;
+          repeats = false;
+          written.push(line);
+          await take(raw, next.value.model);
+          if (reader.ended) break;
+        }
+        if (reader.ended) {
+          drain(stream);
+          break;
+        }
       }
-      if (reader.ended) {
-        drain(stream);
-        break;
-      }
+      if (reader.ended) break;
+      const [half] = splitter.flush();
+      if (cut && !batch.length && asked < CARRY_ON_MAX && !deps.signal?.aborted) continue;
+      // The last line ends with the stream. Of an answer that was cut, only when it is all there is to say.
+      if (half && result.model && !(repeats && written.includes(half.trim())) && (!cut || (!written.length && !isCommandLine(half)))) await take(half, result.model);
+      break;
     }
-    if (!reader.ended && result.model) for (const raw of splitter.flush()) await take(raw, result.model);
     flush();
   } catch (err) {
     if (!(err instanceof PlannerUnavailable)) throw err;
