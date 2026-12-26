@@ -42,6 +42,9 @@ const skills = (on: Partial<BotSkills>): BotSkills =>
   ({ web: false, files: false, artifacts: false, code: false, research: false, connectors: [], ...on, health: false, healthSleep: false, healthSource: "health" });
 
 export const CODE_SLUG = "code";
+export const KEYBOT_SLUG = "keybot";
+export const PLAN_SLUG = "plan";
+export const TRAVEL_SLUG = "travel";
 
 /** What each is for, in a line: the front door picks a bot by it. */
 const PURPOSE = {
@@ -192,7 +195,7 @@ const LINGO: BotDef = {
     "Their own words, the ones they reached for, come before anything off a list.",
   ],
   // Its scheduling and its marking are its own (src/lingo) and no tool touches them. Its chat READS the course
-  // (lingo/digest.ts) and has exactly one thing it can do to it: write down a word they reached for (lingo/tool.ts).
+  // (lingo/digest.ts), writes down a word they reached for, and leaves the card that opens their lesson (lingo/tool.ts).
   skills: skills({}),
   knowledge: [], tone: "patient, warm, and never sarcastic about a mistake", visibility: "private",
   budgets: { perRequestPaise: 200, dailyPaise: 2000 },

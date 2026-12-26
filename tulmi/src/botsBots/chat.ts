@@ -94,6 +94,8 @@ export interface TurnDid {
    * A turn kept before 15 Dec says `connect: "github"`, read as the need for GitHub.
    */
   need?: string;
+  /** What Xode's turn was (front/types.ts Intent: "code_question"), so "ok, change it" right after is read with it (front/rules.ts). */
+  intent?: string;
 }
 
 export interface ChatTurn {
@@ -138,7 +140,7 @@ export function imagesOf(v: unknown): TurnImage[] {
   return out;
 }
 
-/** The longest link a turn keeps: a web address 2,000; a site's steps (`x0-act:`, a signed token of up to 12,000, bots/blueprint/siteAct.ts)
+/** The longest link a turn keeps: a web address 2,000; a thing to do on a site (`x0-act:`, a sealed task, sites/act/token.ts)
  *  that much, or its button was lost and the steps could never be done. */
 const urlMost = (url: string): number => url.startsWith("x0-act:") ? 12_100 : 2000;
 
@@ -233,10 +235,11 @@ function didOf(v: unknown): TurnDid | null {
   const orderWait = typeof o.orderWait === "string" && /^[a-z0-9.-]{3,80}\|[^\n]{0,300}$/.test(o.orderWait) ? o.orderWait : "";
   const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
   const upi = typeof o.upi === "string" && /^upi:\/\//i.test(o.upi) ? o.upi.slice(0, 1000) : "";
+  const intent = word(o.intent, /^[a-z_]{3,24}$/, 24);
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
-  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}), ...(intent ? { intent } : {}) };
   return Object.keys(did).length ? did : null;
 }
 
@@ -464,13 +467,16 @@ export class BotChat {
 
   /** Every link a bot opened for the person (a booking, a route), newest first: Nomaz's trip reads them. */
   async opens(userId: string, slug: string, limit = 20): Promise<Array<{ label: string; url: string; at: number; said: string }>> {
-    const rows = (await this.recent(userId, slug, 60)).reverse();
+    const [own, talk] = await Promise.all([this.recent(userId, slug, 60), this.recent(userId, "talk", 60)]);
+    // What it opened in its own chat, and in Xobe's, where most of its asks are made: there, only the turns that were its answer.
+    const mine = talk.flatMap((t, i) => (t.role === "bot" && t.by?.slug === slug ? [...(talk[i - 1]?.role === "me" ? [talk[i - 1]!] : []), t] : []));
+    const rows = [...own, ...mine].sort((a, b) => a.at - b.at).reverse();
     const out: Array<{ label: string; url: string; at: number; said: string }> = [];
     for (let i = 0; i < rows.length; i += 1) {
       const t = rows[i]!;
       if (t.role !== "bot") continue;
       const asked = rows[i + 1]?.role === "me" ? rows[i + 1]!.text : "";
-      for (const o of t.opens) if (!out.some((x) => x.url === o.url)) out.push({ ...o, at: t.at, said: asked });
+      for (const o of t.opens) if (/^https:\/\//i.test(o.url) && !out.some((x) => x.url === o.url)) out.push({ ...o, at: t.at, said: asked });
     }
     return out.slice(0, limit);
   }

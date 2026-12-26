@@ -59,6 +59,8 @@ export const FRONT_BODY_LIMIT = 8 * 1024 * 1024;
 export const MESSAGE_MAX = 8_000;
 const ATTACHMENTS_IN = 8;
 const TURN_CHARS = 600;
+/** The newest answer goes further: "make it shorter" is about all of it, and a letter cut at 600 was rewritten from its opening. */
+export const LAST_ANSWER_CHARS = 2_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface FrontRoutesDeps {
@@ -143,14 +145,14 @@ export function readAsk(body: unknown): AskRead {
   const recent: Turn[] = [];
   if (b.recent !== undefined) {
     if (!Array.isArray(b.recent) || b.recent.length > 3) return bad("recent is the last three turns at most.");
-    for (const t of b.recent) {
+    for (const [i, t] of b.recent.entries()) {
       const o = t as { said?: unknown; did?: unknown; by?: unknown; answer?: unknown } | null;
       if (!o || typeof o !== "object" || typeof o.said !== "string" || o.said.length > TURN_CHARS) return bad(`A turn's said is up to ${TURN_CHARS} characters.`);
       if (o.did !== undefined && (typeof o.did !== "string" || o.did.length > TURN_CHARS)) return bad(`A turn's did is up to ${TURN_CHARS} characters.`);
       if (o.by !== undefined && (typeof o.by !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(o.by) || o.by.length > 40)) return bad("A turn's by is a bot's slug.");
       if (o.answer !== undefined && typeof o.answer !== "string") return bad("A turn's answer is what the bot said.");
       // Who answered and with what (Talk's thread): the answer is cut here, never refused for its length.
-      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}), ...(o.by ? { by: o.by } : {}), ...(o.answer ? { answer: o.answer.slice(0, TURN_CHARS) } : {}) });
+      recent.push({ said: o.said, ...(o.did ? { did: o.did } : {}), ...(o.by ? { by: o.by } : {}), ...(o.answer ? { answer: o.answer.slice(0, i === b.recent.length - 1 ? LAST_ANSWER_CHARS : TURN_CHARS) } : {}) });
     }
   }
 

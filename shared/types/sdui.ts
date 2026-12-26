@@ -1333,6 +1333,11 @@ export const OUTBOX_CAPABILITY = "Outbox";
 //                               session goes by `session`, below, before onComplete runs).
 //                mode "read"    never seen: opens `url`, reads it, on.onResult runs with $event = { url, title, text, elements },
 //                               once; on.onError when it cannot (a load error, or nothing in 25 s).
+//                mode "act"     drawn full size at `url`; `scripts.read` looks at the page, what it saw is POSTed to `act.at` as
+//                               { ...act.body, page }, and the answer { view, wait, run?, over?, complete? } is done: `run` is run on
+//                               the page, and after `wait` ms it is looked at again, until `over`. on.onResult runs with $event = view
+//                               each time it changes, on.onComplete when it is over and `complete`, on.onError when the server
+//                               refuses or cannot be reached.
 
 /** Declared in capabilities.components by a build that draws SiteView. */
 export const SITE_VIEW_COMPONENT = "SiteView";
@@ -1359,6 +1364,8 @@ export const SITE_VIEW_SESSION_2 = "SiteViewSession2";
  * holds no list of its own and has always taken whatever hosts it was sent.
  */
 export const SITE_VIEW_SOCIAL = "SiteViewSocial";
+/** A build whose SiteView has mode "act": X0 doing a thing on the site a step at a time, with the person watching (SiteViewProps.act). */
+export const SITE_VIEW_ACT = "SiteViewAct";
 
 /** One cookie of a site's session, as the site view holds it (expires: seconds since epoch; absent = a session cookie, still kept and handed over). */
 export interface SiteCookie {
@@ -1373,7 +1380,7 @@ export interface SiteCookie {
 }
 
 export interface SiteViewProps {
-  mode: "signin" | "read";
+  mode: "signin" | "read" | "act";
   /** Where to start: the site's own sign-in page, or, to read, the page to read. https only. */
   url: string;
   /** The site's home, tried once when the start is not a sign-in and has nothing to press. */
@@ -1394,6 +1401,8 @@ export interface SiteViewProps {
    * A PUT that fails is not an error the person sees.
    */
   session?: { at: string };
+  /** Mode "act" (a build that declares SITE_VIEW_ACT): a path on this server, and plain fields sent with every look. */
+  act?: { at: string; body: Record<string, string | number | boolean> };
 }
 
 export interface LiveViewProps {

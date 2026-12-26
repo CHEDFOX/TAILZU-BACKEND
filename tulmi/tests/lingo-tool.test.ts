@@ -8,7 +8,8 @@
  *   - somebody learning nothing yet is told so, rather than the words going nowhere quietly
  */
 import { describe, expect, it } from "vitest";
-import { LINGO_TOOL, NOTE_MAX, lingoWords, runLingoNote } from "../src/lingo/tool.js";
+import { LINGO_TOOL, NOTE_MAX, lingoWords, runLingoLesson, runLingoNote } from "../src/lingo/tool.js";
+import { cardOf } from "../src/bots/cards.js";
 import { MemoryLingoStore } from "../src/lingo/store.js";
 import { review } from "../src/lingo/schedule.js";
 import type { Learner } from "../src/lingo/types.js";
@@ -132,5 +133,25 @@ describe("who gets the tool", () => {
   it("is simply absent when nothing provides the port", async () => {
     const none = await kitFor("lingo", null);
     expect(none.defs.map((d) => d.name)).not.toContain("lingo_note_words");
+  });
+});
+
+describe("the lesson, and a due word used", () => {
+  it("opens the course they are on, starts one they name, and offers the picker with neither", async () => {
+    const { port } = await onCourse();
+    expect(cardOf((await runLingoLesson(port, "u1", {}, T0)).link!.url)).toMatchObject({ k: "lesson", target: "es" });
+    expect(cardOf((await runLingoLesson(port, "u1", { language: "Tamil" }, T0)).link!.url)).toMatchObject({ k: "learn", target: "ta" });
+    expect(cardOf((await runLingoLesson(lingoWords(new MemoryLingoStore()), "u2", {}, T0)).link!.url)).toEqual({ k: "pick" });
+  });
+
+  it("a due word they really wrote is practised and moves on; one they did not write stays due", async () => {
+    const { store, port } = await onCourse();
+    await store.add("u1", "es", [
+      { item: "gracias", gloss: "thank you", kind: "word", source: "asked" }, { item: "perro", gloss: "dog", kind: "word", source: "asked" },
+    ], T0 - 86_400_000);
+    const later = T0 + 40 * 86_400_000;
+    await runLingoNote(port, "u1", { words: [{ word: "gracias", meaning: "thank you", how: "said" }, { word: "perro", meaning: "dog", how: "said" }] }, later, "muchas gracias por todo");
+    const by = Object.fromEntries((await store.items("u1", "es")).map((i) => [i.item, i]));
+    expect(by["gracias"]!.memory.reps).toBeGreaterThan(by["perro"]!.memory.reps);
   });
 });

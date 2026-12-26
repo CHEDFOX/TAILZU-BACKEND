@@ -37,6 +37,7 @@ import { connectorList, mayConnect } from "../../connectors/list.js";
 import { plainSignInError } from "./connectorsCustom.js";
 import { beginGoogleOAuth, completeGoogleOAuth, otherGoogleApps, revokeGoogleAccess } from "../../connectors/google/index.js";
 import { beginOAuth, completeOAuth, ConnectorError, verifyState } from "../../connectors/oauth.js";
+import { SERVERS_DEF } from "../../connectors/catalog.js";
 import type { Level } from "../../connectors/risk.js";
 import { ConnectorsNeedAccount } from "../../connectors/store.js";
 import { startTaskSweeper } from "../../connectors/sweeper.js";
@@ -50,6 +51,8 @@ export interface ConnectorRoutesDeps {
   sweepEveryMs?: number | null;
 }
 
+/** "My servers" is connected and disconnected on its own page. */
+const ownPage = { code: "own_page", message: "Add and remove servers in Connected apps, My servers." };
 const LEVELS: readonly Level[] = ["look", "draft", "send"];
 const AUTO_MAX = 100;
 
@@ -114,6 +117,7 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
       const def = await c.hub.resolve(user.id, req.params.id);
       // A hidden app (the email hand-off) has nothing to connect; one held back for testers, nothing yet for anyone else.
       if (!def || def.hidden || !mayConnect(def.id, user.email)) return reply.code(404).send({ code: "not_found", message: "No such app" });
+      if (def.id === SERVERS_DEF.id) return reply.code(409).send(ownPage);
       if (def.custom?.authless) {
         // Nothing to sign in to: ask it again, and it is connected if it still answers without one.
         if (await probeMcp(new URL(def.url), def.name) !== "none") {
@@ -239,6 +243,8 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
     const user = await resolveUser(req.headers["authorization"]);
     if (!user) return noSession(reply);
     if (!c) return off(reply);
+    // Its servers would stay connected behind an app that says it is not: they are removed one by one (routes/servers/servers.ts).
+    if (req.params.id === SERVERS_DEF.id) return reply.code(409).send(ownPage);
     try {
       // A Google app's access is ended at Google too, once it is the last of theirs connected.
       const def = await c.hub.resolve(user.id, req.params.id);

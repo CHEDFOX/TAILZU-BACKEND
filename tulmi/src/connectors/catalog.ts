@@ -373,6 +373,18 @@ export const CATALOG: readonly ConnectorDef[] = [
 const handoff = (o: Pick<ConnectorDef, "id" | "name" | "category" | "oneLine" | "aliases" | "url" | "verified" | "notes" | "docs">): ConnectorDef =>
   ({ ...o, kind: "native", hidden: true, auth: "none" });
 
+/**
+ * The person's own servers (src/servers): in the list only where SERVERS is on (connectors/index.ts). "url" because it is connected on a
+ * page of its own, not by a sign-in: its screen is serversPage.ts, and the connect and disconnect routes send people there.
+ */
+export const SERVERS_DEF: ConnectorDef = {
+  id: "my-servers", name: "My servers", category: "Code", kind: "native", auth: "url", verified: true,
+  oneLine: "Look after your own servers: health, logs, files, services and deploys.",
+  aliases: ["server", "servers", "vps", "nginx", "docker", "systemd", "logs", "deploy", "uptime", "ssh"],
+  url: "https://api.x0bot.com/v1/servers",
+  notes: "Ours: xode on the server dials in to /v1/servers/connect, or X0 connects over SSH (docs/servers.md).",
+};
+
 export const ALWAYS_ON: readonly ConnectorDef[] = [
   handoff({
     id: "email-handoff", name: "Gmail", category: "Email",

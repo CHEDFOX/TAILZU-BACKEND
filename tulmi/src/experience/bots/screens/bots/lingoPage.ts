@@ -22,7 +22,7 @@
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { BOT_STAGE_COMPONENT, BOT_STAGE_PLAY, VANISH_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import {
-  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, labelled, listCard,
+  back, botBuddy, botKind, botLook, botMoment, C, call, canBuddy, canMoments, chip, chips, col, divider, emptyState, grow, icon, listCard,
   listRow, meta, meter, notice, open, page, primaryButton, quietButton, RADIUS, roundButton, row, SCREENS, secondaryButton,
   sectionLabel, seq, statusMark, text, title, when, type BotsCtx,
   up, canVoice, liveWords, voiceLive, voiceStop, canGlyphMotion,
@@ -31,6 +31,8 @@ import { canRecord, micBlockedNotice, voiceBars } from "../../media.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { field, inputBox, isDesk, sendField } from "./parts.js";
 import { searchField, searchLine } from "../keybotParts.js";
+import { canSpeak, playPill } from "./hear.js";
+import { teachIn } from "./teachIn.js";
 import { LINGO_SLUG } from "../../../../bots/builtin.js";
 import { lingoTopic } from "../../../../live/topics.js";
 import { GAP, type Exercise } from "../../../../lingo/session.js";
@@ -53,7 +55,11 @@ export interface CourseView extends Learner {
 }
 export interface TerritoryData { courses: CourseView[] }
 export interface LanguageRow { tag: string; name: string; en: string }
-export interface PickerData { from: string | null; fromName: string | null; suggested: LanguageRow[]; languages: LanguageRow[] }
+export interface PickerData {
+  from: string | null; fromName: string | null; suggested: LanguageRow[]; languages: LanguageRow[];
+  /** Asked what to teach a language in, for one they are already on: what it is taught in now. */
+  course?: { from: string; fromName: string } | null;
+}
 /** A set, and what the language is called so a prompt can name it. */
 export interface SetData {
   exercises: Exercise[]; progress: Progress; mastery: Mastery; name?: string;
@@ -110,10 +116,11 @@ function courseCard(ctx: BotsCtx, c: CourseView): Node {
     // existed, when an empty course really did have nothing to ask — and that was the whole reason a new language
     // never got any lessons: the one screen that builds the first unit was the one screen the card never opened.
     c.progress.items === 0
-      ? primaryButton("Start learning", open(SCREENS.lingoSet, { target: c.target }))
+      ? primaryButton(`Start in ${fromOf(c)}`, open(SCREENS.lingoSet, { target: c.target }))
       : c.progress.due || c.progress.unseen || c.path?.fresh
-        ? primaryButton("Continue", open(SCREENS.lingoSet, { target: c.target }))
+        ? primaryButton(`Continue in ${fromOf(c)}`, open(SCREENS.lingoSet, { target: c.target }))
         : secondaryButton("Practise anyway", open(SCREENS.lingoSet, { target: c.target })),
+    quietButton(`Change from ${fromOf(c)}`, open(SCREENS.lingoAdd, { pick: "from", target: c.target, name })),
   ], { gap: 10, padding: 16, borderRadius: RADIUS.card, borderWidth: 1, borderColor: C.line });
 }
 
@@ -163,20 +170,19 @@ export function territory(ctx: BotsCtx, data: TerritoryData | undefined): Node[]
 
 /** One language, named in itself with the English name beside it, because somebody looks for the word they call it by. */
 /**
- * One language on the picker. It does double duty, because the list and the search behind it are the same either way:
- * normally it is the language to LEARN and picking it goes on to ask what the language is for; with `pick=from` it is
- * the language they already SPEAK, and picking it goes back to that question carrying the answer.
+ * One language on the picker. It does double duty, because the list and the search behind it are the same either way: normally it is the
+ * language to LEARN, and picking it goes on to ask what to teach it in; with `pick=from` it is that answer, and goes on to what it is
+ * for, or, for a course they are already on, changes what it is taught in.
  */
-function languageRow(l: LanguageRow, forFrom?: { target: string; name: string }): Node {
-  // Picking one does not start the course: it asks what the language is FOR first, and that answer starts it. Going
-  // straight in used to land on "Nothing due", because a course nobody has said anything to has no words in it yet.
+function languageRow(l: LanguageRow, forFrom?: { target: string; name: string; on: boolean }): Node {
+  // Picking one does not start the course: it asks what to teach it in and what it is FOR first, and that answer starts it.
   return listRow({
     label: l.name,
     ...(l.en && l.en !== l.name ? { value: l.en } : {}),
     chevron: true,
-    onPress: forFrom
-      ? open(SCREENS.lingoWhy, { target: forFrom.target, name: forFrom.name, from: l.tag, fromName: l.name })
-      : open(SCREENS.lingoWhy, { target: l.tag, name: l.name }),
+    onPress: !forFrom ? open(SCREENS.lingoAdd, { pick: "from", target: l.tag, name: l.name })
+      : forFrom.on ? teachIn(forFrom.target, l)
+        : open(SCREENS.lingoWhy, { target: forFrom.target, name: forFrom.name, from: l.tag, fromName: l.name }),
   });
 }
 
@@ -324,16 +330,22 @@ const WHY_REASONS: Array<{ label: string; value: string }> = [
  * one tap, and backing out adds no language at all.
  */
 export function whyScreen(ctx: BotsCtx, target: string, name: string): Node[] {
-  // WHICH LANGUAGE IT IS TAUGHT IN. The server knows it only once they have a course, so on the first language
-  // nobody knows it and it falls back to English — which is the one place this must not quietly decide for them.
-  // Every meaning in every exercise is written in this language; being handed English because nobody asked is
-  // exactly the assumption this app does not make.
+  // WHICH LANGUAGE IT IS TAUGHT IN is answered before this, every time (the picker, or Babbl's card). Every meaning in every exercise
+  // is written in it, so a page opened without it (a card from before it was asked) asks, and starts nothing.
   const from = String(ctx.params?.from ?? "");
-  const fromName = String(ctx.params?.fromName ?? "");
+  const fromName = String(ctx.params?.fromName ?? "") || from;
+  const pick = open(SCREENS.lingoAdd, { pick: "from", target, name });
+  if (!from) {
+    return [
+      title(`What should ${name} be taught in?`),
+      meta("Every meaning is written in it.", { size: 13 }),
+      primaryButton("Choose the language", pick),
+    ];
+  }
   // STRAIGHT INTO THE FIRST EXERCISE. Landing on the territory meant a card to read and another button to find
   // before anything was learned; the answer to "what's it for?" is the last thing anybody wants to answer twice.
   // `replace` so Back from the set goes to their languages and not round the picker again.
-  const begin = (why: unknown, whyNote: unknown): ActionRef => call("PUT", `${PATH}/course`, { target, why, whyNote, ...(from ? { from } : {}) }, {
+  const begin = (why: unknown, whyNote: unknown): ActionRef => call("PUT", `${PATH}/course`, { target, why, whyNote, from }, {
     ok: seq(toast(`Learning ${name}`), { kind: "navigate", screenId: SCREENS.lingoSet, params: { target }, replace: true }),
     fail: toast("Couldn't start that one. Try again in a moment.", "error"),
   });
@@ -343,13 +355,7 @@ export function whyScreen(ctx: BotsCtx, target: string, name: string): Node[] {
     chips(WHY_REASONS, "why"),
     col([
       sectionLabel("Taught in"),
-      listCard([listRow({
-        label: fromName || "The language you speak",
-        value: "Change",
-        chevron: true,
-        onPress: open(SCREENS.lingoAdd, { pick: "from", target, name }),
-      })]),
-      ...(fromName ? [] : [meta("Every meaning is written in this. Pick yours if it is not English.", { size: 12 })]),
+      listCard([listRow({ label: fromName, value: "Change", chevron: true, onPress: pick })]),
     ], { gap: 8 }),
     col([
       sectionLabel("In your own words"),
@@ -362,26 +368,32 @@ export function whyScreen(ctx: BotsCtx, target: string, name: string): Node[] {
   ];
 }
 
+/** The picker asked for the language to be taught in, not the one to learn. */
+const pickingFrom = (ctx: BotsCtx): boolean => ctx.params?.pick === "from" && !!ctx.params?.target;
+
 export function picker(ctx: BotsCtx, data: PickerData | undefined): Node[] {
   const suggested = data?.suggested ?? [];
   const all = data?.languages ?? [];
   const q = String(ctx.params?.q ?? "").trim();
-  // The same screen, asked the other way round: which language do they already speak. Everything below is the same,
-  // because a person looks for their own language exactly as they look for the one they want.
+  // The same screen, asked the other way round: what to teach it in. Everything below is the same, because a person looks for their own
+  // language exactly as they look for the one they want.
   const target = String(ctx.params?.target ?? "");
-  const forFrom = String(ctx.params?.pick ?? "") === "from" && target
-    ? { target, name: String(ctx.params?.name ?? target) }
-    : undefined;
+  const on = data?.course ?? null;
+  const forFrom = pickingFrom(ctx) ? { target, name: String(ctx.params?.name ?? target), on: !!on } : undefined;
+  // Kept through a search: without it, looking for the language to be taught in turned into looking for one to learn.
+  const keep: Record<string, string> = forFrom ? { pick: "from", target, name: forFrom.name } : {};
   const row = (l: LanguageRow) => languageRow(l, forFrom);
   const out: Node[] = [
-    title(forFrom ? "Which language do you speak?" : "Add a language"),
-    forFrom
-      ? meta(`${forFrom.name} will be taught in whichever you pick, and it is what every meaning is written in.`, { size: 13 })
-      : data?.fromName ? meta(`Taught in ${data.fromName}, which is what you already speak.`, { size: 13 }) : meta("Search in any language.", { size: 13 }),
+    title(!forFrom ? "Add a language" : on ? `Continue ${forFrom.name} in ${on.fromName}?` : `What should ${forFrom.name} be taught in?`),
+    ...(forFrom && on ? [
+      primaryButton(`Continue in ${on.fromName}`, open(SCREENS.lingoSet, { target })),
+      sectionLabel("Or change to"),
+      meta("Your words and your progress stay. Their meanings are written again in the one you pick, which can take a few seconds.", { size: 13 }),
+    ] : [meta(forFrom ? "Every meaning is written in it. Pick the one you know best." : "Search in any language.", { size: 13 })]),
     // The search runs on the server (the list of languages never ships in the app), so Enter opens this screen again
     // with `q` and the server answers with what matches. The same field every other search in the app uses.
-    searchField(SCREENS.lingoAdd, "Search in any language, or in English"),
-    ...(q ? [searchLine(SCREENS.lingoAdd, q)] : []),
+    searchField(SCREENS.lingoAdd, "Search in any language, or in English", keep),
+    ...(q ? [searchLine(SCREENS.lingoAdd, q, keep)] : []),
   ];
   if (suggested.length) {
     out.push(sectionLabel("Suggested"), listCard(suggested.map(row)));
@@ -485,29 +497,7 @@ function wordChoices(options: readonly string[], answer: (body: Record<string, u
   ];
 }
 
-// ===================================================================== hearing it
-
-/** A build that says words out loud: every phone; the window only once it runs `speak` at all (BotStagePlay). */
-const canSpeak = (ctx: BotsCtx): boolean => !isDesk(ctx) || ctx.can.has(BOT_STAGE_PLAY);
-
-/** Say these words in the language being learned (`target`, a BCP-47 tag), on the speaker even with the phone on silent. */
-const sayIt = (words: string, target: string): ActionRef => ({ kind: "speak", text: words, loud: true, ...(target ? { language: target } : {}) });
-
-/**
- * PLAY: hear what is being taught. On the listening lesson it IS the lesson (bigger, first); everywhere else it is there if they want
- * it, and only where hearing it gives nothing away — the word on the screen, a gap's sentence, and, once a lesson has been answered,
- * what the answer was (`mark.say`, the server's, sent only after the mark).
- */
-function playPill(words: string, target: string, o: { big?: boolean } = {}): Node {
-  const big = !!o.big;
-  return labelled(row([
-    icon("speaker", { size: big ? 19 : 16 }),
-    text("Play", { size: big ? 15 : 14, weight: 600, lineHeight: big ? 20 : 18 }),
-  ], {
-    gap: 8, alignItems: "center", alignSelf: "flex-start", paddingVertical: big ? 12 : 8, paddingHorizontal: big ? 20 : 14,
-    borderRadius: big ? 24 : 18, borderWidth: 1, borderColor: big ? C.ink : C.line,
-  }, sayIt(words, target)), "Play");
-}
+// ===================================================================== an exercise
 
 /** One exercise, drawn by its kind. Every node here is vocabulary 1 (Play is a row with an icon, and the speak action). */
 function exerciseBody(ctx: BotsCtx, ex: Exercise, target: string, lang: string): Node[] {
@@ -915,10 +905,10 @@ export const LINGO_SCREENS: BotsScreen[] = [
   }),
   screen<PickerData>({
     id: SCREENS.lingoAdd,
-    load: (ctx, deps) => deps.api<PickerData>("GET", `${PATH}/languages?q=${encodeURIComponent(String(ctx.params?.q ?? ""))}`),
+    load: (ctx, deps) => deps.api<PickerData>("GET", `${PATH}/languages?q=${encodeURIComponent(String(ctx.params?.q ?? ""))}${pickingFrom(ctx) ? `&for=${encodeURIComponent(String(ctx.params?.target))}` : ""}`),
     build: (ctx, data) => page(ctx, {
       nav: LINGO_SLUG,
-      title: "Add a language",
+      title: pickingFrom(ctx) ? "Taught in" : "Add a language",
       back: true,
       backTitle: "Languages",
       body: picker(ctx, data),

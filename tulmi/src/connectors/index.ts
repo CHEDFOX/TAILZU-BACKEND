@@ -38,7 +38,9 @@ import { fenceTags, stripFenceTags } from "../pipeline/assistPrompt.js";
 import { connectorOAuthClients, getConfig } from "../config.js";
 import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
-import { ALWAYS_ON, enabledCatalog, enabledIds, type ConnectorDef } from "./catalog.js";
+import { ALWAYS_ON, enabledCatalog, enabledIds, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
+import { nameServers } from "./intent.js";
+import { serversOn } from "../servers/service.js";
 import { ConnectorHub } from "./client.js";
 import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, DEVICE_TOOLS, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
 import { buildNatives, type GoogleOAuth, type NotesSource } from "./google/index.js";
@@ -195,7 +197,8 @@ export interface Connectors {
 export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const cfg = getConfig();
   const store = o.store ?? connectorStore();
-  const catalog = o.catalog ?? [...enabledCatalog(enabledIds(cfg.CONNECTORS_ENABLED_IDS)), ...ALWAYS_ON, DEVICE_DEF];
+  const catalog = o.catalog ?? [...enabledCatalog(enabledIds(cfg.CONNECTORS_ENABLED_IDS)), ...ALWAYS_ON, ...(serversOn() ? [SERVERS_DEF] : []), DEVICE_DEF];
+  nameServers(catalog.some((d) => d.id === SERVERS_DEF.id));
   const redirectUrl = o.redirectUrl ?? cfg.CONNECTOR_REDIRECT_URL;
   const signIn: SignInConfig = o.signIn ?? {
     clientMetadataUrl: cfg.CONNECTOR_CLIENT_METADATA_URL,

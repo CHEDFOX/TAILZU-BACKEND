@@ -26,6 +26,11 @@ import { everyday } from "../everyday/index.js";
 import { discover } from "../discover/server.js";
 import { bookService, type Book } from "../book/index.js";
 import { getConfig } from "../config.js";
+import { cinemaService } from "../cinema/service.js";
+import { planEase } from "../botsBots/planEase.js";
+import { planTalk } from "../botsBots/planTalk.js";
+import { Trips } from "../botsBots/trips.js";
+import { voiceOf } from "../personality/voice.js";
 
 export interface WireOptions {
   connectors?: Connectors | null;
@@ -71,6 +76,15 @@ export function botPorts(o: WireOptions): BotPorts {
     lingo: lingoWords(),
     // The person's book (src/book): handed to a built-in bot on its owner's own turn only (run.ts decides), never to a made bot or an API caller.
     book: o.book !== undefined ? o.book : getConfig().BOOK ? bookService() : null,
+    // What a built-in's own page does, for the same ask made in a chat: Nudj's box, Nomaz's trip, Kutt's idea card, and the voice
+    // Keylessbord writes in.
+    plan: planTalk(planEase),
+    trips: new Trips(),
+    voice: voiceOf,
+    idea: async (userId, turns) => {
+      const p = await cinemaService()?.proposal(userId, turns);
+      return p && p.kind !== "picture" ? { kind: p.kind, concept: p.concept, seconds: p.seconds, aspect: p.aspect } : null;
+    },
     ...(o.sites ? { sites: o.sites } : {}),
     ...(o.pictures ? { pictures: o.pictures } : {}),
   };

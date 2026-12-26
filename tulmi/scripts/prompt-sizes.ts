@@ -156,6 +156,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   site_facts: 1626,
   site_candidates: 1658,
   site_verdict: 2127,
+  site_act: 2581,
   // The main assistant (agent/, pipeline/): what each builder sent at 61edee2, the commit before they became roles. The writer is buildAssistSystem with
   // no optional line on (5,645 with every one on), the planner AGENT_SYSTEM on a computer (11,895 with the connected apps' addendum), the picture
   // reader AGENT_VISION_SYSTEM (7,195 in Gemini's order), and the portrait writers' with no rhythms and no voice named (3,762 with rhythms).
@@ -178,6 +179,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   // A role that replaced nothing: its first measured size is its own "before".
   lingo_unit: 1916,
   lingo_say: 1574,
+  lingo_gloss: 508,
   // The watch check (src/cinema/watch): new, so their first measured size is their own "before".
   watch_describe: 786,
   watch_advice: 1090,
@@ -186,7 +188,7 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
 };
 
 /** The roles that replaced a prompt the code used to carry: only these have a real "before", and only these are held to the saving. */
-export const NEW_ROLES: readonly RoleId[] = ["thread_read", "front_decide", "front_reply", "front_code_answer", "code_ask", "code_chat", "index_cards", "project_overview", "code_check", "front_complete", "front_diagram", "front_plan", "front_look", "care_review", "care_conflict", "team_split", "team_review", "bot_builder", "bot_pick", "bot_brief", "errand_plan", "wall_persona", "wall_learn", "wall_mind", "bot_blueprint", "bot_run", "bot_memory", "bot_show", "widget_digest", "site_read", "site_orders", "site_taste", "site_discover", "site_facts", "site_candidates", "site_verdict", "ask_decide", "code_plan_open", "code_plan_keep", "code_triage", "talk_reply", "code_review", "code_name", "code_which", "code_referent", "cinema_scene", "cinema_eye", "cinema_brief", "cinema_scene_fix", "cinema_prop", "cinema_plan3d", "lingo_unit", "lingo_say", "screen_draw", "watch_describe", "watch_advice", "wall_translate", "ask_hands", "ask_lesson", "ask_sketch", "ask_look", "cinema_prep", "cinema_treatment", "cinema_screening", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate", "room_read"];
+export const NEW_ROLES: readonly RoleId[] = ["site_act", "thread_read", "front_decide", "front_reply", "front_code_answer", "code_ask", "code_chat", "index_cards", "project_overview", "code_check", "front_complete", "front_diagram", "front_plan", "front_look", "care_review", "care_conflict", "team_split", "team_review", "bot_builder", "bot_pick", "bot_brief", "errand_plan", "wall_persona", "wall_learn", "wall_mind", "bot_blueprint", "bot_run", "bot_memory", "bot_show", "widget_digest", "site_read", "site_orders", "site_taste", "site_discover", "site_facts", "site_candidates", "site_verdict", "ask_decide", "code_plan_open", "code_plan_keep", "code_triage", "talk_reply", "code_review", "code_name", "code_which", "code_referent", "cinema_scene", "cinema_eye", "cinema_brief", "cinema_scene_fix", "cinema_prop", "cinema_plan3d", "lingo_unit", "lingo_say", "lingo_gloss", "screen_draw", "watch_describe", "watch_advice", "wall_translate", "ask_hands", "ask_lesson", "ask_sketch", "ask_look", "cinema_prep", "cinema_treatment", "cinema_screening", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate", "room_read"];
 
 /**
  * The agent's tool definitions are sent with every turn of a job, so they are prompt too. What they were before they were tightened in the

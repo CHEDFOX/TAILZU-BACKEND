@@ -197,12 +197,12 @@ languages anywhere in Lingo**, so any pair works the day somebody asks for it.
 
 ## 8. The bot
 
-`bots/builtin.ts`, slug `lingo`, colour `stone`, listed only where `LINGO=true`. It has no tools: its chat runs the
+`bots/builtin.ts`, slug `lingo`, colour `stone`, listed only where `LINGO=true`. Its chat runs the
 ordinary bot loop with the course as its knowledge (`digest.ts`) — the pair, the level, the streak, the counts, and
 the words due now with the ones never said marked. So "what should I practise?" is answered from the real table in
 one model call, and the conversation can be steered onto what is about to be forgotten.
 
-## 8b. Talking to it, and the one thing the chat can do
+## 8b. Talking to it, and writing a word down
 
 **Where you ask.** The chat bar is in the footer of the territory (`bots.lingo`), exactly as mail, meetings, cinema
 and Plan Ease have theirs. It is not on a lesson: the middle of a set is not the moment to be offered a chat.
@@ -211,8 +211,7 @@ Until it was put there **there was nowhere to ask Lingo anything at all** — it
 the shared bot page, and none of its screens carried a chat bar. The bot whose entire point is conversation could
 not be spoken to.
 
-**`lingo_note_words`** (`src/lingo/tool.ts`) is the only thing its chat can do besides talk: write a word into the
-course. Lingo's rules already said *"their own words, the ones they reached for, come before anything off a list"*,
+**`lingo_note_words`** (`src/lingo/tool.ts`) writes a word into the course. Lingo's rules already said *"their own words, the ones they reached for, come before anything off a list"*,
 and `unseen` already asked for those first — but nothing could put one there. Somebody could ask how to say a word,
 be told, and have it gone by the end of the conversation. **A bot that says it will remember something and cannot
 is worse than one that never offered**, so the tool's description ends: *never say you have written something down
@@ -234,6 +233,29 @@ cannot be called behind the list's back.
 **What is still not solved:** a word earns its place the first time it is mentioned. The stricter rule — reached for
 twice, or got wrong once — is not built, and a course can fill with things said in passing. `source` softens it
 (what they went looking for is asked before what merely went past them) but does not fix it.
+
+**A due word they use counts.** Babbl is told to bring the talk round to the words that are due, and using one changed
+nothing, so it came up as due for ever. A due word noted as `said` is looked for in what they really wrote (`grade.ts`
+`gradeUsed`) and scheduled as written practice. The model says which word; the grader says whether it is there. Never as
+said out loud.
+
+## 8c. In Xobe: the same flow, by its card
+
+Asked in Xobe, Babbl could only talk: "teach me Spanish" got a paragraph and no lesson. Now the answer holds the way in,
+as a card (`bots/cards.ts`), and the card opens the screen the flow begins on. Nothing of the flow is written twice.
+
+| They have | The card | Opens |
+| --- | --- | --- |
+| a course in it (or name none) | where they are on the path, what is due, **Continue in English** or **Change from English** | `bots.lingo.set`, or the picker |
+| a course in it, and asked for it in another ("teach me Spanish in Hindi") | Change to हिन्दी, or Continue in English | the course changed there and then, then `bots.lingo.set` |
+| not started it | **what to teach it in**: three to tap (the language they wrote in first) and Another language; only Start in हिन्दी when they said | `bots.lingo.why`, then the first unit |
+| no course, and named none | Pick a language | `bots.lingo.add` |
+| asked how something is said | the words, Play, and that they were added to the course (or Learn it) | nothing else needed |
+
+Two ways to it. **The road** (`lingo/road.ts`, tried in `routes/bots/botsTalk.ts` before any bot is picked) answers a
+message that is wholly "teach me X", "my next lesson" or "how do you say Y in X", in English or Hinglish: no model for a
+lesson, one small call for a word. **The tool** (`lingo_lesson`) leaves the same card when Babbl is asked in the middle of
+a talk. A course is never started by either: it begins on its own screen, by their own tap.
 
 ## 9. The sentence bank: not writing the exercises
 
@@ -420,8 +442,20 @@ puts the right answer third is a worse picker: the exact tag, then a name that s
 word inside a longer name, then anything containing it — alphabetical inside each band, so the list does not jitter
 between keystrokes.
 
-The language they already speak is never offered as one to learn, and it is not asked for: the server knows it from
-`profile.language`, or from their newest course.
+The language they already speak is never offered as one to learn.
+
+### What it is taught in, asked every time
+
+Every meaning is written in the language a course is taught in, so it is never decided for somebody. It used to be
+English, or whatever their last course was, with a small "Change" beside it.
+
+- **A new language** always asks "What should Español be taught in?" next: the same picker the other way round
+  (`bots.lingo.add` with `pick=from`, `GET /v1/lingo/languages?for=es`), likeliest first (`taughtIn`: what their other
+  courses are taught in, their phone's language, English, Hindi). Then what it is for (14b). Nothing starts without it.
+- **One they are on** asks "Continue in English" or "Change from English", on its card in the territory and in Xobe.
+- **Changing it** (`PUT /v1/lingo/course` with another `from`) writes the meanings they already have again first
+  (`regloss.ts`): from the pair's units where they are written, the rest by the small model fifty at a time. All of them,
+  or a 503 and nothing changed. Words, schedule and streak stay.
 
 **The list is not a gate.** A course is still a pair of tags and `routes/bots/lingo.ts` checks only the SHAPE of a
 tag, so a language nobody has added still works if it is asked for by tag.

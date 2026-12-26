@@ -13,8 +13,9 @@ Acting on a strange site works perhaps two times in three. **Reading one works n
 whole bet of this first half: there is no button to misclick, no order to place, nothing to spend. The worst a
 strange page can do is be misread, and a misread card is wrong rather than expensive.
 
-Nothing in `src/sites/` can type, and nothing pays online. The one thing that presses is an order a person tapped in
-Talk: on their phone, while they watch, it presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
+Doing things came later, and never by the reader: X0 works a site only on the person's phone, after their tap, while they watch, looking
+at the page before every step (docs/site-act.md). Nothing anywhere pays online. An order from its card fills the cart that way too; on an
+app without it, a fixed script presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
 and when they chose cash on delivery it goes on through the site's checkout (`src/sites/history/checkout.ts`). It
 presses the site's own "Place order" only when the owner has switched that on (`SITE_COD_PLACE`, off). Otherwise it stops
 with the order ready and that press is theirs (docs/site-portrait.md). The watching and reading below press nothing.

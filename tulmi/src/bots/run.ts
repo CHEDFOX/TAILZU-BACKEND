@@ -48,7 +48,7 @@ import { BotError, type BotAnswer, type BotDef, type BotEvent } from "./types.js
 import { ORACLE_SLUG, runOracle, type OracleDeps } from "../oracle/run.js";
 import { abilitiesText, asksAbilities } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
-import { builtinBots, CINEMA_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn } from "./builtin.js";
+import { builtinBots, CINEMA_SLUG, KEYBOT_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn, PLAN_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { builtinBrief } from "./door.js";
 import { clockOf, computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
@@ -59,6 +59,10 @@ import type { MailWorker } from "../mail/worker.js";
 import { drawFor, SHOW_CAP_PAISE, showOn, worthDrawing } from "../show/design.js";
 import { appsAbout } from "./apps.js";
 import { lookLines } from "./look.js";
+import { cardLink, goLink, withCard } from "./cards.js";
+import { asksDub, asksMeeting, asksSubs } from "./door.js";
+import { waysAfter } from "./ways.js";
+import { tripDigest } from "../botsBots/tripTool.js";
 import { namesSite, placesTold } from "../sites/map.js";
 import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
 import type { Background } from "../connectors/background.js";
@@ -131,6 +135,10 @@ const TOOL_TURN_TOKENS = 1_500;
 const SQUEEZED_RESULT = 1_200;
 /** Talk's own bot: their apps and the sites they are signed in to are its job. */
 const TALK_BOT = "talk";
+/** A question about what is already made, which wants no card to make another. */
+const ASKS_ABOUT = /^\s*(?:how(?:'s| is| are| did)|what(?:'s| is| are| did| have)|where|when|is|are|did|has|have|show\s+me\s+(?:my|the))\b/i;
+/** The tools that change a made bot's own page (blueprint/tools.ts). */
+const ROWS_CHANGED: ReadonlySet<string> = new Set(["rows_add", "rows_update", "rows_delete", "bot_change"]);
 /** What they call the chat they are in. "Talk" is the bot's name inside, and a bot asked who it is said a name the screen never shows. */
 const XOBE = "Xobe";
 
@@ -196,6 +204,22 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);
   const t0 = (d.now ?? Date.now)();
+  // Nudj's page reads a wait, a bill, a pasted notice or a day by rules and does it there and then (botsBots/planTalk.ts): the same here,
+  // before any model. What it does not understand goes on as it always did.
+  const inXobe = r.everyApp === true && r.bot.ownerId === null && r.surface === "chat" && !r.work;
+  if (inXobe && r.bot.slug === PLAN_SLUG && d.ports.plan && !r.attached?.length) {
+    const boxed = await d.ports.plan.answer(r.userId, r.message, r.tzOffsetMinutes ?? 330).catch(() => null);
+    if (boxed) {
+      r.onText?.(boxed.text);
+      r.emit?.({ t: "text", text: boxed.text });
+      const out: BotAnswer = {
+        bot: { slug: r.bot.slug, name: r.bot.name, colour: r.bot.colour, builtin: true }, text: boxed.text, paise: r.extraPaise ?? 0, tools: [], approvals: [], artifacts: [],
+        opens: boxed.opens, notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: (d.now ?? Date.now)() - t0,
+      };
+      r.emit?.({ t: "result", result: out });
+      return out;
+    }
+  }
   // In Talk, the apps they connected that this message is about (the bot's own list first, then those, each once); every
   // one of them only when the words do not say which (apps.ts).
   const every = r.everyApp && d.ports.connectors ? await d.ports.connectors.catalog(r.userId).catch(() => []) : [];
@@ -272,14 +296,17 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const know = bot.skills.files && bot.knowledge.length ? await retrieve(d.ports.media, r.userId, bot.knowledge, lookup) : null;
   if (know) notes.push(...know.notes);
   // The mail bot reads the business's mail as the worker sorted it (mail/digest.ts): its numbers, and one line a message.
-  const mail = bot.ownerId === null && bot.slug === MAIL_SLUG
-    ? await mailDigest(r.userId, { ...(d.mail?.worker !== undefined ? { worker: d.mail.worker } : {}), ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}), now: (d.now ?? Date.now)() }).catch(() => null)
+  const mailRead = bot.ownerId === null && bot.slug === MAIL_SLUG
+    ? mailDigest(r.userId, { ...(d.mail?.worker !== undefined ? { worker: d.mail.worker } : {}), ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}), now: (d.now ?? Date.now)() }).catch(() => null)
     : null;
   // The meeting bot reads their meetings and what was said in them (meet/digest.ts); so does Sribbu, which is the mail bot and
   // the meeting bot as one (screens/bots/sribbu.ts), wherever meetings are set up.
-  const meet = bot.ownerId === null && (bot.slug === MEET_SLUG || (bot.slug === MAIL_SLUG && meetOn()))
-    ? await meetDigest(r.userId, { ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}), now: (d.now ?? Date.now)() }).catch(() => null)
+  const meetRead = bot.ownerId === null && (bot.slug === MEET_SLUG || (bot.slug === MAIL_SLUG && meetOn()))
+    ? meetDigest(r.userId, { ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}), now: (d.now ?? Date.now)() }).catch(() => null)
     : null;
+  const [mail, meet] = await Promise.all([mailRead, meetRead]);
+  // The one they asked about first: together they can be longer than the prompt keeps, and the mail pushed the meetings out.
+  const work = asksMeeting(r.message) ? [meet, mail] : [mail, meet];
   // Babbl reads the course this person is on and which words are due (lingo/digest.ts), so the conversation can be
   // steered onto the ones they are about to forget.
   const lingo = bot.ownerId === null && bot.slug === LINGO_SLUG
@@ -287,6 +314,14 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     : null;
   // The cinema bot reads their films and pictures (cinema/digest.ts).
   const cinema = bot.ownerId === null && bot.slug === CINEMA_SLUG ? await cinemaDigest(r.userId).catch(() => null) : null;
+  // Keylessbord writes in their own voice (personality/voice.ts); Nomaz knows the trip on its page (botsBots/tripTool.ts).
+  const voice = remember && bot.ownerId === null && bot.slug === KEYBOT_SLUG ? await d.ports.voice?.(r.userId).catch(() => "") : "";
+  const trip = remember && bot.ownerId === null && bot.slug === TRAVEL_SLUG && d.ports.trips ? await tripDigest(d.ports.trips, r.userId).catch(() => null) : null;
+  // KUTT'S CARD: what they want made, read from the talk while the answer is written (cinema/propose.ts). Not for a question about what
+  // is already made, nor for a video of theirs to subtitle or dub: those have pages of their own (ways.ts).
+  const ideaRead = inXobe && bot.slug === CINEMA_SLUG && d.ports.idea && !ASKS_ABOUT.test(r.message) && !asksSubs(r.message) && !asksDub(r.message)
+    ? d.ports.idea(r.userId, [...history.map((t) => ({ role: t.role === "user" ? "me" as const : "bot" as const, text: t.content })), { role: "me" as const, text: r.message }]).catch(() => null)
+    : null;
   // In Talk: what they connected and the sites they are signed in to, so the bot knows what it can reach and what it cannot.
   // The sites in full (what each is, their orders, where things are, watches) only for Talk's own bot, whose job they are, or
   // when the words name one; any other bot is told only which sites they are signed in to.
@@ -294,7 +329,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn }).catch(() => null) : null;
   // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
   const made = bot.blueprint ? blueprintWords(bot.blueprint) : "";
-  const knowledge = [made, know?.text, mail, meet, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
+  const knowledge = [made, voice, know?.text, ...work, trip, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
   // The addresses this turn reads: the only ones a drawing may link to or show (show/links.ts). Every tool's result joins them below.
   // `found`: what this turn itself turned up (the message, its files, every tool's result): whether a drawing is worth asking for,
   // and the links offered first. What the bot was handed to read (its digests, the sites' own page maps) is added after them:
@@ -469,8 +504,19 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   };
   // The mail bot with no business yet: Set up mail, and the ask is picked up once it is.
   const mailShort = mail === NO_BUSINESS ? "Set up mail" : mail?.includes(SETUP_UNFINISHED) ? "Finish mail setup" : "";
-  if (mailShort && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "mail_setup" }, mailShort)];
+  if (mailShort && !(meet && asksMeeting(r.message)) && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "mail_setup" }, mailShort)];
   if (unconnected && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: unconnected.id }, `Connect ${unconnected.name}`)];
+  // An app this bot works with that is not connected: its Connect, whether or not the words named it.
+  const lacks = kit.notConnected.length ? every.find((a) => !a.connected && kit.notConnected.includes(a.name)) : undefined;
+  if (lacks && bot.ownerId !== null && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: lacks.id }, `Connect ${lacks.name}`)];
+  if (inXobe) {
+    // The way on to the page the answer was about (ways.ts), and Kutt's card for what it understood they want made.
+    const idea = record.images.length ? null : await ideaRead;
+    if (idea) answer.opens = withCard(answer.opens, cardLink({ k: "make", ...idea }, idea.kind === "film" ? "Start the film" : "Start in 3D"));
+    answer.opens = [...answer.opens, ...waysAfter({ slug: bot.slug, message: r.message, tools: record.tools, opens: answer.opens, mailShort: !!mailShort, meetings: !!meet })];
+  }
+  // A bot they made: the way to its own page once this turn changed what is on it.
+  if (r.everyApp && bot.ownerId !== null && r.surface === "chat" && record.tools.some((t) => ROWS_CHANGED.has(t))) answer.opens = [...answer.opens, goLink("bot", `Open ${bot.name}`.slice(0, 80), { ref: bot.slug })];
   // What the everyday tools found: kept for the answer's page, which draws them as cards.
   const finds = record.cards.length && d.ports.everyday ? d.ports.everyday.keep(r.userId, record.cards) : "";
   if (finds) answer.finds = finds;
@@ -508,7 +554,7 @@ async function reachOf(d: RunDeps, userId: string, connected: readonly string[],
       return lines.join("\n");
     }
     if (snap?.logins.length) {
-      lines.push(`Sites they are signed in to (X0 reads their orders on them, and you can watch a page with site_watch). For a thing they name, X0 compares what the site offers with what buyers say and shows the best pick as a card; from the card X0 fills the cart and, when they choose cash on delivery, takes the order through the site's checkout. X0 never pays online and never types a card number, a UPI PIN or a code. You never say you ordered, placed or paid for anything yourself: when they want something from a site, they are already in Talk, where the order card appears: the card comes when they say it in words ("order …", "buy …"), so once they have settled on a thing, ask once whether to order it and give the exact words, and never tell them to go to Talk or to say it in Talk; site_about tells you more about a site. Never call your access read-only): ${snap.logins.map((l) => `${l.site}${l.needsSignIn ? " (needs signing in again)" : ""}`).join(", ")}.`);
+      lines.push(`Sites they are signed in to (X0 reads their orders there and can work the site for them. Anything to do on one, "cancel it", "return this", "add these to my cart", "change my address": call site_do, never only tell them where to press. To buy a thing they name, X0 compares what the site offers with what buyers say and shows the best pick as a card, and takes a cash on delivery order through the checkout: the card comes when they say it in words ("order …", "buy …"), so once they have settled on a thing, ask once whether to order it and give the exact words; they are already in Talk, never send them there. X0 never pays online and never types a card number, a UPI PIN or a code. You never say you ordered, placed or paid for anything yourself, nor that something is done there before the site says so. site_about tells you more about a site, site_watch keeps an eye on a page. Never call your access read-only): ${snap.logins.map((l) => `${l.site}${l.needsSignIn ? " (needs signing in again)" : ""}`).join(", ")}.`);
       // WHAT EACH SITE IS (sites/dossier): the one the words name in full, the rest by name and what it is for. Words the sites wrote.
       const abouts = sites.about ? await sites.about(userId).catch(() => []) : [];
       if (abouts.length) {

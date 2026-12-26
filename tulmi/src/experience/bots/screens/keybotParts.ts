@@ -121,17 +121,18 @@ export function field(path: string, placeholder: string, o: { onSubmit?: ActionR
 }
 
 /** A search field: Enter opens the page again for what was typed. */
-export function searchField(screenId: string, placeholder: string): Node {
+/** `keep`: what the screen was opened with and must still be asked with (the picker's "for which language"). */
+export function searchField(screenId: string, placeholder: string, keep: Record<string, string> = {}): Node {
   return field("q", placeholder, {
     lead: icon("search", { size: 18, color: C.meta }), returnKey: "search", label: placeholder,
-    onSubmit: { kind: "navigate", screenId, params: { q: "$state.q" }, replace: true },
+    onSubmit: { kind: "navigate", screenId, params: { ...keep, q: "$state.q" }, replace: true },
   });
 }
 
 /** "Results for “x”", and the way back to all of it. */
-export function searchLine(screenId: string, q: string): Node {
+export function searchLine(screenId: string, q: string, keep: Record<string, string> = {}): Node {
   return row([meta(`Results for “${q}”`, { size: 13, style: { flexShrink: 1 } }), grow(),
-    quietButton("Show all", { kind: "navigate", screenId, replace: true }, { size: "md" })], { gap: 8 });
+    quietButton("Show all", { kind: "navigate", screenId, ...(Object.keys(keep).length ? { params: keep } : {}), replace: true }, { size: "md" })], { gap: 8 });
 }
 
 /** A row with a switch that follows a state path and saves through `onChange`. */

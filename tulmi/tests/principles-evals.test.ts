@@ -33,6 +33,7 @@ const { ROLES, ROLE_IDS, stableBlock } = await import("../src/principles/roles.j
 const { at, check, fixtureProblem, parseAnswerJson } = await import("../src/principles/evalcheck.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
 const { SaidDraft } = await import("../src/lingo/ask.js");
+const { GlossDraft } = await import("../src/lingo/regloss.js");
 const { EVALS_DIR, ROLE_TIER, formatReport, loadFixtures, realCall, runRole } = await import("../scripts/eval-prompts.js");
 const { ModelClassification } = await import("../src/code/brain/classify.js");
 const { PlanReply } = await import("../src/code/work/plan.js");
@@ -85,6 +86,7 @@ const { OrdersReply } = await import("../src/sites/history/orders.js");
 const { TasteReply } = await import("../src/sites/history/taste/profile.js");
 const { DiscoverReply } = await import("../src/sites/history/taste/discover.js");
 const { FactsReply } = await import("../src/sites/dossier/facts.js");
+const { NextStepReply } = await import("../src/sites/act/decide.js");
 const { CandidatesReply } = await import("../src/sites/research/candidates.js");
 const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { parseLine, parseDraw } = await import("../src/agent/lines.js");
@@ -485,6 +487,10 @@ describe("a known-good answer for each role", () => {
       text: '{"addresses":[{"label":"Home","area":"Indiranagar","city":"Bengaluru","pin":"560038","default":true},{"label":"Work","area":"HSR Layout","city":"Bengaluru","pin":"560102"}],"items":[]}',
       reads: (t) => FactsReply.parse(JSON.parse(t)),
     },
+    site_act: {
+      text: '{"see":"Their orders. The red cap is the second one, 20 Dec.","say":"Opening the red cap order","do":"press","n":2,"is":"look","about":"Red cap, ₹199, 20 Dec"}',
+      reads: (t) => NextStepReply.parse(JSON.parse(t)),
+    },
     site_candidates: {
       text: '{"candidates":[{"name":"Nimbus Desk Lamp, warm white","by":"Nimbus Home","price":"1299","rating":"4.4","ratings":"2310","link":1,"note":"Bestseller"},{"name":"Glowlite Study Lamp","by":"Glowlite","price":"849","rating":"4.1","ratings":"612","link":2}]}',
       reads: (t) => CandidatesReply.parse(JSON.parse(t)),
@@ -592,6 +598,10 @@ describe("a known-good answer for each role", () => {
   lingo_say: {
     text: '{"say":"estoy lleno","means":"I\'m full","note":"After a meal, to say you could not eat more. A woman would say llena.","kind":"phrase"}',
     reads: (t: string) => SaidDraft.parse(JSON.parse(t)),
+  },
+  lingo_gloss: {
+    text: '{"items":[{"n":1,"meaning":"कॉफ़ी"},{"n":2,"meaning":"बिल ले आइए"}]}',
+    reads: (t: string) => GlossDraft.parse(JSON.parse(t)).items,
   },
   lingo_unit: {
     text: '{"items":[{"text":"hola","meaning":"hello","kind":"word"},{"text":"buenos días","meaning":"good morning","kind":"phrase"},{"text":"buenas tardes","meaning":"good afternoon","kind":"phrase"},{"text":"buenas noches","meaning":"good evening / good night","kind":"phrase"},{"text":"adiós","meaning":"goodbye","kind":"word"},{"text":"hasta luego","meaning":"see you later","kind":"phrase"},{"text":"hasta mañana","meaning":"see you tomorrow","kind":"phrase"},{"text":"mucho gusto","meaning":"nice to meet you","kind":"phrase"}]}',

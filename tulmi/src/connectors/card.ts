@@ -9,6 +9,7 @@
  */
 import type { ApprovalCard } from "../../../shared/types/api.js";
 import type { ApprovalView } from "./tasks.js";
+import { SERVERS_DEF } from "./catalog.js";
 import { wordsFor, type WordKey } from "./words.js";
 
 const TITLE: Record<ApprovalView["risk"], WordKey> = {
@@ -26,7 +27,8 @@ export function approvalCard(taskId: string, approval: ApprovalView, app: string
   const w = wordsFor(language);
   const body = { approvalId: approval.id };
   return {
-    title: w(TITLE[approval.risk] ?? "a3.h.write"),
+    // On their own servers every change asks each time, as a delete does, and few of them delete.
+    title: w((approval.connector === SERVERS_DEF.id ? undefined : TITLE[approval.risk]) ?? "a3.h.write"),
     app,
     label: w(LABEL[approval.risk] ?? "a3.lab.other"),
     preview: approval.preview,

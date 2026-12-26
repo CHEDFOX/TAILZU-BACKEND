@@ -130,6 +130,11 @@ export function wordsOf(text: string): Set<string> {
   return out;
 }
 
+/** Asked about a meeting, a video's subtitles, or its dubbing, in so many words (ways.ts: which page the answer's card opens). */
+export const asksMeeting = (words: string): boolean => MEET.test(words) || /\b(?:meetings?|stand-?up|call\s+notes|transcript)\b/i.test(words);
+export const asksSubs = (words: string): boolean => CINEMA_SUBS.test(words);
+export const asksDub = (words: string): boolean => CINEMA_DUB.test(words);
+
 // ------------------------------------------------------------------ what a built-in is for
 
 const hindi = (words: string[]): RegExp => new RegExp(`(?<![\\p{L}\\p{M}])(?:${words.join("|")})`, "u");

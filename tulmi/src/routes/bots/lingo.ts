@@ -32,7 +32,9 @@ import { gestureFor, mastery, performanceOf, readSet, shapeNext, SET_SIZE, type 
 import { sentenceBank, type Sentence, type SentenceBank } from "../../lingo/sentences.js";
 import { keyOf, lingoStore, type LingoStore, type NewItem } from "../../lingo/store.js";
 import { EXERCISE_KINDS, isWhy, LEVELS, type ExerciseKind, type ItemKind, type ItemSource, type Learner, type Level, type LingoItem, type Memory, type Why } from "../../lingo/types.js";
-import { languageOf, search as searchLanguages, suggested } from "../../lingo/languages.js";
+import { LANGUAGES, languageOf, search as searchLanguages, suggested, taughtIn } from "../../lingo/languages.js";
+import { regloss } from "../../lingo/regloss.js";
+import { whereOf } from "../../sites/whereabouts.js";
 import { live } from "../../live/bus.js";
 import { lingoTopic } from "../../live/topics.js";
 
@@ -95,14 +97,27 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
    * `q` empty: the suggested few, then every language by name. `q` set: what it finds, best first, folded so the
    * marks over letters cannot hide a match ("espanol" finds Español).
    */
-  app.get<{ Querystring: { q?: string; from?: string } }>("/v1/lingo/languages", rl, async (req, reply) => {
+  app.get<{ Querystring: { q?: string; from?: string; for?: string } }>("/v1/lingo/languages", rl, async (req, reply) => {
     const user = await begin(req, reply);
     if (!user) return reply;
     const q = str(req.query.q, 60);
+    const row = (l: { tag: string; name: string; en: string }) => ({ tag: l.tag, name: l.name, en: l.en });
+    // WHAT TO TEACH `for` IN: any language but itself, likeliest first; and, when they are already on it, what it is taught in now.
+    const target = str(req.query.for, TAG_MAX);
+    if (target) {
+      const courses = await store().courses(user.id).catch(() => []);
+      const on = courses.find((c) => c.target === target);
+      const not = [target, ...(on ? [on.from] : [])];
+      return reply.header("cache-control", "no-store").send({
+        from: null, fromName: null,
+        course: on ? { from: on.from, fromName: languageOf(on.from)?.name ?? on.from } : null,
+        suggested: q ? [] : taughtIn([...courses.map((c) => c.from), whereOf(user.id).locale], not).map(row),
+        languages: searchLanguages(q, { limit: LANGUAGES.length }).filter((l) => !not.includes(l.tag)).map(row),
+      });
+    }
     // The language they already speak is never offered as one to learn. Theirs is whatever they say, else their
     // newest course's, else nothing — a picker that has to guess simply offers everything.
     const from = str(req.query.from, TAG_MAX) || (await store().courses(user.id).catch(() => []))[0]?.from || "";
-    const row = (l: { tag: string; name: string; en: string }) => ({ tag: l.tag, name: l.name, en: l.en });
     return reply.header("cache-control", "no-store").send({
       from: from || null,
       fromName: from ? (languageOf(from)?.name ?? null) : null,
@@ -146,17 +161,27 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     const b = (req.body ?? {}) as Record<string, unknown>;
     const target = str(b["target"], TAG_MAX);
     if (!isTag(target)) return bad(reply, "Which language do you want to learn?");
-    // The language they already speak, if they did not say: the one their other courses are taught in, else English.
-    // Asking the screen to send it meant the screen had to know it, and the screen that adds the FIRST language is
-    // the one place nobody knows it yet — so every first language was refused, which is what used to happen here.
+    // What it is taught in. Every screen asks and sends it; a write that says nothing of it (a level, a voice) leaves a course as it is,
+    // and one from a page drawn before it was asked takes what their other courses are taught in, else English.
     const said = str(b["from"], TAG_MAX);
     if (said && !isTag(said)) return bad(reply, "Which language do you already speak?");
     const kept0 = await store().courses(user.id).catch(() => []);
-    const from = said || kept0.find((c) => c.target !== target)?.from || "en";
+    const kept = kept0.find((c) => c.target === target) ?? null;
+    const from = said || kept?.from || kept0[0]?.from || "en";
     if (target === from) return bad(reply, "Those are the same language.");
 
     const at = now();
-    const kept = await store().course(user.id, target).catch(() => null);
+    // TAUGHT IN ANOTHER LANGUAGE FROM HERE ON: the meanings they have are written again first (lingo/regloss.ts), all of them or none.
+    // Read again after, so an answer given meanwhile keeps its marking: only the meaning is ours to change.
+    if (kept && from !== kept.from) {
+      const have = await store().items(user.id, target);
+      const again = await regloss(deps.lessons === null ? null : lessons(), modelCtx(user.id), { target, was: kept.from, from, items: have });
+      if (!again) return reply.code(503).send({ code: "lingo_not_changed", message: "Couldn't change it just now. Nothing was changed." });
+      if (again.size) {
+        const fresh = await store().items(user.id, target);
+        await store().save(user.id, target, fresh.map((i) => ({ ...i, gloss: again.get(i.item) ?? i.gloss })), at);
+      }
+    }
     const level = str(b["level"], 2).toLowerCase();
     const goal = num(b["goalMin"]);
     const learner: Learner = {

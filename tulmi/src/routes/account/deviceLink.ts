@@ -6,9 +6,11 @@
  *                               `url`, which opens bots.link on the phone; `code` is the typed way to the same request.
  *                               Xode in a terminal (`xode login`, docs/xode-cli.md) sends { kind: "cli", deviceName, platform }
  *                               and also gets `deviceUrl` (the page it shows, x0bot.com/device) and `deviceUrlWithCode`.
+ *                               A server (`x0-server connect`, docs/servers.md) sends { kind: "server", … } the same way.
  *   POST /v1/auth/link/poll     the window: { token, secret, wait? } → { status } (pending, approved, denied, expired,
  *                               used, failed); approved, once, with { tokenHash, type } for Supabase's /auth/v1/verify,
- *                               or for a terminal { deviceToken, deviceId }: its own token (auth/deviceTokens.ts).
+ *                               or for a terminal { deviceToken, deviceId }: its own token (auth/deviceTokens.ts),
+ *                               or for a server { serverToken, serverId } (servers/service.ts).
  *   POST /v1/auth/link/view     the phone, signed in: { token } or { code } → what is asking (kind, name, system), status, times
  *   POST /v1/auth/link/approve  the phone, signed in: { token } or { code }
  *   POST /v1/auth/link/deny     the phone, signed in: { token } or { code } ("Not me")
@@ -21,10 +23,11 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { CODE_RE, defaultDeviceLinks, LINK_TTL_MS, normalizeCode, showCode, TOKEN_RE, type DeviceLinks, type LinkRef } from "../../auth/deviceLink.js";
+import { CODE_RE, defaultDeviceLinks, linkKind, LINK_TTL_MS, normalizeCode, showCode, TOKEN_RE, type DeviceLinks, type LinkRef } from "../../auth/deviceLink.js";
 import { qrOf, qrPath } from "../../shell/qr.js";
 import { qrFace, type QrFaceResult } from "../../shell/qrFace.js";
 import { getConfig } from "../../config.js";
+import { serversOn } from "../../servers/service.js";
 
 /**
  * THE SIGN-IN CODE WITH XOBE'S GLASS IN IT (SIGNIN_QR_STYLE "glass": shell/qrFace.ts), sent BESIDE the plain code as qrFace:
@@ -95,8 +98,9 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     if (!links) return off(reply);
     const b = (req.body ?? {}) as { kind?: unknown; deviceName?: unknown; platform?: unknown };
     const ua = req.headers["user-agent"];
-    const cli = b.kind === "cli";
-    const made = await links.create({ kind: cli ? "cli" : "app", deviceName: b.deviceName, platform: b.platform, ip: req.ip, userAgent: typeof ua === "string" ? ua : null });
+    const kind = linkKind(b.kind);
+    if (kind === "server" && !serversOn()) return reply.code(404).send({ code: "servers_off", message: "Connecting a server isn't available yet." });
+    const made = await links.create({ kind, deviceName: b.deviceName, platform: b.platform, ip: req.ip, userAgent: typeof ua === "string" ? ua : null });
     const url = linkUrl(made.token);
     const qr = qrOf(url);
     const face = signInFace(url);
@@ -106,7 +110,7 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
       ...(qr ? { qr: { size: qr.size + 8, path: qrPath(qr, 4) } } : {}),
       ...(face ? { qrFace: face } : {}),
       expiresAt: made.expiresAt, ttlMs: LINK_TTL_MS, pollMs: POLL_MS,
-      ...(cli ? { deviceUrl: devicePageUrl(), deviceUrlWithCode: devicePageUrl(made.code) } : {}),
+      ...(kind !== "app" ? { deviceUrl: devicePageUrl(), deviceUrlWithCode: devicePageUrl(made.code) } : {}),
     };
   });
 
@@ -133,7 +137,7 @@ export function registerDeviceLinkRoutes(app: FastifyInstance, opts: DeviceLinkR
     // whatever account the phone is signed in with, the computer is signed in as it. A terminal gets a token of its own.
     const real = !user.id.startsWith("static-");
     const account = user.email ?? (user.phone ? phoneLabel(user.phone) : undefined);
-    return { ...view, canApprove: real && (view.kind === "cli" || !!user.email || !!user.phone), ...(account ? { account } : {}) };
+    return { ...view, canApprove: real && (view.kind !== "app" || !!user.email || !!user.phone), ...(account ? { account } : {}) };
   });
 
   for (const [path, yes] of [["/v1/auth/link/approve", true], ["/v1/auth/link/deny", false]] as const) {
