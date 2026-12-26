@@ -51,7 +51,10 @@ import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
 import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
-import { askMoment, askMomentInThread, type MomentBot, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed } from "../../askMoment.js";
+import { askMoment, askMomentInThread, type MomentBot, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, canStream, stop as momentStop } from "../../askMoment.js";
+import { REPLY, waitKey, waitPeek, waitReady } from "../../askWait.js";
+import { whoWaits } from "../../waitXobe.js";
+import type { CallColourName } from "../../callXobe.js";
 import { showNodes } from "../../show.js";
 import { verbatim } from "../../../verbatim.js";
 import { answerBlocks, answerShare, shownWords, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
@@ -87,7 +90,7 @@ import { talkRealtimeFor } from "../../../../botsBots/talkLiveSwitch.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
-import { askFiles, boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { askFiles, boxFiles, besideField, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
@@ -598,13 +601,16 @@ function answerers(ctx: BotsCtx): MomentBot[] {
     .map((b) => ({ slug: b.slug, name: b.name, kind: botKind(b.slug), color: b.color, ...(b.look ? { avatar: b.look.avatar } : {}) }));
 }
 
+/** Which small creature of Xobe's waits with them on the next ask (askWait.ts): the same however often the page is drawn, another after it. */
+const waiter = (ctx: BotsCtx, d: TalkData): { wait?: CallColourName } => (canStream(ctx) ? { wait: whoWaits(ctx.user?.id ?? "", newestOf(d)) } : {});
+
 function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {
   const slug = "tailzu", name = "Xobe";
   const head = botFacesOn(ctx)
     ? labelled(row([botFace(ctx, slug, 22)], { gap: 7, alignItems: "center" }), name)
     : row([avatarOf(ctx, slug, 22), text(name, { size: 12, weight: 500, lineHeight: 16, color: C.meta })], { gap: 7, alignItems: "center" });
   const shown: Condition = { any: [{ truthy: "asking" }, { eq: [TALK_WAIT, newestOf(d)] }] };
-  return askMomentInThread(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", files: up, head, shown });
+  return askMomentInThread(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", files: up, head, shown, ...waiter(ctx, d) });
 }
 
 /** The newest turn the thread draws, as the conversation's state keeps it ("none" for an empty thread). */
@@ -709,7 +715,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
   // The window's is over the box, at the window's foot, and no taller than the room there is: in a short window a long answer scrolls in
   // it, held at its newest words, where it would push the box off the window.
   const moment = inThread(ctx) ? null
-    : col([askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", size: 15, files: up })],
+    : col([askMoment(ctx, { slug: "tailzu", color: C.ink, kind: "custom", who: answerers(ctx), busy: "asking", line: "Working on it…", size: 15, files: up, ...waiter(ctx, d) })],
       { maxHeight: DESK_MOMENT_MOST, overflowY: "auto", flexDirection: "column-reverse" });
   // The box's name on the account: Xobe's own (docs/drafts.md).
   const kept = keepDraft(ctx, "talk");
@@ -726,6 +732,13 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     return voice && keys.length ? [when(voiceOff, row(keys, { gap: 8, alignItems: "center" }))] : keys;
   };
   // Above the box: the mic's own card, then the voice conversation's card and its strip, which sits right on the box.
+  // WHILE THEY WAIT (askWait.ts): the creature looks over the box while he thinks, and is its send key, with nothing typed, while his
+  // answer comes in. The box's own keys stand aside for him.
+  const { wait } = waiter(ctx, d);
+  const saying: Condition = { all: [{ truthy: "asking" }, { truthy: `${REPLY}.text` }] };
+  // Not over the voice conversation's strip, which stands right on the box.
+  const peek = (who: CallColourName): Node => waitPeek(ctx, who, "asking");
+  const withHim = (whole: Node): Node => (wait ? col([waitReady(wait, "asking", { truthy: box }), ...(voice ? [when(voiceOff, col([peek(wait)]))] : [peek(wait)]), whole], { position: "relative", flexShrink: 0 }) : whole);
   const ask = [...(mics ? micAsk(box, "Xobe") : []), ...(voice?.above ?? [])];
   if (canMarks(ctx)) {
     const field = mentionField({
@@ -761,8 +774,9 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     const foot = { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 } as const;
     const noWords: Condition = { falsy: `${DRAFT}.text` };
     const trail = [
-      ...(right.length ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(right, foot))] : []),
+      ...(right.length ? [when(inBox || wait ? { all: [noWords, ...(inBox ? [{ not: FILES_ON } as Condition] : []), ...(wait ? [{ not: saying } as Condition] : [])] } : noWords, col(right, foot))] : []),
       ...(inBox ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendFiles, desk))] : []),
+      ...(wait ? [when({ all: [noWords, ...(inBox ? [{ not: FILES_ON } as Condition] : []), saying] }, besideField(waitKey(wait, momentStop()), desk))] : []),
       // A window that still draws the old arrow on its own key: the airplane over it (ask.ts deskSendFace). Lit as the window
       // lights its key: for words, or a bot or a person picked.
       ...(needsSendFace(ctx) ? deskSendFace({ any: [{ truthy: `${DRAFT}.text` }, { truthy: `${DRAFT}.bot` }, { truthy: `${DRAFT}.toId` }] }, inBox ? FILES_ON : undefined) : []),
@@ -771,7 +785,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     // grow it would grow DOWN over the thread, and a box that clips (as this one does, for the row) may be squeezed to nothing. So
     // there it neither grows nor shrinks (`keep`); it is as wide as the bar anyway, as a column's children are.
     const deskFiles = desk && !!top;
-    return [...(moment ? [moment] : []), ...(ctx.client === "phone" ? [wakeLine()] : []), ...above(sendFiles), ...ask, inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) }), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
+    return [...(moment ? [moment] : []), ...(ctx.client === "phone" ? [wakeLine()] : []), ...above(sendFiles), ...ask, withHim(inputBox([...lead, filled, ...trail], { radius: 24, ...sides, grow: !deskFiles && !wait, ...(top ? { top, ...(deskFiles ? { keep: true } : {}) } : {}) })), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {}), ...addPersonCard(ctx)];
   }
   // An older build: the box it already draws, sending to the same door. Plain language is the whole way in there — the
   // marks are a faster way of saying something, never the only way, so nothing is out of reach without them.
@@ -781,7 +795,7 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     // The phone: the files inside the box, and its send sends them with no words (parts.ts sendField `files`).
     ...(top ? { files: { top, on: FILES_ON } } : {}),
   });
-  return [...(moment ? [moment] : []), ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), ...ask, plain, ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {})];
+  return [...(moment ? [moment] : []), ...above(send(ctx, { words: "$state.talk", from: "talk", ...inIt, attach: true })), ...ask, withHim(plain), ...insertCard(ctx, box, sizes.sizes ? { sizes: true } : {})];
 }
 
 // ===================================================================== the head

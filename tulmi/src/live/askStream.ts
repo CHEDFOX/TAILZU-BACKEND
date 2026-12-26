@@ -84,6 +84,9 @@ export const STEP_BY = " · ";
 /** A step line's words without the name in front of it. */
 const stepWordsOf = (line: string): string => { const i = line.indexOf(STEP_BY); return i >= 0 ? line.slice(i + STEP_BY.length) : line; };
 
+/** Thinking, after something was looked up. */
+export const TOGETHER = "Putting it together…";
+
 export function stepWords(stage: string): string | null {
   if (stage.startsWith("code:read:")) {
     const name = stage.slice("code:read:".length).split("/").filter(Boolean).pop() ?? "";
@@ -160,6 +163,8 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
   let lastBot = "";
   /** The name of the bot answering, once known: each step says it first. */
   let by = "";
+  /** Something was looked up, read or made for this ask. */
+  let worked = false;
   const stepTo = (words: string): void => {
     const line = by && words ? `${by}${STEP_BY}${stepWordsOf(words)}` : words;
     if (line && line !== lastStep) { lastStep = line; say({ step: line }); }
@@ -201,7 +206,9 @@ export function openAskStream(userId: string, id: unknown, o: AskStreamOptions =
     },
     step(stage: string) {
       if (done) return;
-      const words = stepWords(stage);
+      // Thinking once it has looked something up is thinking about what it found: said so, it is not the wait starting over.
+      const words = worked && stage === "thinking" ? TOGETHER : stepWords(stage);
+      if (/^(tool:|code:|research|visual|designing)/.test(stage)) worked = true;
       if (words) stepTo(words);
     },
     bot(slug: string, name?: string) {

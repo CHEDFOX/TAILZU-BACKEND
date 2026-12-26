@@ -354,11 +354,12 @@ export function boxSend(send: ActionRef, size = 36): Node {
  * keeps to one line, so there the box's send is laid over that arrow, centred in the row: 8 in from the row's right is the box's 6
  * and the field's own 2.
  */
-export function boxSendKey(send: ActionRef, desk = false): Node {
-  return desk
-    ? col([boxSend(send)], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center" })
-    : col([boxSend(send)], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 });
-}
+export const boxSendKey = (send: ActionRef, desk = false): Node => besideField(boxSend(send), desk);
+
+/** A key of the send's size, where the "/" box's own send stands. */
+export const besideField = (key: Node, desk = false): Node => (desk
+  ? col([key], { position: "absolute", top: 0, bottom: 0, right: 8, justifyContent: "center" })
+  : col([key], { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 }));
 
 /** The window's own send key while its box is empty: ink at 18% on the box's white (TAILZU-DESKTOP app.html .tz-mf-send). */
 const SEND_FAINT = "#d3d3d3";

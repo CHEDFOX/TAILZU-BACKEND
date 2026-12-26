@@ -398,9 +398,9 @@ describe("a photo on its own is a message", () => {
     expect((sends[0]!.body as Any).attachments).toBe("$state.sentFiles");
     // The field shows its own arrow only for words (MentionField canSend); this one never stands while there are words.
     expect(JSON.stringify(holders[0]!.visibleIf)).toContain('{"falsy":"draft.text"}');
-    // The keys: empty box, nothing on the message.
+    // The keys: empty box, nothing on the message, and no answer coming in (then the send key is the creature: tests/ask-wait.test.ts).
     const keys = nodes(box).find((n) => byLabel(n, MIC).length && isObj(n.visibleIf) && "all" in (n.visibleIf as Any))!;
-    expect(keys.visibleIf).toEqual({ all: [{ falsy: "draft.text" }, { not: FILES_ON }] });
+    expect(keys.visibleIf).toEqual({ all: [{ falsy: "draft.text" }, { not: FILES_ON }, { not: { all: [{ truthy: "asking" }, { truthy: "reply.text" }] } }] });
     expect(byLabel(keys, TALK_KEY)).toHaveLength(1);
     // Exactly one box send in the bar.
     expect(nodes(root).filter((n) => same(n.visibleIf, filesNoWords("draft.text")))).toHaveLength(1);
@@ -486,9 +486,9 @@ describe("above the box", () => {
     const box = path((n) => !!n.children?.[0] && isRow(n.children[0]!));
     expect(strip).toBeTruthy();
     expect(box).toBeTruthy();
-    // Same parent column, the strip first.
-    expect(strip!.slice(0, -1)).toEqual(box!.slice(0, -1));
-    expect(strip!.at(-1)!).toBeLessThan(box!.at(-1)!);
+    // Same column, the strip first (the box is in a holder of its own there, with the creature that looks over it).
+    expect(strip!.slice(0, -1)).toEqual(box!.slice(0, -2));
+    expect(strip!.at(-1)!).toBeLessThan(box!.at(-2)!);
   });
 });
 

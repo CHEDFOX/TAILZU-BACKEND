@@ -269,7 +269,7 @@ the catalog's "t.prepare" loop, on a 240 stage that starts 56 past the screen's 
 clip reaches over the page's 20; `MomentOpts.edge` for another padding). He keeps to the left near x 0.49, types at a laptop, a hand at
 his chin, an "aha", a book; about one loop in four (`chance` 0.25) he pops out past the left edge and is back. The first words are
 `momentEndWhen`: a hop, a wave, and off the left edge; then he sits out of sight (act `settle`) until the lane folds. The carry above
-is what a build without BotMoments still gets.
+is what a build without BotMoments still gets. Xobe's own chat has a small creature instead ([talk-door.md](talk-door.md) 5a "While you wait").
 **An answer as it is written** (shared/types/sdui.ts 3f, `src/live/askStream.ts`): with a `streamId` in the body, POST /v1/ask and
 POST /v1/botsapp/bots/chat/:slug stream the model's words (the gateway's `onText`) to the asker over the live channel, topic
 `ask:<id>`, whole words at a time (never half a Devanagari word or an emoji), numbered; nothing more once they look like a secret.

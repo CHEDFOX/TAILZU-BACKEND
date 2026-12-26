@@ -22,16 +22,17 @@
 import type { ActionRef, ActionSpec, BotAvatarRef, BotTileKind, Condition, Node } from "../../../../shared/types/sdui.js";
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
 import { STEP_BY } from "../../live/askStream.js";
+import type { CallColourName } from "./callXobe.js";
+import { REPLY, WAIT_TALL, waitBeside, waitInLine } from "./askWait.js";
 import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
 const canCarry = (ctx: BotsCtx): boolean => canBuddy(ctx) && ctx.can.has(BOT_BUDDY_CARRY);
 /** A build that writes an answer in as it comes, and can stop it. */
-const canStream = (ctx: BotsCtx): boolean => ctx.can.has(ASK_STREAM_CAPABILITY);
+export const canStream = (ctx: BotsCtx): boolean => ctx.can.has(ASK_STREAM_CAPABILITY);
 
 /** Where the moment keeps what it shows. */
 const SENT = "sent";
-const REPLY = "reply";
 const STOPPED = "stopped";
 /** The person's words, as the call sends them (the box is cleared before it goes). */
 export const SENT_WORDS = `$state.${SENT}`;
@@ -118,7 +119,7 @@ export function failed(o: { busy: string; from?: string; back?: string; files?: 
 }
 
 /** Stop the ask that is out: the server stops it (its words stay); the call then fails, and `failed` keeps them. */
-const stop = (): ActionSpec => ({
+export const stop = (): ActionSpec => ({
   kind: "sequence", actions: [
     { kind: "setState", path: STOPPED, value: true },
     { kind: "callEndpoint", method: "POST", path: "/v1/ask/stop", body: { id: `$state.${REPLY}.id` } },
@@ -138,6 +139,11 @@ export interface MomentOpts {
    * one at the corner is THAT bot, in its own look, as on its card; until then, and for a bot not in this list, the chat's own.
    */
   who?: readonly MomentBot[];
+  /**
+   * Xobe's own chat: which of his small creatures waits with them (askWait.ts). It stands beside the message, then in the line, in place of
+   * the bot at the corner and his lane; over the box and on its send key it is the box's to draw (talkDoor.ts).
+   */
+  wait?: CallColourName;
   /** The state that holds while the ask is out ("asking", "sending"). */
   busy: string;
   /** Today's line, for a build that cannot carry: "Asking Xode…". */
@@ -205,6 +211,19 @@ function workLane(ctx: BotsCtx, o: MomentOpts, height: number, size: number): No
   return carry.length ? (carry.length === 1 ? carry[0]! : col(carry)) : row([statusMark("working", { color: o.color }), meta(o.line, { size: 13 })], { gap: 8, paddingLeft: 4 });
 }
 
+/** The creature beside the message that has just gone, where one waits here. */
+const beside = (ctx: BotsCtx, o: MomentOpts): Node[] => (o.wait ? [waitBeside(ctx, o.wait, o.busy)] : []);
+
+/** What it is doing, in a few words, and Stop; before the words the creature doing it, where one waits here (the line keeps his height throughout). */
+const doingLine = (ctx: BotsCtx, o: MomentOpts): Node => row([
+  ...(o.wait ? waitInLine(ctx, o.wait, o.busy) : []),
+  when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),
+  grow(),
+  labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
+    height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center", flexShrink: 0,
+  }, stop()), "Stop"),
+], { gap: 10, minHeight: o.wait ? WAIT_TALL : 32 });
+
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
 export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
   const desk = ctx.client === "desktop";
@@ -212,21 +231,15 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
   const lh = Math.round(size * 1.4);
   const busy: Condition = { truthy: o.busy };
   const ink = (o.bubble ?? "ink") === "ink";
-  const bubble = row([box([text("", { size, lineHeight: lh, color: ink ? C.paper : C.ink, bind: SENT, lines: 4 })], {
+  const bubble = row([...beside(ctx, o), box([text("", { size, lineHeight: lh, color: ink ? C.paper : C.ink, bind: SENT, lines: 4 })], {
     backgroundColor: ink ? C.ink : C.surface, borderRadius: 20, borderBottomRightRadius: 6, paddingVertical: 10, paddingHorizontal: 15, maxWidth: "86%",
-  })], { justifyContent: "flex-end" });
+  })], { justifyContent: "flex-end", ...(o.wait ? { gap: 6 } : {}) });
   // The answer's words, where the bot was: the head of them while they come (the whole answer follows in the chat).
   const words = text("", { size, lineHeight: Math.round(size * 1.45), color: C.ink, bind: `${REPLY}.text`, lines: desk ? 14 : 9 });
-  const lane = workLane(ctx, o, desk ? 70 : 68, desk ? 46 : 44);
+  const lane = o.wait ? [] : [when(busy, workLane(ctx, o, desk ? 70 : 68, desk ? 46 : 44))];
   const stream = canStream(ctx);
   const doing = stream
-    ? [when(busy, row([
-      when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),
-      grow(),
-      labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
-        height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center", flexShrink: 0,
-      }, stop()), "Stop"),
-    ], { gap: 10, minHeight: 32 }))]
+    ? [when(busy, doingLine(ctx, o))]
     : [];
   const and = (c: Condition): Condition => (o.shown ? { all: [c, o.shown] } : c);
   const files = sentFiles(desk);
@@ -234,7 +247,7 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
     ...(o.files ? [o.shown ? when(and(files.visibleIf as Condition), files) : files] : []),
     when(and({ truthy: SENT }), bubble),
     when(and({ truthy: `${REPLY}.text` }), words),
-    when(busy, lane),
+    ...lane,
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),
   ], { gap: 10 });
@@ -253,10 +266,10 @@ export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; s
   const busy: Condition = { truthy: o.busy };
   const and = (c: Condition): Condition => ({ all: [c, o.shown] });
   // Exactly parts.ts `bubble(ctx, s, true)`: the kept turn's own bubble, so the words do not move when it comes in.
-  const bubble = row([box([text("", { size: 15, lineHeight: 21, color: C.paper, bind: SENT })], {
+  const bubble = row([...beside(ctx, o), box([text("", { size: 15, lineHeight: 21, color: C.paper, bind: SENT })], {
     maxWidth: "80%", backgroundColor: C.ink, paddingVertical: 10, paddingHorizontal: 14,
     borderTopLeftRadius: 18, borderTopRightRadius: 18, borderBottomLeftRadius: 18, borderBottomRightRadius: 6,
-  })], { justifyContent: "flex-end" });
+  })], { justifyContent: "flex-end", ...(o.wait ? { gap: 6 } : {}) });
   const mine = col([
     ...(o.files ? [threadFiles()] : []),
     when({ truthy: SENT }, bubble),
@@ -264,20 +277,14 @@ export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; s
   // The answer's words as the kept turn's paragraphs are set (parts.ts answerBlocks at 15), under the line that says who answers.
   const words = text("", { size: 15, lineHeight: Math.round(15 * 1.45), color: C.ink, bind: `${REPLY}.text` });
   const answer = col([...(o.head ? [o.head] : []), words], { gap: 10 });
-  const lane = workLane(ctx, o, 68, 44);
+  const lane = o.wait ? [] : [when(busy, workLane(ctx, o, 68, 44))];
   const doing = canStream(ctx)
-    ? [when(busy, row([
-      when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),
-      grow(),
-      labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
-        height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center", flexShrink: 0,
-      }, stop()), "Stop"),
-    ], { gap: 10, minHeight: 32 }))]
+    ? [when(busy, doingLine(ctx, o))]
     : [];
   return [
     when(and({ any: [{ truthy: SENT }, { truthy: `${SENT_FILES}.0` }] }), mine),
     when(and({ truthy: `${REPLY}.text` }), answer),
-    when(busy, lane),
+    ...lane,
     ...doing,
     when({ all: [{ truthy: STOPPED }, { falsy: o.busy }] }, meta("Stopped", { size: 12 })),
   ];
