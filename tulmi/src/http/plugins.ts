@@ -27,6 +27,9 @@ export const slowAwareMax = (n: number) => (_req: unknown, key: string): number 
   return slowedDown(key.slice(2)) ? Math.max(1, Math.floor(n / 4)) : n;
 };
 
+/** Files being taken in at the same time, at most 50 MB each. */
+const UPLOADS_AT_ONCE = 24;
+
 export async function registerPlugins(app: FastifyInstance, deps: PluginDeps): Promise<void> {
   const { cfg } = deps;
   // One file, and a handful of text fields: the most any route reads is six
@@ -34,6 +37,15 @@ export async function registerPlugins(app: FastifyInstance, deps: PluginDeps): P
   // field for as long as the connection stayed open.
   await app.register(multipart, {
     limits: { fileSize: 50 * 1024 * 1024, files: 1, fields: 20 },
+  });
+  // A file is held whole while it is read, so what is held at once has an end too: past it an upload is asked to come again.
+  let uploads = 0;
+  app.addHook("onRequest", async (req, reply) => {
+    if (!/^multipart\//i.test(String(req.headers["content-type"] ?? ""))) return;
+    if (uploads >= UPLOADS_AT_ONCE) return reply.code(503).header("retry-after", "5").send({ code: "busy", message: "Too many files are coming in at once. Try again in a moment." });
+    uploads += 1;
+    let counted = true;
+    reply.raw.once("close", () => { if (counted) { counted = false; uploads -= 1; } });
   });
   // One frame is a few KB of PCM (the largest a client sends is its pre-roll,
   // ~96 KB). The library default is 100 MB per frame, buffered whole before any

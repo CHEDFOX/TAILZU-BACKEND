@@ -293,8 +293,8 @@ export interface ContextInput {
  * Said beside the list of a fix of /safety. What the job writes and runs is read by whoever can read the repo, before the fix is live; and a change that only looks like
  * one is found out afterwards (code/safety/recheck.ts).
  */
-const BRIEF_HEAD = "The list below is the work. Put each of its places right in the code itself: a new check on the way to the place, or another way to do what is done there. A comment, a new name, "
-  + "or a check that was there before changes nothing. Names, comments, tests, messages and commands must say what is right, never what was wrong, and no run may print it.";
+const BRIEF_HEAD = "The list below is the work.\n- Put each place right in the code itself, by a new check on the way to it or another way to do what is done there.\n"
+  + "- Let names, comments, tests, messages and commands tell what is right, never what was wrong, and let no run print it.";
 
 export interface Context {
   messages: ChatMessage[];

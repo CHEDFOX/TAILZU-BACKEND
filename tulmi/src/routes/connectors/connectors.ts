@@ -42,6 +42,7 @@ import type { Level } from "../../connectors/risk.js";
 import { ConnectorsNeedAccount } from "../../connectors/store.js";
 import { startTaskSweeper } from "../../connectors/sweeper.js";
 import type { TaskView } from "../../connectors/tasks.js";
+import { whoseFirst } from "./whose.js";
 
 export interface ConnectorRoutesDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -63,14 +64,18 @@ const OPEN_APP = "tulmi://screen/assistant_apps?entry=link";
 /** What goes into the page as text: an app's name is the person's own words (an app added by link), never markup. */
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export const page = (title: string, line: string, openApp = true, openUrl = OPEN_APP) =>
+  shell(title, line, openApp ? `<a href="${esc(openUrl)}">Open X0 Bot</a>` +
+    // An older desktop app, or a browser that won't hand the link on, does nothing on a tap.
+    `<p style="margin-top:14px;font-size:14px">Nothing opened? Close this tab and go back to X0 Bot.</p>` : "");
+/** The same page with one button that goes on (whose.ts). */
+export const ask = (title: string, line: string, href: string, button: string) => shell(title, line, `<a href="${esc(href)}">${esc(button)}</a>`);
+const shell = (title: string, line: string, under: string) =>
   `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>` +
   `<style>body{font:18px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:24px;text-align:center;color:#1b1b1f;background:#faf8f5}` +
   `@media(prefers-color-scheme:dark){body{color:#f2f0ed;background:#16161a}}h1{font-size:22px;margin:0 0 8px}p{margin:0;opacity:.7}` +
   `a{display:inline-block;margin-top:22px;padding:12px 26px;border-radius:999px;background:#1b1b1f;color:#faf8f5;font-weight:600;text-decoration:none}` +
   `@media(prefers-color-scheme:dark){a{background:#f2f0ed;color:#16161a}}</style>` +
-  `<main><h1>${esc(title)}</h1><p>${esc(line)}</p>${openApp ? `<a href="${esc(openUrl)}">Open X0 Bot</a>` +
-    // An older desktop app, or a browser that won't hand the link on, does nothing on a tap.
-    `<p style="margin-top:14px;font-size:14px">Nothing opened? Close this tab and go back to X0 Bot.</p>` : ""}</main>`;
+  `<main><h1>${esc(title)}</h1><p>${esc(line)}</p>${under}</main>`;
 
 /** A task as the API sends it: its approval is the plain-words card, never the call's arguments. */
 const taskOut = (t: TaskView): AssistantTask => t as AssistantTask;
@@ -178,7 +183,7 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
   });
 
   // The vendor's redirect. A browser, no session: who this is for is in the signed state.
-  app.get<{ Querystring: { code?: string; state?: string; error?: string; iss?: string } }>("/v1/connectors/callback", RL, async (req, reply) => {
+  app.get<{ Querystring: { code?: string; state?: string; error?: string; iss?: string; ok?: unknown } }>("/v1/connectors/callback", RL, async (req, reply) => {
     reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer")
       .header("content-security-policy", PAGE_CSP).header("content-type", "text/html; charset=utf-8");
     if (!c) return reply.code(404).send(page("Not available", "Connected apps are not switched on.", false));
@@ -190,7 +195,10 @@ export function registerConnectorRoutes(app: FastifyInstance, deps: ConnectorRou
     try {
       // The signed state says whose sign-in and which app this is, and so which sign-in finishes it.
       const st = await verifyState(state);
-      const native = (await c.hub.resolve(st.userId, st.connectorId))?.kind === "native";
+      const app = await c.hub.resolve(st.userId, st.connectorId);
+      const first = app && await whoseFirst({ url: req.url, code, state, ok: req.query.ok, userId: st.userId, what: app.name });
+      if (first) return reply.send(first);
+      const native = app?.kind === "native";
       const deps = { store: c.store, redirectUrl: c.redirectUrl };
       // An MCP app's sign-in is held to the auth server it started at (RFC 9207): `iss` goes along.
       const { userId, def } = native

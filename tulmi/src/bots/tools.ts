@@ -137,10 +137,8 @@ export const MAKE_PICTURE_TOOL: ToolDef = {
 export const MAKE_MEDIA_TOOL: ToolDef = {
   name: "make_media",
   description:
-    "Start a video or a song, bring a picture to life, or change the picture, video, sound or song that is in this talk (the one they just "
-    + "sent or that was just made): crop, colour, words on it, remove or replace things, cut, speed, music, voice, and so on. It costs them "
-    + "money, so only when they asked for it. Never ask for settings first: what they did not say is chosen for them and easy to change after. "
-    + "words: what they want, in full, in their own words.",
+    "Start a video or a song, bring a picture to life, or change in any way the picture, video, sound or song in this talk. "
+    + "It costs them money: only when they asked for it, and with no question about settings first.",
   parameters: {
     type: "object", additionalProperties: false, required: ["what", "words"],
     properties: {

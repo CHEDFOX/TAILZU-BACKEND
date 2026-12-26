@@ -188,17 +188,21 @@ export function parseRobots(txt: string): Robots {
   return { denyAll: false, rules: chosen.flatMap((g) => g.rules) };
 }
 
-const patterns = new Map<string, RegExp>();
-function robotsPattern(path: string): RegExp {
-  let re = patterns.get(path);
-  if (!re) {
-    const anchored = path.endsWith("$");
-    const body = (anchored ? path.slice(0, -1) : path).split("*").map((p) => p.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
-    re = new RegExp(`^${body}${anchored ? "$" : ""}`);
-    if (patterns.size > 5_000) patterns.clear();
-    patterns.set(path, re);
+/** A rule against a path: from the start, `*` any run, a last `$` the end. Each piece is found in turn, so no rule can hold the server up. */
+function robotsMatch(path: string, at: string): boolean {
+  const anchored = path.endsWith("$");
+  const parts = (anchored ? path.slice(0, -1) : path).split("*");
+  const first = parts.shift()!;
+  if (!at.startsWith(first)) return false;
+  let from = first.length;
+  if (!parts.length) return !anchored || from === at.length;
+  const last = anchored ? parts.pop()! : "";
+  for (const p of parts) {
+    const k = at.indexOf(p, from);
+    if (k < 0) return false;
+    from = k + p.length;
   }
-  return re;
+  return !anchored || (at.length - last.length >= from && at.endsWith(last));
 }
 
 /** Whether the rules let us read this path (with its query). The longest matching rule wins; a tie goes to Allow. */
@@ -207,7 +211,7 @@ export function robotsAllows(robots: Robots, pathAndQuery: string): boolean {
   if (robots.denyAll) return false;
   let best: RobotsRule | null = null;
   for (const r of robots.rules) {
-    if (!robotsPattern(r.path).test(pathAndQuery)) continue;
+    if (!robotsMatch(r.path, pathAndQuery)) continue;
     if (!best || r.path.length > best.path.length || (r.path.length === best.path.length && r.allow)) best = r;
   }
   return best ? best.allow : true;

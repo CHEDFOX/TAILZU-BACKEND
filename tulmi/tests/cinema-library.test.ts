@@ -44,9 +44,12 @@ const YOU = "someone-else";
 
 // ------------------------------------------------------------------------------------------------------------------- bytes to hand
 
-/** The smallest real binary glTF header: magic, version 2, total length, then padding to a plausible size. */
+/** The smallest real binary glTF: magic, version 2, total length, then its scene as one JSON chunk, padded with spaces. */
 const glb = (extra = 40): Buffer => {
-  const b = Buffer.alloc(20 + extra);
+  const b = Buffer.alloc(20 + extra, " ");
+  b.writeUInt32LE(extra, 12);
+  b.writeUInt32LE(0x4e4f534a, 16);
+  b.write("{}", 20, "latin1");
   b.write("glTF", 0, "latin1");
   b.writeUInt32LE(2, 4);
   b.writeUInt32LE(b.length, 8);

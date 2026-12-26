@@ -82,6 +82,7 @@ import { MailError, mailWorker, OWNER, ownerOf, verifyWorkerCall, type MailWorke
 import { companyWeb, type CompanyWeb } from "../../mail/companyWeb.js";
 import { NO_PEOPLE, type MeetPeople } from "../../meet/people.js";
 import { getProfile } from "../../profile/store.js";
+import { INLINE } from "./inline.js";
 import { pushEngine } from "../../push/index.js";
 import type { RoomView } from "../../rooms/types.js";
 
@@ -638,8 +639,12 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         if (!involves(t, reach.addresses ?? new Set<string>())) return reply.code(404).send(NOT_FOUND);
       }
       const f = await w.file(owner, `/businesses/${id}/threads/${tid}/files/${mid}/${encodeURIComponent(blob)}`);
-      return reply.header("content-type", f.type).header("content-length", String(f.body.length))
-        .header("content-disposition", `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`).header("cache-control", "private, no-store").send(f.body);
+      // Its type is what the sender wrote: a page or a drawing of theirs, opened here, would run as ours. Pictures, sound, films and PDFs open; the rest is a download.
+      const inline = INLINE.test(f.type);
+      return reply.header("content-type", inline ? f.type : "application/octet-stream").header("content-length", String(f.body.length))
+        .header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`)
+        .header("x-content-type-options", "nosniff").header("content-security-policy", "default-src 'none'; sandbox")
+        .header("cache-control", "private, no-store").send(f.body);
     } catch (err) {
       return fail(reply, err);
     }

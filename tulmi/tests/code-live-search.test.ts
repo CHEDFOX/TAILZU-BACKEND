@@ -11,7 +11,7 @@ import {
 } from "../src/code/live/limits.js";
 import { skipReason, textOf } from "../src/code/live/rules.js";
 import {
-  byPath, compilePattern, globPaths, globToRegExp, grepFiles, inScope, listDir, patternProblem, readLines, type GrepFile,
+  byPath, compilePattern, globPaths, globMatcher, grepFiles, inScope, listDir, patternProblem, readLines, type GrepFile,
 } from "../src/code/live/search.js";
 import { blobSha, unpackTarball, type HeldWrite } from "../src/code/live/unpack.js";
 import { acmeFiles, SECRET_ENV } from "./project-repo.js";
@@ -175,7 +175,7 @@ describe("glob", () => {
   });
 
   it("refuses what is not a glob", () => {
-    for (const bad of ["", "   ", "src/{a,b", "src/[ab", "x".repeat(300)]) expect(globToRegExp(bad), bad).toBeNull();
+    for (const bad of ["", "   ", "src/{a,b", "src/[ab", "x".repeat(300)]) expect(globMatcher(bad), bad).toBeNull();
     expect(globPaths(paths, "src/{a")).toMatchObject({ ok: false });
   });
 

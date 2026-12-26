@@ -9,6 +9,7 @@
  * The page's authors write the labels and the model says what a press is for, so neither is trusted alone: the stricter of what the
  * model says it is and what the words on it say holds. This can only make a step more careful.
  */
+import { deleteSaid, moneySaid } from "../../askDecide/risk.js";
 import type { ActPage, PageThing } from "./page.js";
 import { onSite } from "./token.js";
 
@@ -22,6 +23,9 @@ export type Ruling = { go: true } | { ask: true } | { theirs: "pay" | "order" | 
 
 const PAYS = /\bpay\s*(?:now|securely|bill|rs\.?|inr|[₹$€£]|\d)|^(?:proceed\s+to\s+)?pay(?:\s+(?:with|using|via|by)\b.*)?$|\b(?:make|submit|confirm|complete|continue\s+to|proceed\s+(?:to|with))\s+(?:the\s+)?(?:pay(?:ing)?|payment)\b|\badd\s+(?:money|funds)\b|\btop[\s-]?up\b|\brecharge\s+now\b|\bdonate\b|\bstart\s+(?:my\s+)?(?:membership|subscription|free\s+trial|trial)\b|\bsubscribe\b|\bsend\s+money\b|\btransfer\b/i;
 const ORDERS = /\bplace\s+(?:my\s+|your\s+|the\s+)?order\b|\b(?:confirm|complete|submit|finali[sz]e)\s+(?:my\s+|your\s+|the\s+|and\s+)*(?:order|booking|purchase|ride|reservation|trip)\b|\bconfirm\s+(?:and|&)\s+(?:pay|book|order)\b|\bbook\s+(?:ride|and\s+pay)\b|\bplace\s+bid\b|\bswipe\s+to\b/i;
+/** The words on a paying button, in the languages written with English letters. */
+const PAYS_ELSEWHERE = /^(?:pagar|paga|pague|pagare|payer|régler|bezahlen|zahlen|betalen|bayar|öde|comprar|compra|acheter|commander|acquista|ordina|kaufen|jetzt kaufen|bestellen|jetzt bestellen|zahlungspflichtig|kopen|beli|lipa|nunua)(?!\p{L})/iu;
+const NOT_ENGLISH = /[^\x00-\x7f₹$€£¥]/;
 /** Ends or locks an account. */
 const ACCOUNT = /\b(?:delete|close|deactivate|disable)\s+(?:my\s+|your\s+|the\s+|this\s+)?account\b|\b(?:change|reset)\s+(?:my\s+|your\s+)?password\b/i;
 /** Changes something of theirs, or speaks for them. */
@@ -42,7 +46,10 @@ export function kindByWords(label: string, role: string): StepKind | "account" {
   if (!choice && ORDERS.test(w)) return "order";
   if (!choice && PAYS.test(w)) return "pay";
   if (choice || HARMLESS.test(w)) return "look";
-  return CHANGES.test(w) ? "change" : "look";
+  if (CHANGES.test(w)) return "change";
+  // A page in another language: a button (never a link, which only opens a page) that says it takes money or removes something.
+  if (role === "link" || !(NOT_ENGLISH.test(w) || PAYS_ELSEWHERE.test(w))) return "look";
+  return PAYS_ELSEWHERE.test(w) || moneySaid(w) ? "pay" : deleteSaid(w) ? "change" : "look";
 }
 
 /** A page whose next button may take money, whatever that button is called. */

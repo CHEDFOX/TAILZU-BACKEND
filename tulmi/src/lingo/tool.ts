@@ -103,8 +103,8 @@ export const LINGO_TOOL = {
 export const LINGO_LESSON_TOOL = {
   name: "lingo_lesson",
   description:
-    "Put the card that opens their lesson under your answer. Call it whenever they want to learn, start, continue, practise or be tested, "
-    + "and when a talk has run its course and the next lesson is the thing to do. Lessons are set and marked there: never write a lesson, a quiz or a word list in the chat instead.",
+    "Put the card that opens their lesson under your answer. Lessons are set and marked there, never written in the chat. "
+    + "Call it when they want to learn, go on, practise or be tested, or when the next lesson is the thing to do.",
   parameters: {
     type: "object", additionalProperties: false,
     properties: {

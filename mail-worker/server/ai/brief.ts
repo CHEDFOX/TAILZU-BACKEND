@@ -11,6 +11,7 @@
 // The worker sits on the mail server's private network, so a page is fetched only from a public address: every address the name
 // resolves to is checked when the connection is made (no window for a name to change its answer between check and use), on every
 // redirect too, ports 80 and 443 only, a few seconds and a megabyte at most.
+import { dropBlocks, HTML_MAX, insides } from "./html.ts";
 import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
@@ -40,8 +41,9 @@ export function isPublicAddress(ip: string): boolean {
     if (x === "::" || x === "::1") return false;
     const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x);
     if (mapped) return isPublicAddress(mapped[1]!);
-    if (/^(fe[89ab]|fc|fd|ff)/.test(x) || x.startsWith("2001:db8") || x.startsWith("64:ff9b")) return false;
-    return true;
+    // Only the addresses given out to the internet (2000::/3), and of those not the ones that carry an IPv4 address inside (Teredo,
+    // 6to4) or stand in a document. A mapped address in hexadecimal (::ffff:7f00:1) is none of them.
+    return /^[23][0-9a-f]{3}:/.test(x) && !/^2001:(?:0{0,4}:|db8:)|^2002:/.test(x);
   }
   return false;
 }
@@ -88,7 +90,7 @@ export const fetchPage: PageFetcher = async (start) => {
       req.end();
     });
     if (!got) return null;
-    if (got.location) { url = new URL(got.location, u).toString(); continue; }
+    if (got.location) { try { url = new URL(got.location, u).toString(); } catch { return null; } continue; }
     return { url: u.toString(), html: got.body };
   }
   return null;
@@ -127,16 +129,19 @@ export function worth(u: URL, step: number): number {
   return Math.max(0, n);
 }
 
+/** A link's percent-encoding taken off, or the link as it is when it is not well made. */
+const decoded = (s: string): string => { try { return decodeURIComponent(s); } catch { return s; } };
+
 /** The links of a page that stay on the site. */
 function siteLinks(html: string, at: URL, home: URL): URL[] {
-  return [...html.matchAll(/<a\s[^>]*href\s*=\s*["']([^"'#]+)["']/gi)]
+  return [...html.matchAll(/<a\s[^<>]*href\s*=\s*["']([^"'#]+)["']/gi)]
     .map((m) => { try { return new URL(m[1]!, at); } catch { return null; } })
     .filter((u): u is URL => !!u && /^https?:$/.test(u.protocol) && bareHost(u.host) === bareHost(home.host));
 }
 
 /** A page's words: without what every page of a site repeats (its menu, its foot, its forms), except on the home page, where the foot often holds the address and the hours. */
 function pageText(html: string, home: boolean): string {
-  const body = home ? html : html.replace(/<(nav|footer|form|svg|noscript|aside)[\s\S]*?<\/\1>/gi, " ");
+  const body = home ? html : dropBlocks(html, ["nav", "footer", "form", "svg", "noscript", "aside"], " ");
   return stripHtml(body).replace(/[ \t]+\n/g, "\n").replace(/[ \t]{2,}/g, " ").slice(0, SITE.perPage);
 }
 
@@ -150,30 +155,31 @@ export type Signals = {
   emails: string[]; phones: string[]; socials: string[];
   org?: { name?: string; description?: string; telephone?: string; email?: string; address?: string; hours?: string };
 };
-export function siteSignals(html: string): Signals {
+export function siteSignals(page: string): Signals {
+  const html = page.slice(0, HTML_MAX);
   const clean = (v: unknown, max = 300): string => stripHtml(String(v ?? "")).replace(/\s+/g, " ").trim().slice(0, max);
   const meta = (name: string): string => {
-    const tag = new RegExp(`<meta[^>]+(?:name|property)\\s*=\\s*["']${name}["'][^>]*>`, "i").exec(html)?.[0] ?? "";
+    const tag = new RegExp(`<meta[^<>]+(?:name|property)\\s*=\\s*["']${name}["'][^<>]*>`, "i").exec(html)?.[0] ?? "";
     return clean(/content\s*=\s*"([^"]*)"|content\s*=\s*'([^']*)'/i.exec(tag)?.slice(1).find(Boolean));
   };
   const uniq = (list: string[], max: number): string[] => [...new Set(list.map((x) => x.trim()).filter(Boolean))].slice(0, max);
   const out: Signals = {
-    emails: uniq([...html.matchAll(/href\s*=\s*["']mailto:([^"'?]+)/gi)].map((m) => decodeURIComponent(m[1]!).toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e)), 6),
-    phones: uniq([...html.matchAll(/href\s*=\s*["']tel:([^"']+)/gi)].map((m) => decodeURIComponent(m[1]!).replace(/[^+\d() -]/g, "")), 6),
+    emails: uniq([...html.matchAll(/href\s*=\s*["']mailto:([^"'?]+)/gi)].map((m) => decoded(m[1]!).toLowerCase()).filter((e) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e)), 6),
+    phones: uniq([...html.matchAll(/href\s*=\s*["']tel:([^"']+)/gi)].map((m) => decoded(m[1]!).replace(/[^+\d() -]/g, "")), 6),
     socials: uniq([...html.matchAll(/href\s*=\s*["'](https?:\/\/(?:www\.)?(?:instagram|facebook|linkedin|x|twitter|youtube|tiktok|wa)\.(?:com|me)\/[^"'\s]+)/gi)].map((m) => m[1]!.replace(/[?#].*$/, "")), 8),
   };
-  const title = clean(/<title[^>]*>([\s\S]*?)<\/title>/i.exec(html)?.[1], 200);
+  const title = clean([...insides(html.slice(0, 100_000), /<title[^<>]*>/gi, "title")][0], 200);
   if (title) out.title = title;
   const description = meta("description") || meta("og:description");
   if (description) out.description = description;
   const siteName = meta("og:site_name");
   if (siteName) out.siteName = siteName;
-  const language = /<html[^>]*\slang\s*=\s*["']([a-zA-Z-]{2,10})["']/i.exec(html)?.[1];
+  const language = /<html[^<>]*\slang\s*=\s*["']([a-zA-Z-]{2,10})["']/i.exec(html)?.[1];
   if (language) out.language = language;
   // What it declares as an organisation: the first one that names itself.
-  for (const m of html.matchAll(/<script[^>]+type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+  for (const json of insides(html, /<script[^<>]+type\s*=\s*["']application\/ld\+json["'][^<>]*>/gi, "script")) {
     let data: unknown;
-    try { data = JSON.parse(m[1]!); } catch { continue; }
+    try { data = JSON.parse(json); } catch { continue; }
     const nodes = (Array.isArray(data) ? data : [data]).flatMap((d) => (d && typeof d === "object" && Array.isArray((d as { "@graph"?: unknown })["@graph"]) ? (d as { "@graph": unknown[] })["@graph"] : [d]));
     const org = nodes.find((n): n is Record<string, unknown> => !!n && typeof n === "object"
       && /Organization|LocalBusiness|Store|Restaurant|Corporation|ProfessionalService/i.test(String([(n as Record<string, unknown>)["@type"]].flat().join(" ")))

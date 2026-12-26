@@ -175,6 +175,7 @@ import type { Guard } from "../../guard/index.js";
 import { IdempotencyConflict } from "../../guard/idempotency.js";
 import { Overloaded } from "../../guard/limiter.js";
 import { PAGE_CSP, page } from "../connectors/connectors.js";
+import { whoseFirst } from "../connectors/whose.js";
 import { guarded } from "../../http/guarded.js";
 import { threadStore } from "../../code/chat/threads.js";
 
@@ -329,7 +330,7 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
   });
 
   // GitHub's redirect after the install. A browser, no session: the signed state says whose it is.
-  app.get<{ Querystring: { code?: unknown; installation_id?: unknown; setup_action?: unknown; state?: unknown; error?: unknown } }>(
+  app.get<{ Querystring: { code?: unknown; installation_id?: unknown; setup_action?: unknown; state?: unknown; error?: unknown; ok?: unknown } }>(
     "/v1/code/github/callback", RL, async (req, reply) => {
       reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer")
         .header("content-security-policy", PAGE_CSP).header("content-type", "text/html; charset=utf-8");
@@ -345,6 +346,10 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
       }
       // "Make a repo" from X0 Bot comes back here too: its signed state names the repo.
       const made = state ? await verifyState(state).catch(() => null) : null;
+      if (made && code && state) {
+        const first = await whoseFirst({ url: req.url, code, state, ok: q.ok, userId: made.userId, what: "GitHub" });
+        if (first) return reply.send(first);
+      }
       if (made && isNewRepoState(made.connectorId)) {
         if (!code) return reply.code(400).send(again("Nothing was made", "Go back to X0 Bot and try again."));
         try {
@@ -429,7 +434,7 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
   });
 
   // GitHub's redirect after the sign-in. A browser, no session: the signed state says whose it is.
-  app.get<{ Querystring: { code?: unknown; state?: unknown; error?: unknown } }>("/v1/code/github/signin/callback", RL, async (req, reply) => {
+  app.get<{ Querystring: { code?: unknown; state?: unknown; error?: unknown; ok?: unknown } }>("/v1/code/github/signin/callback", RL, async (req, reply) => {
     reply.header("cache-control", "no-store").header("referrer-policy", "no-referrer")
       .header("content-security-policy", PAGE_CSP).header("content-type", "text/html; charset=utf-8");
     if (!k) return reply.code(404).send(page("Not available", "Xode is not switched on.", false));
@@ -443,6 +448,10 @@ export function registerCodeRoutes(app: FastifyInstance, deps: CodeRoutesDeps): 
       return reply.code(400).send(again("That link didn't work", "Go back to X0 Bot and start connecting again."));
     }
     try {
+      // A state that isn't valid is refused by complete() below, in its own words.
+      const st = await verifyState(state).catch(() => null);
+      const first = st && await whoseFirst({ url: req.url, code, state, ok: q.ok, userId: st.userId, what: "GitHub" });
+      if (first) return reply.send(first);
       const signed = await k.oauth.complete(code, state);
       if (await pickUp(signed.userId)) return reply.send(page("GitHub connected", "You signed in, and Xode is picking up what you asked for. You can go back to X0 Bot.", true, OPEN_APP));
       return reply.send(page("GitHub connected", "You signed in. Add the repos you want X0 Bot to work in, and only those are touched. You can go back to X0 Bot.", true, OPEN_APP));

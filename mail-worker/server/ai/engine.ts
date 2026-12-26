@@ -17,6 +17,7 @@
 // From Xooteq Mail's dashboard (dashboard/server/ai/engine.ts). Changed here: our AI writes (model.ts), within each business's daily
 // allowance; mail from the business's own domain is skipped, not mail from every domain on the server (two businesses here may write
 // to each other).
+import { dropBlocks, HTML_MAX } from "./html.ts";
 import { randomUUID } from "node:crypto";
 import { config } from "../config.ts";
 import { db, now } from "../db.ts";
@@ -52,10 +53,9 @@ const EMAIL_PROPS = [
 const fmt = (a?: Addr[] | null) => (a ?? []).map((x) => (x.name ? `${x.name} <${x.email}>` : x.email)).join(", ");
 
 export function stripHtml(html: string): string {
-  return html
-    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, "")
+  return dropBlocks(html.slice(0, HTML_MAX), ["script", "style", "head"])
     .replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|tr|h\d)>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^<>]+>/g, "")
     .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -218,7 +218,7 @@ function signed(reply: string, company: Company, signature: string): string {
 }
 
 /** The reply as a JMAP draft in the thread; returns its id. */
-export async function saveDraft(box: Mailbox, company: Company, address: CompanyAddress, e: JEmail, text: string, keywords: Record<string, boolean>): Promise<string> {
+export async function saveDraft(box: Mailbox, company: Company, address: CompanyAddress, e: JEmail, text: string, keywords: Record<string, boolean>, byItself = false): Promise<string> {
   const boxes = (await box.call("Mailbox/get", { properties: ["role"] })).list as { id: string; role: string | null }[];
   const drafts = boxes.find((b) => b.role === "drafts")?.id;
   if (!drafts) throw new Error("the mailbox has no Drafts folder");
@@ -231,6 +231,8 @@ export async function saveDraft(box: Mailbox, company: Company, address: Company
     to,
     subject,
     messageId: newMessageId(company),
+    // Another machine that reads this knows no person sent it, and two of them do not go on answering each other.
+    ...(byItself ? { "header:Auto-Submitted:asText": "auto-replied" } : {}),
     ...(e.messageId?.length ? { inReplyTo: e.messageId, references: [...(e.references ?? []), ...e.messageId] } : {}),
     bodyValues: { t: { value: text }, h: { value: textToHtml(text) } },
     textBody: [{ partId: "t", type: "text/plain" }],
@@ -298,12 +300,15 @@ async function handle(job: Job): Promise<void> {
 
     let mode: "draft" | "send" = address.aiMode === "send" ? "send" : "draft";
     let why = answer.reason;
+    // An answer goes where Reply-To says. When that is not who wrote, somebody could be using the business to write to a stranger.
+    const answerTo = (e.replyTo ?? []).map((a) => a.email?.toLowerCase()).filter(Boolean);
+    if (mode === "send" && answerTo.some((a) => a !== sender)) { mode = "draft"; why = "the answer would go to another address than the sender's"; }
     if (mode === "send" && answer.decision === "escalate") { mode = "draft"; why = `needs a person: ${answer.reason}`; }
     if (mode === "send" && !mayAnswer(company, sender)) { mode = "draft"; why = "not one of the senders chosen to answer automatically"; }
     if (mode === "send" && sentToday >= profile.maxAutoPerSenderPerDay) { mode = "draft"; why = `already answered this sender ${sentToday} times today`; }
 
     const later = mode === "send" && profile.sendDelayMinutes > 0;
-    const draftId = await saveDraft(box, company, address, e, text, later ? { $ai: true, $ai_scheduled: true } : { $ai: true });
+    const draftId = await saveDraft(box, company, address, e, text, later ? { $ai: true, $ai_scheduled: true } : { $ai: true }, mode === "send");
     // The marks a mail app shows on a message: one that could not be put there is no reason to lose the reply.
     const mark = (keywords: Record<string, boolean>) => box.call("Email/set", { update: { [e.id]: keywords } }).catch(() => undefined);
     if (later) {
@@ -426,7 +431,13 @@ export async function sendDue(): Promise<number> {
 
 export function startScheduler(everyMs = 15_000): () => void {
   // A send cut short by a restart is tried again.
-  db.prepare("UPDATE ai_runs SET status = 'scheduled' WHERE status = 'sending'").run();
+  db.prepare("UPDATE ai_runs SET status = 'scheduled', send_at = COALESCE(send_at, ?) WHERE status = 'sending' AND draft_id IS NOT NULL").run(now());
+  // A message that was being read when the worker stopped is read again: its webhook does not come twice.
+  const cut = db.prepare("SELECT id, address, message_id FROM ai_runs WHERE status = 'working' AND created_at > ?").all(now() - 86_400_000) as { id: number; address: string | null; message_id: string | null }[];
+  for (const r of cut) {
+    db.prepare("DELETE FROM ai_runs WHERE id = ?").run(r.id);
+    if (r.address && r.message_id) enqueue({ rcpt: r.address, messageId: r.message_id });
+  }
   const t = setInterval(() => { sendDue().catch(() => {}); }, everyMs);
   sendDue().catch(() => {});
   // What was answered or thrown away in a mail app, which tells nobody.

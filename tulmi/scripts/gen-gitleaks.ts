@@ -357,6 +357,16 @@ interface OutRule { id: string; kind: string; re?: [string, string]; pre?: true;
  */
 export const LAZY_PREFIX = "[\\w.-]{0,50}?";
 
+/**
+ * The two rules for a key in a curl command read "anything" up to six lines on, twice over, before the option they look for: on a long file with
+ * many "curl" in it that is hours of work. What lies between is held to this many characters a line, far more than any command has.
+ */
+const CURL_GAP = 300;
+const curlHeld = (source: string): string => {
+  const at = source.indexOf("[ \\t\\n\\r](?:-");
+  return at < 0 ? source : source.slice(0, at).replace(/\[\^\\n\]\*/g, `[^\\n]{0,${CURL_GAP}}`) + source.slice(at);
+};
+
 const rx = (s: unknown): [string, string] => { const r = goToJs(String(s)); return [r.source, r.flags]; };
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
 
@@ -377,6 +387,7 @@ export function build(toml: Toml): { global: OutAllow; rules: OutRule[] } {
     const o: OutRule = { id, kind: kindOf(id), kw: [...new Set(strs(r.keywords).map((k) => k.toLowerCase()))] };
     if (r.regex !== undefined) {
       o.re = rx(r.regex);
+      if (id.startsWith("curl-auth-")) o.re[0] = curlHeld(o.re[0]);
       if (o.re[0].startsWith(LAZY_PREFIX) && o.re[0].length > LAZY_PREFIX.length) {
         o.re = [o.re[0].slice(LAZY_PREFIX.length), o.re[1]];
         o.pre = true;

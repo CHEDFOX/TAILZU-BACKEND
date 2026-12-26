@@ -179,7 +179,9 @@ export async function startGuard(o: GuardOptions = {}): Promise<Guard> {
     up.on("response", (pres) => {
       const out: http.OutgoingHttpHeaders = {};
       for (const [k, v] of Object.entries(pres.headers)) if (!HOP_BY_HOP.has(k) && v !== undefined) out[k] = v;
-      res.writeHead(pres.statusCode ?? 502, pres.statusMessage, out);
+      // A status or a reason no server should send would throw here, and the page would wait for ever.
+      const code = pres.statusCode ?? 502;
+      try { res.writeHead(code >= 200 && code <= 599 ? code : 502, out); } catch { res.writeHead(502, { "Content-Length": "0", Connection: "close" }); res.end(); pres.resume(); return; }
       pres.pipe(res);
     });
     up.on("error", () => {

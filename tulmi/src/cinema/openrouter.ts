@@ -230,6 +230,7 @@ export async function videoStatus(job: string): Promise<VideoState> {
 export async function fetchVideo(url: string): Promise<Buffer> {
   const own = url.startsWith(`${BASE}/`) || url.startsWith("/api/v1/");
   const full = url.startsWith("/") ? `https://openrouter.ai${url}` : url;
+  if (!full.startsWith("https://")) throw new MediaError("upstream", "The clip could not be fetched.");
   const res = await fetch(full, { headers: own ? headers(false) : {}, signal: AbortSignal.timeout(180_000) });
   if (!res.ok) throw new MediaError("upstream", `The clip could not be fetched (${res.status}).`);
   const size = Number(res.headers.get("content-length") ?? 0);

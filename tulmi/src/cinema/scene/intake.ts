@@ -78,6 +78,15 @@ export function checkModelFile(name: string, bytes: Buffer): { ext: ModelExt } {
     case "glb": {
       if (!starts(bytes, "glTF") || bytes.length < 20 || bytes.readUInt32LE(4) !== 2) wrong();
       if (bytes.readUInt32LE(8) > bytes.length) throw new IntakeError("That .glb is cut short: the file is smaller than it says it is. Send it again.");
+      // Its first chunk is the scene as JSON, and an address in it is opened by the program that reads it, on this server.
+      const size = bytes.readUInt32LE(12);
+      if (bytes.readUInt32LE(16) !== 0x4e4f534a || 20 + size > bytes.length) wrong();
+      let g: { buffers?: { uri?: unknown }[]; images?: { uri?: unknown }[] } | null;
+      try { g = JSON.parse(bytes.subarray(20, 20 + size).toString("utf8")) as typeof g; } catch { return wrong(); }
+      const named = (list: unknown): { uri?: unknown }[] => (Array.isArray(list) ? list as { uri?: unknown }[] : []);
+      if ([...named(g?.buffers), ...named(g?.images)].some((x) => x?.uri !== undefined && !(typeof x.uri === "string" && x.uri.startsWith("data:")))) {
+        throw new IntakeError("That .glb points at other files, and I only get the one. Export it with everything embedded.");
+      }
       break;
     }
     case "gltf": {

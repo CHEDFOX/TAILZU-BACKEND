@@ -20,8 +20,8 @@ const PATTERNS = [
   [/\bxox[abeoprs]-[A-Za-z0-9-]{10,}/g, "[hidden]"],
   [/\bx(?:dt|dk|sv)_[A-Za-z0-9._~+/=-]{8,}/g, "[hidden]"],
   [/\b[sr]k[-_](?:live|test|proj|ant)[-_][A-Za-z0-9_-]{12,}/g, "[hidden]"],
-  [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[hidden]"],
-  [/\b([a-z][a-z0-9+.-]*:\/\/[^:/@\s]*):[^/@\s]+@/gi, "$1:[hidden]@"],
+  [/(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g, "[hidden]"],
+  [/\b([a-z][a-z0-9+.-]{0,30}:\/\/[^:/@\s]{0,200}):[^/@\s]{1,500}@/gi, "$1:[hidden]@"],
   [/(authorization\s*[:=]\s*["']?(?:bearer|basic|token)\s+)[^\s"']+/gi, "$1[hidden]"],
   [/((?:api[_-]?key|apikey|secret(?:[_-]?(?:key|access[_-]?key))?|client[_-]?secret|auth[_-]?token|access[_-]?token|refresh[_-]?token|private[_-]?key|password|passwd|passphrase|token)["']?\s*[:=]\s*["']?)[^\s"',;]{6,}/gi, "$1[hidden]"],
 ];
@@ -80,7 +80,7 @@ function collector({ onText = null, head = HEAD, tail = TAIL } = {}) {
         from = at + 1;
       }
       pending = pending.slice(from);
-      if (pending.length > 64 * 1024) { const wasKey = inKey; const s = line(pending); if (!wasKey) out += s + "\n"; pending = ""; }
+      if (pending.length > 8 * 1024) { const wasKey = inKey; const s = line(pending); if (!wasKey) out += s + "\n"; pending = ""; }
       if (out) keep(out);
     },
     end() {

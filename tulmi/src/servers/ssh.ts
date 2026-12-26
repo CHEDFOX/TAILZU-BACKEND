@@ -98,7 +98,7 @@ export function sshRun(t: SshTarget, built: Built, o: { raw?: boolean; onText?: 
       let stopped = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
       let settled = false;
-      const settle = (r: RunEnd) => { if (settled) return; settled = true; clearTimeout(timer); client.end(); resolve(r); };
+      const settle = (r: RunEnd) => { if (settled) return; settled = true; clearTimeout(timer); client.end(); setTimeout(() => client.destroy(), 2000).unref(); resolve(r); };
       stopIt = () => { stopped = true; if (!handed) settle({ kind: "refused", message: "It was stopped before it began." }); };
 
       client.on("ready", () => {
@@ -115,6 +115,7 @@ export function sshRun(t: SshTarget, built: Built, o: { raw?: boolean; onText?: 
           stream.stderr.setEncoding("utf8").on("data", take);
           const finish = (code: number, timedOut = false) => { out?.end(); settle({ kind: "done", code, ms: Date.now() - began, timedOut, stopped, text: out ? out.text() : bytes }); };
           let code: number | null = null;
+          stream.on("error", () => { /* "close" comes after it and says how it ended */ });
           stream.on("exit", (c: number | null) => { code = c ?? 143; setTimeout(() => finish(code!, !stopped && code === 124), 1500).unref(); });
           stream.on("close", () => { if (code === null) settle({ kind: "lost" }); else finish(code, !stopped && code === 124); });
           stopIt = () => { stopped = true; try { stream.signal("TERM"); } catch { /* gone */ } setTimeout(() => settle({ kind: "lost" }), 8000).unref(); };

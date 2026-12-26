@@ -186,18 +186,27 @@ const PATTERN_OK = /^[A-Za-z0-9._\-/*?]{1,200}$/;
 export function branchMatches(pattern: string | undefined, branch: string | undefined): boolean {
   if (pattern === undefined || pattern === "") return true;
   if (branch === undefined) return false;
-  let re = "";
+  // Walked once over the name, every place in the pattern it could be at together: a regular expression made of many stars takes
+  // minutes on a name that almost fits, and both are somebody's to write.
+  const parts: string[] = [];
   for (let i = 0; i < pattern.length; i += 1) {
-    const c = pattern[i]!;
-    if (c === "*") {
-      if (pattern[i + 1] === "*") { re += ".*"; i += 1; } else re += "[^/]*";
-    } else if (c === "?") {
-      re += "[^/]";
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
+    if (pattern[i] === "*" && pattern[i + 1] === "*") { parts.push("**"); i += 1; } else parts.push(pattern[i]!);
   }
-  return new RegExp(`^${re}$`).test(branch);
+  const star = (p: string | undefined): boolean => p === "*" || p === "**";
+  const past = (at: Set<number>): Set<number> => { for (const i of at) if (star(parts[i])) at.add(i + 1); return at; };
+  let at = past(new Set([0]));
+  for (const c of branch) {
+    const next = new Set<number>();
+    for (const i of at) {
+      const p = parts[i];
+      if (p === undefined) continue;
+      if (p === "**" || (p === "*" && c !== "/")) next.add(i);
+      else if (p === "?" ? c !== "/" : p === c) next.add(i + 1);
+    }
+    at = past(next);
+    if (!at.size) return false;
+  }
+  return at.has(parts.length);
 }
 
 /**

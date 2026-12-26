@@ -29,9 +29,19 @@ export class CutError extends Error {
   }
 }
 
+/** ffmpeg takes `-protocol_whitelist` for the next input only, so every input after the first is given it too. */
+const held = (args: string[]): string[] => {
+  let first = true;
+  return args.flatMap((a) => {
+    if (a !== "-i") return [a];
+    if (first) { first = false; if (args.includes("-protocol_whitelist")) return [a]; }
+    return ["-protocol_whitelist", "file", a];
+  });
+};
+
 export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(cmd, cmd === "ffmpeg" ? held(args) : args, { stdio: ["ignore", "pipe", "pipe"] });
     const out: Buffer[] = [];
     let err = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);

@@ -104,6 +104,7 @@ fi
 
 step "6. The Worker's secrets"
 TMP=$(mktemp); chmod 600 "$TMP"
+trap 'rm -f "$TMP"' EXIT
 ENV_FILE_ABS="$(cd .. && pwd)/$ENV_FILE" node -e '
 const fs = require("fs");
 const env = {};

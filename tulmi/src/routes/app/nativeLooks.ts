@@ -18,7 +18,7 @@
  * before anyone is allowed to see it.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, statSync } from "node:fs";
 import { join } from "node:path";
 import { requireAdmin } from "../../control/index.js";
 import {
@@ -93,11 +93,12 @@ export function registerNativeLooksRoutes(app: FastifyInstance, deps: { rateLimi
     if (!pattern.test(name)) return reply.code(400).send({ code: "bad_request", message: "A file is named by its content hash." });
     const dir = nativeFilesDir(kind);
     const file = dir ? join(dir, name) : "";
-    if (!file || !existsSync(file)) return reply.code(404).send({ code: "not_found", message: "No such file." });
+    const size = file ? statSync(file, { throwIfNoEntry: false })?.size : undefined;
+    if (size === undefined) return reply.code(404).send({ code: "not_found", message: "No such file." });
     reply
       .header("cache-control", "public, max-age=31536000, immutable")
       .header("content-type", type)
-      .header("content-length", String(statSync(file).size))
+      .header("content-length", String(size))
       .header("x-content-type-options", "nosniff");
     return reply.send(createReadStream(file));
   };

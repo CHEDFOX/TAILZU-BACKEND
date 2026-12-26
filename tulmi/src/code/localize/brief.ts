@@ -37,17 +37,20 @@ export const LOCALIZE_TOOL: ToolDef = {
 export function localizeBrief(task: string): string {
   if (!isLocalizing(task)) return "";
   return [
-    "This job puts the software into other languages, so that a person there would take it for made there: their words, their formats, and components that fit them. How:",
-    "- Start with localize survey. It reads the whole project: its texts, what each stands on, and the components that will not grow. Do not go looking for them file by file.",
-    "- Texts still written in the code: move those the task covers into the source language's catalog first, with the library the project already uses (or the usual one for its framework where there is none), keys named as its others are. "
-      + "A sentence stays one string with placeholders, never pieces joined in code; a count uses the library's plurals; dates, numbers, money, units, lists and sorting go through its formatters with the reader's locale, never a format written out. Leave logs, ids, test names and what only developers read.",
-    `- The components survey names, and any you meet: ${ROOM} Right to left too, where a language is: icons that point (back, next) turn round, a phone number or code does not.`,
-    "- Then localize translate, once, with every language and what the person said about tone. It studies the product, looks up how its kind is worded in each region, and keeps what it settled in .xode/localization.json. "
-      + "Never write or edit a translation yourself, and do not read the translated files back: they are checked. "
-      + "It does only what is missing, so call it again after you add or change source strings.",
-    "- Do the whole of it in this job, however big: never leave a part for later or ask to go on. As work piles up it is checked and committed to this job's branch for you, and you carry on with what is left. "
-      + "In a big project move the texts out folder by folder, several files in a turn, and see survey for what remains.",
-    "- Do what it says is still yours (the list of languages, right to left), then run the project's checks. After that the app is run with every language in it and measured: what does not fit comes back to you to mend.",
-    "- Name in your summary what in the product itself is made for one place and is the owner's to decide: a payment way, an address form, a phone prefix, legal text, a picture with words in it.",
+    "This job puts the software into other languages, so that a person there would take it for made there: their words, their formats, and components that fit them.",
+    "- Start with localize survey, which reads the whole project, and take its word for where the texts are.",
+    "- Move the texts the task covers into the source language's catalog first, with the library the project uses, or the usual one for its framework.",
+    "- Name keys as the project names its others.",
+    "- Leave logs, ids, test names and what only developers read where they are.",
+    "- Keep a sentence one string with placeholders, and a count in the library's plurals.",
+    "- Send dates, numbers, money, units, lists and sorting through the library's formatters, with the reader's locale.",
+    `- The components survey names, and any you meet: ${ROOM}`,
+    "- In a language read from the right, turn round the icons that point, and leave phone numbers and codes as they are.",
+    "- Then call localize translate once, with every language and what the person said about tone, and again after you change source strings.",
+    "- Never write, edit or read back a translation yourself: they are checked.",
+    "- Do the whole of it in this job, however big, folder by folder; it is checked and committed to this job's branch as you go.",
+    "- See survey for what remains, do what it leaves to you, then run the project's checks.",
+    "- Mend what comes back when the app is run and measured in every language.",
+    "- Name in your summary what in the product is made for one place and is the owner's to decide.",
   ].join("\n");
 }

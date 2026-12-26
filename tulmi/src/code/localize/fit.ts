@@ -184,9 +184,8 @@ export function fitBrief(found: readonly Misfit[], round: number, rounds: number
   ].join("\n");
 }
 /** How a component is made to follow its words; the brief says it before the work and the finding after it. */
-export const ROOM = "Let a component take the size of its words, once, for every language: min-width and padding in place of a fixed width, min-height in place of a fixed height, a row that wraps or shares its room, "
-  + "min-width 0 on a flex child that should wrap, start and end in place of left and right. Fix the shared component, not each use of it, and keep how it looks in the source language. "
-  + "Never a smaller font, never \"…\" or hidden overflow over words a person needs, never a style for one language.";
+export const ROOM = "Let the shared component take the size of its words, once, for every language, and look as it did in the source one: "
+  + "least sizes for fixed ones, rows that wrap, start and end for left and right. Never a smaller font, cut-off words or a style for one language.";
 
 /** For the report: what was looked at, and what is left. */
 export function fitLines(f: { pages: string[]; languages: string[]; first?: number; left: readonly Misfit[]; unread: string[] }): string[] {

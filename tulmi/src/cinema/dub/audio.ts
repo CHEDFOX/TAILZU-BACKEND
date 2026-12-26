@@ -102,6 +102,9 @@ const SEPARATE_HOW = "Put all speech and dialogue in one track. Put the music in
  * type or description says speech, voice or dialogue, and every other track is the bed. `perSecond` prices it. `how` asks for a different
  * split (a song's singing and its music: cinema/edit).
  */
+/** The most one separated track may be: an hour of sound is far under it. */
+const TRACK_MAX = 200 * 1024 * 1024;
+
 export async function separate(model: string, o: { audio: Buffer; seconds: number; perSecond: number; how?: string }): Promise<Stems> {
   const res = await post("/audio/speech", {
     model,
@@ -116,7 +119,9 @@ export async function separate(model: string, o: { audio: Buffer; seconds: numbe
     if (typeof t.audio === "string" && t.audio) return Buffer.from(t.audio, "base64");
     if (typeof t.url === "string" && /^https:\/\//.test(t.url)) {
       const r = await fetch(t.url, { signal: AbortSignal.timeout(120_000) });
-      return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
+      if (!r.ok || Number(r.headers.get("content-length") ?? 0) > TRACK_MAX) return null;
+      const bytes = Buffer.from(await r.arrayBuffer());
+      return bytes.length <= TRACK_MAX ? bytes : null;
     }
     return null;
   };

@@ -342,8 +342,8 @@ export async function hush(r: Run): Promise<boolean> {
   // A merge's files come from the base branch and are not reworded by anyone here.
   if (!s.merge && (safety.hush ?? 0) < HUSH_MAX) {
     safety.hush = (safety.hush ?? 0) + 1;
-    w.testFeedback = "Before the checks: this change will be read by people who must not learn from it what was wrong. Reword the places below (comments, names, test names, messages) so "
-      + "that they say what the code does and what is right, and never what it was open to; take out a comment that is not needed. Change nothing else, then call done.\n"
+    w.testFeedback = "This change will be read by people who must not learn from it what was wrong.\n- Reword the places below to tell what the code does, never what it was open to, "
+      + "or take the comment out.\n- Change nothing else, then call done.\n"
       + `<data>\n${fence(said.slice(0, 40).map((l) => (l.line ? `${l.path}:${l.line} says "${l.word}"` : `${l.path}: its name says "${l.word}"`)).join("\n"))}\n</data>`;
     again(r, (await r.money()).spent);
     s.phase = "work";
