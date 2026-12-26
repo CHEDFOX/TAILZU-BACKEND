@@ -4,7 +4,7 @@
  *
  *   BLENDER=/path/to/blender npx tsx scripts/wall3d.ts [still|move|prune] [part/of]     e.g.  still 1/2
  *
- * It makes only what is not there yet, so it can be stopped and run again. `prune` takes away what no house bot wears any more.
+ * It makes only what is not there yet, so it can be stopped and run again. OUT: another folder to work in. `prune` takes away what no house bot wears any more.
  */
 import { existsSync } from "node:fs";
 import { mkdir, readdir, rm } from "node:fs/promises";
@@ -16,7 +16,7 @@ import { houseLooks } from "../src/wall/house/index.js";
 import { makePortrait, portraitKey, readScript } from "../src/wall/portrait.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dir = path.join(here, "..", "faces", "wall"), shared = path.join(here, "..", "..", "shared");
+const dir = process.env.OUT || path.join(here, "..", "faces", "wall"), shared = path.join(here, "..", "..", "shared");
 const [what = "still", part = "1/1"] = process.argv.slice(2);
 const [n, of] = part.split("/").map(Number) as [number, number];
 const bin = process.env.BLENDER || "blender";
