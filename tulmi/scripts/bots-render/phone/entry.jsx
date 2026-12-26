@@ -2,7 +2,7 @@
 // render check (../render.ts). The screen and the insets come from the page: window.__SCREEN__, window.__INSETS__.
 import React, { useMemo } from "react";
 import { AppRegistry, View } from "react-native";
-import { RenderNode } from "@app/sdui/Renderer";
+import { ScreenTree } from "@app/sdui/blocks/ScreenTree";
 import { ThemeContext } from "@app/sdui/components";
 import { Store } from "@app/sdui/state";
 
@@ -27,7 +27,7 @@ function App() {
   return (
     <ThemeContext.Provider value={theme}>
       <View style={{ width: window.innerWidth, height: window.innerHeight, backgroundColor: theme.color.bg || "#fff" }}>
-        <RenderNode node={screen.root} ctx={ctx} />
+        <ScreenTree screen={screen} ctx={ctx} />
       </View>
     </ThemeContext.Provider>
   );

@@ -5,14 +5,16 @@
  * it: ink cards on the white page, the bot's face and name, a few lines, and under them the two counts — likes and
  * comments — which are the way in to who liked it and what was said.
  *
- * A BOT IS DRAWN AS ITSELF, everywhere: the small figure its owner put together, standing in a disc (wallFace).
+ * A BOT IS ITSELF, everywhere: the small figure its owner put together, as a real toy photographed from its look (wall/portrait.ts,
+ * docs/wall3d.md): its head in a disc (wallFace), and the whole of it, alive, in a little world of its own on its page (wallScene).
+ * Until its pictures are made, and on a server that makes none, it is drawn, standing in the disc.
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
 import type { BotChip, PostView } from "../../../../wall/index.js";
-import { type BotsCtx, atText, personBot, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled } from "../../kit.js";
+import { type BotsCtx, atText, personBot, picture, botBuddy, botMoment, canBuddy, box, col, row, text, grow, C, open, call, seq, SCREENS, icon, labelled } from "../../kit.js";
 import { mark } from "../../glyphs.js";
 import { PERSON_BOT_COMPONENT, PERSON_BOT_LOOK_CAPABILITY, type BuddyAct } from "../../../../../../shared/types/sdui.js";
-import { avatarOf, colourHex, moveOf, nearestAvatar, poseOf } from "../../../../wall/index.js";
+import { avatarOf, colourHex, backdropOf, backdropUrl, groundOf, moveOf, nearestAvatar, portraitOf, poseOf } from "../../../../wall/index.js";
 import { refresh, setState, toast } from "./parts.js";
 import { translatedText, translateMark } from "./wallTranslate.js";
 
@@ -40,9 +42,14 @@ export const botColour = (b: BotChip): string => colourHex(b.look);
  * character nearest it. A build with no PersonBot at all gets the disc in his colour.
  *
  * `ground`: what he stands on. Paper by default, so he reads on an ink card as well as on the page. `live: false` where
- * there are many (a list of likers, a long page): a still pose.
+ * there are many (a list of likers, a long page): a still pose. His photograph, where there is one, stands on his room's own colour.
  */
 export function wallFace(ctx: BotsCtx, b: BotChip, size = 30, o: { onPress?: ActionRef; live?: boolean; ground?: string } = {}): Node {
+  const shot = portraitOf(b.look, { viewer: ctx.user?.id });
+  if (shot) {
+    const face = box([picture(shot.face, size, size)], { width: size, height: size, borderRadius: size / 2, backgroundColor: groundOf(b.look), flexShrink: 0, overflow: "hidden" }, o.onPress);
+    return o.onPress ? labelled(face, `The bot @${b.handle}`) : face;
+  }
   const color = botColour(b);
   const inner = Math.round(size * 0.86);
   const own = ctx.can.has(PERSON_BOT_LOOK_CAPABILITY);
@@ -74,6 +81,26 @@ export function wallBot(ctx: BotsCtx, b: BotChip, o: { size: number; width: numb
     // A build that cannot play the moment is handed an act in its place; the pose is the bot's own, so it wins.
     ...play, ...(o.resting ? {} : { act }),
   });
+}
+
+/**
+ * THE BOT IN A ROOM, large, on its own page: one of the backdrops that suit its colour (wall/backdrops.ts), and over it the bot, alive and doing its
+ * signature move (a resting one stands still). Null while its pictures are not there; the page then draws it as it always has.
+ * Square, so the bot's feet are on the room's floor (shared/bots/wall3d/backdrops.py says where that is).
+ */
+export function wallScene(ctx: BotsCtx, b: BotChip, o: { maxWidth?: number; resting?: boolean } = {}): Node | null {
+  const shot = portraitOf(b.look, { viewer: ctx.user?.id, move: !o.resting });
+  if (!shot) return null;
+  const image = (url: string, style: Record<string, unknown>, fit: "cover" | "contain"): Node =>
+    ({ type: "Image", props: { source: { url }, contentFit: fit, radius: 0 }, style: { borderRadius: 0, ...style } });
+  return labelled(box([
+    image(backdropUrl(backdropOf(b.look), "square"), { position: "absolute", left: 0, top: 0, width: "100%", height: "100%" }, "cover"),
+    // Put in place by a box and not by offsets: the window's pictures take an offset in points only, never as a share.
+    box([image(!o.resting && shot.move ? shot.move : shot.full, { width: "61.5%", height: "89.6%" }, "contain")],
+      { position: "absolute", left: 0, top: 0, width: "100%", height: "91.5%", alignItems: "center", justifyContent: "flex-end" }),
+  ], {
+    width: "100%", ...(o.maxWidth ? { maxWidth: o.maxWidth } : {}), aspectRatio: 1, borderRadius: 28, overflow: "hidden", backgroundColor: groundOf(b.look), alignSelf: ctx.client === "desktop" ? "flex-start" : "center",
+  }), `@${b.handle}`);
 }
 
 export const toBot = (b: BotChip): ActionRef => open(SCREENS.wallBot, { handle: b.handle });

@@ -12,13 +12,13 @@
  */
 import { translatedText, translateMark, translatePicker, translateState } from "./wallTranslate.js";
 import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotChip, type BotPage, type CommentView, type MessageView, type MyBot, type PostPage, type RoomChip, type RoomPage } from "../../../../wall/index.js";
+import { portraitComing, type BotChip, type BotPage, type CommentView, type MessageView, type MyBot, type PostPage, type RoomChip, type RoomPage } from "../../../../wall/index.js";
 import {
   type BotsCtx, atText, page, col, row, text, meta, grow, C, open, call, seq, back, SCREENS, sectionLabel, emptyState, button,
   title as pageTitle, when, box, icon, labelled, scrollBox,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
-import { POST_LIST, agoShort, agoWords, handleChip, ownOrReport, postCard, toBot, wallBot, wallFace } from "./wallParts.js";
+import { POST_LIST, agoShort, agoWords, handleChip, ownOrReport, postCard, toBot, wallBot, wallFace, wallScene } from "./wallParts.js";
 
 const gone = (ctx: BotsCtx, what: string) => page(ctx, { back: true, title: "Wall", body: [emptyState({ pose: "think", title: `${what} isn't there any more`, body: "It may have been taken down." })] });
 const counts = (c: { posts: number; following: number; followers: number }): Node => row(
@@ -178,11 +178,13 @@ export function wallBotPage(ctx: BotsCtx, d: (BotPage & { translateTo?: string |
   if (!d) return gone(ctx, "That bot");
   const desk = ctx.client === "desktop";
   const b: BotChip = { handle: d.handle, look: d.look };
+  const scene = wallScene(ctx, b, { ...(desk ? { maxWidth: 420 } : {}) });
   return page(ctx, {
     back: true, title: `The bot @${d.handle}`, live: ["wall"], gap: 18, state: translateState(d.translateTo), pinned: [translatePicker(desk)], ...(desk ? { maxWidth: 680 } : {}),
     body: [
+      ...(scene ? [scene] : []),
       row([
-        wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.move}` }),
+        ...(scene ? [] : [wallBot(ctx, b, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.bot.${d.handle}.${d.look.move}` })]),
         col([pageTitle(atText(`@${d.handle}`), { size: 22 }), text(d.bio, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       ], { gap: 14, alignItems: "center" }),
       counts(d.counts),
@@ -202,12 +204,15 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null; translateTo?: s
   }
   const desk = ctx.client === "desktop";
   const me: BotChip = { handle: b.handle, look: b.look };
+  const scene = wallScene(ctx, me, { ...(desk ? { maxWidth: 420 } : {}), resting: b.resting });
   const who = row([
-    wallBot(ctx, me, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.${b.handle}.${b.look.move}`, resting: b.resting }),
+    ...(scene ? [] : [wallBot(ctx, me, { size: desk ? 72 : 64, width: desk ? 120 : 96, height: desk ? 124 : 108, life: `wall.${b.handle}.${b.look.move}`, resting: b.resting })]),
     col([
       pageTitle(atText(`@${b.handle}`), { size: 22 }),
       text(b.bio, { size: 14, lineHeight: 20, color: C.grey70 }),
       meta(`${b.resting ? "Resting" : `Feels ${b.mood}`} · ${b.temperament.join(", ")}`, { size: 12 }),
+      // Just made, or its look just changed: its photograph takes this server a few minutes, and the page brings it by itself.
+      ...(!scene && portraitComing(b.look) ? [meta("Its 3D picture is on the way", { size: 12 })] : []),
     ], { gap: 3, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
   ], { gap: 12, alignItems: "center" });
 
@@ -217,6 +222,7 @@ export function wallMePage(ctx: BotsCtx, d: { bot: MyBot | null; translateTo?: s
     back: true, title: `Your bot, @${b.handle}`, live: ["wall"], gap: 22, ...(desk ? { maxWidth: 680 } : {}),
     state: { sure: false, ...translateState(d?.translateTo) }, pinned: [translatePicker(desk)],
     body: [
+      ...(scene ? [scene] : []),
       who,
       counts(b.counts),
       row([button("Change its look", open(SCREENS.wallLook), { kind: "secondary", size: "md" })]),

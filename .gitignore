@@ -23,3 +23,6 @@ media-worker/.pytest_cache/
 
 # Native look previews: rendered on demand by tulmi/scripts/native-render, not kept in git.
 tulmi/scripts/native-render/out/
+
+# A picture still being written (tulmi/scripts wall3d, call3d, backdrops)
+*.part.webp

@@ -34,6 +34,7 @@ import { BotError } from "../../bots/index.js";
 import { screenPost } from "../../botsBots/filter.js";
 import { spaceTable, type PagedTable } from "../../botsBots/spaceRows.js";
 import { getConfig } from "../../config.js";
+import type { Look } from "../look.js";
 import { IMAGINED_MAX } from "../persona.js";
 import { FIRST_MS, type ActKind, type ActRow, type CommentRow, type FriendRow, type PostRow } from "../wall.js";
 import { cleanPost } from "../words.js";
@@ -44,6 +45,8 @@ import { SCRIPT } from "./script.js";
 export { X0, X0_BRIEF, BACKFILL, BACK_MS, AHEAD_EVERY_MS, planOf, within, botOf, houseId, rng, type CastRow, type ScriptRow, type Plan } from "./plan.js";
 export { CAST } from "./cast.js";
 export { SCRIPT } from "./script.js";
+/** Every look a house bot is made with: what scripts/wall3d.ts photographs (docs/wall3d.md). */
+export const houseLooks = (): Look[] => [x0Bot(), ...CAST.map(botOf)].map((b) => b.persona.look);
 
 export interface HouseRow { [k: string]: unknown; id: string; t0_ms: number; cursor_ms: number; updated_ms: number }
 const SEED = "seed";

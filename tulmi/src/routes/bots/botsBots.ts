@@ -85,7 +85,8 @@ import { registerRoomRoutes } from "./room.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
 import { registerDraftRoutes } from "./botsDrafts.js";
-import { createWall, startWall } from "../../wall/index.js";
+import { createWall, startWall, WALL_TOPIC } from "../../wall/index.js";
+import { openPortraits } from "../../wall/studio.js";
 import { createHouse } from "../../wall/house/index.js";
 import { registerAdminWallRoutes } from "../admin/wall.js";
 import { live } from "../../live/bus.js";
@@ -228,7 +229,9 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerAdminWallRoutes(app, deps, house);
   if (wall) {
     const stopWall = startWall(wall, app.log, house);
-    app.addHook("onClose", async () => { stopWall(); });
+    // Each bot photographed as a real toy, from its look (docs/wall3d.md): what is there is shown, what is missing is made here, quietly.
+    const stopPortraits = openPortraits({ publish: (ids, topic) => live.publish(ids, topic), topic: WALL_TOPIC, log: app.log });
+    app.addHook("onClose", async () => { stopWall(); stopPortraits(); });
   }
   registerBotsTripRoutes(app, deps, parts); // a trip's weather, places and stays; Nudj's home (routes/bots/botsTrips.ts)
   registerCalendarRoutes(app, deps); // the person's own calendar and to-dos, and their reminders (routes/bots/botsCalendar.ts)

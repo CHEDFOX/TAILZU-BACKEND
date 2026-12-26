@@ -1070,16 +1070,16 @@ describe("the feeling in the voice", () => {
     });
   });
 
-  it("the video call's Blip acts the mood out while Xobe speaks", async () => {
+  it("Xobe acts the mood out while he speaks, on the video call", async () => {
     resetConfigForTests();
-    const { MOOD_MOMENT } = await import("../src/experience/bots/screens/bots/videoCall.js");
+    const { MOOD_LOOP } = await import("../src/experience/bots/screens/bots/videoCall.js");
     const s = await buildBotsScreen({
       screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "live", video: true, mood: "sorry" } } }));
     const json = JSON.stringify(s);
-    expect(json).toContain(`"moment":"${MOOD_MOMENT.sorry}"`);
-    expect(json).not.toContain('"moment":"l.mouthit"');
+    expect(MOOD_LOOP.sorry).toBe("sorry");
+    expect(json).toContain('"source":"c.pic.sorry"');
     expect(lintTree(s.root!)).toEqual([]);
   });
 });
@@ -1221,6 +1221,121 @@ describe("Hey Xo, anywhere in the app", () => {
     const again = await build(SCREENS.talk, TALK_EMPTY_API as Record<string, unknown>);
     expect(JSON.stringify(again.root)).not.toContain('"onAppear":"vWake"');
     setTalkLive(null);
+  });
+});
+
+describe("Xobe on the video call, a real toy in a new colour each call (docs/wall3d.md)", () => {
+  const screen = (blocks: string[] = [], view: Record<string, unknown> = { state: "none" }) => buildBotsScreen({
+    screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
+    can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true }, blocks: new Set(blocks),
+  } as never, fakeDeps({ api: { "GET /v1/botsapp/talk/live": view } }));
+  const nodesOf = (n: Any, out: Any[] = []): Any[] => { out.push(n); for (const c of n.children ?? []) nodesOf(c, out); return out; };
+  beforeEach(() => { resetConfigForTests(); });
+
+  it("draws a bot and a room at random, neither the last one again, always a room that suits it, and has another pair for a second call", async () => {
+    const { CALL_COLOUR_NAMES, CALL_COLOURS, pickCall } = await import("../src/experience/bots/callXobe.js");
+    const { suits } = await import("../src/wall/index.js");
+    for (const c of CALL_COLOUR_NAMES) expect(suits(CALL_COLOURS[c].skin).length, c).toBeGreaterThanOrEqual(5);
+    let who = "", room = "";
+    const seen = new Set<string>(), pairs = new Set<string>();
+    for (let i = 0; i < 1500; i += 1) {
+      const [now, next] = pickCall("someone");
+      expect(now.who).not.toBe(who); expect(now.room).not.toBe(room);
+      expect(next.who).not.toBe(now.who); expect(next.room).not.toBe(now.room);
+      expect(now.who).not.toBe("own");
+      expect(suits(CALL_COLOURS[now.who as "coral"].skin)).toContain(now.room);
+      seen.add(now.who); pairs.add(`${now.who} ${now.room}`); who = now.who; room = now.room;
+    }
+    expect(seen.size).toBe(CALL_COLOUR_NAMES.length);
+    expect(pairs.size).toBeGreaterThan(50);
+    const s = await screen() as Any;
+    expect(s.state.c.pic.who).not.toBe(s.state.c.next.who);
+    expect(JSON.stringify(s.actions.cGo)).toContain("$state.c.next");
+  });
+
+  it("now and then it is the person's own Wall bot, once its pictures for a call are there, and never twice running", async () => {
+    const { mkdtemp, rm, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { CALL_LOOPS, OWN_CHANCE, pickCall } = await import("../src/experience/bots/callXobe.js");
+    const { forgetPortraits, portraitKey, startPortraits } = await import("../src/wall/portrait.js");
+    const { houseLooks } = await import("../src/wall/house/index.js");
+    const own = { handle: "milo", look: houseLooks()[0]! }, key = portraitKey(own.look), dir = await mkdtemp(join(tmpdir(), "call-"));
+    try {
+      forgetPortraits();
+      for (let i = 0; i < 100; i += 1) expect(pickCall("maker", own)[0].who).not.toBe("own");
+      await writeFile(join(dir, `${key}-call-rest.webp`), "x");
+      await startPortraits({ shippedDir: join(dir, "none"), madeDir: dir, studio: null, topic: "wall" });
+      let mine = 0, was = false;
+      for (let i = 0; i < 4000; i += 1) {
+        const [now] = pickCall("maker", own);
+        if (now.who === "own") {
+          expect(was).toBe(false);
+          expect(now.name).toBe("Xobe as @milo");
+          for (const w of ["rest", ...CALL_LOOPS]) expect(now[w as "rest"]).toContain(`/wall3d/${key}-call-${w}.webp`);
+          mine += 1;
+        }
+        was = now.who === "own";
+      }
+      expect(mine / 4000).toBeGreaterThan(OWN_CHANCE * 0.6);
+      expect(mine / 4000).toBeLessThan(OWN_CHANCE * 1.2);
+    } finally { forgetPortraits(); await rm(dir, { recursive: true, force: true }); }
+  });
+
+  it("the pictures are the page's state, so who is seen, and where, stays when the page reloads in the middle of a call; one bot at a time over the room", async () => {
+    const { CALL_LOOPS } = await import("../src/experience/bots/callXobe.js");
+    const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+    const { kernel } = await import("../src/experience/sdui2/kernel.js");
+    const exprValue = (src: string, state: unknown): unknown => (kernel().compileExpr(src) as unknown as { run(scope: unknown): unknown }).run({ state });
+    for (const blocks of [[], ["expr", "local"]]) {
+      const s = await screen(blocks, { state: "live", video: true, mood: "laugh" }) as Any;
+      const pic = s.state.c.pic;
+      for (const w of ["rest", ...CALL_LOOPS]) expect(pic[w]).toMatch(new RegExp(`^https?://.+/faces/call/${pic.who}-${w}\\.webp`));
+      expect(pic.back).toContain(`/faces/backdrops/${pic.room}-tall.webp`);
+      const big = nodesOf(s.root).filter((n) => n.type === "Image" && n.style?.position === "absolute");
+      expect(big[0]!.bind.source).toBe("c.pic.back");
+      expect(big[0]!.visibleIf).toBeUndefined();
+      for (const [phase, w] of [["off", "hello"], ["connecting", "hello"], ["listening", "listen"], ["thinking", "think"], ["speaking", "laugh"], ["ended", "rest"]] as const) {
+        const seen = big.slice(1).filter((n) => !n.visibleIf || n.visibleIf.eq?.[1] === phase || n.visibleIf.in?.[1].includes(phase));
+        expect(seen, phase).toHaveLength(1);
+        const src = seen[0]!.bind.source;
+        expect(typeof src === "string" ? src : exprValue(src.$, { c: { phase, pic: Object.fromEntries([...CALL_LOOPS, "rest"].map((x) => [x, `c.pic.${x}`])) } }), phase).toBe(`c.pic.${w}`);
+      }
+      if (blocks.length) { expect(big).toHaveLength(2); expect(lintScreen(s).errors).toEqual([]); } else expect(lintTree(s.root)).toEqual([]);
+    }
+  });
+
+  it("captions: the person's words and Xobe's, on to begin with, a key that puts them away, and the choice kept on the phone where it can be", async () => {
+    const { lintScreen } = await import("../src/experience/sdui2/lint.js");
+    const all = ["expr", "defs", "rules", "device", "local", "paint", "motion", "gesture", "list", "input", "media", "data", "shell", "call"];
+    for (const blocks of [[], all]) {
+      const kept = blocks.length > 0;
+      const s = await screen(blocks, { state: "live", video: true }) as Any;
+      const nodes = nodesOf(s.root);
+      for (const path of ["c.heard", "c.said"]) expect(nodes.filter((n) => JSON.stringify(n.bind ?? {}).includes(`"${path}"`)), path).toHaveLength(1);
+      expect(s.state.c.ccOff).toBe(false);
+      const off = nodes.find((n) => n.props?.accessibilityLabel === "Turn captions off")!, on = nodes.find((n) => n.props?.accessibilityLabel === "Turn captions on")!;
+      expect(off.visibleIf).toEqual(kept ? { expr: "!local.videoCall.captionsOff" } : { falsy: "c.ccOff" });
+      expect(on.visibleIf).toEqual(kept ? { expr: "local.videoCall.captionsOff" } : { truthy: "c.ccOff" });
+      expect(s.actions[off.on.onPress]).toEqual(kept ? { kind: "local.set", path: "videoCall.captionsOff", value: true } : { kind: "setState", path: "c.ccOff", value: true });
+      expect(s.actions[on.on.onPress]).toEqual(kept ? { kind: "local.remove", path: "videoCall.captionsOff" } : { kind: "setState", path: "c.ccOff", value: false });
+      if (kept) { expect(s.needs).toContain("local"); expect(lintScreen(s).errors).toEqual([]); } else expect(lintTree(s.root)).toEqual([]);
+    }
+  });
+
+  it("Show takes the picture with the camera already on the page: opening the phone's own would put the app behind it and end the call", async () => {
+    const all = ["expr", "defs", "rules", "device", "local", "paint", "motion", "gesture", "list", "input", "media", "data", "shell", "call"];
+    const s = await screen(all, { state: "live", video: true }) as Any;
+    const nodes = nodesOf(s.root);
+    const cam = nodes.find((n) => n.type === "Camera")!;
+    expect(cam.bind.capture).toBe("c.snap");
+    expect(cam.props.permissionInto).toBe("c.perm");
+    // A picture asked for is shown to Xobe; one the camera takes by itself is only kept.
+    expect(cam.on.onComplete).toMatchObject({ if: { truthy: "c.snap" }, then: { path: "/v1/botsapp/talk/video/frame" }, else: { path: "/v1/botsapp/talk/video/frame?auto=1" } });
+    expect(nodes.find((n) => n.props?.accessibilityLabel === "Show Xobe with the camera")!.on.onPress).toBe("cSnap");
+    expect(s.actions.cSnap).toMatchObject({ if: { eq: ["c.perm", "granted"] }, else: "cShow" });
+    // No camera on the page: the phone's own, as before.
+    expect(nodesOf((await screen() as Any).root).find((n) => n.props?.accessibilityLabel === "Show Xobe with the camera")!.on.onPress).toBe("cShow");
   });
 });
 

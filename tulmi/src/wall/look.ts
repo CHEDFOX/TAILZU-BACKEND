@@ -11,7 +11,7 @@
  *   poseOf(look) / moveOf(look)   how it holds itself (from its move), and its signature move as a moment in the catalog
  *
  * CURATED, NOT A CONTROL PANEL (eight to fourteen choices a step, CHOICES_MAX at most). Each step is a few looks that were put together to work, not every knob the engine has: a
- * face is a head, eyes, a mouth, ears and antennae that suit each other; a body is a build and a finish; a top comes in the
+ * face is a head, one eye (every Wall bot has one), a mouth, ears and antennae that suit each other; a body is a build and a finish; a top comes in the
  * colour it looks best in. The owner swipes through them on the bot itself and sets one, and nothing is left looking wrong.
  *
  * Everything worn is a part in the catalog (tops, hats, glasses, the extras, shoes). A bot wears at most six parts (the apps'
@@ -37,7 +37,7 @@ export const LOOK_STEPS = {
   face: {
     label: "Face",
     options: {
-      classic: "One big eye", happy: "Happy", cutie: "Cutie", chill: "Chill", speedy: "Speedy", cyclops: "Cyclops",
+      classic: "Classic", happy: "Happy", cutie: "Cutie", chill: "Chill", speedy: "Speedy", cyclops: "Wide-eyed",
       owl: "Owl", robo: "Robo", grin: "Grin", shy: "Shy", star: "Star", boxy: "Boxy",
     },
   },
@@ -129,32 +129,32 @@ type Spec = Record<string, unknown>;
 const LIGHT = { at: 0.42, up: 0.9, lean: 0.32, len: 0.12, tipLen: 0.09, bend: 0.95, tip: "light", tipSize: 0.048 };
 const BALL = { at: -0.4, up: 0.9, lean: -0.14, len: 0.12, tipLen: 0.09, bend: 0, tip: "ball", tipSize: 0.04 };
 
-/** A face: a head, eyes, a mouth, ears and antennae that go together. */
+/** A face: a head, a mouth, ears and antennae that go together, round the one eye every Wall bot has. */
 const FACES: Record<string, Spec> = {
   classic: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.46, pupil: 0.5, y: 0.02 }, mouth: { style: "none" }, ears: { style: "none" }, antennae: [BALL, LIGHT] },
-  happy: { head: { shape: "round", size: 0.2 }, eyes: { style: "two", size: 0.27, gap: 0.4, pupil: 0.55 }, mouth: { style: "smile", size: 0.3 }, ears: { style: "none" }, antennae: [BALL, LIGHT] },
+  happy: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.44, pupil: 0.52, y: 0.03 }, mouth: { style: "smile", size: 0.3 }, ears: { style: "none" }, antennae: [BALL, LIGHT] },
   cutie: {
-    head: { shape: "square", size: 0.2, w: 1.08, h: 0.92, round: 0.45 }, eyes: { style: "two", size: 0.28, gap: 0.42, pupil: 0.55 }, mouth: { style: "smile", size: 0.26 },
+    head: { shape: "square", size: 0.2, w: 1.08, h: 0.92, round: 0.45 }, eyes: { style: "one", size: 0.48, pupil: 0.56, y: 0.02 }, mouth: { style: "smile", size: 0.26 },
     ears: { style: "round", size: 0.26 }, antennae: [{ at: 0, up: 0.92, lean: 0, len: 0.15, tipLen: 0.06, bend: 0, tip: "star", tipSize: 0.05 }],
   },
-  chill: { head: { shape: "round", size: 0.2 }, eyes: { style: "dots", size: 0.22, gap: 0.4 }, mouth: { style: "smile", size: 0.3 }, ears: { style: "none" }, antennae: [] },
+  chill: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.42, pupil: 0.42, y: 0.02 }, mouth: { style: "smile", size: 0.3 }, ears: { style: "none" }, antennae: [] },
   speedy: {
-    head: { shape: "oval", size: 0.19, w: 0.88, h: 1.15 }, eyes: { style: "visor", size: 0.3, gap: 0.32 }, mouth: { style: "line", size: 0.32, y: -0.66 }, ears: { style: "bolt", size: 0.32 },
+    head: { shape: "oval", size: 0.19, w: 0.88, h: 1.15 }, eyes: { style: "one", size: 0.42, pupil: 0.45, y: 0.04 }, mouth: { style: "line", size: 0.32, y: -0.66 }, ears: { style: "bolt", size: 0.32 },
     antennae: [{ at: -0.35, up: 1.05, lean: -0.2, len: 0.1, tipLen: 0.07, bend: 0, tip: "ball", tipSize: 0.035 }, { at: 0.35, up: 1.05, lean: 0.2, len: 0.1, tipLen: 0.07, bend: 0, tip: "light", tipSize: 0.04 }],
   },
   cyclops: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.52, pupil: 0.45, y: 0.04 }, mouth: { style: "o", size: 0.18 }, ears: { style: "point", size: 0.3 }, antennae: [LIGHT] },
-  owl: { head: { shape: "round", size: 0.2 }, eyes: { style: "two", size: 0.34, gap: 0.46, pupil: 0.6 }, mouth: { style: "o", size: 0.14 }, ears: { style: "point", size: 0.34 }, antennae: [] },
+  owl: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.56, pupil: 0.6, y: 0.02 }, mouth: { style: "o", size: 0.14 }, ears: { style: "point", size: 0.34 }, antennae: [] },
   robo: {
-    head: { shape: "square", size: 0.2, w: 1.1, h: 0.95, round: 0.18 }, eyes: { style: "visor", size: 0.32, gap: 0.34 }, mouth: { style: "line", size: 0.36 }, ears: { style: "bolt", size: 0.3 },
+    head: { shape: "square", size: 0.2, w: 1.1, h: 0.95, round: 0.18 }, eyes: { style: "one", size: 0.44, pupil: 0.4, y: 0.02 }, mouth: { style: "line", size: 0.36 }, ears: { style: "bolt", size: 0.3 },
     antennae: [{ at: 0, up: 1, lean: 0, len: 0.13, tipLen: 0.05, bend: 0, tip: "ball", tipSize: 0.045 }],
   },
-  grin: { head: { shape: "round", size: 0.2 }, eyes: { style: "two", size: 0.25, gap: 0.42, pupil: 0.5 }, mouth: { style: "open", size: 0.36 }, ears: { style: "round", size: 0.24 }, antennae: [BALL, LIGHT] },
-  shy: { head: { shape: "oval", size: 0.19, w: 0.92, h: 1.1 }, eyes: { style: "dots", size: 0.18, gap: 0.36, y: -0.04 }, mouth: { style: "smile", size: 0.2 }, ears: { style: "none" }, antennae: [LIGHT] },
+  grin: { head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.4, pupil: 0.52, y: 0.08 }, mouth: { style: "open", size: 0.36 }, ears: { style: "round", size: 0.24 }, antennae: [BALL, LIGHT] },
+  shy: { head: { shape: "oval", size: 0.19, w: 0.92, h: 1.1 }, eyes: { style: "one", size: 0.36, pupil: 0.6, y: 0 }, mouth: { style: "smile", size: 0.2 }, ears: { style: "none" }, antennae: [LIGHT] },
   star: {
     head: { shape: "round", size: 0.2 }, eyes: { style: "one", size: 0.44, pupil: 0.55, y: 0.04 }, mouth: { style: "smile", size: 0.26 }, ears: { style: "none" },
     antennae: [{ at: -0.3, up: 0.95, lean: -0.25, len: 0.13, tipLen: 0.07, bend: 0.3, tip: "star", tipSize: 0.05 }, { at: 0.3, up: 0.95, lean: 0.25, len: 0.13, tipLen: 0.07, bend: -0.3, tip: "star", tipSize: 0.05 }],
   },
-  boxy: { head: { shape: "square", size: 0.2, w: 1.05, h: 1, round: 0.25 }, eyes: { style: "two", size: 0.26, gap: 0.4, pupil: 0.5 }, mouth: { style: "line", size: 0.3 }, ears: { style: "none" }, antennae: [BALL, LIGHT] },
+  boxy: { head: { shape: "square", size: 0.2, w: 1.05, h: 1, round: 0.25 }, eyes: { style: "one", size: 0.42, pupil: 0.46, y: 0.04 }, mouth: { style: "line", size: 0.3 }, ears: { style: "none" }, antennae: [BALL, LIGHT] },
 };
 
 /** A body: its build and its finish. `fit` is how much bigger or smaller its clothes are than the classic build's. */
@@ -203,18 +203,18 @@ const HATS: Record<string, Group> = {
   headphones: { core: [{ part: "headphones", on: "head", paint: "ink" }] },
   crown: { core: [{ part: "crown", on: "crown", y: 0.03, paint: "#D4A93C" }] },
 };
-const SPECS: Record<string, (oneEye: boolean) => Group> = {
-  none: () => ({ core: [] }),
-  glasses: (oneEye) => ({ core: [{ part: oneEye ? "glasses" : "glasses2", on: "face", paint: "ink" }] }),
-  round: () => ({ core: [{ part: "glasses2", on: "face", paint: "#8A5A2B" }] }),
-  shades: () => ({ core: [{ part: "shades", on: "face", paint: "ink" }] }),
-  aviators: () => ({ core: [{ part: "x_aviator", on: "face", paint: "ink" }] }),
-  stars: () => ({ core: [{ part: "x_stars", on: "face", paint: "ink" }] }),
-  // Over the one eye, or over the right of two.
-  monocle: (oneEye) => ({ core: [{ part: "x_monocle", on: "face", ...(oneEye ? {} : { x: 0.07 }), paint: "ink" }] }),
-  goggles: () => ({ core: [{ part: "x_goggles", on: "face", paint: "ink" }] }),
-  threed: () => ({ core: [{ part: "x_3d", on: "face", paint: "ink" }] }),
-  hearts: () => ({ core: [{ part: "x_hearts", on: "face", paint: "ink" }] }),
+/** Glasses, all with the one lens: a Wall bot has one eye. */
+const SPECS: Record<string, Group> = {
+  none: { core: [] },
+  glasses: { core: [{ part: "glasses", on: "face", paint: "ink" }] },
+  round: { core: [{ part: "glasses", on: "face", paint: "#8A5A2B" }] },
+  shades: { core: [{ part: "x_shade1", on: "face", paint: "ink" }] },
+  aviators: { core: [{ part: "x_aviator1", on: "face", paint: "ink" }] },
+  stars: { core: [{ part: "x_star1", on: "face", paint: "ink" }] },
+  monocle: { core: [{ part: "x_monocle", on: "face", scale: 1.5, paint: "ink" }] },
+  goggles: { core: [{ part: "x_goggle1", on: "face", paint: "ink" }] },
+  threed: { core: [{ part: "x_3d1", on: "face", paint: "ink" }] },
+  hearts: { core: [{ part: "x_heart1", on: "face", paint: "ink" }] },
 };
 const EXTRAS: Record<string, (fit: number) => Group> = {
   none: () => ({ core: [] }),
@@ -248,9 +248,8 @@ export const WEAR_MAX = 6;
 export function wornOf(raw: unknown): { wear: Worn[]; left: LookStep[] } {
   const l = cleanLook(raw);
   const fit = BODIES[l.body]!.fit;
-  const oneEye = (FACES[l.face]!.eyes as { style: string }).style === "one";
   const groups: Array<[LookStep, Group]> = [
-    ["top", TOPS[l.top]!(fit)], ["hat", HATS[l.hat]!], ["specs", SPECS[l.specs]!(oneEye)], ["shoes", SHOES[l.shoes]!], ["extra", EXTRAS[l.extra]!(fit)],
+    ["top", TOPS[l.top]!(fit)], ["hat", HATS[l.hat]!], ["specs", SPECS[l.specs]!], ["shoes", SHOES[l.shoes]!], ["extra", EXTRAS[l.extra]!(fit)],
   ];
   const wear: Worn[] = [];
   const left: LookStep[] = [];
@@ -274,16 +273,14 @@ export function avatarOf(raw: unknown): Record<string, unknown> {
   return { extends: "blip", ...BODIES[l.body]!.spec, ...face, wear: wornOf(l).wear };
 }
 
-/** The catalog's character nearest this look, for a build that draws only those. Worn things say most about a bot, so they decide first. */
+/**
+ * The catalog's character nearest this look, for a build that draws only those: one with one eye, as every Wall bot has. Worn things
+ * say most about a bot, so they decide.
+ */
 export function nearestAvatar(raw: unknown): string {
   const l = cleanLook(raw);
-  if (l.hat === "headphones") return "dot";
-  if (l.extra === "bowtie" || l.extra === "tie" || l.hat === "tophat" || l.specs === "monocle") return "dapper";
   if (l.hat === "crown" || l.hat === "halo" || ["shades", "hearts", "stars", "aviators", "threed"].includes(l.specs)) return "nova";
   if (l.hat === "beanie" || l.specs === "glasses" || l.specs === "round") return "sage";
   if (l.hat === "cap" || l.hat === "redcap" || l.extra === "backpack" || l.extra === "satchel" || l.extra === "camera") return "scout";
-  if (l.face === "speedy" || l.face === "robo") return "bolt";
-  if (l.face === "cutie" || l.face === "boxy") return "pip";
-  if (l.face === "chill" || l.face === "shy") return "dot";
   return "blip";
 }

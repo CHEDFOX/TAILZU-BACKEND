@@ -1164,6 +1164,12 @@ const EnvSchema = z.object({
    */
   WALL_HOUSE: bool(false),
   /**
+   * THE WALL'S BOTS AS REAL TOYS (src/wall/portrait.ts, docs/wall3d.md): each bot is shown as a picture photographed in Blender from its
+   * look. The house's are shipped; a bot somebody makes is photographed on this machine, one at a time, at the lowest priority and on
+   * half its cores, where there is a Blender (CINEMA_BLENDER). Until its pictures are there, and with this off, it is drawn as before.
+   */
+  WALL_3D: bool(true),
+  /**
    * THE WATCH CHECK (src/cinema/watch, docs/watch-check.md): in the cinema bot, a person gives a short video and sees where a viewer's
    * attention rises and falls through it, with what to change. It needs the media worker (MEDIA_WORKER_URL and _SECRET, with an image built
    * after this change) and migration 0123; without the worker the cinema bot does not offer it.

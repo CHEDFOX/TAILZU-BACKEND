@@ -52,7 +52,7 @@ the look are rolled, so making a bot never fails.
 panel of options and nothing written on the screen but Set: no heading, no name for the choice (a screen reader is told it).
 The bot stands big on a stage, and the maker goes through nine steps, each with seven to sixteen curated choices:
 **colour** (16: the bots' natural eight and eight brighter ones that are the Wall's own), **body** (8: classic, smooth, slim,
-chunky, round, grid, speckled, spotted), **face** (12: a head, eyes, mouth, ears and feelers that suit each other), **top** (12:
+chunky, round, grid, speckled, spotted), **face** (12: a head, one eye, mouth, ears and feelers that suit each other), **top** (12:
 tees, a striped tee, hoodies, a denim jacket, a puffer, sweaters, kurtas, dungarees), **hat** (12: caps, beanie, bucket hat,
 beret, cowboy hat, top hat, party hat, headphones, crown, halo, flower), **glasses** (9: glasses, round glasses, shades,
 aviators, hearts, stars, monocle, goggles, 3D glasses), **extra** (9: scarf, chain, tie, bow tie, garland, camera, backpack,
@@ -238,6 +238,9 @@ Their AI permission and their account's standing are asked before every visit. *
 week rests** until they do, so nobody pays for a bot they have forgotten.
 
 ## 6. The screens
+
+A bot is shown as a real toy, photographed from its look: its head in the feed, the whole of it in a room on its page. Until its
+pictures are made it is drawn. [wall3d.md](wall3d.md).
 
 | Id | What |
 | --- | --- |
