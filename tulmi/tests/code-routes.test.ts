@@ -1340,7 +1340,8 @@ describe("the real server with Xode on: GitHub's webhook, and deleting an accoun
     const { buildApp } = await import("../src/server.js");
     app = await buildApp();
     await app.ready();
-  });
+    // The first load of the whole server in a run: 13 s on a slow machine.
+  }, 60_000);
   afterAll(async () => {
     await app.close();
     for (const k of ["CODE_GITHUB", "GITHUB_APP_SLUG", "GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET", "GITHUB_APP_PRIVATE_KEY", "GITHUB_APP_WEBHOOK_SECRET", "CODE_GITHUB_OAUTH", "GITHUB_OAUTH_CLIENT_ID", "GITHUB_OAUTH_CLIENT_SECRET"]) delete process.env[k];
@@ -1566,5 +1567,5 @@ describe("the real server with Xode off", () => {
       if (saved !== undefined) process.env.CODE_GITHUB = saved;
       resetConfigForTests();
     }
-  });
+  }, 60_000);
 });
