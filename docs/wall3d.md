@@ -152,8 +152,8 @@ It goes on from where it stopped when `WORK` is kept. Name colours after it to m
 ## Xobe while you wait
 
 The small creature in Xobe's chat ([talk-door.md](talk-door.md) 5a "While you wait"): the call's eight again, each with a loop for each thing it does,
-`<colour>-got.webp`, `-peek`, `-read`, `-search`, `-write` and `-say` in `tulmi/faces/wait`, 98 × 132 (`say` is the face alone, 100 square).
-`shared/bots/wall3d/waiting.py` is Xobe with a book, a glass, a pad and a tongue; `tulmi/scripts/wait3d.ts` has the poses, and moves him as the call does
+`<colour>-got.webp`, `-peek`, `-read`, `-search`, `-write`, `-say` and `-stop` (only its hand, with the stop sign) in `tulmi/faces/wait`, 98 × 132.
+`shared/bots/wall3d/waiting.py` is Xobe with a book, a glass, a pad, a stop sign and a tongue; `tulmi/scripts/wait3d.ts` has the poses, and moves him as the call does
 (`scripts/springs.ts`). Its fur has a third of the strands, each thicker: at that size it looks the same and takes half the time. After a change, put `WAIT_V` up in
 `tulmi/src/experience/bots/waitXobe.ts`, then:
 
@@ -161,4 +161,4 @@ The small creature in Xobe's chat ([talk-door.md](talk-door.md) 5a "While you wa
 cd tulmi && BLENDER=/path/to/blender WORK=/path/to/keep npx tsx scripts/wait3d.ts
 ```
 
-142 pictures a creature: about 7 minutes for a bare one, 20 for a furred one, on four cores.
+169 pictures a creature: about 7 minutes for a bare one, 20 for a furred one, on four cores.

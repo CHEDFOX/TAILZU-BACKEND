@@ -395,12 +395,15 @@ the next. It is in one place at a time, and the place is what is really happenin
 | beside the message just sent | no step yet, or "Reading…" | has it, and is pleased (the frog and the chameleon take it with their tongue) |
 | over the edge of the box | "Thinking…" | looks about, taps a finger |
 | in the line, before the step's words | any other step | searches (a glass), writes (a pad) or reads (a book), as the step says |
-| on the send key | the answer's words are coming, and nothing is typed | says it; a tap stops it, as Stop in the line does |
+| in the line | the answer's words are coming | says it |
 
+* **The box and its keys are never touched**: the one over it only looks over its edge.
+* **Stop is a sign**: at the other end of the line the creature's own hand holds up a small stop sign, swaying, and shaken now and then (`waitSign`). A tap
+  stops the answer and the sign goes. Every other chat keeps the word.
 * **Nothing else moves** when it goes from one place to the next: the line keeps its height throughout, and the one over the box takes no room.
 * **Thinking after something was looked up says "Putting it together…"** (`askStream.ts TOGETHER`), so the wait never seems to start over.
 * Plain pictures and conditions: any build with `AskStream` draws it, with no app update. One without gets the bot at the corner, as every other chat does.
-  The pictures are read ahead from the first word typed (`waitReady`), about 400 KB, once.
+  The pictures are read ahead from the first word typed (`waitReady`), about 450 KB, once.
 * A new step in `stepWords` needs its place: `waitAt`, and its line in `tests/ask-wait.test.ts`.
 
 **A send that lands does not refresh.** The kept turn comes in by the quiet reload the send's own POST sets off (the door

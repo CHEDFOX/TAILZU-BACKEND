@@ -51,8 +51,8 @@ import { cardBack } from "../firstRun/parts.js";
 import { personSearch } from "../spaces/start.js";
 import { A as BOTS_API } from "../spaces/parts.js";
 import type { BotsDeps } from "../../live.js";
-import { askMoment, askMomentInThread, type MomentBot, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, canStream, stop as momentStop } from "../../askMoment.js";
-import { REPLY, waitKey, waitPeek, waitReady } from "../../askWait.js";
+import { askMoment, askMomentInThread, type MomentBot, SENT_ATTACHMENTS, SENT_SHOTS, THREAD_PICTURE_ONE, THREAD_PICTURE_SOME, SENT_WORDS, start as momentStart, streamed, failed as momentFailed, canStream } from "../../askMoment.js";
+import { waitPeek, waitReady } from "../../askWait.js";
 import { whoWaits } from "../../waitXobe.js";
 import type { CallColourName } from "../../callXobe.js";
 import { showNodes } from "../../show.js";
@@ -90,7 +90,7 @@ import { talkRealtimeFor } from "../../../../botsBots/talkLiveSwitch.js";
 import { canPasteFiles, copyablePicture } from "../../copy.js";
 import { SHOW_STATE } from "../../show.js";
 // The insert key and its card: the ask bar's own, so a file is inserted the one way everywhere (ask.ts).
-import { askFiles, boxFiles, besideField, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
+import { askFiles, boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
 import type { TurnFile } from "../../../../botsBots/chat.js";
 import { canLink, filePictureUrl, publicOrigin } from "../../../../media/link.js";
 import type { TurnImage } from "../../../../botsBots/chat.js";
@@ -732,10 +732,8 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     return voice && keys.length ? [when(voiceOff, row(keys, { gap: 8, alignItems: "center" }))] : keys;
   };
   // Above the box: the mic's own card, then the voice conversation's card and its strip, which sits right on the box.
-  // WHILE THEY WAIT (askWait.ts): the creature looks over the box while he thinks, and is its send key, with nothing typed, while his
-  // answer comes in. The box's own keys stand aside for him.
+  // WHILE THEY WAIT (askWait.ts): the creature looks over the box while he thinks. The box itself and its keys are as they always are.
   const { wait } = waiter(ctx, d);
-  const saying: Condition = { all: [{ truthy: "asking" }, { truthy: `${REPLY}.text` }] };
   // Not over the voice conversation's strip, which stands right on the box.
   const peek = (who: CallColourName): Node => waitPeek(ctx, who, "asking");
   const withHim = (whole: Node): Node => (wait ? col([waitReady(wait, "asking", { truthy: box }), ...(voice ? [when(voiceOff, col([peek(wait)]))] : [peek(wait)]), whole], { position: "relative", flexShrink: 0 }) : whole);
@@ -774,9 +772,8 @@ function bar(ctx: BotsCtx, d: TalkData, voice: TalkVoice | null = null): Node[] 
     const foot = { alignSelf: "flex-end", paddingBottom: 8, paddingRight: 8 } as const;
     const noWords: Condition = { falsy: `${DRAFT}.text` };
     const trail = [
-      ...(right.length ? [when(inBox || wait ? { all: [noWords, ...(inBox ? [{ not: FILES_ON } as Condition] : []), ...(wait ? [{ not: saying } as Condition] : [])] } : noWords, col(right, foot))] : []),
+      ...(right.length ? [when(inBox ? { all: [noWords, { not: FILES_ON }] } : noWords, col(right, foot))] : []),
       ...(inBox ? [when({ all: [noWords, FILES_ON] }, boxSendKey(sendFiles, desk))] : []),
-      ...(wait ? [when({ all: [noWords, ...(inBox ? [{ not: FILES_ON } as Condition] : []), saying] }, besideField(waitKey(wait, momentStop()), desk))] : []),
       // A window that still draws the old arrow on its own key: the airplane over it (ask.ts deskSendFace). Lit as the window
       // lights its key: for words, or a bot or a person picked.
       ...(needsSendFace(ctx) ? deskSendFace({ any: [{ truthy: `${DRAFT}.text` }, { truthy: `${DRAFT}.bot` }, { truthy: `${DRAFT}.toId` }] }, inBox ? FILES_ON : undefined) : []),

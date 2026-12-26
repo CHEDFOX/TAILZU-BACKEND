@@ -4,8 +4,8 @@
  *
  *   got     beside the message that has just gone: it has it
  *   peek    over the edge of the box, while there is nothing to show but thinking
- *   read, search, write   in the line where the answer will be, doing what is really being done
- *   say     its face on the send key, while the answer is being written; a tap stops it
+ *   read, search, write, say   in the line where the answer will be, doing what is really being done; say, once the answer is coming
+ *   stop    not a place: its hand with a stop sign, at the other end of that line (a tap stops it)
  *
  * The pictures are shipped (tulmi/faces/wait, made ahead by scripts/wait3d.ts), and any build that draws a moving picture draws them.
  */
@@ -13,12 +13,14 @@ import { CALL_COLOUR_NAMES, type CallColourName } from "./callXobe.js";
 
 export const WAIT_LOOPS = ["got", "peek", "read", "search", "write", "say"] as const;
 export type WaitLoop = (typeof WAIT_LOOPS)[number];
+export const WAIT_PICTURES = [...WAIT_LOOPS, "stop"] as const;
+export type WaitPicture = (typeof WAIT_PICTURES)[number];
 /** Part of every address, which is kept for good: put it up when the pictures are made again. */
 const WAIT_V = 1;
-/** The pictures' own shape: as wide as they are tall by this. `say` is his face alone, in a square. */
+/** The pictures' own shape: as wide as they are tall by this. */
 export const WAIT_SHAPE = 176 / 236;
-export const waitPictureName = (colour: CallColourName, loop: WaitLoop): string => `${colour}-${loop}.webp`;
-export const waitPicture = (colour: CallColourName, loop: WaitLoop): string =>
+export const waitPictureName = (colour: CallColourName, loop: WaitPicture): string => `${colour}-${loop}.webp`;
+export const waitPicture = (colour: CallColourName, loop: WaitPicture): string =>
   `${process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"}/faces/wait/${waitPictureName(colour, loop)}?v=${WAIT_V}`;
 
 /** Who waits with them after `turn` (the newest turn of the thread): the same however often the page is drawn again, another after the next. */

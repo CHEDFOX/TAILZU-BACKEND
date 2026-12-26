@@ -398,9 +398,9 @@ describe("a photo on its own is a message", () => {
     expect((sends[0]!.body as Any).attachments).toBe("$state.sentFiles");
     // The field shows its own arrow only for words (MentionField canSend); this one never stands while there are words.
     expect(JSON.stringify(holders[0]!.visibleIf)).toContain('{"falsy":"draft.text"}');
-    // The keys: empty box, nothing on the message, and no answer coming in (then the send key is the creature: tests/ask-wait.test.ts).
+    // The keys: empty box, nothing on the message.
     const keys = nodes(box).find((n) => byLabel(n, MIC).length && isObj(n.visibleIf) && "all" in (n.visibleIf as Any))!;
-    expect(keys.visibleIf).toEqual({ all: [{ falsy: "draft.text" }, { not: FILES_ON }, { not: { all: [{ truthy: "asking" }, { truthy: "reply.text" }] } }] });
+    expect(keys.visibleIf).toEqual({ all: [{ falsy: "draft.text" }, { not: FILES_ON }] });
     expect(byLabel(keys, TALK_KEY)).toHaveLength(1);
     // Exactly one box send in the bar.
     expect(nodes(root).filter((n) => same(n.visibleIf, filesNoWords("draft.text")))).toHaveLength(1);

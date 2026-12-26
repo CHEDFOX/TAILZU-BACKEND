@@ -5,14 +5,16 @@
  *   beside the message   it is sent, and he has it          no step yet, or "Reading…" (it is their words he reads)
  *   over the box         he is thinking                     "Thinking…"
  *   in the line          what he is really doing            any other step: he reads, searches or writes, as the step says
- *   on the send key      the answer is coming; tap to stop  the answer's first words
+ *                        or saying it                       the answer's words are coming
  *
- * askMoment.ts draws the first and the third in the moment, talkDoor.ts the second and the fourth on its box. The places never hold at once
- * (`at`), nothing else on the page moves when he goes from one to the next, and all of it is plain pictures and conditions, for any build.
+ * At the other end of that line, all the while, its own hand holds up a small stop sign: the way to stop it.
+ *
+ * askMoment.ts draws the line and beside the message, talkDoor.ts over its box, whose keys stay as they always are. The places never hold at once
+ * (`waitAt`), nothing else on the page moves when he goes from one to the next, and all of it is plain pictures and conditions, for any build.
  */
 import type { ActionRef, Condition, Node } from "../../../../shared/types/sdui.js";
-import { box, canMove, C, col, labelled, picture, when, type BotsCtx } from "./kit.js";
-import { WAIT_LOOPS, WAIT_SHAPE, waitPicture, type WaitLoop } from "./waitXobe.js";
+import { box, canMove, col, labelled, picture, when, type BotsCtx } from "./kit.js";
+import { WAIT_PICTURES, WAIT_SHAPE, waitPicture, type WaitLoop, type WaitPicture } from "./waitXobe.js";
 import type { CallColourName } from "./callXobe.js";
 
 /** Where the answer comes in, as it comes (askMoment.ts). */
@@ -20,8 +22,6 @@ export const REPLY = "reply";
 
 /** As tall as he is: about two lines of the chat. */
 export const WAIT_TALL = 42;
-/** The key he has on the box: the send key's own size. */
-const KEY = 36;
 /** How much of him is over the edge of the box, his hands on it. */
 const OVER = 30;
 
@@ -46,7 +46,7 @@ export function waitAt(busy: string): Record<WaitLoop, Condition> {
   };
 }
 
-const him = (who: CallColourName, loop: WaitLoop, tall = WAIT_TALL): Node => picture(waitPicture(who, loop), Math.round(tall * WAIT_SHAPE), tall);
+const him = (who: CallColourName, loop: WaitPicture, tall = WAIT_TALL): Node => picture(waitPicture(who, loop), Math.round(tall * WAIT_SHAPE), tall);
 /** He comes in as something alive does: up from where he stands, a little small. */
 const comes = (ctx: BotsCtx, n: Node, fromY: number, scaleFrom = 1): Node => (canMove(ctx) ? { type: "Rise", props: { fromY, scaleFrom }, children: [n] } : n);
 
@@ -57,7 +57,7 @@ export const waitBeside = (ctx: BotsCtx, who: CallColourName, busy: string): Nod
 /** In the line that says what is being done, before its words. */
 export function waitInLine(ctx: BotsCtx, who: CallColourName, busy: string): Node[] {
   const at = waitAt(busy);
-  return (["read", "search", "write"] as const).map((l) => when(at[l], comes(ctx, him(who, l), 8, .8)));
+  return (["read", "search", "write", "say"] as const).map((l) => when(at[l], comes(ctx, him(who, l), 8, .8)));
 }
 
 /** Over the edge of the box: laid in the box's own corner, so it takes no room and moves nothing. */
@@ -66,12 +66,12 @@ export const waitPeek = (ctx: BotsCtx, who: CallColourName, busy: string): Node 
     position: "absolute", top: -OVER, right: 64, height: OVER, overflow: "hidden", pointerEvents: "none",
   }));
 
-/** His face where the send key is, while he says it. A tap stops him. */
-export const waitKey = (who: CallColourName, stop: ActionRef): Node => labelled(box([
-  picture(waitPicture(who, "say"), KEY - 4, KEY - 4),
-], { width: KEY, height: KEY, borderRadius: KEY / 2, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", overflow: "hidden", flexShrink: 0 }, stop), "Stop");
+/** The way to stop it: its hand, holding up a stop sign. The place it takes a tap in is a thumb's. */
+export const waitSign = (ctx: BotsCtx, who: CallColourName, stop: ActionRef): Node => labelled(box([
+  comes(ctx, him(who, "stop"), 10, .6),
+], { width: 48, height: 44, marginRight: -8, alignItems: "center", justifyContent: "center", flexShrink: 0 }, stop), "Stop");
 
 /** His pictures, had before they are wanted: a point wide and clear, from the first word typed until the answer begins. */
-export const waitReady = (who: CallColourName, busy: string, typed: Condition): Node => when({ any: [typed, { truthy: busy }] }, col(WAIT_LOOPS.map((l) => ({
+export const waitReady = (who: CallColourName, busy: string, typed: Condition): Node => when({ any: [typed, { truthy: busy }] }, col(WAIT_PICTURES.map((l) => ({
   type: "Image", props: { source: { url: waitPicture(who, l) }, contentFit: "contain" }, style: { width: 1, height: 1 },
 }) as Node), { position: "absolute", left: 0, top: 0, width: 1, height: 1, opacity: 0, overflow: "hidden", pointerEvents: "none" }));

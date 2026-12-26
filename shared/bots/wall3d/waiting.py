@@ -3,7 +3,7 @@ XOBE WHILE YOU WAIT, PHOTOGRAPHED (docs/wall3d.md "Xobe while you wait"): the ca
 Made ahead by tulmi/scripts/wait3d.ts and shipped (tulmi/faces/wait), never made by the server.
 
 A frame is a pose of xobe.py's and, over it:
-  hold     "book", "glass" or "pad": what he has in his hands. It goes where they go.
+  hold     "book", "glass" or "pad": what he has in his hands. It goes where they go. "sign": only his right hand, and the stop sign it holds up
   flip     0 to 1: how far the page he is turning has turned
   tongue   0 to 1: how far his tongue is out, to his left (our right), where the message is
 """
@@ -34,7 +34,7 @@ class Waiting(Xobe):
         super().__init__(root)
         paper, cover = material("#fffaf0", rough=.8), material("#2f6d8c", rough=.45, coat=.3)
         gold, wood, steel = material("#e0a53a", rough=.25, coat=.6), material("#5a3422", rough=.4, coat=.4), material("#c9ccd2", rough=.3, coat=.5)
-        s.held = {n: group(s.g, None, n) for n in ("book", "glass", "pad", "pencil")}
+        s.held = {n: group(s.g, None, n) for n in ("book", "glass", "pad", "pencil", "sign")}
         s.lick = None
 
         def slab(size, m, to, at, turned=(0, 0, 0)):
@@ -80,6 +80,17 @@ class Waiting(Xobe):
         rod((0, 0, 0), (.42, .74, .12), .06, material("#f2b01e", rough=.4, coat=.4), g)
         rod((.42, .74, .12), (.48, .85, .137), .062, material("#ef7f86", rough=.6), g)
         rod((-.09, -.16, -.03), (0, 0, 0), .002, paper, g, .058)
+        g = s.held["sign"]
+        red, white = material("#e8323a", rough=.32, coat=.6), material("#fffdf8", rough=.45, coat=.3)
+        rod((0, -.42, 0), (0, 1.0, 0), .075, wood, g)
+        for r, z, m in ((.98, .0, white), (.86, .05, red)):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=r, depth=.14)
+            o = bpy.context.object
+            o.parent, o.matrix_parent_inverse, o.matrix_basis = g, Matrix(), xf((0, 1.62, .06 + z), (0, 0, PI / 8))
+            o.data.materials.append(m)
+            b = o.modifiers.new("soft", "BEVEL")
+            b.width, b.segments = .045, 3
+        slab((.62, .62, .1), white, g, (0, 1.62, .18)).modifiers["soft"].width = .1
 
     def lens(s):
         """Glass, bent just enough to make the eye behind it larger."""
@@ -93,6 +104,8 @@ class Waiting(Xobe):
         return m
 
     def pose(s, hold=None, flip=0, tongue=0, **k):
+        for o in s.g.children_recursive:
+            o.hide_render = False
         super().pose(**k)
         l, r = k.get("l"), k.get("r")
         at = {}
@@ -105,6 +118,12 @@ class Waiting(Xobe):
         elif hold == "pad":
             at["pad"] = (l[0] + .50, l[1] + .20, 1.75), (-1.0, 0, .08)
             at["pencil"] = (r[0] - .26, r[1] - .02, 2.0), None
+        elif hold == "sign":
+            at["sign"] = (r[0], r[1], r[3] - .12), (0, 0, r[2])
+        mine = set(s.held["sign"].children_recursive) | set(s.hands[1].children_recursive)
+        if hold == "sign":
+            for o in set(s.g.children_recursive) - mine:
+                o.hide_render = True
         for n, g in s.held.items():
             for o in g.children_recursive:
                 o.hide_render = n not in at or (o is s.page and not 0 < flip < 1)

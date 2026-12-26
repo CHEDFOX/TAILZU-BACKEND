@@ -16,10 +16,10 @@ import { fileURLToPath } from "node:url";
 import { run } from "../src/cinema/ffmpeg.js";
 import { softEdge } from "../src/wall/portrait.js";
 import { CALL_COLOURS, CALL_COLOUR_NAMES, type CallColourName } from "../src/experience/bots/callXobe.js";
-import { WAIT_LOOPS, waitPictureName, type WaitLoop } from "../src/experience/bots/waitXobe.js";
+import { WAIT_PICTURES, waitPictureName, type WaitPicture } from "../src/experience/bots/waitXobe.js";
 import { FPS, move, type Hand, type Pose, type Strip } from "./springs.js";
 
-interface Held extends Pose { hold?: "book" | "glass" | "pad"; flip?: number; tongue?: number }
+interface Held extends Pose { hold?: "book" | "glass" | "pad" | "sign"; flip?: number; tongue?: number }
 const both = (x: number, y: number, z: number): { l: Hand; r: Hand } => ({ l: [-x, y, .25, z], r: [x, y, -.25, z] });
 
 // The message is to our right of him and level with him: he turns to it, has it, and is pleased.
@@ -44,19 +44,22 @@ const PEN = (i: number): Pose => ({ look: [(i % 6) * .14 - .3, -1], nod: .6, til
 const write: Strip = Array.from({ length: 24 }, (_, i) => [PEN(i), 1] as [Pose, number]);
 const SAY = (o: number, w: number, turn = 0): Pose => ({ mouth: [.6, o, w], look: [turn, .3], turn: turn * .5, nod: -.1 + o * .2 });
 const say: Strip = [[SAY(.6, .6), 2], [SAY(.25, .9), 2], [SAY(.7, .3, .4), 2], [SAY(.1, .5, .4), 2], [SAY(.8, .8, .4), 3], [SAY(.2, .4), 2], [SAY(.6, .2, -.4), 2], [SAY(.4, .8, -.4), 2], [SAY(0, .7, -.4), 4], [{ ...SAY(0, .7), blink: 1 }, 1], [SAY(.3, .6), 2]];
-const STRIPS: Record<WaitLoop, Strip> = { got, peek, read, search, write, say };
+/** Only the hand, and the sign in it: it sways, and now and then is shaken so it is seen. */
+const SIGN = (sway: number, up = 0): Pose => ({ r: [.02 + sway * .3, -.62 + up, sway, 1.7] });
+const stop: Strip = [[SIGN(.12), 6], [SIGN(-.12), 7], [SIGN(.10), 7], [SIGN(-.22, .12), 2], [SIGN(.22, .12), 2], [SIGN(-.18, .08), 2], [SIGN(.16), 2], [SIGN(0), 4]];
+const STRIPS: Record<WaitPicture, Strip> = { got, peek, read, search, write, say, stop };
 /** Two of them have the tongue for it; the others put a hand out. */
 const LICKS = new Set<string>(["frog", "chameleon"]);
-const HOLDS: Partial<Record<WaitLoop, Held["hold"]>> = { read: "book", search: "glass", write: "pad" };
+const HOLDS: Partial<Record<WaitPicture, Held["hold"]>> = { read: "book", search: "glass", write: "pad", stop: "sign" };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = process.env.OUT || path.join(here, "..", "faces", "wait"), scene = path.join(here, "..", "..", "shared", "bots", "wall3d");
 const bin = process.env.BLENDER || "blender", threads = Number(process.env.THREADS) || 4;
 const SIZE = { width: 176, height: 352, samples: 10 };
-/** His face alone, for the send key: this square of the picture. */
-const FACE = "crop=138:138:19:30";
+/** The sign and the hand are all there is in their picture, so it is taken closer. */
+const CLOSE = "crop=117:158:33:56";
 /** As it is shown (askWait.ts WAIT_TALL, 42 points), at a phone's three pixels a point; taken larger, so it is fine-grained. */
-const SHOWN = { whole: "scale=98:132:flags=lanczos", face: "scale=100:100:flags=lanczos" };
+const SHOWN = "scale=98:132:flags=lanczos";
 
 const blender = (args: string[]): Promise<void> => new Promise((ok, no) => {
   const p = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -70,9 +73,9 @@ const blender = (args: string[]): Promise<void> => new Promise((ok, no) => {
 await mkdir(dir, { recursive: true });
 const names = (process.argv.slice(2).length ? process.argv.slice(2) : CALL_COLOUR_NAMES) as CallColourName[];
 for (const name of names) {
-  if (WAIT_LOOPS.every((w) => existsSync(path.join(dir, waitPictureName(name, w))))) continue;
+  if (WAIT_PICTURES.every((w) => existsSync(path.join(dir, waitPictureName(name, w))))) continue;
   const t = Date.now(), licks = LICKS.has(CALL_COLOURS[name].kind);
-  const loops = WAIT_LOOPS.map((w, i) => [w, move(STRIPS[w], i + 11).map((p, k, all): Held & { id: string } => ({
+  const loops = WAIT_PICTURES.map((w, i) => [w, move(STRIPS[w], i + 11).map((p, k, all): Held & { id: string } => ({
     ...p, id: `${w}-${String(k).padStart(3, "0")}`,
     ...(HOLDS[w] ? { hold: HOLDS[w] } : {}),
     // The page turns as his eyes go back to the start of a line.
@@ -89,7 +92,7 @@ for (const name of names) {
   if (process.env.EVERY) continue;
   for (const [w] of loops) {
     const to = path.join(dir, waitPictureName(name, w));
-    const r = await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-framerate", String(FPS), "-i", path.join(work, `x-${w}-%03d.png`), "-vf", `${w === "say" ? `${FACE},${SHOWN.face}` : SHOWN.whole},${softEdge(15)}`,
+    const r = await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-framerate", String(FPS), "-i", path.join(work, `x-${w}-%03d.png`), "-vf", `${w === "stop" ? `${CLOSE},` : ""}${SHOWN},${softEdge(15)}`,
       "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6", `${to}.part.webp`], 120_000);
     if (r.code !== 0) throw new Error(r.stderr);
     await rename(`${to}.part.webp`, to);

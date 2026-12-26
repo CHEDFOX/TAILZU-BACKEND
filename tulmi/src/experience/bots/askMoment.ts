@@ -23,7 +23,7 @@ import type { ActionRef, ActionSpec, BotAvatarRef, BotTileKind, Condition, Node 
 import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types/sdui.js";
 import { STEP_BY } from "../../live/askStream.js";
 import type { CallColourName } from "./callXobe.js";
-import { REPLY, WAIT_TALL, waitBeside, waitInLine } from "./askWait.js";
+import { REPLY, waitBeside, waitInLine, waitSign } from "./askWait.js";
 import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
@@ -119,7 +119,7 @@ export function failed(o: { busy: string; from?: string; back?: string; files?: 
 }
 
 /** Stop the ask that is out: the server stops it (its words stay); the call then fails, and `failed` keeps them. */
-export const stop = (): ActionSpec => ({
+const stop = (): ActionSpec => ({
   kind: "sequence", actions: [
     { kind: "setState", path: STOPPED, value: true },
     { kind: "callEndpoint", method: "POST", path: "/v1/ask/stop", body: { id: `$state.${REPLY}.id` } },
@@ -141,7 +141,7 @@ export interface MomentOpts {
   who?: readonly MomentBot[];
   /**
    * Xobe's own chat: which of his small creatures waits with them (askWait.ts). It stands beside the message, then in the line, in place of
-   * the bot at the corner and his lane; over the box and on its send key it is the box's to draw (talkDoor.ts).
+   * the bot at the corner and his lane; over the box it is the box's to draw (talkDoor.ts).
    */
   wait?: CallColourName;
   /** The state that holds while the ask is out ("asking", "sending"). */
@@ -219,10 +219,10 @@ const doingLine = (ctx: BotsCtx, o: MomentOpts): Node => row([
   ...(o.wait ? waitInLine(ctx, o.wait, o.busy) : []),
   when({ truthy: `${REPLY}.step` }, text("", { size: 13, lineHeight: 17, color: C.meta, bind: `${REPLY}.step`, lines: 1, style: { flexShrink: 1 } })),
   grow(),
-  labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
+  o.wait ? when({ falsy: STOPPED }, waitSign(ctx, o.wait, stop())) : labelled(box([text("Stop", { size: 13, weight: 500, lineHeight: 17, style: { fontFamily: FACE.medium } })], {
     height: 32, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center", flexShrink: 0,
   }, stop()), "Stop"),
-], { gap: 10, minHeight: o.wait ? WAIT_TALL : 32 });
+], { gap: 10, minHeight: o.wait ? 44 : 32 });
 
 /** The nodes of the moment, for above the box: the bubble, the words as they come, the lane, what it is doing and Stop. */
 export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
