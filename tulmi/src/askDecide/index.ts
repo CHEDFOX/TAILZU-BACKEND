@@ -60,7 +60,7 @@ import { canText } from "./can.js";
 import { deleteSaid, moneySaid, riskOf } from "./risk.js";
 import { DEPTHS, deeper, depthOf, type Depth } from "./depth.js";
 
-export {    type Depth } from "./depth.js";
+export { type Depth } from "./depth.js";
 
 export const ASK_DOS = ["write", "send", "answer", "task", "routine", "notes", "bot"] as const;
 export type AskDo = (typeof ASK_DOS)[number];

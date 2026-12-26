@@ -47,7 +47,7 @@ import { CAST } from "./cast.js";
 import { botOf, houseId, planOf, within, x0Bot, BACK_MS, X0, X0_BRIEF, X0_BRIEF_BEFORE, type CastRow, type HouseBot, type Plan, type ScriptRow } from "./plan.js";
 import { SCRIPT } from "./script.js";
 
-export {           type CastRow, type ScriptRow, type Plan } from "./plan.js";
+export { type CastRow, type ScriptRow, type Plan } from "./plan.js";
 /** Every look a house bot is made with: what scripts/wall3d.ts photographs (docs/wall3d.md). */
 export const houseLooks = (): Look[] => [x0Bot(), ...CAST.map(botOf)].map((b) => b.persona.look);
 

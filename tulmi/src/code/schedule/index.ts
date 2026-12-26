@@ -30,7 +30,7 @@ import { LATE_MS } from "../../routines/service.js";
 import { cleanSchedule, nextRun, scheduleWords, TASK_MAX, type Schedule } from "../../routines/words.js";
 import type { CodeSchedule, CodeScheduleStore, RunStatus } from "./store.js";
 
-export { codeScheduleStore,    type CodeSchedule, type CodeScheduleStore } from "./store.js";
+export { codeScheduleStore, type CodeSchedule, type CodeScheduleStore } from "./store.js";
 
 /** The most standing pieces of work one person may keep. */
 export const SCHEDULES_MAX = 20;

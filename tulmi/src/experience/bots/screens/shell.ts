@@ -20,7 +20,7 @@ import { upiOf } from "../../../shell/parse.js";
 import type { SearchResult, SearchKind } from "../../../shell/search.js";
 import { nicknameOf } from "../../assistantName.js";
 import {
-  type BotsCtx, page, hasOutbox, needsCard,  botLook, open, SCREENS, box, text, C, row, col, card, meta, seq, roundButton,
+  type BotsCtx, page, hasOutbox, needsCard, botLook, open, SCREENS, box, text, C, row, col, card, meta, seq, roundButton,
   sectionLabel, grid, icon, grow, botAvatar, botRoute, labelled, back, emptyState, mono, secondaryButton, title, segmented, when,
   statusMark, button, toTab, listCard, listRow, canHomeThought, canSpaces2, hasSpaces, canPersonBot,
 } from "../kit.js";

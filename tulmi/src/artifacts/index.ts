@@ -30,9 +30,9 @@ import { artifactStore } from "./store.js";
 
 export * from "./types.js";
 export { ArtifactService } from "./service.js";
-export type { Access,    } from "./service.js";
+export type { Access } from "./service.js";
 export { deleteViewerData } from "./store.js";
-export type { ShotStore,   } from "./shots.js";
+export type { ShotStore } from "./shots.js";
 
 /** What the server holds while artifacts are on. */
 export interface Artifacts {

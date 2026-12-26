@@ -28,7 +28,7 @@ import { notice } from "../notice.ts";
 import { AiError, complete } from "./model.ts";
 import { end, endsOf, settle, settleAll } from "./settle.ts";
 import { getProfile, KINDS, PRIORITIES, relevantKnowledge, REPLY_SCHEMA, systemPrompt, userPrompt, type Example, type Kind, type Priority,
-  type ReplyAnswer, type ThreadMessage } from "./prompt.ts";
+  type ReplyAnswer, type ThreadMessage} from "./prompt.ts";
 
 type Addr = { name?: string | null; email: string };
 type JEmail = {

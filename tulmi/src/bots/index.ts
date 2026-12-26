@@ -30,7 +30,7 @@ import { Bots, type BotsOptions } from "./service.js";
 export * from "./types.js";
 export type { Draft } from "./builder.js";
 export { Bots } from "./service.js";
-export type { BotsOptions,  AskInput,    } from "./service.js";
+export type { BotsOptions, AskInput } from "./service.js";
 
 /** The bots platform, or null while BOTS is off. `force` makes it anyway (tests). */
 export function createBots(o: BotsOptions & { force?: boolean } = {}): Bots | null {

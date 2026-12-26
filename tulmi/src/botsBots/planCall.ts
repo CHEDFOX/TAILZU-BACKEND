@@ -74,7 +74,7 @@ import {
 } from "./planCallWords.js";
 
 export type { CallSeed, CallState, CallView } from "./planCallWords.js";
-export {  CALLS,     MAX_TURNS,      } from "./planCallWords.js";
+export { CALLS, MAX_TURNS } from "./planCallWords.js";
 
 /** The iPhone's ringtone, as a phone with the BotRingtone cap installed it in its app group's Library/Sounds. */
 export const RINGTONE = "x0_ring_1.wav";

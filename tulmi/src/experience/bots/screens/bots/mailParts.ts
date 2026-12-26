@@ -6,7 +6,7 @@ import type { MailAddressView, MailAnswering, MailBusinessView, MailContact, Mai
 import type { RoomView } from "../../../../rooms/types.js";
 import { type BotsCtx, SCREENS } from "../../kit.js";
 
-export type { MailAddressView, MailAnswering, MailBusinessView, MailContact,  MailOverview, MailPerson, MailRunView };
+export type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailOverview, MailPerson, MailRunView };
 
 /** "Answers everyone by itself", "Answers 3 chosen senders by itself", "Every reply waits for you": a business's answering in a line. */
 export function answeringLine(b: Pick<MailBusinessView, "answering">): string {

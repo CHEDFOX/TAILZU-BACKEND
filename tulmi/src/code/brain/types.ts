@@ -11,7 +11,7 @@
  */
 import type { UserContent } from "../../agent/llm.js";
 
-export type { UserContent,  } from "../../agent/llm.js";
+export type { UserContent } from "../../agent/llm.js";
 
 export interface ToolCall {
   id: string;

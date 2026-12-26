@@ -32,12 +32,12 @@ import type { Ask, Card, Chosen } from "./types.js";
 
 export * from "./types.js";
 export * from "./taxonomy.js";
-export {   type Built,  } from "./build.js";
-export {  type DiscoverStore } from "./store.js";
-export {    type Experiences,   } from "./experiences.js";
-export {  type Plan, type TripAsk,   } from "./plan.js";
-export {    type Journey,      } from "./route.js";
-export {  type JourneyAsk,  } from "./journey.js";
+export { type Built } from "./build.js";
+export { type DiscoverStore } from "./store.js";
+export { type Experiences } from "./experiences.js";
+export { type Plan, type TripAsk } from "./plan.js";
+export { type Journey } from "./route.js";
+export { type JourneyAsk } from "./journey.js";
 export * from "./taste.js";
 export * from "./signals.js";
 export type { Fail } from "./builder.js";

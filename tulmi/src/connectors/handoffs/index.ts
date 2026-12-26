@@ -11,5 +11,5 @@ export function handoffConnector(id: string, o: HandoffOptions = {}): NativeConn
   return id === "email-handoff" ? emailHandoff() : handoffApp(id, o);
 }
 
-export {  type HandoffOptions } from "./apps.js";
-export { linkKind, onPhone,  } from "./links.js";
+export { type HandoffOptions } from "./apps.js";
+export { linkKind, onPhone } from "./links.js";

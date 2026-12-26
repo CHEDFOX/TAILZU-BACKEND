@@ -34,16 +34,16 @@ import { PlanEase, setPlanEase } from "./planEase.js";
 import { webStaySource, type StaySource } from "./stays.js";
 import { TripExtrasReader } from "./tripExtras.js";
 
-export { BotChat,  } from "./chat.js";
-export { BotMaker,  } from "./maker.js";
-export { BotShop,  } from "./shop.js";
-export { KeyUsage,  } from "./usage.js";
-export { Spaces,  } from "./spaces.js";
-export { PlanDays,    type PlanReader,  } from "./plan.js";
-export { Trips,  } from "./trips.js";
-export { TripExtrasReader,  } from "./tripExtras.js";
-export { type StaySource,  } from "./stays.js";
-export { PlanEase,  } from "./planEase.js";
+export { BotChat } from "./chat.js";
+export { BotMaker } from "./maker.js";
+export { BotShop } from "./shop.js";
+export { KeyUsage } from "./usage.js";
+export { Spaces } from "./spaces.js";
+export { PlanDays, type PlanReader } from "./plan.js";
+export { Trips } from "./trips.js";
+export { TripExtrasReader } from "./tripExtras.js";
+export { type StaySource } from "./stays.js";
+export { PlanEase } from "./planEase.js";
 
 export interface BotsAreaParts {
   chat: BotChat | null;

@@ -799,7 +799,7 @@ seconds need a build whose Camera can send what it takes: not this one. Xobe fil
 in front of a room that suits it (now and then the person's own Wall bot is the one seen): waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
 view's `mood`. The pictures, and how to make them: [wall3d.md](wall3d.md) "Xobe on the call".
 
-**Captions.** What the person last said and what Xobe is saying are written over the picture as the call goes, under "You" and "Xobe"; long
+**Captions.** What the person last said and what Xobe is saying are written over the picture as the call goes, under "You" and "X0"; long
 words keep their newest lines in sight. The CC key beside Show puts them away and brings them back. They are on to begin with, and the choice is
 kept on the phone for the next call where the build has the `local` block (`videoCall.captionsOff`); any other keeps it while the page is open.
 

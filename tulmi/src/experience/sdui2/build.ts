@@ -20,11 +20,11 @@
  *     takes numbers only.
  *
  * `lintScreen` (sdui2/lint.ts) refuses anything these helpers let through, with the device's own compiler. Run it
- * in the screen's test, as `lintTree` is run today.
+ * on a new screen, as the render check runs `lintTree`.
  */
 import type {
-  ActionRef, ActionSpec, BlockName, Defs, EachProps, ExprCondition, 
-  CallerProps, Node, RuleSpec, ScreenResponse, 
+  ActionRef, ActionSpec, BlockName, Defs, EachProps, ExprCondition,
+  CallerProps, Node, RuleSpec, ScreenResponse,
   ValueBinding, VideoProps,
 } from "../../../../shared/types/sdui.js";
 import { lintScreen } from "./lint.js";

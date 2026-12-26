@@ -40,7 +40,7 @@ import { orsRouting, osrmRouting } from "./routers.js";
 import { PlacesBusy, type Credit, type Forecast, type Geocoder, type GeocodeHints, type LatLon, type Leg, type Mode, type Place, type Routing, type WeatherSource } from "./types.js";
 
 export * from "./types.js";
-export {  countryForOffset } from "./cities.js";
+export { countryForOffset } from "./cities.js";
 
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 /** The least a drive takes: its first CITY_KM through town at CITY_KMH (a big city's average with its traffic), the rest at OPEN_KMH. */

@@ -24,9 +24,9 @@ import type { VisitOptions, VisitedPage } from "./types.js";
 import { findChrome } from "./chrome.js";
 import { cloudflareRendererFromConfig } from "./cloudflare.js";
 
-export { BrowserEngine,   } from "./engine.js";
-export type {   Renderer } from "./engine.js";
-export type {  VisitOptions, VisitedPage } from "./types.js";
+export { BrowserEngine } from "./engine.js";
+export type { Renderer } from "./engine.js";
+export type { VisitOptions, VisitedPage } from "./types.js";
 
 let engine: BrowserEngine | null = null;
 let warned = false;

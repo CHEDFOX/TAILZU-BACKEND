@@ -656,7 +656,7 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
   };
 }
 
-export {  OWN_BY };
+export { OWN_BY };
 
 /** What the bot is told when a photo or a file came with no words: the file is the question. */
 export function filesLine(files: readonly TurnFile[]): string {

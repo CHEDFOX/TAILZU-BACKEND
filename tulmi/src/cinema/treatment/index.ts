@@ -6,6 +6,6 @@
  *   understand.ts  depthFor (how much thinking a request gets), understand (the call), normalize, treatmentFrom
  *   tell.ts        what the makers, the eye and the person are each told from it
  */
-export {  missedOf, tellEye, tellMaker, tellPerson, tellRetry, type PersonLine } from "./tell.js";
-export {  type Depth,   type Treatment } from "./types.js";
-export { askText, callFor, depthFor,  thinkerFor,  treatmentFrom, understand, type AskFn,  type Thinker,  } from "./understand.js";
+export { missedOf, tellEye, tellMaker, tellPerson, tellRetry, type PersonLine } from "./tell.js";
+export { type Depth, type Treatment } from "./types.js";
+export { askText, callFor, depthFor, thinkerFor, treatmentFrom, understand, type AskFn, type Thinker } from "./understand.js";

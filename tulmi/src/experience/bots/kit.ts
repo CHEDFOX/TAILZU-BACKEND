@@ -50,9 +50,9 @@ import { C, botLook, type BotLook } from "./palette.js";
 import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
-export { C, PALETTE_HEX, botLook,  type BotLook } from "./palette.js";
-export { icon, mark, movingMark, peekKey, shapes, statusMark,    tailzuMark,  type IconName, type Mark, type TabId } from "./glyphs.js";
-export {    type BlipPose } from "./art.js";
+export { C, PALETTE_HEX, botLook, type BotLook } from "./palette.js";
+export { icon, mark, movingMark, peekKey, shapes, statusMark, tailzuMark, type IconName, type Mark, type TabId } from "./glyphs.js";
+export { type BlipPose } from "./art.js";
 export { SCREENS, botRoute } from "./ids.js";
 export { percent, whenWords } from "../../you/usage.js";
 

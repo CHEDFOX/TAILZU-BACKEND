@@ -332,11 +332,11 @@ In this order:
    baseline is reached only by an optional require there; a function added to an existing local module only through a
    `typeof mod.fn === "function"` check. That is what lets the runtime label stay put.
 3. **Declare it in the handshake.** A new node type goes in `src/sdui/components/index.ts` and `src/sdui/registry.ts`,
-   plus `shared/types/sdui.ts`, `KIT_TYPES` in `tulmi/src/experience/bots/lint.ts` (or every screen test fails) and a
+   plus `shared/types/sdui.ts`, `KIT_TYPES` in `tulmi/src/experience/bots/lint.ts` (or the render check reports it) and a
    kit `can*()` gate on `ctx.can`. Never add it to `VOCAB1_TYPES` in `src/sdui/safetyCore.ts`: safe mode must keep
    drawing only what the oldest player could. Block node types are added by `registerListsInputsMedia`, never by
    `REGISTRY`. The list is a promise: never name something that does not work.
-4. **Server lint.** `lintTree` must return `[]` for every screen (`tulmi/src/experience/bots/lint.ts`).
+4. **Server lint.** `lintTree` must return `[]` for every screen (`tulmi/src/experience/bots/lint.ts`); the render check runs it.
 5. **Desktop copy.** The window draws from the same JSON (`TAILZU-DESKTOP/src/app/sdui/core.js`, `nodes.js`). It draws
    more node types than the phone does today, so the phone registry is the narrow contract.
 

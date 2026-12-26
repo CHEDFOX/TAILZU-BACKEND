@@ -26,7 +26,7 @@ import { searchStays, type StayAsk, TRIVAGO_URL } from "./stays.js";
 import type { Card } from "./types.js";
 import { weatherFor, type WeatherPorts } from "./weather.js";
 
-export type { Card, FlightsCard, StaysCard, MoneyCard, WeatherCard, PlacesCard, PlacePick, Flight, Stay,   } from "./types.js";
+export type { Card, FlightsCard, StaysCard, MoneyCard, WeatherCard, PlacesCard, PlacePick, Flight, Stay } from "./types.js";
 
 export type EverydayKind = "flights" | "stays" | "money" | "weather";
 export const EVERYDAY_KINDS: readonly EverydayKind[] = ["flights", "stays", "money", "weather"];

@@ -17,7 +17,7 @@ import {
   type BotsCtx, C, back, box, canRealtimeCall, col, icon, labelled, page, primaryButton, row, seq, text,
   voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock,
 } from "../../kit.js";
-import { pickCall, type OwnBot, type CallLoop, type CallPicture } from "../../callXobe.js";
+import { pickCall, type CallLoop, type CallPicture } from "../../callXobe.js";
 import { setState, toast } from "./parts.js";
 import { sayWhyItFell } from "./talkVoice.js";
 import { botTopic } from "../../../../live/topics.js";
@@ -36,17 +36,17 @@ const ON: Condition = { in: [PHASE, ["connecting", "listening", "thinking", "spe
 
 export interface VideoCallData {
   view: TalkView; on: boolean;
-  /** The person's own Wall bot, if they made one: now and then it is the one on the call (callXobe.ts). */
-  own?: OwnBot;
+  /** The look of the person's own Wall bot, if they made one: now and then it is the one on the call (callXobe.ts). */
+  own?: unknown;
 }
 
 export async function loadVideoCall(deps: Pick<BotsDeps, "api">, on: boolean): Promise<VideoCallData> {
   if (!on) return { view: { state: "none" }, on };
   const [view, mine] = await Promise.all([
     deps.api<TalkView>("GET", LIVE_VIEW).catch((): TalkView => ({ state: "none" })),
-    deps.api<{ bot: OwnBot | null }>("GET", "/v1/botsapp/wall/me").catch(() => null), // the Wall is off, or cannot be read: Xobe
+    deps.api<{ bot: { look?: unknown } | null }>("GET", "/v1/botsapp/wall/me").catch(() => null), // the Wall is off, or cannot be read: Xobe
   ]);
-  return { view, on, ...(mine?.bot?.look ? { own: { handle: mine.bot.handle, look: mine.bot.look } } : {}) };
+  return { view, on, ...(mine?.bot?.look ? { own: mine.bot.look } : {}) };
 }
 
 function actions(ctx: BotsCtx): Record<string, ActionSpec> {
@@ -57,7 +57,7 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
     cStart: { kind: "checkPermission", permission: "microphone", onGranted: "cGo", onDenied: "cAskMic" } as ActionSpec,
     cAskMic: {
       kind: "requestPermission", permission: "microphone", onGranted: "cGo",
-      onDenied: toast("Xobe can't hear you yet. Allow the microphone to talk."),
+      onDenied: toast("X0 can't hear you yet. Allow the microphone to talk."),
       onBlocked: setState(P("blocked"), true),
     } as ActionSpec,
     // A second call on the same page is another bot, in another room.
@@ -75,7 +75,7 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
     } as ActionSpec,
     // With the camera on the page already, Show takes the picture there and then. Opening the phone's own camera over the call puts the
     // app behind it on Android, and a call whose app goes behind something is parked: Show hung up on the person.
-    cSnap: { kind: "condition", if: { eq: [P("perm"), "granted"] }, then: seq(setState(P("snap"), true), toast("Showing Xobe")), else: "cShow" } as ActionSpec,
+    cSnap: { kind: "condition", if: { eq: [P("perm"), "granted"] }, then: seq(setState(P("snap"), true), toast("Showing X0")), else: "cShow" } as ActionSpec,
   };
 }
 
@@ -149,10 +149,10 @@ function cameraView(): Node {
     } as ActionSpec },
     style: { width: 104, height: 139, borderRadius: 20, overflow: "hidden", backgroundColor: C.surface },
     children: [col([
-      meta("Let Xobe see", { size: 12, style: { textAlign: "center" } }),
+      meta("Let X0 see", { size: 12, style: { textAlign: "center" } }),
       labelled(text("Allow camera", { size: 13, weight: 600, lineHeight: 17 }), "Allow the camera"),
     ], { gap: 6, padding: 10, alignItems: "center", justifyContent: "center", flexGrow: 1 }, {
-      kind: "requestPermission", permission: "camera", onGranted: setState(P("camOk"), true), onDenied: toast("Xobe can't see without the camera."),
+      kind: "requestPermission", permission: "camera", onGranted: setState(P("camOk"), true), onDenied: toast("X0 can't see without the camera."),
     } as ActionSpec)],
   } as Node;
   return box([cam, labelled(box([icon("swap", { size: 16 })], { position: "absolute", right: 6, bottom: 6, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.78)", alignItems: "center", justifyContent: "center" }, flip), "Turn the camera round")], { position: "relative", width: 104, height: 139 });
@@ -213,7 +213,7 @@ export function videoCallPage(ctx: BotsCtx, data: VideoCallData | undefined): Re
 function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean, kept: boolean): ReturnType<typeof page> {
   const d: VideoCallData = data ?? { view: { state: "none" }, on: false };
   if (!canRealtimeCall(ctx)) {
-    return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call Xobe." })] });
+    return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls need a newer app", body: "Update X0 Bot to call X0." })] });
   }
   if (!d.on) {
     return page(ctx, { noWake: true, title: "Video call", back: true, body: [emptyState({ pose: "think", title: "Video calls aren't on for you yet", body: "They're coming soon." })] });
@@ -257,7 +257,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
           row([
             key("back", "Back", back(), { size: 44 }),
             col([
-              text("Xobe", { size: 18, weight: 600, lineHeight: 23, bind: P("pic.name") }),
+              text("X0", { size: 18, weight: 600, lineHeight: 23 }),
               status({ eq: [PHASE, "connecting"] }, "Calling…"),
               status({ eq: [PHASE, "listening"] }, "Listening"),
               status({ eq: [PHASE, "thinking"] }, "Thinking…"),
@@ -270,15 +270,15 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
           ], { gap: 12, alignItems: "flex-start" }),
           grow(),
           col([
-            ...(wants ? [when(ON, glass([meta("Xobe wants to see", { size: 12 }), text(wants, { size: 16, weight: 600, lineHeight: 21 })], 4))] : []),
+            ...(wants ? [when(ON, glass([meta("X0 wants to see", { size: 12 }), text(wants, { size: 16, weight: 600, lineHeight: 21 })], 4))] : []),
             ...(v.guide ? [glass(guide(v.guide))] : []),
             // The captions: the person's last words over his, each under its name.
             when(ON, col([
               cc.shown(P("heard"), glass([meta("You", { size: 12 }), growing(P("heard"), { size: 14, line: 19, lines: 2, color: C.meta })], 2)),
-              cc.shown(P("said"), glass([meta("Xobe", { size: 12 }), growing(P("said"), { size: 16, line: 22, lines: 4, weight: 600 })], 2)),
+              cc.shown(P("said"), glass([meta("X0", { size: 12 }), growing(P("said"), { size: 16, line: 22, lines: 4, weight: 600 })], 2)),
             ], { gap: 8 })),
             when({ truthy: P("blocked") }, glass([
-              text("Let Xobe hear you", { size: 16, weight: 600, lineHeight: 21 }),
+              text("Let X0 hear you", { size: 16, weight: 600, lineHeight: 21 }),
               meta("The call needs the microphone. Allow it in Settings.", { size: 13 }),
               row([primaryButton("Open Settings", { kind: "openSettings", target: "app" } as ActionSpec, { size: "md" })]),
             ])),
@@ -287,8 +287,8 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
               wants
                 ? labelled(row([icon("camera", { size: 22, color: C.paper }), text("Show", { size: 16, weight: 600, color: C.paper, lineHeight: 21 })], {
                   gap: 8, height: 60, paddingHorizontal: 24, borderRadius: 30, alignItems: "center", justifyContent: "center", backgroundColor: C.ink,
-                }, camera ? "cSnap" : "cShow"), "Show Xobe with the camera")
-                : key("camera", "Show Xobe with the camera", camera ? "cSnap" : "cShow"),
+                }, camera ? "cSnap" : "cShow"), "Show X0 with the camera")
+                : key("camera", "Show X0 with the camera", camera ? "cSnap" : "cShow"),
               ...cc.key(ccKey(true), ccKey(false)),
               key("close", "End the call", "cEnd", { bg: "#D8432E", color: C.paper }),
             ], { gap: 24, justifyContent: "center", alignItems: "center", paddingTop: 6 })),

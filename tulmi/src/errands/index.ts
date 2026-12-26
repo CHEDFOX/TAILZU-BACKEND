@@ -28,7 +28,7 @@ import { Errands, type ErrandDeps } from "./service.js";
 import { planErrand } from "./plan.js";
 import { errandStore, type ErrandStore } from "./store.js";
 
-export { Errands,   } from "./service.js";
+export { Errands } from "./service.js";
 export { TAKEN } from "./words.js";
 
 const TICK_MS = 10_000;

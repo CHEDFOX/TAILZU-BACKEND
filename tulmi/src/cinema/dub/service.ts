@@ -877,4 +877,4 @@ export function shotKeys(plan: DubPlan | null, key: (name: string, type: string)
   return plan.shots.filter((s) => s.sync).flatMap((s) => [key(`shot-${s.n}`, "video/mp4"), key(`shot-${s.n}-voice`, "audio/mpeg")]);
 }
 
-export type { DubRow, DubPlan, Line, Shot,  };
+export type { DubRow, DubPlan, Line, Shot };

@@ -7,4 +7,4 @@
 export * from "./types.js";
 export { bookService } from "./service.js";
 export { BOOK_TOOLS, runBookTool } from "./tools.js";
-export {    money } from "./words.js";
+export { money } from "./words.js";

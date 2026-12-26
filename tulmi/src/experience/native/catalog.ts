@@ -23,7 +23,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ANDROID_WIDGET_ROOTS, NLOOK_CAPS, NLOOK_LIMITS, NLOOK_TARGET_SURFACES, PALETTE_ROLES, ROLE_FALLBACK,
-  type NLookArt, type NLookCatalog, type NLookDesign, type NLookFont, 
+  type NLookArt, type NLookCatalog, type NLookDesign, type NLookFont,
   type NLookTargetSurface,
 } from "../../../../shared/types/nlook.js";
 import { getConfig } from "../../config.js";

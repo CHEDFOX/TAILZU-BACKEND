@@ -40,8 +40,8 @@ import { isSpacesScreen, spacesOn } from "../../botsBots/spacesSwitch.js";
 import { wallOn } from "../../wall/switch.js";
 import { filesOn } from "../../botsBots/mediaSwitch.js";
 
-export { isBotsScreen,  type BotsScreen } from "./registry.js";
-export { botsDepsFor, emptyDeps,  } from "./deps.js";
+export { isBotsScreen, type BotsScreen } from "./registry.js";
+export { botsDepsFor, emptyDeps } from "./deps.js";
 export { botsFonts } from "./kit.js";
 
 const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...journeyScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];

@@ -10,11 +10,11 @@
  * ./writing/; this module is their one way in.
  */
 export { LLM_TONES } from "./tonePrompts.js";
-export {  type WriterExtras,  } from "./writing/writerRequest.js";
-export {     assist } from "./writing/assist.js";
+export { type WriterExtras } from "./writing/writerRequest.js";
+export { assist } from "./writing/assist.js";
 export { draftReply } from "./writing/draft.js";
-export {   editSelection } from "./writing/edit.js";
-export {  answerAbout } from "./writing/answer.js";
-export {  refineVariants } from "./writing/variants.js";
-export {  updateStylePortrait,   portraitFromUsage, portraitFromTranscript, inferStyle } from "./writing/portrait.js";
-export { type ConverseTurn,  spokenLanguage,  converseTurn } from "./writing/converse.js";
+export { editSelection } from "./writing/edit.js";
+export { answerAbout } from "./writing/answer.js";
+export { refineVariants } from "./writing/variants.js";
+export { updateStylePortrait, portraitFromUsage, portraitFromTranscript, inferStyle } from "./writing/portrait.js";
+export { type ConverseTurn, spokenLanguage, converseTurn } from "./writing/converse.js";

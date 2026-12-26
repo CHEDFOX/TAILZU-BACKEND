@@ -349,4 +349,4 @@ export function followLine(o: { state: FollowState; holder: string; holderIsAske
 export const capDay = (now: number, tz: number): string => dayOf(now, tz);
 /** The whole server's caps count on the UTC day. */
 export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
-export {  MIN };
+export { MIN };

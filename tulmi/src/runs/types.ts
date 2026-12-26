@@ -15,7 +15,7 @@
  */
 import type { AgentTurn, RunOutcome, RunReason } from "../../../shared/types/api.js";
 
-export type { RunOutcome, RunReason,  };
+export type { RunOutcome, RunReason };
 export type Surface = "phone" | "desktop";
 /** A run's state in the ledger: how it ended, or still running. */
 export type RunState = RunOutcome | "running";
