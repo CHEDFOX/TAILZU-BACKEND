@@ -148,8 +148,7 @@ and was not.
 
 ## Built, and not built
 
-The whole of the above is the server's half, and it is done: the protocol, the rules, the reader, the event,
-and `tests/agent-signin.test.ts`.
+The whole of the above is the server's half, and it is done: the protocol, the rules, the reader and the event.
 
 The desktop draws it (17 Nov). **The sign-in panel of a person's own browser does not, and deliberately.** One was
 built there and taken out again the same day: a panel already shows the real page and the person can touch it, so

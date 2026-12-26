@@ -257,11 +257,6 @@ export function candidateRules(text: string): number[] {
   return out;
 }
 
-/** The ids of the rules that find something in the file. (`kinds` below is what the scan uses; this is for tests and for the benchmark.) */
-export function ruleIdsFor(path: string, text: string): string[] {
-  if (skippedPath(path)) return [];
-  return candidateRules(text).filter((ri) => ruleMatches(ri, path, text)).map((ri) => GL_RULES[ri]!.id);
-}
 
 /** What kinds of secret Gitleaks' rules find in the file's text: each kind once, as the person reads it ("a GitLab token"). */
 export function gitleaksKinds(path: string, text: string, generic = true): string[] {
@@ -380,4 +375,3 @@ export function gitleaksPlaces(path: string, text: string, o: PlaceOptions = {})
   return [...out.values()].sort((a, b) => a.line - b.line || a.from - b.from);
 }
 
-export const RULE_COUNT = GL_RULES.length;

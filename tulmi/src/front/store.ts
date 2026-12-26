@@ -183,4 +183,3 @@ export function frontStore(): FrontStore {
   return current;
 }
 
-export function resetFrontStoreForTests(): void { current = null; }

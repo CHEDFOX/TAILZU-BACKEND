@@ -31,7 +31,6 @@
 import { OUTLINE_MAX } from "../../bots/thread.js";
 import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
-export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
 import type { MakeResult, Target } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";

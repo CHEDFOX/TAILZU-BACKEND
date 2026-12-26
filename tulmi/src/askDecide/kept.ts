@@ -19,8 +19,6 @@ const PEOPLE_MAX = 2_000;
 
 interface One { at: number; keys: string[]; do: AskDo; screen: boolean }
 const people = new Map<string, One[]>();
-export function resetKeptDecisionsForTests(): void { people.clear(); }
-export const keptPeopleForTests = (): number => people.size;
 
 /** The words with nothing a hop can change: case, punctuation, spaces. Marks of every alphabet stay (Hindi's vowels are marks). */
 const plain = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/['’‘`]/g, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();

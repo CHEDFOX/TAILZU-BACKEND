@@ -27,7 +27,7 @@
  * is for whoever started the guard. It listens on 127.0.0.1 only, on a port
  * the system picks.
  *
- * `allow` and `resolve` are the test seam, as setEgressTestHooks is: `allow`
+ * `allow` and `resolve` are the test seam: `allow`
  * says "this host and port may be dialled whatever they are" (a test's own
  * server on 127.0.0.1), `resolve` answers DNS in place of the system. Given
  * outside a test run, startGuard throws, so a production process cannot be

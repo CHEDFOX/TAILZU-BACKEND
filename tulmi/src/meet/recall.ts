@@ -187,8 +187,3 @@ export function verifyRecall(secret: string, header: (name: string) => string | 
   });
 }
 
-/** Signs a body as Recall does: for tests, and to check a secret by hand. */
-export function signRecall(secret: string, id: string, ts: number, rawBody: string): string {
-  const key = Buffer.from(secret.replace(/^whsec_/, ""), "base64");
-  return `v1,${createHmac("sha256", key).update(`${id}.${ts}.${rawBody}`).digest("base64")}`;
-}

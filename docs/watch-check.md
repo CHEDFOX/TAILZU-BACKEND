@@ -43,7 +43,7 @@ upload (/v1/files) ──> POST /v1/cinema/watch { media, words }
 | Part | Where |
 | --- | --- |
 | The pure reading of the curve (opening, falls, peak), what the advice model is shown, its answer held to shape | `tulmi/src/cinema/watch/read.ts` |
-| The two model calls | `tulmi/src/cinema/watch/ask.ts`, roles in `src/principles/roles.ts`, fixtures `evals/watch_*.jsonl` |
+| The two model calls | `tulmi/src/cinema/watch/ask.ts`, roles in `src/principles/roles.ts` |
 | The job | `tulmi/src/cinema/watch/check.ts`, wired in `index.ts` and `server.ts` |
 | Learning from the app | `tulmi/src/cinema/watch/learn.ts`, `POST /v1/cinema/watch/:id/result`, the worker's `app/fit.py` and `/v1/train`, migration 0124 |
 | The doors | `GET/POST /v1/cinema/watch`, `DELETE /v1/cinema/watch/:id` in `routes/bots/cinema.ts` |

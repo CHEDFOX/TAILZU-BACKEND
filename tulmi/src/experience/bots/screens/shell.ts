@@ -20,7 +20,7 @@ import { upiOf } from "../../../shell/parse.js";
 import type { SearchResult, SearchKind } from "../../../shell/search.js";
 import { nicknameOf } from "../../assistantName.js";
 import {
-  duration, type BotsCtx, page, hasOutbox, needsCard,  botLook, open, SCREENS, box, text, C, row, col, card, meta, seq, roundButton,
+  type BotsCtx, page, hasOutbox, needsCard,  botLook, open, SCREENS, box, text, C, row, col, card, meta, seq, roundButton,
   sectionLabel, grid, icon, grow, botAvatar, botRoute, labelled, back, emptyState, mono, secondaryButton, title, segmented, when,
   statusMark, button, toTab, listCard, listRow, canHomeThought, canSpaces2, hasSpaces, canPersonBot,
 } from "../kit.js";
@@ -67,12 +67,6 @@ function deskTileColumns(ctx: BotsCtx): number {
   return column >= 640 ? 4 : column >= 460 ? 3 : 2;
 }
 
-export function weekLine(week: { done: number; minutesSaved: number }): string {
-  const done = week.done === 1 ? "1 thing done this week" : `${week.done} things done this week`;
-  const saved = week.minutesSaved > 0 ? `${duration(week.minutesSaved)} saved` : "";
-  if (week.done > 0) return saved ? `${done} · ${saved}` : done;
-  return saved ? `${saved} this week` : "Nothing done yet this week";
-}
 
 function homeDesk(ctx: BotsCtx, arrival = false, more: HomeMore = {}) {
   const first = ctx.live.needs[0];

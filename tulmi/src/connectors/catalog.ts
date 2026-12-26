@@ -26,7 +26,7 @@
  * them (registry.ts). The router does not pick a catalog app by them: which
  * app does a job (JOB_APPS, with the order among apps that share one) and the
  * names that pick an app outright (PRODUCTS) are in intent.ts, and a new
- * entry goes there too (tests/connector-routing.test.ts fails until it does).
+ * entry goes there too.
  * `oneLine` and `aliases` still route an app the job tables do not know.
  *
  * kind:

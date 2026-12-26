@@ -23,7 +23,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   ANDROID_WIDGET_ROOTS, NLOOK_CAPS, NLOOK_LIMITS, NLOOK_TARGET_SURFACES, PALETTE_ROLES, ROLE_FALLBACK,
-  type NLookArt, type NLookCatalog, type NLookDesign, type NLookFont, type NLookPalette, type NLookScheme,
+  type NLookArt, type NLookCatalog, type NLookDesign, type NLookFont, 
   type NLookTargetSurface,
 } from "../../../../shared/types/nlook.js";
 import { getConfig } from "../../config.js";
@@ -81,8 +81,6 @@ let mark: number | undefined;
 let fileAs: { v: number; as: number } | null | undefined;
 /** The content of the catalog served at `mark`, by hash: how "the same file again" is told from "different content". */
 let markHash: string | undefined;
-/** setNativeLooksForTests: a catalog handed in by a test never writes its number to the control volume. */
-let ephemeral = false;
 
 /** The catalog in the repo. Null when it cannot be found or read. */
 export function fileCatalog(): NLookCatalog | null {
@@ -147,7 +145,6 @@ export function highWater(): number {
 }
 
 function writeMark(): void {
-  if (ephemeral) return;
   try {
     const p = markFile();
     mkdirSync(dirname(p), { recursive: true });
@@ -192,25 +189,7 @@ export function activeNativeLooks(): NLookCatalog | null {
   return as === f.v ? f : { ...f, v: as };
 }
 
-/** Tests: forget what was read. */
-export function resetNativeLooksForTests(): void {
-  fileLooks = undefined;
-  pushed = undefined;
-  mark = undefined;
-  fileAs = undefined;
-  markHash = undefined;
-  ephemeral = false;
-}
 
-/** Tests: serve this catalog instead of the file's, without writing anything to the repo. Pass null to go back to the file. */
-export function setNativeLooksForTests(c: NLookCatalog | null): void {
-  fileLooks = c;
-  pushed = null;
-  mark = 0;
-  fileAs = null;
-  markHash = "";
-  ephemeral = true;
-}
 
 // ---------------------------------------------------------------- the files a catalog names
 
@@ -596,27 +575,8 @@ export async function nudgeLooks(v: number, d: NudgeDeps): Promise<{ sent: numbe
   return { sent, batches };
 }
 
-// ---------------------------------------------------------------- the legacy knob, rebuilt
 
-/** The shape widgets.look has carried since the first widget release (widgets/defaults.ts). Only its colour half is rebuilt here. */
-export interface LegacyLook {
-  colors: { ground: string; pale: string; mark: string; accent: string; meta: string; line: string; surface: string };
-  light: { ground: string; pale: string; mark: string; accent: string; meta: string; line: string; surface: string };
-  alpha: { dim: number; rule: number };
-}
 
-const legacySide = (s: NLookScheme): LegacyLook["colors"] => ({
-  ground: s.ground, pale: s.ink, mark: s.ink, accent: s.accent, meta: s.meta, line: s.line, surface: s.surface,
-});
-
-/**
- * The old widgets.look knob rebuilt from a palette (H4). The knob itself stays hand-written in defaults.ts, which must keep no
- * imports at all so the console can preview it; this is the CHECKED COPY, and a test deep-equals the two so drift fails the build.
- * The knob keeps its own shape: it never gains dim, outline or hollow.
- */
-export function legacyLookOf(p: NLookPalette): LegacyLook {
-  return { colors: legacySide(p.dark), light: legacySide(p.light), alpha: { dim: p.alpha?.dim ?? 0.64, rule: p.alpha?.rule ?? 0.15 } };
-}
 
 /**
  * The `since` a design carries in the catalog being served, or undefined when that catalog does not hold it. A missing

@@ -87,10 +87,6 @@ export interface Cite { path: string; from: number; to: number; text: string }
 const HOST_END = /^(?:com|org|net|io|dev|app|co|ai|me|local|localhost|internal|lan|test|example|invalid|cloud|site|xyz|in|us|uk|de|fr|eu)$/i;
 const hostLike = (path: string, anchors?: Anchors): boolean => !path.includes("/") && HOST_END.test(path.split(".").pop() ?? "") && !anchors?.has(path);
 
-/** Every citation in a text, in order. */
-export function citationsIn(text: string): Cite[] {
-  return [...text.matchAll(CITE)].filter((m) => !hostLike(m[1]!)).map((m) => ({ path: m[1]!.replace(/^\.\//, ""), from: Number(m[2]), to: m[3] ? Number(m[3]) : Number(m[2]), text: m[0] }));
-}
 
 /** Whether a citation points at something that is there. */
 function resolves(c: Pick<Cite, "path" | "from" | "to">, anchors: Anchors): boolean {

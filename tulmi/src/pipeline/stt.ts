@@ -26,12 +26,11 @@ import { transcribeSarvam } from "./stt/sarvam.js";
 import type { SttInput, SttResult } from "./stt/types.js";
 export { INDIC_SCRIPTS, detectScript, romanHindiHits,  } from "./script.js";
 export { type SttResult, type SttInput } from "./stt/types.js";
-export { englishShare, mixesEnglishAndRomanHindi, romanHindiScore, transliterated, readsAsRomanHindi, leadsOnScript } from "./stt/language.js";
+export { englishShare, mixesEnglishAndRomanHindi,  transliterated, readsAsRomanHindi, leadsOnScript } from "./stt/language.js";
 export { transcriptsAgree, isUsableAlternative } from "./stt/compare.js";
-export { portraitTerms, sttPrompt } from "./stt/prompt.js";
-export { estimateDurationSeconds, probeMp4Duration } from "./stt/duration.js";
-export { sanitizeWhisperText, filterConfidentSegments } from "./stt/groq.js";
-export { sanitizePlainTranscript, isAmbiguousPhrase, speechSeconds } from "./stt/sanitize.js";
+export {  sttPrompt } from "./stt/prompt.js";
+export { estimateDurationSeconds,  } from "./stt/duration.js";
+export { sanitizePlainTranscript,   } from "./stt/sanitize.js";
 
 /** The generalist (Whisper family) — strong across ~100 languages. */
 function transcribeGeneralist(input: SttInput): Promise<SttResult> {
@@ -191,28 +190,7 @@ async function transcribeWithProvider(input: SttInput): Promise<SttResult> {
   return transcribeOpenAI(input);
 }
 
-/**
- * One engine, by name, with no provider selection in the way.
- *
- * `transcribe()` reads STT_PROVIDER and decides for itself, which is right for
- * the product and useless for measuring: you cannot compare two engines through
- * a function whose whole job is to hide which one ran. The bench
- * (scripts/stt-bench.ts) needs to address each leg directly, so the legs are
- * named here rather than reached for through config.
- *
- * "generalist" is whichever of Groq/OpenAI the environment is set up for —
- * the same choice transcribeGeneralist makes for the real path, so the bench
- * measures what production would actually run.
- */
-export const STT_ENGINES = {
-  sarvam: transcribeSarvam,
-  generalist: transcribeGeneralist,
-  deepgram: transcribeDeepgram,
-  openai: transcribeOpenAI,
-  groq: transcribeGroq,
-} as const;
 
-export type SttEngineName = keyof typeof STT_ENGINES;
 
 /**
  * Below this, there is no speech to find and every provider says so with an

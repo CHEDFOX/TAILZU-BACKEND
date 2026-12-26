@@ -179,17 +179,6 @@ export async function loadSites(deps: Pick<BotsDeps, "api">, userId?: string | n
 
 // ===================================================================== the words every screen says the same
 
-/** Under a card: where it came from and how old it is, so a stale card never looks live. */
-export function readLine(site: string, readAt: number | undefined, now: number): string {
-  if (!readAt) return `from ${site}`;
-  const mins = Math.max(0, Math.round((now - readAt) / 60_000));
-  if (mins < 1) return `from ${site} · checked just now`;
-  if (mins < 60) return `from ${site} · checked ${mins} min ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `from ${site} · checked ${hrs === 1 ? "an hour" : `${hrs} hours`} ago`;
-  const days = Math.round(hrs / 24);
-  return `from ${site} · checked ${days === 1 ? "yesterday" : `${days} days ago`}`;
-}
 
 /** When the server allows no sites at all. */
 export const NONE_ALLOWED = "No sites are set up for this yet.";

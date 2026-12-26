@@ -47,7 +47,7 @@ export interface ChatTurn {
   n?: string[];
   /**
    * The person did not take this answer: the next message was a reaction to it ("??", "why?") or said the same thing again. A turn so marked is
-   * where Xode fell short, kept as a case to test it on (scripts/xode-cases.ts).
+   * where Xode fell short, kept as a case to test it on.
    */
   f?: "reaction" | "rephrase";
   /**
@@ -215,7 +215,7 @@ function planOf(v: unknown): ProjectPlan | undefined {
   };
 }
 
-/** A row's last_located, read: the located files, the turns, the jobs and the files seen (scripts/xode-cases.ts reads the turns too). */
+/** A row's last_located, read: the located files, the turns, the jobs and the files seen. */
 export function lastOf(v: unknown): { located: Located | null; history: ChatTurn[]; jobs: ChatJob[]; seen: string[]; plan?: ProjectPlan; name?: string } {
   if (!v || typeof v !== "object") return { located: null, history: [], jobs: [], seen: [] };
   const o = v as { located?: unknown; history?: unknown; jobs?: unknown; seen?: unknown; plan?: unknown; name?: unknown };
@@ -320,4 +320,3 @@ export function threadStore(): ThreadStore {
   return current;
 }
 
-export function resetThreadStoreForTests(): void { current = null; }

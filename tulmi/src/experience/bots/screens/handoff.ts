@@ -7,7 +7,7 @@
  * words in Geist and the kit's pill buttons, with no old header or tab bar over a screen that only lasts a moment.
  *
  * ONLY THE LOOK. The state, the actions, the timing, the words (in the Bots app's sentence case), and every action a
- * control fires, every binding and every condition are the catalog's (bots-handoff.test.ts compares them). The mic itself (VoiceToggle) and the field
+ * control fires, every binding and every condition are the catalog's. The mic itself (VoiceToggle) and the field
  * it writes into are the catalog's own nodes, untouched. flow_arm's demo clip (a keyboard on black) is left out: the
  * screen still leaves when its clip would have ended.
  */
@@ -246,8 +246,8 @@ export function botsKeyboardPrimer(base: ScreenResponse): ScreenResponse {
       body("Swipe back to your app now and tap the keyboard mic. It'll work from here on out.", { color: C.grey70 }),
     ], { marginBottom: 12 })), motion: { appear: "fadeInUp" } },
     gap(10),
-    // Only once the prompt has been answered: before that Continue stands alone (phone/keyboardPrimer.ts, and
-    // bots-handoff.test.ts holds the two trees' conditions the same).
+    // Only once the prompt has been answered: before that Continue stands alone (phone/keyboardPrimer.ts;
+    // keep the two trees' conditions the same).
     when({ all: [{ not: { truthy: "micGranted" } }, { truthy: "micAsked" }] }, secondaryButton("Open X0 Bot Settings", "openMainSettings", { wide: true })),
     gap(8),
     when({ truthy: "micGranted" }, secondaryButton("Done", "dismiss", { wide: true })),

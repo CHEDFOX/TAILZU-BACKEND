@@ -78,8 +78,6 @@ export const LOOK_STEPS = {
 } as const satisfies Record<string, { label: string; options: Record<string, string> }>;
 
 export type LookStep = keyof typeof LOOK_STEPS;
-/** The most choices a step has: enough to make a bot your own, few enough to swipe through. */
-export const CHOICES_MAX = 16;
 export const LOOK_KEYS = Object.keys(LOOK_STEPS) as LookStep[];
 export type Look = { [K in LookStep]: string };
 

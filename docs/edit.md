@@ -112,11 +112,3 @@ spend). Migration 0146 makes `cinema_edits`, the server's alone and deleted with
 * A clip to change is first sent inside the request. A video model that only reads addresses is lent a signed one that is taken away as soon
   as it is done; making a video bigger always works that way.
 * Nothing typed, no picture and no link is logged. The apps never see a model's name, a prompt, a file's key or a cost.
-
-## Tests
-
-`tests/edit-ops` (the list, the plan, the studio's fields), `edit-tools` (each tool on real files with a real ffmpeg), `edit-service` (whole
-runs with made-up models: undo, restart, cost, failure, account deletion), `edit-songs` (what the song model is told and
-how both ways to it are asked and read), `edit-page` (the doors, and every button on the screen is an edit the
-desk takes). `evals/cinema_edit_plan.jsonl` and `cinema_song_words.jsonl` are the fixtures. **The reading of the words has been run on a real small model** (58 asks in English and Hinglish on a picture, a video, a voice note and a song). **What a picture, video, music or song model makes is not yet run against real models or a real
-music studio**: whether OpenRouter lets a Lyria 4 song be changed is still to be found out.

@@ -117,7 +117,7 @@ export const JOB_NOTE = [
  * SAID TO IT, NOT ABOUT THE SCREEN: Tailzu's own line at the head of every step's message. People talk to Ask as they
  * would to someone beside them ("thanks", "wait", "ok you can go, I'll call you when I need something"), and read as a
  * task those words sent it looking for something to press. Here, not in the stable block, which has no room left in its
- * budget (tests/principles.test.ts): the block says to read text outside the fences as how to answer. BYE is read by
+ * budget: the block says to read text outside the fences as how to answer. BYE is read by
  * lines.ts: its line is said, and a device that takes flow instructions closes the conversation.
  */
 export const TALK_NOTE = [
@@ -128,7 +128,7 @@ export const TALK_NOTE = [
 
 /**
  * WHO ASK IS: X0 Bot's own line in every message that can speak (the step, the hands, the picture and the clip), outside the
- * stable block, which is at its budget (tests/principles.test.ts). The owner's brief: witty, wise, scolds when it is right,
+ * stable block, which is at its budget. The owner's brief: witty, wise, scolds when it is right,
  * humorous, plain and open, and the person is the boss: people are the main force, Ask works for them. Run.ts's own fixed
  * lines (UI_ACK) are written in the same voice.
  */

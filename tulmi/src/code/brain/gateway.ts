@@ -230,7 +230,6 @@ const consoleLog: BrainLog = {
   info: (o, msg) => console.info(`[code-brain] ${msg} ${JSON.stringify(o)}`),
   warn: (o, msg) => console.warn(`[code-brain] ${msg} ${JSON.stringify(o)}`),
 };
-let theLog: BrainLog = consoleLog;
 
 /** The part of an OpenAI-shaped client the gateway uses. */
 export interface ChatClient {
@@ -385,9 +384,6 @@ const EPHEMERAL = { type: "ephemeral" } as const;
 /** Models that refused a request for the conversation's mark and took it without: not sent one again. */
 const marksRefused = new Set<string>();
 
-export function resetCacheMarksForTests(): void {
-  marksRefused.clear();
-}
 
 const hasText = (content: unknown): boolean =>
   (typeof content === "string" && content.length > 0)
@@ -580,7 +576,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
   if (input.json && input.tools?.length) throw new TypeError("callModel: json and tools cannot be used together");
   if (input.budget === "job" && !input.jobId) throw new TypeError('callModel: budget "job" needs a jobId');
   const clock = deps.now ?? Date.now;
-  const log = deps.log ?? theLog;
+  const log = deps.log ?? consoleLog;
   const fx = deps.fx ?? getConfig().CODE_USD_INR ?? DEFAULT_USD_INR;
   const tiers = deps.tiers ?? tierTable();
   const meter = deps.meter ?? sharedSpendMeter();

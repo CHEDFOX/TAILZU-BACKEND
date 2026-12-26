@@ -37,5 +37,3 @@ Migration 0065 (`person_context`): one row per person, written with the service 
 - `DELETE /v1/context` everything; `DELETE /v1/context/people/:name` one person; `DELETE /v1/context/turns` the asks and their summary
 
 All are the signed-in person's own. `CONTEXT=false` turns it off. What the bots were told has its own routes (Settings › Privacy).
-
-Tests: `tulmi/tests/context.test.ts`.

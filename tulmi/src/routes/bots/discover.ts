@@ -239,7 +239,7 @@ export function registerDiscoverRoutes(
     const leaving = typeof b.leaving === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.leaving) ? b.leaving : "";
     const days = intFrom(b.days, 1, 90);
     // THE NAME OF AN AREA, NEVER A POINT. The server settles it with the geocoder (discover/index.ts trip), so
-    // nobody's coordinates are ever sent here — an invariant of this build, held up by health-never.test.ts.
+    // nobody's coordinates are ever sent here — an invariant of this build.
     const from = typeof b.from === "string" ? b.from.trim().slice(0, 80) : "";
     if (!leaving || days === undefined || from.length < 2) {
       return reply.code(400).send({ code: "bad_trip", message: "I need where you are, when you leave, and how long you have." });

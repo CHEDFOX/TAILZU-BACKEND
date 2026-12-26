@@ -9,7 +9,6 @@ the window (`TAILZU-DESKTOP/src/app/sdui/`) draw them. Design source: `bots-desi
 * [3. Adding a screen](#3-adding-a-screen)
 * [4. Data and actions](#4-data-and-actions)
 * [5. The kit](#5-the-kit)
-* [6. Tests](#6-tests)
 * [7. The render check](#7-the-render-check)
 * [8. The node types the kit adds](#8-the-node-types-the-kit-adds)
 * [9. Rules, and what not to touch](#9-rules-and-what-not-to-touch)
@@ -25,7 +24,7 @@ the window (`TAILZU-DESKTOP/src/app/sdui/`) draw them. Design source: `bots-desi
 `BOTS_APP=true` (config.ts) turns it on, for a build that declares **`BotsKit`** in `capabilities.components` (today's phone and
 desktop builds from this change on). `BOTS_APP_TESTERS=a@x.in,b@y.in` narrows it to those sign-ins while set.
 
-* **Off, or an older build: today's app, byte for byte** (tests/bots-app-boot.test.ts checks the bootstrap is identical).
+* **Off, or an older build: today's app, byte for byte**.
 * **On:** the bootstrap sends the tabs `talk` / `bots` / `activity` (screens `bots.talk`, `bots.home`, `bots.activity`), lands on
   **`bots.talk`** — the one screen, where you say what you need and whichever bot it belongs to answers in the thread
   ([talk-door.md](talk-door.md)) — adds the Geist fonts, flag `bots.app: true`, and warms the three tabs. The screen route answers
@@ -141,7 +140,7 @@ Builders stay pure: no clock (use `ctx.live.now`), no I/O.
 assignTo })`, `seq(...)`, `botRoute(slug)`. Conventions: a write is `call(...)` then `{ kind: "refresh" }` (the window also refetches on
 its own after a write) and a short ink toast; errors are a toast in plain words ("Couldn't send that. Try again."). **A card over the page (`botCard` with
 `overlay`) says its errors in the card** (`cardSays.ts`): both apps draw their toasts under it, where they cannot be read, so a toast is
-only for a press that also takes the card away (`tests/card-says.test.ts` holds every such card to it). State lives in
+only for a press that also takes the card away. State lives in
 `page({ state })` and is read with `"$state.x"` in bodies, paths and navigate params on both clients. Money: "you press pay", never
 an automatic charge, and **no amount on any screen** (section 12): not what Tailzu costs, not a price, not a payment's amount.
 
@@ -151,7 +150,7 @@ an automatic charge, and **no amount on any screen** (section 12): not what Tail
 
 | Helper | What |
 | --- | --- |
-| `page(ctx, opts)` / `phonePage` / `deskPage` | the screen: frame, tab bar or sidebar, `back`, `body`, `footer`, `state`, `actions`, `gap`, `maxWidth`. In the window a page scrolls whole over its `dock` (a chat's box, a call's buttons), and with `startAtEnd` hangs from its end; `fixed` turns that off, for a body with a scrolling box of its own (`tests/desk-scroll.test.ts` holds every window page to it) |
+| `page(ctx, opts)` / `phonePage` / `deskPage` | the screen: frame, tab bar or sidebar, `back`, `body`, `footer`, `state`, `actions`, `gap`, `maxWidth`. In the window a page scrolls whole over its `dock` (a chat's box, a call's buttons), and with `startAtEnd` hangs from its end; `fixed` turns that off, for a body with a scrolling box of its own |
 | `comingSoon(ctx)` | the "on its way" page |
 | `text(s, { size, weight, color, mono, lineHeight, tracking, upper, align, lines, bind, onPress })` | any text (Geist face per weight) |
 | `title` · `heading` · `sectionLabel` · `body` · `meta` · `bigNumber` · `mono` | type roles: 26/700 · 20/600 · 11/600 caps · 15 · 12 grey · 34/700 · Geist Mono 12 on grey |
@@ -182,28 +181,6 @@ person's own. Note `src/bots/builtin.ts` gives the built-ins other palette names
 
 Missing a primitive? Write it in your screen file first. If two areas need it, add it to kit.ts **additively** (a new export; never
 change what an existing helper draws) and run the kit tests.
-
-## 6. Tests
-
-`tulmi/tests/bots-app-kit.test.ts`, `bots-app-home.test.ts`, `bots-app-boot.test.ts` are the pattern. For a screen:
-
-```ts
-import { buildBotsScreen } from "../src/experience/bots/index.js";
-import { fakeDeps, IST } from "../src/experience/bots/fixtures.js";
-import { lintTree, walk } from "../src/experience/bots/lint.js";
-
-const s = await buildBotsScreen({ screenId: "bots.usage", client: "phone", tzOffsetMinutes: IST, user: { id: "u" },
-  can: new Set(["BotsKit"]), desk: { pages: false, notes: false } }, fakeDeps({ api: { "GET /v1/you/usage?tz=330": { usage, near: null, out: null, how: "" } } }));
-expect(lintTree(s.root!)).toEqual([]);
-expect(walk(s.root!).some((n) => n.props?.content === "Usage")).toBe(true);
-```
-
-`fakeDeps({ bots, jobs, tasks, minutesSaved, budgetPaise, now, api, calls })` answers from memory (`calls` records every api call);
-`sampleLive()` and `ctxFor(id, client)` hand a builder its ctx directly. bots-app-home.test.ts already builds **every registered
-screen for both clients** and lints it, so a new screen is covered the moment it is registered.
-
-Run: `cd tulmi && npx vitest run tests/bots-app-*.test.ts && npx tsc --noEmit`. Phone: `cd TAILZU-FRONTEND/app && npx tsc --noEmit`.
-Window: `cd TAILZU-DESKTOP && node --test bots.test.js sdui.test.js`. Not tulmi/e2e.
 
 ## 7. The render check
 
@@ -276,7 +253,6 @@ is what a build without BotMoments still gets.
 POST /v1/botsapp/bots/chat/:slug stream the model's words (the gateway's `onText`) to the asker over the live channel, topic
 `ask:<id>`, whole words at a time (never half a Devanagari word or an emoji), numbered; nothing more once they look like a secret.
 The answer is still kept and returned exactly as before; a stopped stream is charged for what it used.
-
 
 No new node types: the design is expressed with core types plus four extensions, promised by the `BotsKit` capability
 (shared/types/sdui.ts, "The Bots app's kit"; phone types.ts mirror; desktop sdui.js):
@@ -355,11 +331,8 @@ ActionParams, since the new trees navigate with "$state" params) sends the new S
 the "double-tap me" lines and `talkTo`; **`canDeskTalk`** (the window, canVoice and DeskTalkTo) is what `response()` asks before it
 sends `talkTo`. The new trees' TextField extras, `stay` and `startAtEnd` go into them only; page `dock` is the phone's footer and the
 window's foot under its scrolling column. Every older build keeps today's screens, with roles gone (no Roles page, no role chips or
-switches) and a code that only asks to join answered "Request sent. The space's admin will let you in." (`joined.status` "requested").
-`tests/spaces-family-screens.test.ts` sweeps every screen with an old build's names and with no voice, and fails if anything of 3i,
-or of voice, reaches them. The screens declare their own copy of what the spaces and work routes answer, so
-`tests/spaces-boot-screens.test.ts` builds each new screen from the real routes' answers (memory tables, tests/spaces-rig.ts), on both
-clients, new and old, and checks that every endpoint a new tree names is a route the server has.
+switches) and a code that only asks to join answered "Request sent. The space's admin will let you in." (`joined.status` "requested"). The screens declare their own copy of what the spaces
+and work routes answer: change the two together.
 
 **People as their own tiny bots, and the messages' face** (sdui 3j; docs/spaces.md "How people look"). One node and one name:
 **`PersonBot`** (kit `personBot(ctx, look, { size, live, label })`, in `KIT_TYPES`): a person's full tiny bot standing in a size x size
@@ -370,9 +343,7 @@ message's words in it (16/23, -0.1), in Geist without it. Lint knows Bricolage's
 build with the new Spaces, draw messages with no box (`screens/spaces/feed.ts` `lined`): a 2 px line down one side of each, set with
 `borderLeftWidth`/`borderLeftColor` (theirs, in their colour) or `borderRightWidth`/`borderRightColor` (yours, ink), which both apps
 already draw (the phone's style passes each side; the window makes a side with a width solid), so no build needed an update for it;
-never `borderStyle` with them, which would make the window draw every side. `tests/spaces-person-bots.test.ts`
-checks that no screen of Spaces or Work in space draws an initial, and the sweep in `tests/spaces-family-screens.test.ts` that neither
-reaches a build that doesn't declare it.
+never `borderStyle` with them, which would make the window draw every side.
 
 ## 9. Rules, and what not to touch
 
@@ -632,7 +603,7 @@ gets the recipe's `fallback` act instead (and an app that cannot play a recipe, 
 
 1. Edit `shared/bots/looks.json` (add a part, an avatar under `avatars`, a recipe under `moments`; point a kind at a new avatar in
    `kinds`) and raise `v` by one.
-2. `npx vitest run tests/bots-looks.test.ts` (it runs `checkLooks`: every field, path, expression, reference). Look at it in the
+2. The server runs `checkLooks` on it (every field, path, expression, reference). Look at it in the
    showcase page (the frontend's `genDesktop.mjs` builds `botTiles.js`; any page that loads it and the catalog can play it).
 3. Deploy the server. Apps take it on their next start (the bootstrap's flag moved).
 4. Without a deploy: `PUT /v1/admin/bots/looks` with the whole catalog (header `x-admin-secret`; `?dry=1` only checks). It must pass
@@ -734,7 +705,6 @@ with that catalog on both clients.
 voice on a live call, a small dotted fish with a six-point physics tail leaps out and splashes, and a tap on a stage sends a ring out
 from the point it was touched. Its fallback act is `survey`, which is what every build before the engine plays.
 
-
 ## 14. Pull-a-bot
 
 Pull to refresh with a bot in it (shared/types/sdui.ts 3g; the phone's `app/src/sdui/PullBot.tsx`, physics in `pullBotCore.ts`).
@@ -784,7 +754,6 @@ their recipe names (`sound` tracks: sneeze, fart.small, party, hic, clap). Quiet
   `pullBot.sounds.noRepeat` (true), `bots.sounds.moments` (true), `bots.sounds.momentVolume` (0.5), `bots.sounds.players` (8),
   `bots.sounds.sessionIdleMs` (4000).
 
-
 ## 15. Quick access from outside the app
 
 Two widgets ("From your people", "Needs you" with buttons), a notification's buttons (Reply, Done, Yes / No) and the app icon's
@@ -802,7 +771,6 @@ long press (Ask, Dictate, New note, Spaces). All of it is decided on the server,
 * The X0 widget reads GET /v1/shell/glance?v=2 and the "Bots at work" Live Activity can be pushed by the server
   ([widget-glance-v2.md](widget-glance-v2.md); `src/widgets/{glance,situation,digest,activity,apns}.ts`). Migration 0059 adds
   `widget_glance` and `widget_activity_tokens`.
-
 
 ## Media
 

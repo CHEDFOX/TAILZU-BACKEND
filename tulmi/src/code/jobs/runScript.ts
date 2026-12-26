@@ -40,9 +40,7 @@
  * environment first), so a command can't send a result of its own.
  *
  * The pure helpers (redact, tailOf, parseNameStatus, collectChanges...) are
- * exported so the tests can run them directly; the script only runs when node
- * is started on it. tests/code-github-actions.test.ts also runs it for real
- * against a temporary git repo and a local server.
+ * exported; the script only runs when node is started on it.
  *
  * A LIVE SESSION. When step.json carries a `session` ({ url, ticket, idleSec, maxSec }) the script does something else (sessionMain): it does
  * not run `commands`. It opens a WebSocket to the job's room (Node's own global WebSocket, Node 22) with the one-time ticket, says hello, and

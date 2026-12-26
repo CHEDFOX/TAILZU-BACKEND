@@ -65,8 +65,6 @@ export async function catalogOf(worker: OracleWorker | null, now = Date.now()): 
   return kept!.byId;
 }
 
-/** For tests: forget the kept catalog. */
-export function resetReelCatalog(): void { kept = null; }
 
 /** Until when a reel holds: an hour for a moment, a throw or a draw; else the end of the person's day (their clock; India's when unknown). */
 export function freshUntil(fresh: "hour" | "day", now: number, tzOffsetMinutes?: number): number {

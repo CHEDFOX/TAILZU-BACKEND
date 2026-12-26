@@ -11,8 +11,8 @@
 import { getConfig } from "../config.js";
 import { Routines, type RoutinesOptions } from "./service.js";
 
-export { Routines, RoutineError,   LATE_MS,  sealDraft, openDraft,  type RoutineView, type BotChoice,  } from "./service.js";
-export { routineStore, MemoryRoutineStore,  type Routine, type RoutineStore } from "./store.js";
+export { Routines, RoutineError,      openDraft,  type RoutineView, type BotChoice,  } from "./service.js";
+export { routineStore,   type Routine, type RoutineStore } from "./store.js";
 export {  scheduleWords, nextRun, nextWords,      } from "./words.js";
 
 const TICK_MS = 60_000;

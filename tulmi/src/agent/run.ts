@@ -167,7 +167,7 @@ export interface ConnectorsRuntime {
  * WHEN ASK THINKS. A step used to be one line of protocol written at once, with as little thinking as the model allows. On a
  * task on a computer that loses the way: what is needed is often not on the screen yet (in a menu, a panel, another page or
  * mode of the app, its settings, further down a list), and the way there comes from knowing the app. Measured on the real
- * planner (scripts/ask-live.ts): Resolve's frame rate sought in the "DaVinci Resolve" menu, and with that menu open, a guess at
+ * planner: Resolve's frame rate sought in the "DaVinci Resolve" menu, and with that menu open, a guess at
  * Preferences in it, three times of three; with a little thinking, File, or Esc out of the wrong menu, every time. A wrong turn
  * that "worked" (a menu opened) is no failure the device can see, so every do-step on a computer thinks (AGENT_THINK_EFFORT),
  * and one after a step that failed or changed nothing thinks harder (AGENT_STUCK_EFFORT). AGENT_THINK_STEPS "first" keeps it

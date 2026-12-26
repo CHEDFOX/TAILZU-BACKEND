@@ -88,37 +88,3 @@ export const SITE_SHAPE = {
   }
 };
 
-/**
- * THE REDESIGNED PAGE'S ORDER AND GROUNDS, waiting for that page to be live.
- *
- * SITE_SHAPE.layout above is the order and bands of the page that is live
- * today, and it stays until the redesign is deployed: sent to the old page,
- * these bands name classes its CSS does not have, and its sections would
- * lose their colour. The new page copes with either (sections it is not
- * told about ride with the one before them; bands it does not know are
- * ignored), so the order of release is: this backend, then the page, then
- * this layout — by setting `layout: SITE_LAYOUT_REDESIGN` in SITE_SHAPE, or
- * at once from the console with one rule on /layout whose value is this.
- *
- * Questions come before the finale on purpose: objections answered right
- * before the decision, and the page ends on its peak. `ask` is listed but
- * gated by the top-level `ask` flag, not by `hidden`; the hero is never
- * listed, because it is never moved or hidden.
- */
-export const SITE_LAYOUT_REDESIGN = {
-  "order": ["how", "river", "apps", "films", "tone", "desk", "llm", "dev", "ask", "questions", "free"],
-  "hidden": [] as string[],
-  "bands": {
-    "how": "on-cream",
-    "river": "on-violet",
-    "apps": "on-cream",
-    "films": "on-ink",
-    "tone": "on-cream",
-    "desk": "on-ink",
-    "llm": "on-indigo",
-    "dev": "on-indigo",
-    "ask": "on-ink",
-    "questions": "on-cream",
-    "free": "on-ink"
-  } as Record<string, string>
-};

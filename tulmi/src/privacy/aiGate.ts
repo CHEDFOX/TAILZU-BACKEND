@@ -126,9 +126,3 @@ export function isAiConsentError(err: unknown): boolean {
   return e.code === AI_CONSENT_CODE || e.error?.code === AI_CONSENT_CODE || (e.status === 403 && typeof e.message === "string" && e.message.includes(AI_CONSENT_TEXT.slice(0, 40)));
 }
 
-/** A "no" a raw caller can throw: the error handler answers it 403. */
-export class AiConsentNeeded extends Error {
-  readonly statusCode = 403;
-  readonly code = AI_CONSENT_CODE;
-  constructor() { super(AI_CONSENT_TEXT); }
-}

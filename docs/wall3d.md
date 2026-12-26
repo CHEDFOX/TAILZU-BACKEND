@@ -67,8 +67,6 @@ cd tulmi && BLENDER=/path/to/blender npx tsx scripts/wall3d.ts still
 What is there already is left alone, so it can be stopped and run again. `still 1/2` and `still 2/2` share the work between two runs,
 `THREADS` says how many cores each may have, and `prune` removes the pictures of looks nobody in the house has any more. Blender 3.4 is what the server has.
 
-Tests: `tulmi/tests/wall-portrait.test.ts`, and the screens in `tulmi/tests/wall.test.ts`.
-
 **Every Wall bot has one eye.** What differs is its size, how low the lid rests, and the lens in front of it (one, never a pair).
 
 ## Backdrops

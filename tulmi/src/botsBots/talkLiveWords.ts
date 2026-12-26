@@ -1,7 +1,7 @@
 /**
  * TALK'S LIVE CONVERSATION: ITS WORDS, RULES AND NUMBERS (talkLive.ts is the session; the routes are routes/bots/talkLive.ts; it is
  * held on Talk itself, experience/bots/screens/bots/talkVoice.ts; docs/talk-door.md section 6e). Pure: no I/O, no config read, no clock, so
- * every rule here is a unit test (tests/talk-live.test.ts).
+ * every rule here is a unit test.
  *
  *   talkInstructions(o)     everything the realtime model is told for the whole conversation: who it is, how to speak, when to ask
  *   ASK_TOOL                the one tool it has: `ask`, which goes through Talk's own door on our side

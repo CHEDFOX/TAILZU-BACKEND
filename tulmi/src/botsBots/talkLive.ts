@@ -955,5 +955,3 @@ function exchangesOf(turns: readonly ChatTurn[]): Exchange[] {
 let shared: TalkLive | null = null;
 /** The server's. */
 export function talkLive(): TalkLive { return (shared ??= new TalkLive()); }
-/** Tests: one of their own (null: a fresh one next time). */
-export function setTalkLive(t: TalkLive | null): void { shared = t; }

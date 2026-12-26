@@ -1,11 +1,11 @@
 /**
  * THE CINEMA BOT'S DAY for the render check (screens/bots/cinemaPage.ts, cinemaScreens.ts): Aanya's films and pictures, and one film,
  * "Chai in the Rain", at each step: the script, the storyboard and its price, filming (one shot waiting for her, the money running short),
- * and done. The film is tests/cinema-rig.ts's. The stills are drawn here as small pictures in the film's palette, each with its shot's
+ * and done. The film is data/cinema-rig.ts's. The stills are drawn here as small pictures in the film's palette, each with its shot's
  * number, standing in for the real stills a model makes: the layout, the sizes and the words are what is being checked. The film goes to
  * the screens the way the routes send it: as the person sees it (src/cinema/public.ts), with no model, prompt or score in it.
  */
-import { film as filmOf } from "../../../tests/cinema-rig.js";
+import { film as filmOf } from "../data/cinema-rig.js";
 import { publicFilm } from "../../../src/cinema/public.js";
 import type { Film } from "../../../src/cinema/types.js";
 

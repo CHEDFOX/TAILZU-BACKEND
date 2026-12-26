@@ -1,7 +1,7 @@
 /**
  * WHAT THE DATABASE REFUSES (migration 0146), said once more here, in the same units: letters where the column counts letters, bytes where it counts bytes. A write past one of these
  * fails, the check fails with it, and it fails again each time it goes on. So kept.ts cuts to them before a write, and the memory store refuses what the real one
- * would, or no test could ever see it. tests/code-safety-limits.test.ts holds this list to the migration, check by check.
+ * would. A limit that changes in a migration changes here too.
  *
  * One of them the migration does not say: a path is part of a key, and an entry of an index holds no more than 2,704 bytes. A thousand Chinese letters are three thousand.
  *

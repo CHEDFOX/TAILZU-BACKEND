@@ -14,7 +14,7 @@
  *   LOW   the rest, after the first edit: reading, searching and listing, edits that applied, an edit that did not apply once
  *
  * The router still picks the tier and the model (route.ts); only the effort of a LOW turn is lowered, never raised, and a tier that does not think stays off.
- * CODE_EFFORT=high (the default until the paired run says otherwise) keeps every turn at the tier's level. Pure: unit-tested in tests/code-agent-effort.test.ts.
+ * CODE_EFFORT=high (the default until the paired run says otherwise) keeps every turn at the tier's level. Pure.
  */
 import type { Reasoning } from "../brain/tiers.js";
 import type { Exchange } from "./types.js";

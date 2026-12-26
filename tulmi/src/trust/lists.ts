@@ -13,7 +13,7 @@
  *
  * Every list's country column is dropped as it is read: nothing here ever works out where a person is (docs/trust.md rule 3).
  */
-import { gunzip as gunzipCb, gunzipSync } from "node:zlib";
+import { gunzip as gunzipCb } from "node:zlib";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -202,11 +202,6 @@ function readAsnLine(line: string, into: AsnRows): void {
   if (s6 && e6 && e6 >= s6) into.v6.push({ s: s6, e: e6, asn });
 }
 
-export function parseAsnTsv(text: string): AsnTable {
-  const into: AsnRows = { v4: [], v6: [] };
-  for (const line of text.split("\n")) readAsnLine(line, into);
-  return new AsnTable(into.v4, into.v6);
-}
 
 /** How many rows are read between two turns of the event loop. Half a million rows is about 25 turns. */
 const ASN_CHUNK = 20_000;
@@ -257,15 +252,6 @@ const readIf = (file: string): Buffer | null => {
   try { return fs.readFileSync(file); } catch { return null; }
 };
 
-/** Whatever is on the disk right now. A file that is missing or unreadable is simply not there; the rest still works. */
-export function loadLists(dir: string): Lists {
-  const asnRaw = readIf(path.join(dir, LIST_FILES.asn));
-  let asn = new AsnTable();
-  if (asnRaw) {
-    try { asn = parseAsnTsv(gunzipSync(asnRaw).toString("utf8")); } catch { asn = new AsnTable(); }
-  }
-  return withAsn(dir, asn);
-}
 
 /**
  * The same, without stopping the server while it reads (the ASN file is the big one): the server uses this, and the

@@ -241,4 +241,3 @@ export function webCache(): WebCache {
   return current;
 }
 
-export function resetWebCacheForTests(): void { current = null; }

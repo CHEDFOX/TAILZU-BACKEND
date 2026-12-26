@@ -101,5 +101,3 @@ export function spaceTable<R extends Row>(name: SpaceTableName): PagedTable<R> {
   return t as unknown as PagedTable<R>;
 }
 
-/** Tests: forget every table. */
-export function resetSpaceTablesForTests(): void { made.clear(); }

@@ -24,10 +24,9 @@ import { forgetAll, forgetPerson, forgetTurns, keepAsk, keepResult, type KeepDep
 import { contextStore, emptyKept, type ContextStore, type Kept } from "./store.js";
 import type { AskDo } from "../askDecide/index.js";
 
-export { contextFor,  routineWork,     type BuiltContext,      type OpenWork, type MoreOfThem } from "./build.js";
-export {  moreOfThem,   } from "./more.js";
-export { keepAsk, keepResult, forgetAll,   notKept, secretish,    TURNS_KEPT, PEOPLE_KEPT,  type KeepDeps } from "./keep.js";
-export {   MemoryContextStore,   type ContextStore, type Kept,   } from "./store.js";
+export {        type BuiltContext,      type OpenWork,  } from "./build.js";
+export {   forgetAll,    secretish,       type KeepDeps } from "./keep.js";
+export {      type ContextStore, type Kept,   } from "./store.js";
 
 /** What open work is read from, narrowed to what is read. */
 export interface PersonContextDeps {

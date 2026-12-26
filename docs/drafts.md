@@ -6,7 +6,6 @@ stores one small value per account per box, serves it, and tells the person's ot
 
 Code: `tulmi/src/drafts/store.ts` (the store), `tulmi/src/routes/bots/botsDrafts.ts` (the routes), `draftTopic` in
 `tulmi/src/live/topics.ts`, `keepDraft` in `tulmi/src/experience/bots/kit.ts` (the prop), migration `0132_type_drafts.sql`.
-Tests: `tulmi/tests/drafts.test.ts`.
 
 ## 1. The routes
 

@@ -27,15 +27,6 @@ const db = (power: number): number => 10 * Math.log10(Math.max(EPS, power));
 
 // ================================================================================================================ loudness
 
-/** The level of a stretch, dBFS (power mean). Null when there is nothing in it. */
-export function rmsDb(pcm: Float32Array, rate: number, from = 0, to = pcm.length / rate): number | null {
-  const a = Math.max(0, Math.floor(from * rate));
-  const b = Math.min(pcm.length, Math.ceil(to * rate));
-  if (b - a < 1) return null;
-  let s = 0;
-  for (let i = a; i < b; i++) s += pcm[i]! * pcm[i]!;
-  return db(s / (b - a));
-}
 
 /** Short frames' powers, dB, over a stretch. */
 function framePowers(pcm: Float32Array, rate: number, from: number, to: number, frame = 0.02): number[] {

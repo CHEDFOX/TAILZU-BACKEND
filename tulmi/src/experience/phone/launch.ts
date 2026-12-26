@@ -14,7 +14,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkLets, checkNumber } from "../bots/blip.js";
-import { faceLookFor, resetFaceForTests } from "./launchFace.js";
+import { faceLookFor } from "./launchFace.js";
 import { sharedFile } from "./launchFiles.js";
 
 /** The format this release's app plays (launchMotion.ts LAUNCH_FORMAT). */
@@ -366,10 +366,3 @@ export function launchFlags(face = false, botFaces = false, screenWidth?: number
   return { ...(c ? { "app.launch": c } : {}), ...(look ? { "app.splash.look": look } : {}) };
 }
 
-export function resetLaunchForTests(): void {
-  fileLaunch = undefined;
-  pushed = undefined;
-  fileGlasses = undefined;
-  pushedGlasses = undefined;
-  resetFaceForTests();
-}

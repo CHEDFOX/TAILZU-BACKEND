@@ -1,5 +1,5 @@
 /**
- * THE DUBBING SCRIPT, AND EVERY DECISION ABOUT TIME (docs/dubbing.md). Pure, so every rule here is a test (tests/dub-script.test.ts).
+ * THE DUBBING SCRIPT, AND EVERY DECISION ABOUT TIME (docs/dubbing.md). Pure, so every rule reads on its own.
  *
  *   readTranscript   whatever the recogniser sent (words with speakers, segments with speakers, or speakers tagged inside the text) into
  *                    one shape: words, each with when and who

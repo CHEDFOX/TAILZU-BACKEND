@@ -85,5 +85,3 @@ export const BRIEF_LIMITS = {
 /** The empty document a meeting starts with. */
 export const emptyBrief = (): Brief => ({ v: 0, parts: [], at: 0 });
 
-/** Whether there is anything to show a person yet. */
-export const briefHasAnything = (b: Brief | null | undefined): boolean => !!b && b.parts.some((p) => p.blocks.length > 0);

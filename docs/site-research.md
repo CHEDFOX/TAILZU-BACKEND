@@ -15,8 +15,7 @@ Code: `tulmi/src/sites/research/` (`brief.ts`, `phone.ts`, `candidates.ts`, `ran
 `tulmi/src/experience/bots/screens/sites/research.ts` and `orderCard.ts` (`bestCard`) with the thread in
 `screens/bots/talkDoor.ts`, the start in `tulmi/src/server.ts` (`talkOrders.plan`), the ask in
 `tulmi/src/sites/history/ask.ts`, migration **0131**, three model roles in `principles/roles.ts` (`site_candidates`,
-`site_verdict`, and `site_facts` for what is known of the site, docs/sites.md "Knowing the site"), tests
-`tests/site-research.test.ts`, `site-research-routes.test.ts`, `sites-research-screens.test.ts`. Behind `CLOUD_BROWSER`,
+`site_verdict`, and `site_facts` for what is known of the site, docs/sites.md "Knowing the site"). Behind `CLOUD_BROWSER`,
 like everything in sites: off, nothing runs.
 
 ```

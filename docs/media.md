@@ -15,7 +15,7 @@ It is **off unless `MEDIA_INGEST=true`**. Off, the front door's attachment regis
 * [9. Safety](#9-safety)
 * [10. The worker](#10-the-worker)
 * [11. Configuration](#11-configuration)
-* [12. Tests, and what needs a live check](#12-tests-and-what-needs-a-live-check)
+* [12. What needs a live check](#12-what-needs-a-live-check)
 
 ## 1. The flow
 
@@ -153,7 +153,7 @@ The route makes a work branch and a draft pull request when no `branch` is given
 * **Strict caps and timeouts** (`config.py`): body 30 MB for documents and PDFs, 15 MB for pictures, 60 MB for video; time 120 s, 240 s, 30 s and 300 s; memory 2, 6, 1.5 and 3 GB; `WORKER_CONCURRENCY` jobs at once (default 2), else `503 busy`.
 * **Each job is a child process** (`isolate.py`) in its own session with `RLIMIT_AS`, `RLIMIT_CPU`, `RLIMIT_FSIZE`, a private temp folder, an environment without the secret, and the whole process group killed at the clock. A crash or a limit is "failed" in words, never a traceback.
 * **No network calls out.** The compose network `media` is `internal: true` (only the backend is on it with the worker), and `netguard.py` makes any internet socket an error inside the job. Docling's models are baked into the image at build time; `HF_HUB_OFFLINE=1`; remote services and plugins are off in Docling, builtins and plugins off in MarkItDown (no audio transcription, YouTube or Wikipedia converters).
-* **Licences** (`licenses_check.py`, run by `pytest` and by the image build): no AGPL, no GPL, no SSPL, no BSL, no PolyForm, no NonCommercial, no OpenRAIL; PyMuPDF, Marker, Surya and MinerU are refused by name. **None of the 120 packages installed for development, Docling and torch included, is denied.** The direct dependencies: fastapi, uvicorn, python-multipart, pillow, markitdown, openpyxl, defusedxml, docling, pypdfium2, torch and torchvision (CPU builds), all MIT, BSD, Apache-2.0 or MIT-CMU (`certifi` MPL-2.0, `tqdm` MPL-2.0 AND MIT). **ffmpeg** is a program: Debian's build is GPL-enabled, so it is only ever **run**, as a separate process inside our own container, never linked into the worker and never shipped on to anyone. If that ever changes, use an LGPL build (decoding, MJPEG and MP3 encoding are all it is asked for).
+* **Licences** (`licenses_check.py`, run by the image build): no AGPL, no GPL, no SSPL, no BSL, no PolyForm, no NonCommercial, no OpenRAIL; PyMuPDF, Marker, Surya and MinerU are refused by name. **None of the 120 packages installed for development, Docling and torch included, is denied.** The direct dependencies: fastapi, uvicorn, python-multipart, pillow, markitdown, openpyxl, defusedxml, docling, pypdfium2, torch and torchvision (CPU builds), all MIT, BSD, Apache-2.0 or MIT-CMU (`certifi` MPL-2.0, `tqdm` MPL-2.0 AND MIT). **ffmpeg** is a program: Debian's build is GPL-enabled, so it is only ever **run**, as a separate process inside our own container, never linked into the worker and never shipped on to anyone. If that ever changes, use an LGPL build (decoding, MJPEG and MP3 encoding are all it is asked for).
 * **Pinned**: `requirements.txt` has the direct pins, `requirements.lock` every transitive one (the runtime closure, CPU torch), and the image is built from the lock.
 
 ## 11. Configuration
@@ -169,11 +169,9 @@ The route makes a work branch and a draft pull request when no `branch` is given
 
 Worker side (compose passes them): `MEDIA_WORKER_SECRET`, `WORKER_CONCURRENCY` (`MEDIA_WORKER_CONCURRENCY`), `MEDIA_WORKER_MEMORY` (6g), `MEDIA_WORKER_CPUS` (2).
 
-## 12. Tests, and what needs a live check
+## 12. What needs a live check
 
-Free tests (no network, no model, no database), in `tulmi/tests/ingest-*.test.ts`: `ingest-sniff` (magic bytes, names that lie, password, containers), `ingest-sigv4` (AWS's published signatures), `ingest-zip` (the bomb guards), `ingest-strip` (metadata), `ingest-chunks` (chunking, relevance, the untrusted wrapper, CSV), `ingest-blob` (R2 conventions over a fake), `ingest-worker` (signing, the worker's and Deepgram's answers), `ingest-service` (read once, expiry, caps, every kind, secrets, excerpts), `ingest-attach` (the registry, a spreadsheet's chart through the artifact core), `ingest-assets` (through the real policy over a fake GitHub), `ingest-routes`. Worker tests: `media-worker/tests` (`python -m pytest`): they make docx, xlsx, pptx, odt, epub, PDF, pictures and a video on the fly (real MarkItDown, real Pillow, real ffmpeg); Docling is replaced by a fake converter, because its models are fetched at image build time.
-
-To run the worker's tests: `cd media-worker && python3 -m venv .venv && . .venv/bin/activate && pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock && pip install -r requirements-dev.txt && python -m pytest` (the virtualenv is git-ignored; the lock installs the CPU build of torch). `python licenses_check.py` prints every package with its licence and exits 1 if one is not allowed.
+`python licenses_check.py` prints every package with its licence and exits 1 if one is not allowed.
 
 **Needs a live check** (nothing here can know):
 

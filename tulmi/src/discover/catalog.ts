@@ -535,9 +535,7 @@ function cardOf(row: Row): Card {
 
 export const CURATED: readonly Card[] = ROWS.map(cardOf);
 
-const BY_SLUG = new Map(CURATED.map((c) => [c.slug, c]));
 
-export const curatedBySlug = (slug: string): Card | undefined => BY_SLUG.get(slug.trim().toLowerCase());
 
 /** The countries we have written anything in, for "3 of 8 countries kept" and for telling a person where we are thin. */
 export const curatedCountries = (): string[] => [...new Set(CURATED.map((c) => c.country))].sort();

@@ -11,7 +11,6 @@ for my sale" got the same kind of thinking, and the checkers judged technique (h
 
 Code: `tulmi/src/cinema/treatment/` (`types.ts`, `craft.ts`, `understand.ts`, `tell.ts`, `index.ts`), the role `cinema_treatment`
 (`tulmi/src/principles/roles.ts`), the setting `CINEMA_TREATMENT`.
-Tests: `tulmi/tests/cinema-treatment.test.ts` (the pure parts), the role's fixtures `tulmi/evals/cinema_treatment.jsonl`.
 To read what a model is shown, with its size: `npx tsx scripts/cinema-treatment.ts [--text]` (no model is called).
 
 * [1. The fields](#1-the-fields)
@@ -229,8 +228,7 @@ craft table, and that a null treatment changes nothing. What is not proven, and 
 * that a reasoning model at a small price, given the craft pages, writes treatments as good as the strong model's: that is the judgment
   this design rests on, and the first real jobs are what test it (`CINEMA_TREATMENT=deep` and the tiers' ladders, `CODE_MODEL_TIERS`,
   are the levers if it does not hold);
-* that the models answer the contract reliably, at light depth especially (the fixtures in `evals/cinema_treatment.jsonl` are
-  there to be run with `scripts/eval-prompts.ts` and a key);
+* that the models answer the contract reliably, at light depth especially;
 * that the idea chosen is better than the one the engine would have had, and that checks written this way are ones a vision model can judge;
 * what a deep call costs in practice: its message is 9,000 to 13,000 characters (section 2) and the model is given up to 6,000 tokens to answer;
 * that "Hinglish" and other mixed-language requests keep the words that will appear in their own language, as the role asks.

@@ -3,7 +3,7 @@
  * corner squares in his visor's red, and in its middle his glass itself: the red visor as the brand draws it (shell/xobeGlass.ts,
  * the launch screen's glasses), with a quiet white margin round it that follows its shape. Level H (shell/qr.ts), so the code
  * reads with its middle given to the glass. Read back by two independent readers (jsQR, OpenCV) at the window's size and under
- * a phone camera's tilt and blur before it was chosen; tests/qr-face.test.ts keeps what made it readable.
+ * a phone camera's tilt and blur before it was chosen.
  *
  * `path` is all of it in one colour, as the desktop draws it (src/app/linkSignIn.js: a white square, a #0a0a0a path): in one
  * colour the corner squares are solid and the glass a white gap. `layers` are colours drawn over it: the corner squares' red.

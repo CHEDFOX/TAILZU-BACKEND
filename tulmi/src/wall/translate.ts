@@ -36,8 +36,6 @@ export const TRANSLATE_LANGS: readonly TranslateLang[] = [
   { code: "en", name: "English", native: "English" },
   ...LANGS.filter((l) => l.code !== "en" && l.code !== "hi-Latn" && !/^en(-|$)/.test(l.code)).map((l) => ({ code: l.code, name: l.name, native: l.native })),
 ];
-/** The ones the card shows first; the rest under More languages. */
-export const FIRST_LANGS = ["en", "hi", "bn", "te", "mr", "ta", "gu", "kn", "ml", "pa", "ur", "es", "fr", "ar"];
 
 export const langOf = (code: unknown): TranslateLang | null => (typeof code === "string" ? TRANSLATE_LANGS.find((l) => l.code === code) ?? null : null);
 

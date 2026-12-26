@@ -408,8 +408,6 @@ export function trustStore(): TrustStore {
   return made;
 }
 
-/** Tests: a fresh store. */
-export function resetTrustStoreForTests(store?: TrustStore): void { made = store ?? new MemoryTrustStore(); }
 
 /**
  * WHAT A DELETED ACCOUNT LEAVES BEHIND, AND WHY (docs/trust.md §tombstones; the privacy policy says it in words).

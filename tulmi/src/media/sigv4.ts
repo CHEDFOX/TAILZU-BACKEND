@@ -14,7 +14,7 @@
  *   signature         = hex HMAC of the string to sign with that key
  *
  * S3 (and R2) take the path as it is, encoded once and not tidied; every other service encodes it twice and tidies it (`..`, `//`). The
- * tests (tests/media-sigv4.test.ts) check this against the signatures AWS publishes in its documentation: the S3 request examples, the
+ * tests check this against the signatures AWS publishes in its documentation: the S3 request examples, the
  * IAM signing key example and the SigV4 test suite. Every header the caller gives is signed (except Authorization), so a header added
  * after signing, other than content-length, is the caller's mistake.
  */
@@ -122,36 +122,6 @@ export function sign(i: SignInput): Signed {
   return { headers: { ...headers, Authorization: authorization }, authorization, signature, signedHeaders: signed, canonicalRequest, stringToSign };
 }
 
-export interface PresignInput {
-  method: string;
-  url: string | URL;
-  region: string;
-  service: string;
-  credentials: Credentials;
-  /** Seconds the link lasts: 1 to 604,800 (a week). */
-  expiresIn: number;
-  date?: Date;
-}
 
-/** A URL that carries its own signature in the query string, for a request that has no headers to sign but the host. */
-export function presign(i: PresignInput): string {
-  if (!Number.isInteger(i.expiresIn) || i.expiresIn < 1 || i.expiresIn > 604_800) throw new RangeError("expiresIn is 1 to 604800 seconds");
-  const url = new URL(typeof i.url === "string" ? i.url : i.url.toString());
-  const date = amzDate(i.date ?? new Date());
-  const day = date.slice(0, 8);
-  const scope = `${day}/${i.region}/${i.service}/aws4_request`;
-  url.searchParams.set("X-Amz-Algorithm", "AWS4-HMAC-SHA256");
-  url.searchParams.set("X-Amz-Credential", `${i.credentials.accessKeyId}/${scope}`);
-  url.searchParams.set("X-Amz-Date", date);
-  url.searchParams.set("X-Amz-Expires", String(i.expiresIn));
-  url.searchParams.set("X-Amz-SignedHeaders", "host");
-  if (i.credentials.sessionToken) url.searchParams.set("X-Amz-Security-Token", i.credentials.sessionToken);
-  const { text, signed } = canonicalHeaders({ host: url.host });
-  const canonicalRequest = [i.method.toUpperCase(), canonicalPath(url.pathname, i.service), canonicalQuery(url.searchParams, "X-Amz-Signature"), text, signed, "UNSIGNED-PAYLOAD"].join("\n");
-  const stringToSign = ["AWS4-HMAC-SHA256", date, scope, sha256hex(canonicalRequest)].join("\n");
-  const signature = createHmac("sha256", signingKey(i.credentials.secretAccessKey, day, i.region, i.service)).update(stringToSign, "utf8").digest("hex");
-  url.searchParams.set("X-Amz-Signature", signature);
-  return url.toString();
-}
 
 export const sha256Hex = sha256hex;

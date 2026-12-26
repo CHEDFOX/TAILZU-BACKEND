@@ -620,7 +620,7 @@ function speakIt(ctx: BotsCtx, target: string, lang: string, answer: (body: Reco
     : { kind: "recordVoice", assignTo: "said", statePath: SPEAKING, levelTo: "level", append: false, language: target, maxSeconds: 30, onError: fail, onBlocked: blocked } as ActionSpec;
   // Before recording starts, what was heard last time goes, so a second try is read on its own.
   const start: ActionSpec = live ? listen : seq(set("said", ""), listen) as ActionSpec;
-  // Not yet allowed: the ask goes through the phone's own one-card explanation before the system's (no `primed`: tests/primed.test.ts).
+  // Not yet allowed: the ask goes through the phone's own one-card explanation before the system's (no `primed`).
   const ask: ActionSpec = {
     kind: "requestPermission", permission: "microphone",
     onGranted: start,

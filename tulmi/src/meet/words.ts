@@ -1,6 +1,6 @@
 /**
  * THE MEETING BOT'S WORDS (docs/meet.md): which links are meetings, when someone in the call is talking to it, and the two things it does
- * at once when told (stop talking, leave). Pure functions, so each is tested on its own (tests/meet-words.test.ts).
+ * at once when told (stop talking, leave). Pure functions, so each is tested on its own.
  *
  *   meetingOf(text)          the first meeting link in a text (an invite's location or description, or what was pasted): Google Meet,
  *                            Zoom, Microsoft Teams or Webex, with its platform; null for anything else

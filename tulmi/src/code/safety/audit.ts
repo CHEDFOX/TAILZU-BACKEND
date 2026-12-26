@@ -27,10 +27,9 @@ import { refute, reportWords, settle } from "./auditJudge.js";
 import { deps, history, list, sweep } from "./auditSweep.js";
 import { countsOf, gapsOf, openCells, reopen, retriable } from "./ledger.js";
 import { safetyStore } from "./store.js";
+import type {} from "./seed.js"; // the cursor's `rest`
 import type { SafetyRun, Stage } from "./types.js";
 
-export { order } from "./auditChain.js";
-export { reportWords } from "./auditJudge.js";
 
 /** A server drives few jobs at once: a call that took longer than this lets its place go for a moment. */
 const LONG_MS = 60_000;

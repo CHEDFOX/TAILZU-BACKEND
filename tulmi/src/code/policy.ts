@@ -98,16 +98,6 @@ import type { CodeGrant, CodeProject, CodeStore, NewCodeGrant } from "./store.js
 
 // ---------------------------------------------------------------- principles
 
-/** The rules of working with git, in plain English: the policy's own statement of what the permission system enforces. */
-export const GIT_PRINCIPLES: readonly string[] = [
-  "Work on your own branch by default: start a tailzu/ branch for each task instead of changing someone else's.",
-  "Make small commits with clear messages that say what changed and why.",
-  "Never force-push or rewrite history unless the person asked for exactly that.",
-  "Never skip checks: no bypassing hooks, tests, reviews or required status checks to get something through.",
-  "Never commit secrets: keys, tokens, passwords and .env files stay out of git. If one slipped in, say so.",
-  "Respect branch protection. If GitHub refuses because of it, report that plainly and never try to get round it.",
-  "Prefer a pull request for anything bigger than a small fix, so a person can look before it lands.",
-];
 
 // ------------------------------------------------------------------ the catalog
 

@@ -3,15 +3,15 @@
  * (Aanya, Tuesday 28 October, Xode asking about the cart's rounding). showcase.ts renders them all; one screen's answers also work for
  * render.ts: `--api "$(npx tsx -e 'import("./scripts/bots-render/samples/index.ts").then(async (m) => console.log(JSON.stringify(await m.apiFor(m.sample("bots.plan")))))')"`.
  *
- * Each area keeps its own day (they were made by the area's own render checks): tests/bots-bots-data.ts and tests/bots-codework-data.ts
+ * Each area keeps its own day (they were made by the area's own render checks): data/bots-bots-data.ts and data/bots-codework-data.ts
  * (shared with their tests), and here shell.ts, you.ts, keybot.json (the views in src/keybot/views.ts, as served), firstrun.json and
  * code.json (Xode's projects, jobs and PRs; `variants` are the few answers a step changes). A screen gets every area's answers, its
  * own area's last, since two areas answer some of the same routes differently (/v1/files, /v1/code/jobs).
  */
-import { sampleApi as botsApi } from "../../../tests/bots-bots-data.js";
-import { CODEWORK_API, PROJECT, JOB_ASK, JOB_LEAD, JOB_DONE, JOB_FAILED, JOB_ANSWER, ART } from "../../../tests/bots-codework-data.js";
-import { keybotApi } from "../../../tests/bots-keybot-data.js";
-import { FEED_ROHAN, FULL_CREATE, FULL_FIRST, FULL_MADE } from "../../../tests/spaces-data.js";
+import { sampleApi as botsApi } from "../data/bots-bots-data.js";
+import { CODEWORK_API, PROJECT, JOB_ASK, JOB_LEAD, JOB_DONE, JOB_FAILED, JOB_ANSWER, ART } from "../data/bots-codework-data.js";
+import { keybotApi } from "../data/bots-keybot-data.js";
+import { FEED_ROHAN, FULL_CREATE, FULL_FIRST, FULL_MADE } from "../data/spaces-data.js";
 import { FIXED_NOW, SAMPLE_BOTS } from "../../../src/experience/bots/fixtures.js";
 import type { FakeOpts } from "../../../src/experience/bots/fixtures.js";
 import { SCREENS } from "../../../src/experience/bots/ids.js";
@@ -181,7 +181,7 @@ export const SAMPLES: Sample[] = [
   { id: S.person, area: "you", variant: "share", params: { id: "i" }, api: PERSON_SHARE_API },
   { id: S.person, area: "you", variant: "ask", params: { id: "d" }, api: PERSON_ASK_API },
   { id: S.person, area: "you", variant: "asked", params: { id: "d" }, api: { ...person("d", "Dev", ["Studio"]), ...share(SHARE_WAITING) } },
-  // screens/you/space.ts (tests/space-data.ts): no boards of their own
+  // screens/you/space.ts (data/space-data.ts): no boards of their own
   { id: S.youSpace, area: "you" },
   ...["about", "day", "people", "money", "timeline"].map((id) => ({ id: S.youSpaceSection, area: "you" as const, variant: id, params: { id } })),
   { id: S.notify, area: "you", board: "Notify", deskBoard: "DNotify" },
@@ -307,7 +307,7 @@ export const SAMPLES: Sample[] = [
   { id: S.spaces, area: "bots", variant: "create", api: { "GET /v1/botsapp/bots/spaces?full=1": FULL_CREATE } },
   { id: S.spaces, area: "bots", variant: "made", params: { made: "s1" }, api: { "GET /v1/botsapp/bots/spaces?full=1": FULL_MADE } },
   { id: S.spaces, area: "bots", variant: "thought", params: { thought: "1" } },
-  // screens/spaces.ts (tests/spaces-data.ts, in the bots area's answers): no boards of their own, drawn in Spaces' look. Inside Home: the
+  // screens/spaces.ts (data/spaces-data.ts, in the bots area's answers): no boards of their own, drawn in Spaces' look. Inside Home: the
   // feed (screens/spaces/feed.ts), and as Rohan before he tapped OK on the admin's line.
   { id: S.spaces, area: "bots", variant: "home", params: { id: "s1" } },
   { id: S.spaces, area: "bots", variant: "consent", params: { id: "s1" }, api: { "GET /v1/botsapp/bots/spaces/s1/feed": { ...FEED_ROHAN, space: { ...FEED_ROHAN.space, consented: false } } } },
@@ -397,7 +397,7 @@ export function areaApis(): Promise<Record<Area, Record<string, unknown>>> {
 
 /**
  * Keylessbord's answers: keybot.json (the views as served), with the home, the numbers, the words' spellings, shortcuts
- * and use, and the personality made from the last 30 days in tests/bots-keybot-data.ts.
+ * and use, and the personality made from the last 30 days in data/bots-keybot-data.ts.
  */
 function keybotAnswers(): Record<string, unknown> {
   const json = KEYBOT_API as Record<string, unknown>;

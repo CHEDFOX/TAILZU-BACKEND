@@ -388,11 +388,6 @@ export function resolveImport(r: Resolver, imp: RawImport, from: string, lang: s
 /** The graph's edges as a map from file to the files it imports (each of them a file of the repo). */
 export type Edges = ReadonlyMap<string, readonly string[]>;
 
-export function reverseEdges(edges: Edges): Map<string, string[]> {
-  const rev = new Map<string, string[]>();
-  for (const [from, tos] of edges) for (const to of tos) { const l = rev.get(to); if (l) l.push(from); else rev.set(to, [from]); }
-  return rev;
-}
 
 /**
  * 0 to 1 for each file: half in-degree and half PageRank-lite (20 iterations,

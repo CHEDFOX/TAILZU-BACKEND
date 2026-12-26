@@ -79,8 +79,6 @@ const PASSTHROUGH: Projector = {
 const file = projectFile();
 const loaded: Projector = file ? ((await import(pathToFileURL(file).href)) as unknown as Projector) : PASSTHROUGH;
 
-/** The guard, for its own test: what a deploy without shared/bots/project.mjs would serve. */
-export const passthroughProjector: Projector = PASSTHROUGH;
 
 export const projectLooks = loaded.projectLooks;
 export const formatOfCatalog = loaded.formatOfCatalog;

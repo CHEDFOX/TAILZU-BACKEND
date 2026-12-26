@@ -37,11 +37,6 @@ export function nicknameOf(p: { assistantName?: unknown } | undefined | null): s
   return n ? n : undefined;
 }
 
-/** "X0", or "X0 (they also call you Zara)" — for the first line of a prompt. */
-export function nameForPrompt(p: { assistantName?: unknown } | undefined | null): string {
-  const nick = nicknameOf(p);
-  return nick ? `${ASSISTANT_NAME} (they also call you ${nick})` : ASSISTANT_NAME;
-}
 
 /**
  * Their saved words, and both names when they gave it one, for the

@@ -120,10 +120,6 @@ export function familyOf(model: string): string {
   return i > 0 ? slug.slice(0, i) : slug;
 }
 
-/** The first model in the pool whose family differs from the writer's; undefined when there is none. With no writer, the pool's first. */
-export function reviewerFor(pool: readonly string[], writerModel?: string): string | undefined {
-  return reviewCandidates(pool, writerModel)[0];
-}
 
 /** The pool's models of a different family from the writer's, in the pool's order. All of it when there is no writer. */
 export function reviewCandidates(pool: readonly string[], writerModel?: string): string[] {
@@ -223,7 +219,6 @@ export function tierTable(): Record<ModelTier, TierSettings> {
   return memo.table;
 }
 
-export function resetTierTableForTests(): void { memo = null; }
 
 export function tierSettings(tier: ModelTier): TierSettings {
   return tierTable()[tier];

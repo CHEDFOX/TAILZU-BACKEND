@@ -154,7 +154,6 @@ let shared: TalkSessions | null = null;
 export function talkSessions(): TalkSessions {
   return (shared ??= new TalkSessions());
 }
-export function resetTalkSessionsForTests(): void { shared = null; flying.clear(); }
 
 // ---- the turn in flight ------------------------------------------------------------------------------------------
 

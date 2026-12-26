@@ -425,7 +425,7 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   }
   if (i.checks.length) add(false, `After you call done, these checks run on your staged edits: ${i.checks.join("; ")}`);
   // Two misses the live runs showed, said once where it is stable (and so cached), not in a tool's description, which is held to its size
-  // (tests/tool-descriptions.test.ts): a helper that returned nearly what the task named, and a public option invented without a question.
+  //: a helper that returned nearly what the task named, and a public option invented without a question.
   add(false, "Before done, read the task once more: each thing it names must be as the task says, not nearly. When the task leaves open how something public should behave, "
     + "ask_user before choosing it for them; never ask what the code can tell you.");
   // Work on a page people look at: the floor it has to clear, and the states a request leaves open (floor.ts floorBrief). Stable, so a cache keeps

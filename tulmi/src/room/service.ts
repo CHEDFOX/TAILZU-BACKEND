@@ -191,8 +191,6 @@ export class Room {
 let shared: Room | null = null;
 /** The server's. */
 export function room(): Room { return (shared ??= new Room()); }
-/** Tests: one of their own (null: a fresh one next time). */
-export function setRoom(r: Room | null): void { shared = r; }
 
 /** "room:<id>" from the recording's language field: the part of which meeting it is. Null when it is no such thing. */
 export function roomPartOf(language: unknown): string | null {

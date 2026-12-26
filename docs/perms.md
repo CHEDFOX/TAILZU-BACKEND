@@ -21,9 +21,6 @@ seven); this is the server's half, so the next person to touch one of these file
 ## The six rules this code keeps
 
 1. **No dark declarations.** Every usage string and Android permission in the binary has a working screen in the same binary.
-   `tests/perm-words.test.ts` fails if `app.config.ts` grows a key (Contacts, Always location, motion, Health write) that no
-   screen here uses, and `tools/media/store/check-listing.mjs` (in the phone repo) fails if the store documents still say a
-   thing is "not collected" while the build has it.
 2. **One card before every system prompt, Continue and no second choice** (App Review 5.1.1(iv)). The cards use `permitStep`
    with a `cta` and no `quiet`; the way out is not tapping. The contact picker has **no** card: there is no prompt to
    introduce. Words: `src/experience/bots/screens/permitWords.ts`.
@@ -32,9 +29,8 @@ seven); this is the server's half, so the next person to touch one of these file
    whatever tree we sent, so an ask fired by a rule, a switch or a screen appearing is explained even when we forgot to
    explain it; its words are `perm.<permission>.title` / `.body` from the bootstrap (`experience/appKnobs.ts`
    `PERM_CARD_LABELS`). `primed: true` says this screen has already explained THIS permission and its Continue is what
-   fired the ask, so the phone goes straight to the system. Set it nowhere else: `shared/types/sdui.ts` has the rule,
-   `tests/primed.test.ts` walks the built screens and refuses the rest both ways — an ask our own card fired must carry
-   it, and nothing else may — and `scripts/bots-render/primed-shots.mts` draws every screen either side of the line.
+   fired the ask, so the phone goes straight to the system. Set it nowhere else: `shared/types/sdui.ts` has the rule:
+   an ask our own card fired must carry it, and nothing else may.
    A player that declares nothing (the window, and any build older than the field) has no box at all, so an ask there has
    only what the screen said: read a permission before asking for it where the answer may already be on record
    (`checkPermission`), rather than asking and drawing a card over nothing.
@@ -42,12 +38,11 @@ seven); this is the server's half, so the next person to touch one of these file
    address parts); health numbers go from the phone's action straight to the POST. State holds the area's **name**, the chosen
    **email**, and nothing about health.
 4. **Health never reaches an AI service.** Held up by the import graph, not by care: `src/bots/healthDays.ts` may be imported
-   by a short list of files and `tests/health-never.test.ts` names them all. `bots/run.ts`, `bots/memory.ts`, `bots/shared.ts`,
+   by a short list of files, named at its top. `bots/run.ts`, `bots/memory.ts`, `bots/shared.ts`,
    the prompts, the tools and the push builders are on the other side of that line, so no model, notification, widget or
    advertising event can reach a step count. **`bots/service.ts` and `routes/bots/bots.ts` are on that side too**, although
    they are where a bot is written and asked: the first runs the models and the second hosts `POST .../ask`, so the health
-   work lives in `bots/healthService.ts` and `routes/bots/botHealth.ts` instead, and the test names both files on its NEVER
-   list. `Bots` is lent two closures by `attachHealth()` (`bots/index.ts`) so it can DELETE days it may not read.
+   work lives in `bots/healthService.ts` and `routes/bots/botHealth.ts` instead. `Bots` is lent two closures by `attachHealth()` (`bots/index.ts`) so it can DELETE days it may not read.
 5. **The binary says what it can do.** `Location1`, `ContactPick1`, `Health1` are declared by the phone's own check that the
    native module is there. An over-the-air update on an older binary declares none, so `canLocate` / `canPickContact` /
    `canHealth` draw nothing there. The window never gets any of the three.
@@ -111,7 +106,7 @@ backup and so into iCloud. A page that draws a health number passes `keep: false
 not per screen id: another bot's page is kept as before.
 
 **The words** — `screens/permitWords.ts`, `routes/site/policies/privacy.ts` (sections 1.5 and 1.5.1), `docs/store-privacy.md`
-and, in the phone repo, `app.config.ts`'s usage strings and `docs/store-listing.md`. `tests/perm-words.test.ts` pairs them.
+and, in the phone repo, `app.config.ts`'s usage strings and `docs/store-listing.md`.
 
 ## Build 8.9.1's own files (docs: perms2)
 

@@ -217,7 +217,6 @@ const running = new Map<string, Promise<ReplyResult>>();
 /** When each person's replies went out, for the per-hour limit. */
 const sent = new Map<string, number[]>();
 
-export function resetNotifyReplyForTests(): void { answered.clear(); running.clear(); sent.clear(); }
 
 function remember(k: string, reply: ReplyResult, now: number): void {
   answered.set(k, { at: now, reply });

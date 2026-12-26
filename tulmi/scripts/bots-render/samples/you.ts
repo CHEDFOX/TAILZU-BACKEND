@@ -3,7 +3,7 @@
  * connected. No screen draws an amount; the routes' own still carry some (ours), so the screens are seen not to.
  */
 import { FIXED_NOW, IST } from "../../../src/experience/bots/fixtures.js";
-import { SPACE_API } from "../../../tests/space-data.js";
+import { SPACE_API } from "../data/space-data.js";
 
 const MIN = 60_000, H = 60 * MIN, D = 24 * H;
 const NOW = FIXED_NOW;

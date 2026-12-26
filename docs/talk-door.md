@@ -23,7 +23,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 * [8. Older builds](#8-older-builds)
 * [9. What is left before the Bots tab could go](#9-what-is-left-before-the-bots-tab-could-go)
 * [10. Where everything is](#10-where-everything-is)
-* [11. Tests, and what needs a live check](#11-tests-and-what-needs-a-live-check)
+* [11. What needs a live check](#11-what-needs-a-live-check)
 
 ## 1. The screen
 
@@ -253,7 +253,7 @@ message being written:
   bots' own chats) lands its plane as the key arrives and takes off on a tap, the words going when it has left
   (`SEND_TAKEOFF_MS`); the "/" field's own key does the same in each app's own code (the phone's `SendPlane.tsx`, the window's
   `mention.js` `mfFly`). Every loop's first key is the still glyph, which is where Reduce Motion leaves it. Everyone else gets the
-  still marks and the plain taps, byte for byte. `tests/glyph-motion.test.ts`.
+  still marks and the plain taps, byte for byte.
 * **The window's own send key gets the airplane from the server.** The window's "/" field draws its send key in its own code, and
   every build before `SendPlane` draws an arrow there. To such a window the server lays the key's face over it (`ask.ts`
   `deskSendFace`, `kit.ts` `needsSendFace`): the same 36 circle in `boxSendKey`'s place, opaque, ink when there is something to
@@ -659,8 +659,7 @@ Nudj's call (docs/plan-ease.md "Realtime voice", app docs/STREAMING.md "The real
 
 * Gate: the phone, with `VoiceLive`, `LiveWords` and `DoubleTap` (`canVoice`) and `BotCall` (`canCall`): `canTalkVoice`. A build
   without them, the window, and a Talk whose thread could not be read get no voice key and nothing of the conversation: Talk is
-  exactly the tree it was for them, byte for byte (tests/talk-voice.test.ts checks it against the full tree with the conversation
-  taken out).
+  exactly the tree it was for them, byte for byte.
 
 **What ends a conversation.** End. A pause (it can be resumed). Leaving Talk any way at all: a bot's page, Activities, a link, the
 app going to the background (the app ends a screen's call, listening and speech when its store goes, and the live call posts `/stop`
@@ -942,7 +941,7 @@ been the real bug in this change, so Talk draws the same ones, with Home's own c
 * **the AI permission** — the one that matters most. Nothing may be sent to a model before it is answered
   (`privacy/aiGate.ts` refuses the call), so a Talk that landed people and never asked would have met them with a
   refusal and no way to clear it. It is still asked **once**: the answer is the server's, so answering on either screen
-  clears it on both (`tests/ai-asks-once.test.ts` holds that down).
+  clears it on both.
 * the microphone and keyboard card, the first time anyone lands in the app
 * the username card, the notifications ask, and the account-deletion notice
 
@@ -1018,45 +1017,9 @@ four above say otherwise.
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |
 | the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
-## 11. Tests, and what needs a live check
+## 11. What needs a live check
 
-`tests/talk-door.test.ts`: the two marks (a `/slug` of theirs, a `/word` that is not left alone, the chip winning, the
-"@" line last, a name cut down, `/new` starting nothing); the door (both turns kept with `by` and the drawing, `/plan` routing for
-nothing while the thread keeps what was typed, "@Mom" with the name read off their own people and a stranger's id
-simply not found, a job-only turn, a refusal keeping nothing, picks going back through the door, the whole chat read across
-sessions); the screen (who answered, the cards in the chat, no switcher and no card of bots, the empty thread, an older build's
-box, the thread that would not read). `tests/talk-one-chat.test.ts`: no bot's own chat on Talk — a message that says `in`
-routed by the door and kept in Xobe's thread (never refused), "@" riding along, "/" naming a bot answering in Xobe's thread,
-the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: Xobe's name plate, no button, and
-no Xode head. `tests/bots-code.test.ts`: Xode's pages' back arrow to Xobe. `tests/front-decide.test.ts`: a project picked from
-the words keeps the code road; one project is picked without asking; `think: "deep"` is the strong tier. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
-Xobe, and its starters said to Xobe with the bot named. `tests/bots-door.test.ts`: the model picks for every message in
-Talk, and when it cannot be asked the rules route only what they are sure of.
-The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome
-back, no hello over a thread, the still build, the line for each part of the day and the next day's line.
-Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its
-signed link and a file by its name, the strip's send and its crosses (`tests/bots-ask-insert.test.ts` the card closing on a pick;
-`tests/ingest-routes.test.ts` the picture link). `tests/box-files.test.ts`: the files inside the box (who gets the row, the box
-unchanged with nothing on it, the picture and the tile and their binds, each × taking off one file from all three lists, the lists in
-step through a pick, a paste, a send, a failed send and its end, the file on its way with no ×, the box's send only for files and no
-words and never with the field's own, the plain box's send and Enter, nothing above the box on the phone and the window as it was,
-the wrap without `ScrollX`, the voice strip above the row, and Home, Ask and Xode untouched). `tests/box-files-window.test.ts`:
-the window with `BoxFiles` (the row in all four boxes, sideways without `ScrollX`, nothing above, the box's send over the field's
-own, Talk's box neither growing nor shrinking, the card's pictures), the window without it unchanged, and the keys level (the + and
-the keys at the "/" box's foot, the centred rows, the + outside a chat box lifted 8, 4 or 2). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
-`tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
-code, the cap), the door's three fields only for mode "voice", talking by voice inside Talk (who gets it, the voice key, its
-state under `v`, the strip, the turn loop, and that a send, a starter chip or a tap on the thread lands as before with no
-conversation on and keeps the conversation while one is), the mic and voice keys and that every other build and the window
-get the tree they had, byte for byte, the mic card, and a failed send putting
-the words back where the field reads them, and that a message typed while a live conversation is on is told to it (never the
-conversation's own marked ask). `tests/talk-live.test.ts` holds the live conversation: `vCall` and its fallback, the pairs it keeps
-publishing `bot:talk`, an ask's write published by the route hook with its mark, `told()`, and an error event that changes nothing.
-`tests/primed.test.ts` walks Talk (with the conversation's own card on a phone that can talk back, live or not) and a bot's chat
-for the cards' Continue.
-`tests/bots-app-boot.test.ts` holds the tab order and the landing; `tests/ai-asks-once.test.ts` the two landing screens
-and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.js` (window), plus `fill.test.ts` for the
-`\@` escape. The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.
+The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.
 
 **Needs a live check** (nothing here can know):
 

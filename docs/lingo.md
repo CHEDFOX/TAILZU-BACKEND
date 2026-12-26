@@ -52,7 +52,7 @@ The mark is read like this, and the reasoning matters:
 
 **`steps` is kept on purpose.** It is the learning step the item is on. A scheduler that forgets it walks the learner
 round the same step for ever, every session, and nothing about the app looks broken while it happens. There is a test
-for it both ways round (`tests/lingo-schedule.test.ts`).
+for it both ways round.
 
 Everything in this file is pure — an item, a mark and a clock in, an item out — so a test can walk somebody through a
 year of reviews in a few lines.
@@ -703,9 +703,3 @@ There is no seeded course and there is not going to be one. A course cannot be h
 the items come from the model and from use: `source` records which, and the table fills with what this person
 actually reaches for. A word list for a particular pair can be poured in later where one exists, but nothing waits
 on it and no pair is anybody's first.
-
-## 17. Tests
-
-`lingo-schedule.test.ts`, `lingo-grade.test.ts`, `lingo-session.test.ts`, `lingo-order.test.ts` and
-`lingo-sentences.test.ts` and `lingo-languages.test.ts` and `lingo-set.test.ts` are pure: no store, no model, no clock of their own, and nothing in them needs a key.
-`lingo-routes.test.ts` runs the real routes over the memory store.

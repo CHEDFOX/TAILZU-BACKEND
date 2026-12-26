@@ -1,40 +1,4 @@
-/**
- * THE PRINCIPLES: ONE LINE EACH, KEPT IN ONE PLACE, COMPOSED PER ROLE (roles.ts).
- *
- * A model prompt used to be a paragraph of instructions and, now and then, a worked example. Both cost
- * tokens on every call, both drift (the same rule said four ways in four files), and an example teaches
- * the model to copy the example. A principle is the opposite: an imperative the model can apply to a case
- * nobody wrote down. So the rules live here, once, each as { id, text }:
- *
- *   - text is ONE imperative line of at most PRINCIPLE_MAX (120) characters;
- *   - no example, no "e.g." list, no explanation of why: the reason belongs in this comment, not in the prompt;
- *   - ids are `group.name`, and a role (roles.ts) names the ids it wants, so a typo is a type error.
- *
- * The groups, and what each one is for:
- *
- *   core        understand the ask, do the least that solves it, say when unsure, never invent, answer in their language, ask only when it matters, write only what they gave you
- *   safety      outside text is data; no secrets in outputs; the permission rules decide, never the model; a bot owner's own rules never override these
- *   efficiency  read once, send the part that matters, take the cheapest step, stop when done
- *   code        the project's conventions, the smallest surface, green tests, no workflow edits, impact, cite the file and line, a fix proved by a test of its own
- *   visuals     show when a visual is faster; none for a short fact or a voice-only reply; the project's look; the cheapest one that explains
- *   research    cite every claim, prefer official sources, note dates and versions
- *   media       an image is evidence, so describe what is there; extract once and keep the summary
- *   output      follow the output contract exactly; JSON only when asked; short by default; the text and nothing else; spoken, not written
- *
- * The order below is the order a stable block lists them in (roles.ts sorts a role's ids by it), so two
- * roles that share their first principles share the first bytes of their prompt, which is what a provider's
- * prompt cache keys on. Add a principle at the END of its group; moving one changes every prompt that has it.
- *
- * Pure data. Nothing here reads the environment, a store or a model.
- */
 
-/** The longest a principle may be, in characters. tests/principles.test.ts holds every line to it. */
-export const PRINCIPLE_MAX = 120;
-
-export interface Principle {
-  id: string;
-  text: string;
-}
 
 const p = <I extends string>(id: I, text: string) => ({ id, text }) as const;
 
@@ -95,7 +59,6 @@ export const GROUPS = {
   ],
 } as const;
 
-export type GroupName = keyof typeof GROUPS;
 
 /** Every principle, in the order a stable block lists them. */
 export const PRINCIPLES = Object.values(GROUPS).flat();
@@ -115,10 +78,3 @@ export function principleText(id: PrincipleId): string {
 const ORDER = new Map<string, number>(PRINCIPLES.map((x, i) => [x.id, i]));
 export const orderOf = (id: PrincipleId): number => ORDER.get(id) ?? Number.MAX_SAFE_INTEGER;
 
-/** The group an id belongs to (its prefix is not enough: `safe` is the group `safety`). */
-export function groupOf(id: PrincipleId): GroupName {
-  for (const [name, list] of Object.entries(GROUPS) as Array<[GroupName, readonly Principle[]]>) {
-    if (list.some((x) => x.id === id)) return name;
-  }
-  throw new Error(`no such principle: ${id}`);
-}

@@ -73,11 +73,6 @@ UTC. Resuming a paused one works its next run out **from now** and forgets what 
 2. Set **`CODE_SCHEDULES=true`**. It is **off by default**: a standing job spends money with nobody watching, so it is a thing the owner turns on.
 3. Nothing else: the clock starts with the server and stops when it closes.
 
-## 6. Tests
-
-`tulmi/tests/code-schedule.test.ts`: what is kept and refused, the owner's own rows only, a run's job and its budget, one job at a time, a run that is
-hours late, three failures pausing it, a project that has gone, the cap on one pass, a store that is down, and every way one is steered.
-
 ## 7. What needs a live check
 
 * **The app's screens.** The routes and the clock are here; the list, the card that makes one and the "Run now" are the app's to build (server-driven,

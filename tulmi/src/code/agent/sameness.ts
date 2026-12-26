@@ -29,8 +29,6 @@
 import type { ProbeResult } from "./probe.js";
 import { lab } from "./coherence.js";
 
-/** A share of the recent set landing on one answer, above which the set has stopped spreading out. */
-export const CONCENTRATED = 0.5;
 
 /** The decisions a finished page embodies, short enough to keep for every project. */
 export interface Fingerprint {
@@ -130,48 +128,6 @@ export function fingerprint(p: ProbeResult): Fingerprint {
   };
 }
 
-/** How concentrated one axis of the recent set is: the commonest answer, and what share of the set gave it. */
-export interface Spread { axis: string; commonest: string; share: number; of: number }
 
-/** How much the recent set repeats itself, axis by axis. A fact, not a verdict. */
-export function spread(recent: readonly Fingerprint[]): Spread[] {
-  if (!recent.length) return [];
-  const axes: Array<[string, (f: Fingerprint) => string]> = [
-    ["hue", (f) => f.hue], ["light or dark", (f) => f.ink], ["roundness", (f) => f.round], ["layout", (f) => f.silhouette || "(none)"],
-  ];
-  return axes.map(([axis, of]) => {
-    const counts = new Map<string, number>();
-    for (const f of recent) counts.set(of(f), (counts.get(of(f)) ?? 0) + 1);
-    const [commonest, n] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]!;
-    return { axis, commonest, share: n / recent.length, of: recent.length };
-  });
-}
 
-/**
- * Whether the thing we are about to build is one we keep building. Takes the recent set NEWEST FIRST and the one being judged, and answers only
- * where it repeats — never whether that is wrong, because a person who asks for the same thing twice should get it twice.
- */
-export function seenBefore(now: Fingerprint, recent: readonly Fingerprint[]): string[] {
-  const last3 = recent.slice(0, 3);
-  const out: string[] = [];
-  if (last3.length >= 3 && last3.every((f) => f.hue === now.hue) && now.hue !== "none") out.push(`the last three projects were all ${now.hue} too`);
-  if (last3.length >= 3 && last3.every((f) => f.silhouette === now.silhouette) && now.silhouette) out.push("the last three projects had this same layout shape");
-  if (last3.length >= 3 && last3.every((f) => f.round === now.round && f.ink === now.ink)) out.push(`the last three were all ${now.ink} and ${now.round} as well`);
-  return out;
-}
 
-/** The words a dashboard carries. Nothing at all until there are enough projects for the question to mean anything. */
-export function samenessLines(recent: readonly Fingerprint[]): string[] {
-  if (recent.length < 3) return [];
-  const tight = spread(recent).filter((s) => s.share > CONCENTRATED);
-  const out = [`Across the last ${recent.length} projects:`];
-  if (!tight.length) {
-    out.push("- no single answer accounts for more than half of any axis, so the work is still spreading out.");
-    return out;
-  }
-  for (const s of tight) {
-    out.push(`- ${Math.round(s.share * 100)}% of them came out ${s.axis === "layout" ? "with the same layout shape" : `${s.commonest}${s.axis === "hue" ? "" : ` (${s.axis})`}`}.`);
-  }
-  out.push("That is a measurement, not a fault: it is only worth acting on where nobody asked for it.");
-  return out;
-}

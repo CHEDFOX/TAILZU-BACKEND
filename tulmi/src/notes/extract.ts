@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Note, NoteSegment, NoteTodo } from "../../../shared/types/api.js";
 import type { AuthedUser } from "../auth/supabase.js";
-import { callModel, type GatewayDeps } from "../code/brain/gateway.js";
+import { callModel } from "../code/brain/gateway.js";
 import type { ModelTier } from "../code/brain/tiers.js";
 import { parts, transcriptLines } from "./organise.js";
 import { getNote, updateNote } from "./store.js";
@@ -134,9 +134,6 @@ export function tierFor(lines: string[]): ModelTier {
 
 const fence = (body: string) => `<transcript>\n${body.replaceAll("</transcript>", "").replaceAll("<transcript>", "")}\n</transcript>`;
 
-let gateway: GatewayDeps = {};
-/** The gateway's dependencies (a fake OpenRouter in tests). */
-export function setFindGateway(deps: GatewayDeps): void { gateway = deps; }
 
 /**
  * Read a transcript for its to-dos and decisions: one cheap call per part (one for most meetings). Null when there
@@ -153,7 +150,7 @@ async function findTodos(segs: NoteSegment[], userId: string): Promise<Found | n
       const r = await callModel<ReplyT>({
         tier, userId, purpose: "notes.todos", json: Reply, maxTokens: MAX_TOKENS, budget: { maxPaise: FIND_PART_CAP_PAISE },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: fence(part.join("\n")) }],
-      }, gateway);
+      });
       if (r.json) replies.push(r.json);
     }
   } catch {
@@ -172,8 +169,6 @@ export type FindOutcome = "found" | "kept" | "failed" | "nothing";
 /** A read is running for this note now (its page says "Finding to-dos"). */
 export const findingNow = (id: string): boolean => running.has(id);
 
-/** The read running for a note, or one already settled. Tests await it. */
-export const findWork = (id: string): Promise<FindOutcome | void> => running.get(id) ?? Promise.resolve();
 
 /** Whether a note's to-dos are worth looking for now: a finished meeting with words in it, not yet read for this transcript. */
 export function needsFinding(n: Pick<Note, "status" | "transcript" | "found">, now = Date.now()): boolean {
@@ -241,5 +236,3 @@ export async function tickTodo(user: AuthedUser, id: string, todoId: string, don
   return out;
 }
 
-/** Forget reads in flight. Tests only. */
-export function resetFindForTests(): void { running.clear(); gateway = {}; }

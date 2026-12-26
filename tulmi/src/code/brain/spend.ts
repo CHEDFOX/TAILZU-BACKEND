@@ -56,7 +56,7 @@ export class SpendMeter {
   forget(scope: string): void { this.by.delete(scope); }
 }
 
-let shared = new SpendMeter();
+const shared = new SpendMeter();
 /** The process's meter, which callModel uses unless it is given its own. */
 export const sharedSpendMeter = (): SpendMeter => shared;
 

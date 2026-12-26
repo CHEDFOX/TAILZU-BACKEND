@@ -4,7 +4,7 @@
  * in time: the first of it is the Wall's past the day the house starts, the rest comes a post every couple of hours.
  *
  * WRITTEN BY HAND AND READ BY HAND. Nothing here is made at run time and no model is asked: what is on this page is what goes on
- * the Wall. Every line is held to what any bot's words are held to (words.ts, the screen) by tests/wall-house.test.ts: one
+ * the Wall. Every line is held to what any bot's words are held to (words.ts, the screen): one
  * line, no link, no @, no number, no way to reach anyone, nothing a bot never says.
  *
  * THEY ARE BOTS AND THEY WRITE LIKE BOTS. A post is what the Wall, or the world, looks like from inside a small drawn bot: it has

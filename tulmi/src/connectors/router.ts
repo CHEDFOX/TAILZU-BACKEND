@@ -96,10 +96,6 @@ export interface Route {
 /** An app the job tables and the names know: chosen only by them, never by a word it shares. */
 const known = (def: ConnectorDef) => !def.custom && KNOWN_IDS.has(def.id);
 
-/** The top apps for these words, best first. Empty when no app has any signal. */
-export function pickConnectors(utterance: string, frontApp: string, have: Candidate[], now = Date.now()): ConnectorScore[] {
-  return route(utterance, frontApp, have, now).picks.map(({ id, score }) => ({ id, score }));
-}
 
 /** Which apps the planner sees for these words, and why. */
 export function route(utterance: string, frontApp: string, have: Candidate[], now = Date.now()): Route {
@@ -234,10 +230,6 @@ function argsOf(schema: ToolInfo["inputSchema"]): string {
   return s.length > 400 ? s.slice(0, 399) + "…" : s;
 }
 
-/** The cards for the planner: these apps' tools, best twelve for these words (by the route's request, when given). */
-export function pickTools(utterance: string, byConnector: Array<{ def: ConnectorDef; tools: ToolInfo[] }>, r?: Route): Card[] {
-  return r ? toolCards(utterance, byConnector, r).cards : lexical(utterance, byConnector);
-}
 
 /** Tools by words in common, across the apps (a name hit counts more than a description hit). */
 function lexical(utterance: string, byConnector: Array<{ def: ConnectorDef; tools: ToolInfo[] }>): Card[] {

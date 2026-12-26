@@ -58,10 +58,9 @@ import { readRoutine } from "../routines/words.js";
 import { asked, messageTo, sendSaid } from "./acts.js";
 import { canText } from "./can.js";
 import { deleteSaid, moneySaid, riskOf } from "./risk.js";
-export { riskOf,   } from "./risk.js";
 import { DEPTHS, deeper, depthOf, type Depth } from "./depth.js";
 
-export {  depthOf, deeper, type Depth } from "./depth.js";
+export {    type Depth } from "./depth.js";
 
 export const ASK_DOS = ["write", "send", "answer", "task", "routine", "notes", "bot"] as const;
 export type AskDo = (typeof ASK_DOS)[number];
@@ -200,7 +199,6 @@ export function decideUser(i: DecideInput): string {
 // ---- the cache -------------------------------------------------------------------------------------------------
 
 const kept = new Map<string, { at: number; d: AskDecision }>();
-export function resetAskDecideCacheForTests(): void { kept.clear(); }
 
 function keyOf(userId: string, i: DecideInput): string {
   const f = i.field === undefined ? "?" : i.field === null ? (i.boxUnsure ? "-?" : "-") : i.field.selection?.trim() ? `s:${i.field.selection.length}:${i.field.selection.slice(0, 80)}` : "f";

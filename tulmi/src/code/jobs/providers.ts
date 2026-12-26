@@ -15,8 +15,7 @@
  *   GithubActionsProvider   REAL, in githubActions.ts: a step is a push of a
  *                           throwaway `tailzu-run/` branch in the person's own
  *                           repo, and a GitHub Actions run on it reports back
- *                           with an identity token. tests/jobs-fakes.ts still
- *                           has a fake that records what it is given
+ *                           with an identity token
  *   PaidProvider            an interface only, for now
  *
  * HOW A PLACE REPORTS BACK. A provider that runs a step somewhere else calls

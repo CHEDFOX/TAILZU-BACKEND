@@ -32,7 +32,6 @@ export function computerTasks(): ComputerTasks {
     notify: async (userId, msg) => pushEngine()?.notify(userId, msg),
   }));
 }
-export function resetComputerTasksForTests(t?: ComputerTasks): void { shared = t ?? null; }
 
 const idOf = (body: unknown) => String((body as { id?: unknown } | null)?.id ?? "").slice(0, 64);
 

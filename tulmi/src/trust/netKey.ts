@@ -110,16 +110,6 @@ export function netKeyInput(raw: unknown): string | null {
   return `${hex.slice(0, 16)}/64`;
 }
 
-/** What goes into the coarse key, for bursts only: an IPv4 /24 or an IPv6 /48. Memory only, never a row. */
-export function coarseKeyInput(raw: unknown): string | null {
-  const got = ipOf(raw);
-  if (!got) return null;
-  if (got.family === "v4") {
-    const p = v4Parts(got.ip)!;
-    return `${p[0]}.${p[1]}.${p[2]}.0/24`;
-  }
-  return `${v6Hex(got.ip)!.slice(0, 12)}/48`;
-}
 
 /** The network key for an address, or null (not an address, or no TRUST_HASH_KEY). */
 export function netKey(raw: unknown, key = hashKey()): Buffer | null {
@@ -127,12 +117,6 @@ export function netKey(raw: unknown, key = hashKey()): Buffer | null {
   return input ? keyOf("net", input, key) : null;
 }
 
-/** The coarse key, as hex, for the in-memory burst counters. */
-export function coarseKey(raw: unknown, key = hashKey()): string | null {
-  const input = coarseKeyInput(raw);
-  const k = input ? keyOf("net", input, key) : null;
-  return k ? k.toString("hex") : null;
-}
 
 /**
  * What a log line may carry instead of an address (observability.ts): the first 12 characters of the network key. It says

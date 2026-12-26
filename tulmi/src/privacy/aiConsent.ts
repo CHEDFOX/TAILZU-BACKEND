@@ -105,8 +105,6 @@ async function allowed(who: { auth?: string; userId?: string }): Promise<boolean
 /** The server's start: the gate asks this. */
 export function installAiConsent(): void { installAiCheck(allowed); }
 
-/** Forget what was read (tests). */
-export function forgetAiConsent(): void { known.clear(); whoIs.clear(); }
 
 export function registerAiConsentRoutes(app: FastifyInstance, o: { rateLimit: object }): void {
   const rl = { config: o.rateLimit };

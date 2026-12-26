@@ -171,27 +171,10 @@ Switch to Option A before real use — Android needs HTTPS/`wss://`.
 
 ## Checking a deploy
 
-Three levels, cheapest first. All run from `~/tulmi` on the VPS.
-
-```
-npm --prefix tulmi test          # 609 unit tests, no network, no cost
-./tulmi/scripts/paytest.sh       # the purchase path, end to end, no account touched
-./tulmi/scripts/quality.sh       # dictation in, finished text out — 79 cases
-```
-
-`quality.sh --quick` is the smoke subset when you only want to know the deploy
-is alive; `--only dictation` runs the mic path alone; `--no-audio` skips it.
-Each run saves its results, so the next one can be compared to it:
-
-```
-./tulmi/scripts/quality.sh --compare tulmi/.quality/run-<timestamp>.json
-```
-
-which prints FIXED and REGRESSED per case. That is the only honest way to say
-a prompt change helped.
+Run these from `~/tulmi` on the VPS.
 
 Whether the live engine sends text while someone talks, or only after they
-pause, is a separate question with its own check. It speaks a sentence with a
+pause, has its own check. It speaks a sentence with a
 pause in the middle (OpenAI TTS) and streams it through the real live engine,
 printing each event at the second it arrived:
 
@@ -214,101 +197,6 @@ back as a sentence of its own, full stop included. Lower it for quicker
 captions and more pause-made full stops for the writer to remove, raise it for
 the opposite.
 
-How fast Ask answers a question about a picture, model by model, has a check
-of the same kind. It asks each model the same question the way the picture
-path asks it, through the server's own code and with the server's own key
-(nothing to type): the vision prompt for that model's family, a worksheet
-photo of a right triangle carried inside the script, a short chat screen and
-"explain this triangle". Runs go one at a time, never at once:
-
-```
-docker compose exec backend node dist/tulmi/scripts/time-vision.js
-docker compose exec backend node dist/tulmi/scripts/time-vision.js --runs 8 --models google/gemini-3.8-flash,anthropic/claude-haiku-5.5
-```
-
-With no `--models` it measures the server's own vision models
-(`AGENT_VISION_MODEL`, then `AGENT_VISION_FALLBACK_MODELS`) and two others for
-comparison, 3 runs each. `--route none` turns off the lowest-latency provider
-routing the server asks for (`--route latency` turns it back on), to see what
-it is worth. Each model gets a table: one row per run with the time to the
-first byte, to the first sentence and to the end, its tokens, its cost and the
-marks it drew, then the median and the worst. The first sentence is the
-column that matters, since it is when the person sees and hears an answer
-begin: under about 1.5 s feels instant, and a model whose worst is far above
-its median will sometimes feel broken. Under the table is that model's first
-sentence, so you can see it read the triangle (the long side is 5). The last
-two lines name the fastest model to its first sentence and the cost of 1,000
-picture questions on each. Each question costs well under a cent (the cost
-column says exactly what), so the default dozen comes to a cent or two. It
-writes nothing and prints no key, no picture and no answer past that first
-sentence.
-
-The unit tests read nothing off the machine they run on — not `tulmi/.env`, and
-not what a shell exported. They used to, and it mattered: the stores fall back
-to an in-memory map when Supabase is off, so a real service key in the
-environment pointed `npm test` at the production database and it began writing
-rows there, caught only by the foreign key because the ids in the tests are not
-UUIDs. Skipping the file left the exported half — `ADMIN_SECRET` in the shell
-made the test for "no secret configured" fail, since on that machine one was.
-Both are closed now: every variable the server reads is cleared before each
-test file, so a run means the same thing here as on a laptop.
-
-`cd ~/tulmi && ./tulmi/scripts/quality.sh` is unaffected by that — it talks to
-the container over HTTP and measures the deployment on purpose.
-
-If four suites fail to load with `Failed to load url @fastify/static` or
-`jose`, the checkout's `node_modules` is a production install. `npm --prefix
-tulmi ci` fixes it. That has no effect on the running container, which builds
-its own.
-
-`quality.sh` is the one that answers "did that change help?". It asks the
-running server over HTTP, so it measures the prompt version, the model and the
-config that are actually serving users — not the ones in a checkout. The
-production image is built `--omit=dev`, so `npm run eval` cannot run there;
-that one is for while you are editing a prompt, against the pipeline in
-process.
-
-It costs a few real LLM calls. It reads no user data and writes none.
-
-It prints the cleanup prompt version it measured, asked of the container's own
-node — not `printenv`, which is blank whenever the default is in force, and not
-the checkout, which `git pull` has already changed while the image is still
-whatever it was. It also refuses to run if the prompt file that version names
-is missing from the image, which is what a forgotten `--build` looks like.
-
-To compare two versions, pin the old one and run it again —
-`CLEANUP_PROMPT_VERSION=v5` in `tulmi/.env`, rebuild, run, then delete the line
-to go back to the default.
-
-79 cases across the three paths a user can reach:
-
-  - `dictate`  spoken through /v1/speak, posted to /v1/transcribe-clean as the
-              in-app mic does. Both stages come back, so a failure prints
-              said / heard / wrote and names which half broke — a recognition
-              fault and a writing fault look identical from outside and need
-              completely different fixes. It also reports word error rate.
-  - `refine`   POST /v1/refine, the keyboard's path.
-  - `draft`    POST /v1/draft, the reply and share-sheet path.
-
-The groups: length (invention), meta (instruction vs content), lang (11
-languages and scripts), facts (digits, names, links that must survive), repair
-(the actual job — fillers, false starts, self-corrections), app (search box vs
-message), voice (tone, custom instructions, dictionary, snippets), context,
-alt (the live path's second recogniser), draft, dictation.
-
-Every case asserts a property — did it grow, did the digits survive, did the
-script flip — never an exact sentence. A harness that pins wording fails on
-every good change and passes anything that happens to match.
-
-What the audio path does NOT prove: synthesised speech is clean. No accent, no
-room noise, no crosstalk. It exercises the pipeline and the language decisions;
-it is not a substitute for testing on real recordings.
-
-    python3 tulmi/scripts/test_quality.py    # the harness checks itself, free
-
-That last one runs offline and costs nothing. It exists because a scorer bug
-passes everything silently, which is worse than not measuring: a green run
-would be evidence of nothing while reading as proof.
 
 ## Control console — change anything, live
 

@@ -538,8 +538,6 @@ volumes:
 `),
 ];
 
-/** All of them, for the tests. */
-export const CONTROLS: readonly Control[] = PLANTED;
 
 /** A number in [0, 1) after another, the same ones for the same seed. */
 export function seeded(seed: string): () => number {

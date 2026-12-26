@@ -4,7 +4,7 @@ The tiny bot who walks the bottom of Home used to carry a box to type in. With `
 
 Off by default: with the switch off Home is exactly what it is today, and nothing extra is read.
 
-Code: `tulmi/src/experience/bots/screens/shell/homeUpdates.ts`; Home picks it in `screens/shell/home.ts` (the phone) and `screens/shell.ts` (the window), which also reads the feed for it. Tests: `tulmi/tests/home-updates.test.ts`.
+Code: `tulmi/src/experience/bots/screens/shell/homeUpdates.ts`; Home picks it in `screens/shell/home.ts` (the phone) and `screens/shell.ts` (the window), which also reads the feed for it.
 
 * [0. Where he lives](#0-where-he-lives)
 * [1. What he shows](#1-what-he-shows)
@@ -20,7 +20,7 @@ He does not stand in a white strip at the bottom of Home. He lives **behind the 
 
 **While something is waiting on them he does not hide at all.** He comes over the ledge and stays there, in full view with his mark, until it is dealt with: hiding is for having nothing to say, and standing where he can be seen is half of how a person learns that he is worth tapping.
 
-It is one ledge and two floors, the way a platform is, and the jump is his own gravity: he leaves the low ground with enough speed to clear the lip, the ledge becomes his floor the instant his feet are over it, and the low ground is his again the instant he steps off. Nothing about it is tweened (`botTiles/core.ts` `Peek`, tested in `core.test.ts`).
+It is one ledge and two floors, the way a platform is, and the jump is his own gravity: he leaves the low ground with enough speed to clear the lip, the ledge becomes his floor the instant his feet are over it, and the low ground is his again the instant he steps off. Nothing about it is tweened (`botTiles/core.ts` `Peek`).
 
 Two things follow. The strip he used to need is gone, so Home keeps that room — the page ends on the tab bar with nothing cut off by a white lid — and **a tap anywhere in what is left of it** opens what is happening, instead of asking for a tap on a bot the size of a thumbnail.
 

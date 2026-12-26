@@ -9,7 +9,7 @@
  *   - `app/app.config.ts`'s LOCATION_USAGE / HEALTH_USAGE (the system prompt's own line),
  *   - `docs/store-privacy.md` (App Privacy and Data safety),
  *   - `routes/site/policies/privacy.ts` (the policy the stores link to).
- * `tests/perm-words.test.ts` pairs them, as native/check-contract.ts pairs the contract.
+ * Change them together.
  *
  * The contact picker has NO card: it runs outside the app, asks nothing, and returns only the one email the person tapped. A
  * card in front of a picker is a step that buys the person nothing.
@@ -118,7 +118,7 @@ export function healthLines(bot: string, platform: "ios" | "android"): { title: 
 // ================================================================== build 8.9.1 (docs: perms2)
 //
 // The same four places as above: this file (the card), `app/app.config.ts`'s usage strings (the system prompt's own line),
-// `docs/store-privacy.md` (App Privacy and Data safety) and the privacy policy. `tests/perm-words.test.ts` pairs them.
+// `docs/store-privacy.md` (App Privacy and Data safety) and the privacy policy. Change them together.
 //
 // Two of these have NO card, because they ask nothing: *Add to my calendar* (the phone's own editor runs outside the app) and
 // the Focus row (iOS's own Focus Filter, and Android's Do Not Disturb, need no permission at all). A card in front of a thing

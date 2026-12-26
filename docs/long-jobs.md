@@ -22,10 +22,6 @@ The job's rules reach the planner only while a job runs (`JOB_NOTE`, a line at t
 
 Every other lock stays: the risk of each action is worked out on the computer and asks for a yes; the same step twice to no effect stops it; Esc stops it; sensitive apps are never read (nor private windows, while `desktop.agent.privateWindows` is off; on, a job in one runs as anywhere else and nothing of it is kept).
 
-## Tests
-
-Server: `tulmi/tests/agent-jobs.test.ts` (the ledger read off a device, PROGRESS and HANDOVER, the message the planner reads). Desktop: the "long jobs" tests at the end of `agent.test.js` (the ledger on every step, ticks, the limits, a handover continued and stopped).
-
 ## Next
 
 The phone as the remote for these jobs: say it on the phone, the computer does it, progress and "Your turn" come back to the phone.

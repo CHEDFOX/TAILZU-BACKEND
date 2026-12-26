@@ -13,7 +13,7 @@
  *              the rules of the session that only the loop can keep: the session is closed BEFORE the person is asked anything
  *              (a session open while a person thinks costs minutes), and a job that is over leaves nothing behind
  *
- * The fake room the tests use (tulmi/tests/live-fakes.ts) and the real one answer through the same shapes.
+ * The fake room the tests use and the real one answer through the same shapes.
  */
 import type { OverlayFile } from "../jobs/types.js";
 import type { CloseReason, ViewerEvent } from "./protocol.js";

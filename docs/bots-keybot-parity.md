@@ -24,8 +24,6 @@ Charts are the kit's look (screens/keybotParts.ts): bars and columns in clay (Ke
 about in clay and the rest grey, a calendar in three steps of clay, figures as tiles. Rings and pies became bars (close shares
 read better as lengths); curves over days became columns (a day is one bucket). Each chart's numbers are also rows on its page.
 
-Tests: tests/bots-keybot-parity.test.ts (every item below that is on Keybot's home is asserted there, on both clients).
-
 ## 1. The old phone Stats tab (screen `stats`)
 
 `phone/stats.ts statsScreen` + `phoneLook.ts phoneStatsBody`. Data: routes/app/appScreens.ts read for `stats` usageSummary (the calendar month,
@@ -205,6 +203,5 @@ assistant's tasks (`youCard`, while CONNECTORS is on), `ctx.stats` for the wavef
   line), above the numbers, on both clients, with `DEVICE_STATE` in the page's state.
 - [x] Keybot's existing pages (tone, words, voices, train, history, settings): unchanged except as listed above.
 - [x] What the key does (Speak, Rewrite, Translate, Reply), the phone keyboard drawing, the window's shortcut keys: still on Keybot.
-
 
 **Owner's call (28 Oct):** Keybot is part of the app, not an app of its own, so it carries no "Your account" or "Help" groups. Account items stay in the You tab, and Help (write to us, privacy policy, terms) moved there.

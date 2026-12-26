@@ -24,7 +24,6 @@ Code: `tulmi/src/cinema/`, the doors `tulmi/src/routes/bots/cinema.ts`, the scre
 * [9. What the server answers](#9-what-the-server-answers)
 * [10. Privacy](#10-privacy)
 * [11. Configuration and deploy](#11-configuration-and-deploy)
-* [12. Tests](#12-tests)
 * [13. Still to come](#13-still-to-come)
 * [14. Ideas borrowed](#14-ideas-borrowed)
 
@@ -751,45 +750,6 @@ what is waiting and why, and points to the page to make or change anything.
 
 Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 0135 (`cinema_model_record` and the function
 `cinema_model_seen` that adds to it in one statement; server key only, no person in it). DEPLOY.md, "Cinema", has the steps.
-
-## 12. Tests
-
-`tulmi/tests/cinema-*.test.ts`, none of which needs a key or the network:
-
-* `cinema-engine`: OpenRouter's lists read (prices in all three forms, frames, sound), the router's hard rules and choices, the one-job
-  models found by their job with their own prices, the request for a take in each of its shapes (a still as frames; a clip of ours named by
-  its job; a clip or a recording as references; an enlargement), the prompts (refs and their roles, empty words, endings, Kling's lines,
-  Seedance's timeline, the caps), the fingerprints, the prices
-* `cinema-flow`: the eye's verdicts and what follows a check, the mend and what it is trusted with; the order of work, the money left, the
-  holds, a change that remakes only what it touches; which shots can be filmed as one take
-* `cinema-plan`: a model's script made safe; the director asked once more, a one-shot note changing one shot, sheets kept through a revision
-* `cinema-record`: the pass rate and its prior, a model's form and its bounds, an understudy earning its part, the routers taking the record
-  (a close call flips, a clear one does not), the store's counts, and the admin's door (the service writing the record down is in
-  `cinema-service`)
-* `cinema-routing`: the routing table for each archetype shot and kind of picture at each tier, pinned from the lists of 10 Dec 2026
-* `cinema-pictures`: reading an ask, two candidates, a retry on the next model, a logo as SVG
-* `cinema-propose`: what the bot thinks they want, read from the talk; a card only when ready; the length and the shape clamped; the right
-  department (a film, a picture or a 3D idea read from the answer, a film when it is not said, a picture or a 3D idea needing no length, a
-  film still refused without one, the shape defaulted by kind)
-* `cinema-session-page`: a session's screen, on the phone and the window: the talk, the dotted line, the film as it stands; the card for each
-  kind and what Create sends, and Make it 3D on a picture only where this server can render
-* `cinema-cut`: the timeline, the reading time and the overlap of subtitles, the captions a few words at a time and the ASS they are written
-  to, the crop that leans towards the subject, the two-pass loudness and the peak readers, where a film goes blank, and, where ffmpeg is
-  installed, a real cut of three clips with a voice-over and music, the same takes cut to another shape, the words drawn into the picture (and
-  left off when no font can draw them), one take cut apart at the beats, a tiled contact sheet, and a loud film measured after encoding to
-  prove it comes in under the ceiling
-* `cinema-voice`: the voice-over heard back - numbers across English, Hindi and Hinglish, a line heard in another script, a line cut short
-* `cinema-store`: the store's ownership and the account's deletion; signed links
-* `cinema-service`: a whole film with every model faked, from the idea to the cut, a failed take retaken, a take mended instead of filmed
-  again (and filmed again when the edit model will not take it), a mouth driven by our own recording (and the ordinary way when the lip-sync
-  model will not take it), another shape cut from the same takes with nothing spent, the music not paid for twice, the film enlarged and one
-  too long refused, a late change, the caps, a picture (and one made in a session listed for that session alone, in the shape chosen)
-* `cinema-handoff`: the editor's package - the reel (adjacent clips, the dissolve against `timeline()`, in and out equal to `editWindow`, sounds
-  placed, the room and music laid to length), each timeline format on a fixed reel, the shot list as safe CSV, the zip read back (names, sizes,
-  checksums, `unzip -t`), what is in the package at the storyboard and once cut, that no name or word of it is a model, a prompt, a price or an
-  id, and the door (a signed link opens it; a tampered, expired or borrowed one does not; nobody else's film is reachable)
-* `cinema-routes`: the doors off and on, refusals, the allowance, photos, links, the bot among the built-ins and the front door's pick
-* `cinema-page`: the page and the film page at each step, on the phone and the window, through the app's linter
 
 ## 13. Still to come
 

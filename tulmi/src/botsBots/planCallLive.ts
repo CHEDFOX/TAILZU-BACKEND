@@ -684,5 +684,3 @@ const ACTIONS: Readonly<Record<string, string>> = {
 let shared: PlanCallLive | null = null;
 /** The server's. */
 export function planCallLive(): PlanCallLive { return (shared ??= new PlanCallLive()); }
-/** Tests: one of their own (null: a fresh one next time). */
-export function setPlanCallLive(p: PlanCallLive | null): void { shared = p; }

@@ -88,9 +88,8 @@ export interface ReadOptions {
   fetchFn?: FetchLike;
   /**
    * Leaves an http: address as http instead of making it https, because a
-   * test's own server speaks no TLS (with setEgressTestHooks allowing it, the
-   * guarded fetch takes plain http). Throws outside a test run, as the hooks
-   * do, so a production caller cannot be talked out of https.
+   * test's own server speaks no TLS. Throws outside a test run,
+   * so a production caller cannot be talked out of https.
    */
   keepHttp?: boolean;
   /** The clock. */
@@ -222,11 +221,6 @@ export function robotsAllows(robots: Robots, pathAndQuery: string): boolean {
 const robotsByHost = new Map<string, { robots: Robots; until: number }>();
 const nextSlot = new Map<string, number>();
 
-/** Clears robots.txt and politeness memory. For tests. */
-export function resetWebReaderForTests(): void {
-  robotsByHost.clear();
-  nextSlot.clear();
-}
 
 interface Deps {
   fetchFn: FetchLike;

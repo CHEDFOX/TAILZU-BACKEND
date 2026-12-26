@@ -95,7 +95,7 @@ const link = (ui: You, text: string, screenId: string, style: Style = {}): Node 
  * above and runs the card's own Do it, once: not while an ask is on its way,
  * and the pill goes once pressed. A desktop run's row says where it ran, as
  * its words are not kept. It is made of what the store build already draws
- * (tests/store-audit.ts), so it needs no capability to be sent.
+ *, so it needs no capability to be sent.
  */
 export function youCard(
   ctx: AssistantScreenCtx, base: You, o: { marginBottom?: number } = {},

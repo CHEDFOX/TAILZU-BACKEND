@@ -24,7 +24,7 @@ App Group key), and the bridge `app/modules/tulmi-bridge`.
 * [5. A notification's buttons](#5-a-notifications-buttons)
 * [6. The app icon's long press](#6-the-app-icons-long-press)
 * [7. Every knob](#7-every-knob)
-* [8. Tests, and what needs a device](#8-tests-and-what-needs-a-device)
+* [8. Still to check](#8-still-to-check)
 
 ## 1. The data flow
 
@@ -277,23 +277,7 @@ Its labels:
 * `widgets.now.enabled`, `.path`, `.fetchSec`
 * `widgets.token.path`
 
-## 8. Tests, and what needs a device
-
-`npx vitest run tests/widgets.test.ts` covers:
-
-* the endpoint's shape: rows, links, buttons, empty states, kill switches and modes;
-* the token's narrow scope, expiry, revocation, the per-phone limit and hashing;
-* answers that go through only once, the risk rule, and a stale question or approval;
-* a reply's key;
-* the item ids;
-* categories per push kind.
-
-`npx vitest run tests/notify-reply.test.ts` covers replying to a bot from its notification: the category in the bootstrap and
-against the phone's own `cleanCategories` rules, the push's category / data / conversation on and off the switch, the route's
-refusals, one press one reply, the AI permission gate, and the answer coming back.
-
-The phone's pure parts have `node --test` tests: `src/widgets/nowCore.test.ts`, `src/notifications/categoriesCore.test.ts` and
-`src/quickActions/quickActionsCore.test.ts`.
+## 8. Still to check
 
 The native widgets, the notification categories on a real device, iOS quick actions and Android shortcuts all need a device check.
 The frontend's widgets README and the release notes for this change list them.

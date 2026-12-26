@@ -405,7 +405,7 @@ const EnvSchema = z.object({
    * anything, and no model twice. Every model on it must take an image.
    *
    * Chosen on speed, measured on the VPS with one picture question asked of
-   * each model in turn (scripts/time-vision.ts asks it again): with latency
+   * each model in turn: with latency
    * routing this one reached its first sentence in 2.1 s and never took more
    * than 2.4 s in 8 runs, about twice as fast as the fallback (4.6 s, 6.1 s
    * at worst), and drew more marks. One that reads pictures better took
@@ -418,7 +418,7 @@ const EnvSchema = z.object({
    * small model (google/gemini-3.1-flash-lite), which also turns its thinking
    * off: asked a picture question four times from a dev box it reached its
    * first word in 0.5 to 0.8 s and was right each time. The numbers above are
-   * the old model's; run scripts/time-vision.ts on the VPS to measure this one.
+   * the old model's.
    */
   AGENT_VISION_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /** Comma-separated. */
@@ -1215,7 +1215,7 @@ const EnvSchema = z.object({
    * Work in space on the bots' pages. OFF until it is ready (the owner's call): SPACES_ENABLED=true shows it. Off hides all of it: no Space card or group tiles
    * on Home, no Spaces in You or the window's settings, no Work in space on the bots' pages, nothing to share to, no pushes or invite
    * mails from it, and every Spaces and Work in space route answers 404 spaces_off (a link or a notification into it opens Home).
-   * Nothing is deleted: true brings every space back as it was. The tests run with it on (tests/setup.ts), as they were written.
+   * Nothing is deleted: true brings every space back as it was. The tests run with it on, as they were written.
    */
   SPACES_ENABLED: bool(false),
   /**
@@ -2062,8 +2062,7 @@ const EnvSchema = z.object({
    *
    * It matches PAYWALL_CONFIG.entitlement, which is what the apps are told to
    * look for — the two are the same question asked at both ends, and
-   * config.test.ts fails if they drift. Not imported from there: the catalog
-   * reads this config, and the cycle would cost more than the test does.
+   * the two must stay the same. Not imported from there: the catalog reads this config, and that would be a cycle.
    */
   REVENUECAT_ENTITLEMENT: z.string().default("TAILZU AIR"),
   /**

@@ -7,7 +7,7 @@ files and restarts services. Builds, tests and deploys are commands like any oth
 anywhere: what runs on a person's server is handed out by this one.
 
 Code: `tulmi/src/servers/` (the feature), `tulmi/src/routes/servers/` (HTTP, the socket, the install script), `experience/bots/screens/you/serversPage.ts`
-(the page), `shared/servers/*.cjs` (what runs on the server: section 4). Tests: `tests/servers*.test.ts`; `servers-agent.test.ts` runs the one line for real.
+(the page), `shared/servers/*.cjs` (what runs on the server: section 4).
 
 ## 1. Two ways in
 

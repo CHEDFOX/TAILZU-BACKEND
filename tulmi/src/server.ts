@@ -1213,7 +1213,7 @@ if (process.env.NODE_ENV !== "test") {
   });
 
   // The AI permission (privacy/aiGate.ts): every call to an AI service asks whether its person agreed. Installed here, not in
-  // buildApp, so the tests that build the app are not stopped by it (tests/ai-consent.test.ts installs it itself).
+  // buildApp.
   if (cfg.AI_CONSENT_GATE) { installAiConsent(); installAiFetchGuard(); }
   // What is posted in Spaces is screened (botsBots/filter.ts): the word list always, OpenAI's moderation model too where there is a key.
   if (cfg.OPENAI_API_KEY) setModeration(openAiModeration(cfg.OPENAI_API_KEY));

@@ -229,14 +229,3 @@ export function cleanFinding(f: { severity?: unknown; path?: unknown; line?: unk
   };
 }
 
-/**
- * Records something noticed while reading code the bot was not asked about (a bug,
- * a security smell, dead code): cleaned (cleanFinding), and written to the job's
- * work log when there is one, from where it goes into the PR body. Returns what
- * was kept, or null.
- */
-export async function flagFinding(f: { severity?: unknown; path?: unknown; line?: unknown; text?: unknown }, o: { log?: WorkLog } = {}): Promise<Finding | null> {
-  const clean = cleanFinding(f);
-  if (clean && o.log) await o.log.finding(clean);
-  return clean;
-}

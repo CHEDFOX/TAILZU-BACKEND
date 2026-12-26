@@ -43,25 +43,7 @@ const USABLE = /^(CC0-1\.0|PD|CC-BY-2\.0(-FR)?|CC-BY-3\.0|CC-BY-4\.0)$/i;
 
 export const usable = (licence: string): boolean => USABLE.test(licence.trim());
 
-/** Whether a row has to be credited by name, as against asking for nothing at all. */
-export const needsCredit = (licence: string): boolean => usable(licence) && !/^(CC0-1\.0|PD)$/i.test(licence.trim());
 
-/**
- * Who to credit for a set of sentences, as one line per corpus. The screens word the rest; this only gathers the
- * names, de-duplicated and in order, so a credits page can be built from what was actually shown.
- */
-export function credits(used: readonly Sentence[]): { source: string; licence: string; authors: string[] }[] {
-  const by = new Map<string, { source: string; licence: string; authors: Set<string> }>();
-  for (const s of used) {
-    if (!needsCredit(s.licence)) continue;
-    const corpus = s.source.split("#")[0] ?? s.source;
-    const k = `${corpus}|${s.licence}`;
-    const row = by.get(k) ?? { source: corpus, licence: s.licence, authors: new Set<string>() };
-    if (s.author.trim()) row.authors.add(s.author.trim());
-    by.set(k, row);
-  }
-  return [...by.values()].map((r) => ({ source: r.source, licence: r.licence, authors: [...r.authors].sort() }));
-}
 
 /**
  * How long a sentence is, as a number a level can be compared against.

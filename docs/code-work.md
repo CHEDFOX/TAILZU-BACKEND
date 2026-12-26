@@ -29,7 +29,7 @@ tulmi/src/code/
   routes (src/routes/code/code.ts)   POST /v1/code/projects/:id/{locate,resources,audit,intake}
 ```
 
-No npm dependency was added. Every model call goes through `callModel` (layer 1) with the job's budget, at the cheapest tier that does the work; every network call takes an injected `fetchFn`, every clock an injected `now`, so the tests (`tests/code-work-*`, `code-resources-*`, `code-newproject-*`) reach nothing. The four routes are **off unless `CODE_PROJECT_BRAIN=true`**, as the brain is; the libraries need nothing but the brain's handle.
+No npm dependency was added. Every model call goes through `callModel` (layer 1) with the job's budget, at the cheapest tier that does the work; every network call takes an injected `fetchFn`, every clock an injected `now`. The four routes are **off unless `CODE_PROJECT_BRAIN=true`**, as the brain is; the libraries need nothing but the brain's handle.
 
 ## 1. Layer 5: locate
 
@@ -145,21 +145,6 @@ What is *installed* decides whether a vulnerability matters, and only a lockfile
 * `vulnerable` is the vulnerable packages only, worst first, each with its worst severity, its advisories and `fixedIn`, the lowest version that fixes them all.
 * If OSV cannot be reached, `checked` is `false` and **nothing is claimed**: an unchecked project is never reported as a clean one.
 * `manifestReader(d, userId, projectId)` (`read.ts`) is the `fetchManifest` the routes and the loop use: the workspace's read of the default branch, and, for a lockfile over 1 MB (common), the git blob instead, up to 20 MB. A file that cannot be read is a `null`, and the audit notes it (`yarn.lock:unreadable`).
-
-## 7. Layer 6: the research brief
-
-```ts
-const brief = await researchBrief("Which auth library should we use?", { brain, workspace }, { depth: "quick" | "standard" | "deep", web });
-// { markdown, path, commit, research }
-```
-
-"Which auth library?" is worth a page a team can read again in six months, not a chat message. `researchBrief` runs layer 3's `research()` (search, read the pages that matter, an answer that cites them), bound to the job's model, budget and daily limits, with the project's stack as context, then renders:
-
-*question, short answer, details, options compared, a recommendation for **this** project, gaps, and numbered sources, each with the day it was read.*
-
-The short answer, the options and the recommendation come from one more call (the cheap tier for `quick`, the code tier otherwise) given the cited answer and the project's stack and **nothing from the web**: it can weigh what the research found against what the project has, and cannot add a claim the research did not make. It may cite `[n]` only for sources that exist; other citations are removed. If that call cannot be had, the brief still stands: the research answer is the details, its first paragraph the short answer, and the options and recommendation are left out, and the brief says so. Research that read no source at all is a `BriefError("empty")` and nothing is committed; a hit research limit is `BriefError("limit")`.
-
-The brief is **committed** to the work branch as `docs/research/<yyyy-mm-dd>-<slug>.md` through `workspace().commit`, so the policy applies as for any commit: a branch the bot made takes it at once; any other branch is a question for the person (`commit` is then the question, not a sha). A name that is taken gets `-2`, `-3`. The text is scanned for secrets first.
 
 ## 8. Layer 7: starting a new project
 

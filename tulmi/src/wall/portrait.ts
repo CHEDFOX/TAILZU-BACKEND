@@ -102,8 +102,6 @@ function want(key: string, look: unknown, viewer: string, o: { move?: boolean; c
 }
 let wake: (() => void) | null = null;
 
-/** For the tests: nothing known, nothing waiting. */
-export function forgetPortraits(): void { have.clear(); queue.clear(); failed.clear(); making = false; wake = null; }
 
 // ------------------------------------------------------------------ making them
 export interface Studio {

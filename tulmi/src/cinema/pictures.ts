@@ -31,7 +31,7 @@ import type { Character, Tier } from "./types.js";
 /** The most one ask may cost, all tries and looks together. */
 /**
  * What reading and checking a picture's words may cost, in paise: each at least its call's worst case on its tier (what the gateway holds a call
- * to before it is made; tests/call-ceilings.test.ts). At 60 and 10 every one of these calls was refused before it was asked.
+ * to before it is made). At 60 and 10 every one of these calls was refused before it was asked.
  */
 export const PICTURE_READ_CAP_PAISE = 120;
 export const PICTURE_CHECK_CAP_PAISE = 70;

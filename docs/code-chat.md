@@ -91,13 +91,13 @@ A thread that found nothing hands over nothing: the job looks for the place as a
 
 One model call at the tier the decision named, plus the locate call when the words alone do not settle it (up to 60 paise). The FAST road is **one** call: the facts are about 400 to 1,500 characters. The READ road sends at most 5,000 characters of excerpts. The diagram and the citation check are free. The budget is the decision's (`docs/front-door.md` section 10): a cheap answer about 111 paise in the worst case, a strong one 211; the gateway refuses a call whose worst case would pass what is left, so the cap is kept and not hoped for.
 
-## 8. Tests, and what needs a live check
+## 8. What needs a live check
 
-`tests/code-chat.test.ts` holds down: the fast path (facts to the model, no file read, citations that were seen); the read path (only located spans, never a secret or an unpointed file, the job's room instead of GitHub); citations stripped (a missing file, a line past the end) with the note; the flow from the graph with no model call; the follow-up (the thread's summary as data, the search together with the earlier question, the rolling limit); "ok, change it" (the located files go to the job as the chat's, and the agent runs without asking `work.locate`); the tier. `code-care-stores.test.ts` has the thread store (memory and Supabase twins) and migration 0034. `front-decide.test.ts` has the deep tier and the hand-off words; `front-handlers.test.ts` the road. The prompt: the `front_code_answer` role and its fixtures in `evals/front_code_answer.jsonl` (`docs/principles.md`).
+The prompt: the `front_code_answer` role (`docs/principles.md`).
 
 **Needs a live check** (nothing here can know):
 
-* **A real model keeping to `path:line` and to what it was shown.** The check takes out what it invents; a model that cites nothing, or only line 1, is a poorer answer than the test can see. Run `scripts/eval-prompts.ts` with a key, and read real transcripts.
+* **A real model keeping to `path:line` and to what it was shown.** The check takes out what it invents; a model that cites nothing, or only line 1, is a poor answer. Read real transcripts.
 * **The deep-question words** (`DEEP_WHY`, `IMPACT`) against real questions, in Hinglish and Hindi especially: a deep question sent to the cheap tier is a wrong answer said confidently; a plain one sent to the strong tier is money.
 * **`CONFIDENT` (0.75)** and the FAST road on a big real project: how often the index is enough, and how often a FAST answer was wrong where a READ would have been right.
 * **The job's room** (`rooms` port): reading and grepping through a live session's copy of the code, on a real desktop and on GitHub's computers. The chat's side is tested against the room's own shapes.

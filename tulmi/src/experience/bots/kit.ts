@@ -27,7 +27,7 @@ import { talkRealtimeFor } from "../../botsBots/talkLiveSwitch.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
   MENTION_FIELD_COMPONENT, VANISH_COMPONENT, VOICE_LIVE_CAPABILITY, type BotCrowdProps, type BotRoam, type BotStageProps, type LiveWordsProps,
-  type MentionFieldProps, type TalkTo, type VanishProps,
+  type MentionFieldProps, type TalkTo,
 } from "../../../../shared/types/sdui.js";
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
@@ -51,7 +51,7 @@ import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
 export { C, PALETTE_HEX, botLook,  type BotLook } from "./palette.js";
-export { icon, mark, movingMark, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark,  type IconName, type Mark, type TabId } from "./glyphs.js";
+export { icon, mark, movingMark, peekKey, shapes, statusMark,    tailzuMark,  type IconName, type Mark, type TabId } from "./glyphs.js";
 export {    type BlipPose } from "./art.js";
 export { SCREENS, botRoute } from "./ids.js";
 export { percent, whenWords } from "../../you/usage.js";
@@ -772,10 +772,6 @@ export function botCrowd(p: BotCrowdProps, children: Node[]): Node {
   return { type: "BotCrowd", props: { ...p }, children };
 }
 
-/** Its children vaporise when `goneWhen` turns true and come back when it turns false (Vanish); kept per `key`. */
-export function vanish(p: VanishProps, children: Node[]): Node {
-  return { type: "Vanish", props: { ...p }, children };
-}
 
 /** A build that keeps a type box's unsent words on the account (DraftKeep, docs/drafts.md). */
 export const canKeepDraft = (ctx: BotsCtx | undefined): boolean => !!ctx && ctx.can.has(DRAFT_KEEP_CAPABILITY);

@@ -109,9 +109,7 @@ left is held against a short list (`textbook.ts`, `query.ts`, `whose.ts`):
 
 To refuse is to return or throw with a fixed status, and nothing else. These are read in JavaScript, TypeScript and Python, some in PHP and Go. **The list is meant to be short.** It was once a
 list of what good helpers look like, and more than half of the wrong fixes a reviewer thought up got by it. What code does not recognise stays open: "I changed it, but I could not prove it is
-closed. Have a look at this line." A right fix left open costs a look, a wrong "closed" costs the project. Whoever adds a form adds the wrong fixes nearest to it
-(`tests/code-safety-textbook.test.ts`); 390 others are in `code-safety-proof.test.ts` and `safety-wrong-fixes.ts`, and 313 more
-in `code-safety-third-review.test.ts`.
+closed. Have a look at this line." A right fix left open costs a look, a wrong "closed" costs the project. Whoever adds a form adds the wrong fixes nearest to it.
 
 A finding is followed by the change itself, never to a line that looks like it in another function. Another way in that the reader names, however it says it, keeps it open. What the
 fix brought in is looked for by the rules and by a reader held to the same gates as the check; when that reading is missing, cut short or of the writer's own family,
@@ -222,7 +220,7 @@ To see the screens: `tulmi/scripts/bots-render/samples/safety.ts` has every stat
 * A fix job's own work log and review say what was changed, as any job's do. They are the person's and stay in our tables.
 * The re-check leaves most right fixes open for a person to look at: of 92 it was tried on, 26 close, and of 57 a reviewer wrote without a look at the code, 5. Open are a pattern or a number in front of a value, a helper the fix wrote, a seal or a
   token, limits, prices, a list of fields, roles, a setting that was taken out, two fixes in one function, a statement that was put right and tidied at once, every language but
-  JavaScript, TypeScript, Python, PHP and Go, and anything in a file over 400,000 characters. `code-safety-proof.test.ts` names each of the 92.
+  JavaScript, TypeScript, Python, PHP and Go, and anything in a file over 400,000 characters.
 * Whose a thing is can be proved in JavaScript only where a sign-in of the project's own is among the files around it. With passport, or a token taken as it is, it stays open.
   A sign-in that is not among those files is not seen.
 * A database rule put right in a new migration stays open: the old migration still says the old thing. Hidden NUL characters are never taken out by code.
@@ -246,10 +244,6 @@ The shape is `Rule` in `sweep/rule.ts`.
 2. A `null` from `na` costs a reading; a reason has to be one that code can prove, and one that rests on a fact needs a proven "no" for `web` as well.
 3. If a model reads for it: its lens's planted files in `controls.ts` stay true, and the lens still fits one call.
 4. Its steps for the person, if Xode cannot fix it (`whoFixes` in `gates.ts`).
-5. Raise `RULES_V`, and add it to the table above. `tests/code-safety-classes.test.ts` holds the count.
+5. Raise `RULES_V`, and add it to the table above.
 
-A new reason for a gap needs its sentence in `words.ts`: the types refuse to build without one for a file, and `tests/code-safety-words.test.ts` lists the rest.
-
-## 9. Tests
-
-`tulmi/tests/code-safety-*.test.ts`, one file for each part. `safety-shop.ts` is a small shop with planted flaws and look-alikes, `safety-rig.ts` runs a whole check on it.
+A new reason for a gap needs its sentence in `words.ts`: the types refuse to build without one for a file.

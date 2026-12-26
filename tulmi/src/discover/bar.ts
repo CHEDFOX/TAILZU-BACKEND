@@ -132,5 +132,3 @@ export function judge(card: Card, against: readonly Card[] = []): Verdict {
   return { ok: (act || history) && singular && season && exceptional && safe, checks };
 }
 
-/** The checks that failed, for the words on the screen and for the note in the review queue. */
-export const failures = (v: Verdict): Check[] => v.checks.filter((c) => !c.pass);

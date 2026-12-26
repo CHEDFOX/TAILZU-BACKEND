@@ -24,8 +24,8 @@
  *   call to the next, because nothing dynamic ever sits in front of it.
  *
  * The call sites keep their own parsers and schemas: a contract here is what the model is told, the
- * zod schema beside the call is what is checked, and tests/principles.test.ts holds the two to the
- * same field names. Evals for each role are in evals/<role>.jsonl (docs/principles.md).
+ * zod schema beside the call is what is checked: keep the two to the
+ * same field names (docs/principles.md).
  *
  * Pure. Nothing here reads the environment, a store or a model.
  */
@@ -1700,7 +1700,6 @@ export type RoleId = keyof typeof ROLE_TABLE;
 /** Every role, by id. */
 export const ROLES: Readonly<Record<RoleId, Role>> = ROLE_TABLE;
 
-export const ROLE_IDS = Object.keys(ROLE_TABLE) as RoleId[];
 
 export const isRoleId = (v: unknown): v is RoleId => typeof v === "string" && Object.prototype.hasOwnProperty.call(ROLE_TABLE, v);
 

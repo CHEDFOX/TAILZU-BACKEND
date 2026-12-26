@@ -38,4 +38,3 @@ export class AppSessions {
 
 let shared: AppSessions | null = null;
 export const appSessions = (): AppSessions => (shared ??= new AppSessions());
-export function setAppSessionsForTests(s: AppSessions | null): void { shared = s; }

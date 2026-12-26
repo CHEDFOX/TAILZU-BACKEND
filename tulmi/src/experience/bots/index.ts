@@ -126,7 +126,7 @@ const STILL: Record<string, TabGlyph> = {
  * Bots home, its empty state and the old Activity ledger are reached by nothing any more, but an old link, a notification already
  * on a phone, a widget or a build from before can still ask for one. The screen route (routes/app/appScreens.ts) answers such a
  * request with the screen that replaced it, under the id that was asked for (so a build that matches answers to requests by id
- * draws it), and no button in the app may lead to one (tests/nav-audit.test.ts). The builders stay for their own tests.
+ * draws it), and no button in the app may lead to one. The builders stay for their own tests.
  */
 export const RETIRED_SCREENS: Readonly<Record<string, string>> = {
   "bots.home": "bots.talk",

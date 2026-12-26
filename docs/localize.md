@@ -113,5 +113,4 @@ One yes is for the whole project, whatever its size: one job, one branch, one pu
 An Apple String Catalog, or any other catalog, may be 8 MB; a file the agent itself edits, 1 MB. A survey reads 200 catalogs and 600
 copies. The code is committed in parts until a job has made 100 commits.
 
-Translations have not been read by people. `npx tsx scripts/eval-prompts.ts` has cases for the three roles
-(`evals/localize_*.jsonl`). Not yet tried with real models, a real search or Cloudflare's real `/snapshot`.
+Translations have not been read by people. Not yet tried with real models, a real search or Cloudflare's real `/snapshot`.

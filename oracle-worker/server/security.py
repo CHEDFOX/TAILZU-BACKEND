@@ -7,7 +7,7 @@ The VPS signs every request with the shared secret (ORACLE_WORKER_SECRET), HMAC-
 and sends X-Tailzu-Timestamp (seconds since the epoch), X-Tailzu-Nonce (16 random bytes in hex) and X-Tailzu-Signature. The worker refuses a
 timestamp more than 60 seconds from its own clock, a nonce it has seen in the last two minutes, and a signature that does not match, so a captured
 request cannot be sent again, a body cannot be swapped, and a path or a query cannot be changed. The comparison takes the same time whatever the
-signature. The same scheme as the media worker (tulmi/src/media/worker.ts signs for both); tests/test_security.py holds it to one known signature.
+signature. The same scheme as the media worker (tulmi/src/media/worker.ts signs for both).
 """
 from __future__ import annotations
 
@@ -24,15 +24,12 @@ VERSION = "v1"
 _NONCE = re.compile(r"^[0-9a-f]{16,64}$")
 _SIG = re.compile(r"^[0-9a-f]{64}$")
 
-
 def signed_lines(timestamp: int, nonce: str, method: str, path_with_query: str, body_sha256_hex: str) -> bytes:
     return "\n".join([VERSION, str(timestamp), nonce, method.upper(), path_with_query, body_sha256_hex]).encode()
-
 
 def sign(secret: bytes, timestamp: int, nonce: str, method: str, path_with_query: str, body: bytes) -> str:
     digest = hashlib.sha256(body).hexdigest()
     return hmac.new(secret, signed_lines(timestamp, nonce, method, path_with_query, digest), hashlib.sha256).hexdigest()
-
 
 class NonceCache:
     """Nonces seen lately, forgotten after their time is up. Bounded, so it cannot be made to grow without end."""
@@ -56,7 +53,6 @@ class NonceCache:
             self._seen[nonce] = now + self._ttl
             return True
 
-
 def check_headers(headers: Mapping[str, str], now: float, skew: int) -> tuple[int, str, str]:
     """The timestamp, nonce and signature if they are well formed and the time is right. Before the body is read."""
     try:
@@ -71,7 +67,6 @@ def check_headers(headers: Mapping[str, str], now: float, skew: int) -> tuple[in
         raise WorkerError("auth", "The request is too old or too new.", 401)
     return ts, nonce, sig
 
-
 def verify(secret: bytes, ts: int, nonce: str, sig: str, method: str, path_with_query: str, body: bytes, nonces: NonceCache, now: float) -> None:
     expected = sign(secret, ts, nonce, method, path_with_query, body)
     if not hmac.compare_digest(expected, sig):
@@ -79,7 +74,6 @@ def verify(secret: bytes, ts: int, nonce: str, sig: str, method: str, path_with_
     # Only a request that is genuine uses up its nonce.
     if not nonces.use(nonce, now):
         raise WorkerError("auth", "That request was already made.", 401)
-
 
 def now() -> float:
     return time.time()

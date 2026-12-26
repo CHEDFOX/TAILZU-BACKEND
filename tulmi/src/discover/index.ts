@@ -66,7 +66,7 @@ export interface DiscoverOptions {
   makeJourney?: () => { of(plan: Extract<Plan, { ok: true }>, ask: JourneyAsk): Promise<Journey> };
   /**
    * Words to a point. The app sends the NAME of where somebody is and never their coordinates — that is an
-   * invariant of this server, not a preference (tests/health-never.test.ts) — so a trip cannot be planned at
+   * invariant of this server, not a preference — so a trip cannot be planned at
    * all until the geocoder has settled the name here.
    */
   resolve?: (query: string) => Promise<{ name: string; where: string; at: { lat: number; lon: number } } | null>;

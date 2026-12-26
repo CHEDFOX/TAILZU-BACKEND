@@ -9,8 +9,7 @@ turns it off; `PLAN_CALL_JUDGE_ALLOW` can narrow it to some people (comma-separa
 
 Code: `tulmi/src/botsBots/planCallJudge.ts` (the service), `planCallJudgeWords.ts` (the prompt, the answer, the timing: pure),
 `planCallJudgeStore.ts` (the table), `routes/bots/planCallJudge.ts` (boot wiring, no routes), migration
-`tulmi/supabase/migrations/0086_plan_call_judge.sql`, tests `tests/plan-call-judge-words.test.ts` and `tests/plan-call-judge.test.ts`,
-the eval `tulmi/scripts/plan-call-judge-eval.ts`. The one file the judge and the call service share is `botsBots/planCallSeam.ts`.
+`tulmi/supabase/migrations/0086_plan_call_judge.sql`. The one file the judge and the call service share is `botsBots/planCallSeam.ts`.
 
 ## There is no money limit
 

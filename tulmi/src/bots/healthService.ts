@@ -8,8 +8,8 @@
  *
  * WHY THIS FILE EXISTS AT ALL. `bots/service.ts` runs models (`runBot`) and `routes/bots/bots.ts` hosts `POST .../ask`, which
  * sends a turn to an AI service. While either of them could read `bots/healthDays.ts`, "health never reaches a model" rested
- * on nobody editing those two files carelessly. Now neither imports the store, and `tests/health-never.test.ts` names them on
- * its NEVER list, so the rule is held up by the import graph again.
+ * on nobody editing those two files carelessly. Now neither imports the store,
+ * so the rule is held up by the import graph again.
  *
  * What this file asks of `Bots` is deliberately health-free: find my bot, write the one switch, list the bots that have it on.
  * Nothing here is reachable from a prompt, a tool, memory or a push builder.

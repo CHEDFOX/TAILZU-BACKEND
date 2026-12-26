@@ -2,7 +2,7 @@
 
 Layers 1 to 7 are the parts (`docs/code-brain.md`: which model, what it costs; `docs/code-project-brain.md`: what the bot knows about a repo; `docs/web-search.md`; `docs/code-work.md`: locate, plan, the work log, libraries, new projects) and the environment router (`docs/code-router.md`: where a command runs, leases, the policy's commit). **Layer 8 is the worker that ties them together.** A person says "fix this" in the app; a server finds where it belongs, plans it, does it with a model and tools, checks it against what the project was before, commits it through the policy, opens a pull request and says what it did, spending the budget it was given and stopping to ask whenever it has to.
 
-It is `tulmi/src/code/agent/`. A big goal is worked by a lead and its helpers instead of one job (`tulmi/src/code/team/`, `docs/code-team.md`). No npm dependency was added. By default it runs inside the API server; with `CODE_JOBS_MODE=cloudflare` the same loop runs on a Cloudflare Workflow instead (section 12, `docs/cloudflare-jobs.md`). The clock, the sleep, the model, the network, the runner and every store come in through `AgentDeps` (`deps.ts`), so the whole loop runs offline in the tests (`tests/code-agent-*.test.ts`, over `tests/agent-rig.ts`).
+It is `tulmi/src/code/agent/`. A big goal is worked by a lead and its helpers instead of one job (`tulmi/src/code/team/`, `docs/code-team.md`). No npm dependency was added. By default it runs inside the API server; with `CODE_JOBS_MODE=cloudflare` the same loop runs on a Cloudflare Workflow instead (section 12, `docs/cloudflare-jobs.md`). The clock, the sleep, the model, the network, the runner and every store come in through `AgentDeps` (`deps.ts`), so the whole loop can run offline.
 
 ```
 tulmi/src/code/agent/
@@ -141,7 +141,7 @@ The person's own words (the request, and what they said while the job ran) are i
 
 A placeholder says what was done and keeps the facts that matter, per tool: `[run "npm test": exit 1, 240 lines, first error: TS2345 Argument of type 'string' - output masked]`, `[read src/lib/api.ts lines 1-200 of 540, 8.2k characters - output masked]`, `[grep "fetchUsers": 14 lines in 5 files, top src/lib/api.ts (6), src/server/index.ts (4) - output masked]`. A line quoted from an output (the first error, the names of the files a search found) goes inside the data fence like any text from outside Tailzu, and a line a secret scan flags is not quoted at all. If the prompt is still over the 60,000-character cap with everything masked, the oldest turns become one line each in the notes, as a summary job's always are.
 
-**Measured** (`tests/code-agent-context-strategies.test.ts`, printed with `npx vitest run tests/code-agent-context-strategies.test.ts`): the same scripted job under each strategy, on the agent rig (fake GitHub, scripted model and runner): it lists and reads ten modules of about 8.6 KB, greps, runs the checks five times (150 lines of output each, failing until the edit), edits, runs them again, reads the result back and finishes; the 55-turn job also re-reads the modules by range and searches more. Prompt tokens are counted from what the scripted model was sent, tools included, at the repo's 3.5 characters a token; a fold is one more call and its prompt is counted.
+**Measured**: the same scripted job under each strategy, on the agent rig (fake GitHub, scripted model and runner): it lists and reads ten modules of about 8.6 KB, greps, runs the checks five times (150 lines of output each, failing until the edit), edits, runs them again, reads the result back and finishes; the 55-turn job also re-reads the modules by range and searches more. Prompt tokens are counted from what the scripted model was sent, tools included, at the repo's 3.5 characters a token; a fold is one more call and its prompt is counted.
 
 | 30 turns | tokens per turn (mean / peak) | total input tokens (turns + folds) | model calls | finished, edit committed |
 | --- | --- | --- | --- | --- |
@@ -155,7 +155,7 @@ A placeholder says what was done and keeps the facts that matter, per tool: `[ru
 | mask | 11,128 / 14,708 | 612,052 (+7.6%) | 55 (-18%) | yes |
 | hybrid | 10,719 / 13,910 | 590,856 (+3.8%) | 58 (-13%) | yes |
 
-Masking saves model calls and cheap-tier money, and it costs input tokens: the placeholders and the model's own turns stay in the prompt, where a summary replaces them with a few lines (at turn 50 of the long job the prompt is 4,787 tokens under `summary`, 6,563 under `mask`, 5,287 under `hybrid`). It did not measure better on the total, so **`summary` stays the default**. The scripted model cannot show whether a real one does better with its own earlier steps in view than with a folded summary of them; that is what the e2e harness is for (`CODE_CONTEXT_STRATEGY=mask|hybrid` against `summary` on real repos and models), and the setting is there for it. `tests/code-agent-mask.test.ts` holds each tool's placeholder.
+Masking saves model calls and cheap-tier money, and it costs input tokens: the placeholders and the model's own turns stay in the prompt, where a summary replaces them with a few lines (at turn 50 of the long job the prompt is 4,787 tokens under `summary`, 6,563 under `mask`, 5,287 under `hybrid`). It did not measure better on the total, so **`summary` stays the default**. The scripted model cannot show whether a real one does better with its own earlier steps in view than with a folded summary of them; that is what the e2e harness is for (`CODE_CONTEXT_STRATEGY=mask|hybrid` against `summary` on real repos and models), and the setting is there for it.
 
 **Data is never instructions.** A file the model read, a command's output, a search result and the folded summary go in `<tool_data>`; a web page arrives in the web code's `<web_page>`. Both wrappers are ones their own text cannot close. Our one-line answers ("Edited src/a.ts.") are the only text outside a wrapper in a tool message. Nothing run on a runner comes from anything but a `run` call of the model.
 
@@ -184,9 +184,6 @@ not the suite.
 It never fails a job and never blocks anything: a runner that does not come, output that cannot be read, no test covering the changed files, or any
 error at all leaves the job as it was. `verify` clears its word when it runs: the verdict is the checks', not the spot check's.
 
-Tests: the "mid-work" group in `tests/code-agent-loop.test.ts` (the failure reaching the next turn and fixed there, nothing run without a session or
-before the model has run anything, and the two-in-a-job cap with the same edits never checked twice).
-
 ## 4b. What the change took away
 
 The project's checks prove that what is tested still works. They say nothing about what no test covers, and most projects cover a fraction: an
@@ -214,10 +211,6 @@ fix rounds, so it cannot eat them. If the name is still missing after it, the jo
 the pull request ("Gone from this branch, and no test covers it", `VerifyState.lost`), and the report's next steps offer to put it back. A check that
 cannot be made says nothing at all.
 
-Tests: `tests/code-agent-surface.test.ts` (the surface per language, what counts as moved, the words the model is given) and the "what the change took
-away" group in `tests/code-agent-loop.test.ts` (the round through the real loop, the one-round cap with the report and the pull request, and a task that
-asked for the removal).
-
 ## 4c. The files a change touched that its task never pointed at
 
 A change should touch what it must and leave the rest alone. An agent reading a lot of code is tempted by what it passes: a tidy-up here, a rename
@@ -244,9 +237,6 @@ whose source sits in one directory, the folder would otherwise excuse everything
 Nothing for a merge, a new project or a team's part (a helper's files are already its own, and `team/guard.ts` *refuses* an edit outside them: that is a
 guard, because a part really does own its paths, where here nobody knows better than the model what the change needs).
 
-Tests: `tests/code-agent-scope.test.ts` (what counts as pointed at, the three exemptions and the edit that is not excused by its folder, a brain that
-cannot answer) and the "a file the task never pointed at" group in `tests/code-agent-loop.test.ts`.
-
 ## 4d. The change, read by another model
 
 The project's checks prove that what is tested still works. They do not read the change. A team's part has been read by another model since the team
@@ -268,10 +258,6 @@ pull request. After Cloudflare's security-audit skill (MIT; the idea, not its te
 
 **When it does not run**, each said in the report and **never recorded as a pass**: no model of another family (or only one of the writer's own family
 answered), too little budget left, nothing staged to read, a team's job or a merge (they have their own review), or `CODE_JOB_REVIEW` off.
-
-Tests: `tests/code-agent-review.test.ts` (the family rule, every skip, the evidence bar lowering a blocker, the cap and order, the fenced message) and
-the "another model reading the change" group in `tests/code-agent-loop.test.ts` (a blocker holding the pull request a draft, a clean read marking it
-ready, a skip never holding it, and the switch off).
 
 ## 4d-ii. What the project already looks like
 
@@ -455,7 +441,7 @@ The agent's state holds the person's code (the staged edits, the last files it r
 ## 8. Safety, in one place
 
 * **No write token on a runner, and no write but the server's commit.** The agent writes to the repo only through `workspace().commit` after the checks; the policy (branch protection, workflows, secrets, a branch Tailzu did not make), the Blip author and the co-author trailer always apply.
-* **Text from outside is data.** A page, a file, a command's output, the project's own rules: fenced, labelled, and never obeyed. A prompt-injection attempt in a page or a file changes nothing the loop does (`code-agent-safety.test.ts`).
+* **Text from outside is data.** A page, a file, a command's output, the project's own rules: fenced, labelled, and never obeyed. A prompt-injection attempt in a page or a file changes nothing the loop does.
 * **Nothing is run on a guess.** The only commands that reach a runner are the project's own checks and a `run` the model asked for, with the staged edits laid over the checkout, nothing kept.
 * **A change that breaks the project is never committed by the loop.** Three failed fix rounds stop it; running out of budget commits only what is no worse than the baseline.
 * **Privacy.** The job's checkpoint holds the agent's state while the job lives: the staged edits, and the last files and outputs it read, in `code_jobs.checkpoint`, readable only by the person (the row policies from `0023`). A step's overlay is emptied as soon as the step ends. The state stays in the row after the job is over; pruning it on finish is a decision for the privacy policy.
@@ -481,10 +467,6 @@ The tests run the whole loop offline, over a fake GitHub, a scripted model and a
 * **A restart in production.** The crash tests kill an orchestrator in the middle of work and bring another up over the same stores; a real deploy is the same thing with a database in between.
 
 * **The design round on the real thing.** The preview through the Worker's preview host, Browser Rendering's shots of it and of an artifact's host page, the vision tier's real verdicts (does it keep to the JSON, are its `major` and `minor` where a person would put them, do its fix hints make the model fix the right thing), and what a round costs in paise. `docs/artifacts.md` section 11 has the list.
-
-## 11. Tests
-
-`tests/code-agent-loop.test.ts` (the happy path, fix rounds, already-broken, the baseline, the tools), `-ask` (every wait: the model's question, locate, plan approval and deny, commit and ready approvals, the budget), `-resume` (a crash after two edits, an adopted run, two servers, a slow server fenced, concurrency, closing, loop errors), `-safety` (refused paths, secrets, prompt injection), `-newproject` (an empty repo), `-routes` (the HTTP), `-units` (the parts, the claim in the store, the router's overlay, the runner), and `code-run-script.test.ts` / `code-jobs-placement.test.ts` for `applyOverlay` and the ticker. The live session's tests are `code-live-search` (the search and its safety), `-tools` (the model's `grep`, `glob`, `read_file`, `list_dir` over a fake room, and without one), `-agent` (the loop's hooks: the room, closing the session before the person is asked and before the job ends, progress events, the person's words), `-routes`, `-minutes`, `-runner` (`run.mjs`'s session mode against a fake room), `-workflow` and `-tickets`; and in `jobs/test/` the room, the session, presence, the viewer and a whole agent job over a real room. The project's look is `code-agent-look.test.ts` (shown for UI work, read once not once a round, nothing at all for work nobody sees, and silence when the store is absent or throws). The derived direction is `code-agent-referent.test.ts` (a thing and not a mood, three material worlds or ask again, the hand dealt rather than ranked and the same after a restart, and unclear rather than a guess). Convergence is `code-agent-sameness.test.ts`, and the instrument that measures the design layer is `reality-design.test.ts` (crying wolf is disqualifying, a stray never flatters the score, no browser is never a pass) with its movement in `reality-trend.test.ts`. The deeper look's are `code-agent-coherence.test.ts` (the colour maths against CIELAB and WCAG figures known outside this code, every defect with its repair axis, and the measures declining to claim a direction they do not have) with `code-agent-screens.test.ts` for the round. The floor's are `code-agent-floor.test.ts` (each rule on a page that breaks it, silence on a page with nothing wrong, every form of label and name, and that rubbish or a cut-off page is never a throw) with `code-agent-screens.test.ts` for the round that runs it. The design round's are `code-agent-design.test.ts` (route finding, the dev command, every skip, the rounds, the budget, resuming after a restart or a wait, the report), with `artifacts-{pixels,shots,shots-route,compare}.test.ts` and `web-browser-shot.test.ts` for what it calls. Lead and helpers has its own: `code-team-{split,flow,rounds,money,repos,routes,advance}.test.ts` over `team-rig.ts` (`docs/code-team.md` section 13), and `jobs/test/team-wake.test.ts` for the Workflow. Free-form, plan-first, rewind and the settings' routes are `code-agent-freeform.test.ts`; the merge phase's is in `code-pr-care-conflict.test.ts`. `tests/agent-rig.ts` is the rig: a real orchestrator, router, policy and workspace over `FakeGithub`, the fixture brain, a scripted model (`scriptedModel`) and a runner that answers from a script (`ScriptRunner`). `tests/code-agent-mask.test.ts` holds the placeholders (each tool, secrets never quoted, arguments and text cut) and `tests/code-agent-context-strategies.test.ts` runs a 30-turn and a 55-turn job under `summary`, `mask` and `hybrid` and prints the numbers in section 4.
 
 ## 12. Running the loop on Cloudflare (`CODE_JOBS_MODE=cloudflare`)
 
@@ -517,8 +499,6 @@ The loop above is one function that runs a job to its end in one process. For Cl
 * **Push** is still sent from the VPS: the Worker asks for it with a signed `POST /v1/internal/code/notify {jobId, kind, text}`; the VPS pushes to the job's owner, looked up from the job.
 * A person's **own computer is not offered** as a place for these jobs: which PCs are online is the VPS's memory. GitHub's free computers are.
 * Web reads (`read_page`, `web_search`, `find_resources`) go through the `safeFetch` seam (`tulmi/src/web/safeFetch.ts`): the VPS installs `egressFetch`, the Worker installs `workerSafeFetch`. A page that needs its scripts is rendered by Cloudflare's Browser Rendering (`WEB_BROWSER=cloudflare`).
-
-**Tests.** `tests/code-agent-advance.test.ts` (the entry: every wait and end, a claim held, a passive orchestrator), `tests/code-jobs-cloudflare.test.ts` (the VPS hand-off in the routes), `tests/jobs-handoff-*.test.ts`, `tests/code-internal-notify.test.ts`; and in `jobs/test/`: `loop-in-workerd.test.ts` runs a whole job (plan, edit, checks, commit, PR, a question, finish) advance by advance inside the Workers runtime over this same `agent-rig.ts`.
 
 ## 13. The live session
 

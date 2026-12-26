@@ -179,11 +179,6 @@ export function dropPushedSounds(): void {
   pushed = null;
 }
 
-/** Tests: forget what was read. */
-export function resetSoundsForTests(): void {
-  fileSounds = undefined;
-  pushed = undefined;
-}
 
 /** The catalog as the phone gets it: each sound with the address of its file (its hash in it). */
 export function servedSounds(c: SoundsSpec): BotSoundsCatalog {

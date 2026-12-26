@@ -6,6 +6,5 @@
  */
 export * from "./types.js";
 export { bookService } from "./service.js";
-export {  memoryBookStore } from "./store.js";
 export { BOOK_TOOLS, runBookTool } from "./tools.js";
 export {    money } from "./words.js";

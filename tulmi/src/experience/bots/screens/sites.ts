@@ -355,7 +355,7 @@ export const sitesScreens: BotsScreen[] = [
   screen<SitesLoad>({
     id: SCREENS.sites,
     // Whether this person has sites at all, and which they connected (so a suggested one says "Connected"). The suggested
-    // sites' logos are files in this image (every directory site has one: tests/site-logos.test.ts), so nothing is waited for.
+    // sites' logos are files in this image (every directory site has one), so nothing is waited for.
     load: async (ctx, deps) => {
       if (!sitesOn(ctx.user?.id)) return { on: false, connected: [] };
       const sites = await loadSites(deps, ctx.user?.id);

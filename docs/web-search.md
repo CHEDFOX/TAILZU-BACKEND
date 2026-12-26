@@ -161,10 +161,6 @@ Migration **`0027_web_search.sql`** (also appended to `full_schema.sql`; optiona
 2. Optionally set, in `tulmi/.env` (all documented in `.env.example`): `WEB_SEARXNG_URL`, `BRAVE_SEARCH_KEY` (secret), `STACKEXCHANGE_KEY` (secret), `WEB_SEARCH_DAILY`, `WEB_RESEARCH_DAILY`. With none of them, search uses the direct sources and DuckDuckGo at low volume.
 3. Optionally seed the index: `npx tsx scripts/seed-web-index.ts` (dry run), then `--apply`.
 
-### Tests
-
-`tests/web-search-plan` (rules for each intent, scrubbing, the model fallback, the docs map), `web-search-sources` (every source against fixtures in the shape the real services answer in, the DuckDuckGo parse, gzip, the rate limits, the way out, the config), `web-search-engine` (order, cache, discovery fall-through, dedupe, ranking), `web-search-index` (chunking, `indexPage`, BM25, both stores, the migration), `web-search-research` (depths, citation check, caps, partial, what the model is handed), `web-search-tools` (tool definitions, `callModel` binding, daily limits, wrappers, background indexing, no logging). None needs a network.
-
 ## 10. Known limits, and what needs a live check
 
 * **DuckDuckGo may simply refuse.** While this was built, a real request from the build machine got the 202 challenge page; the parser is tested against fixtures in the shape of DuckDuckGo's markup, not against a live page. Check it from the production IP before counting on it, and expect to move to SearXNG or Brave.

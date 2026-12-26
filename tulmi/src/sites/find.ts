@@ -115,7 +115,6 @@ export function takeWebFind(userId: string, now: number, cap = WEB_FINDS_DAILY):
   while (finds.size > 5_000) finds.delete(finds.keys().next().value!);
   return true;
 }
-export function resetWebFindsForTests(): void { finds.clear(); }
 
 /**
  * A NAME WE DO NOT KNOW, LOOKED UP ON THE WEB: its official site, from our web search. A result is kept only when its

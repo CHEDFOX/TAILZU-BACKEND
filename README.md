@@ -30,7 +30,6 @@ npm install
 npm run dev                  # the server, in watch mode
 
 npx tsc --noEmit -p .        # typecheck
-npx vitest run               # the test suite
 ```
 
 More in [`tulmi/README.md`](tulmi/README.md) (the API at a glance, settings) and the wire contract in

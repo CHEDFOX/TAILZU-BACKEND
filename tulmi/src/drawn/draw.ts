@@ -195,9 +195,6 @@ function keptMs(): number {
   try { return Math.max(0, getConfig().SCREEN_DRAW_CACHE_MIN) * 60_000; } catch { return 0; }
 }
 
-export function resetDrawnCacheForTests(): void { drawnCache.clear(); }
-/** For a test: how many drawings are being kept. */
-export const drawnKept = (): number => drawnCache.size;
 
 /** One call, its blocks checked. `null` means the model answered and there was nothing worth drawing; it throws for nothing. */
 async function askDraw(dctx: DrawCtx, input: string): Promise<{ ok: true; drawn: Drawn | null } | { ok: false }> {

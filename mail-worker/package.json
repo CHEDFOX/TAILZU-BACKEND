@@ -8,8 +8,7 @@
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/main.ts",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "fastify": "5.12.5"

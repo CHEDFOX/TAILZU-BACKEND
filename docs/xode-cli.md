@@ -173,22 +173,19 @@ Once a day at most, in the background (1.5 s at most, never holding up the start
 - `~/.config/xode/update.json`: when npm was last asked, and its answer.
 - `~/.config/xode/runner/` and `~/.cache/xode/runner/`: the runner's state and its workspaces.
 
-### Develop and test
+### Develop
 
 ```
-cd TAILZU-DESKTOP/cli && npm test                 # node --test, a fake server, real git in temp folders
-node dev/demo-server.js 4545                       # a fake server with a slow, realistic session; prints a folder to cd into
-cd <that folder> && XODE_SERVER=http://127.0.0.1:4545 node <cli>/bin/xode.js
+cd <a project> && XODE_SERVER=http://127.0.0.1:8080 node <cli>/bin/xode.js
 ```
 
-The tests type keys through a pipe with `XODE_KEYS=1` (and draw as a terminal would with `XODE_TTY=1 COLUMNS=60`), and read
-the screen back with a small terminal of their own (`test/screen.js`). A local backend with no database
+`XODE_KEYS=1` types keys through a pipe and `XODE_TTY=1 COLUMNS=60` draws as a terminal would. A local backend with no database
 (`DEV_SKIP_AUTH=true`) signs a terminal in from memory, so the sign-in can be tried end to end on one machine.
 
 ### Publish
 
 From GitHub (the usual way): raise the version (`cd cli && npm version patch`, commit, push), then Actions → **xode** →
-Run workflow. It tests, then publishes with npm's trusted publishing, so no token or one-time code is kept anywhere. Set
+Run workflow. It checks the package, then publishes with npm's trusted publishing, so no token or one-time code is kept anywhere. Set
 once on npmjs.com: the package → Settings → Trusted publishing → GitHub Actions: owner `CHEDFOX`, repository
 `TAILZU-DESKTOP`, workflow `xode.yml`. A run whose version is already on npm publishes nothing.
 
@@ -196,7 +193,6 @@ From a computer (needs the npm organisation `xooteqlab` and two-factor sign-in):
 
 ```
 cd TAILZU-DESKTOP/cli
-npm test
 npm publish --access public --otp=<the 6-digit code from the authenticator app>
 ```
 

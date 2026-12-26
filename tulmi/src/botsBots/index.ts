@@ -39,11 +39,10 @@ export { BotMaker,  } from "./maker.js";
 export { BotShop,  } from "./shop.js";
 export { KeyUsage,  } from "./usage.js";
 export { Spaces,  } from "./spaces.js";
-export { PlanDays, suggestionFor,   type PlanReader,  } from "./plan.js";
+export { PlanDays,    type PlanReader,  } from "./plan.js";
 export { Trips,  } from "./trips.js";
 export { TripExtrasReader,  } from "./tripExtras.js";
 export { type StaySource,  } from "./stays.js";
-export { resetAreaTablesForTests, MemoryTable } from "./rows.js";
 export { PlanEase,  } from "./planEase.js";
 
 export interface BotsAreaParts {

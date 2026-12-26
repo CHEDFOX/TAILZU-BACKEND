@@ -47,7 +47,7 @@ Version 1 is a **snapshot** (the whole text). After it, a version is a **patch**
 
 Where the change was exact edits (`artifact_update`, a fix, an element edit's replacements), the patch **is** those edits at the places they were found; nothing is diffed. Where a whole text came (a rewrite, a revert), the patch is the one span between the longest common start and end; and a patch that would be more than 60% of the text is stored as a snapshot instead (no cheaper, simpler to rebuild).
 
-A test (`tests/artifacts-versions.test.ts`) makes 25 versions, one of them a rewrite, rebuilds every one, checks that 1, 11 and 21 are snapshots, that the stored bytes are under a quarter of the texts', and reverts. A change moves the head only if the head is **still where the writer read it** (`head_moved` otherwise; in the database it is one function, `artifact_add_version`), so two edits at once never silently overwrite each other, and an edit whose model took a while to answer is refused rather than applied to a text that has changed. What the attempt cost is still added to the artifact.
+A test makes 25 versions, one of them a rewrite, rebuilds every one, checks that 1, 11 and 21 are snapshots, that the stored bytes are under a quarter of the texts', and reverts. A change moves the head only if the head is **still where the writer read it** (`head_moved` otherwise; in the database it is one function, `artifact_add_version`), so two edits at once never silently overwrite each other, and an edit whose model took a while to answer is refused rather than applied to a text that has changed. What the attempt cost is still added to the artifact.
 
 `artifact_update`'s edits are exact and unique: each `old` occurs **once** in the artifact as it is now (every edit is matched against the artifact, not against the edits before it), edits must not overlap, and either all apply or none does. A miss names the edit ("Edit 2 did not apply: its old text "..." is not in the artifact...") and what to do, with a hint when the difference is only in the spacing.
 
@@ -71,7 +71,7 @@ The usual way to change a generated page is to send the model the whole page and
 
 **Auto-fix.** `reportError(id, version, error)`: *deduped* by kind and message within a version (the same error twice is one call; a render loop that reports every frame costs nothing after the first), **at most two attempts per version**, and a chain of fixes of fixes stops at three. An error with no place (no line, nothing in the stack) is not fixed, because there is no small part to send: the person is told to ask the bot instead. A fix for a version that is no longer the head is `stale`.
 
-**What it costs, measured.** On a real-sized React dashboard (5.7 KB, 1,630 tokens) and the same with three more panels (22.4 KB, 6,402 tokens). Tokens are counted as the brain counts them (3.5 characters a token), paise at the brain's tier price estimates, in a test (`tests/artifacts-edit.test.ts`) that fails if they drift:
+**What it costs, measured.** On a real-sized React dashboard (5.7 KB, 1,630 tokens) and the same with three more panels (22.4 KB, 6,402 tokens). Tokens are counted as the brain counts them (3.5 characters a token), paise at the brain's tier price estimates, in a test that fails if they drift:
 
 | Change (heading text) | Tokens in | Tokens out | Tokens in all | Paise |
 | --- | ---: | ---: | ---: | ---: |
@@ -241,8 +241,4 @@ The `design` phase sits between `verify` and `commit`, and only for a job with a
 
 * Browser Rendering's `html` host page with a real token: that the sandboxed iframe loads the shot viewer, `ready` and `load` cross, and `waitForSelector("#done")` fires. (The page and the viewer are tested together in a local Chrome, `viewer/e2e/shot.spec.ts`; Cloudflare's browser is not reachable from here.)
 * That Browser Rendering can fetch a preview address (it must be public; the token in the address is the credential) and that a dev server's pages are drawn before the shot is taken.
-* The vision tier's real answer: the prompt asks for JSON only; check that the real model keeps to it, and tune the `artifact_compare` role (`src/principles/roles.ts`) from a few real pairs; `evals/artifact_compare.jsonl` and `npm run eval:prompts` are for that.
-
-Tests of this section: `tulmi/tests/artifacts-{pixels,shots,shots-route,compare}.test.ts`, `web-browser-shot.test.ts`, `code-agent-design.test.ts`; the preview's are `code-live-preview*.test.ts` and `jobs/test/preview.test.ts`, and the shot viewer's `viewer/e2e/shot.spec.ts`.
-
-Tests: `tulmi/tests/artifacts-{versions,validate,scan,tools,edit,kit,build,store,routes}.test.ts`, on a scripted model (`artifacts-rig.ts`) and the memory twin.
+* The vision tier's real answer: the prompt asks for JSON only; check that the real model keeps to it, and tune the `artifact_compare` role (`src/principles/roles.ts`) from a few real pairs.

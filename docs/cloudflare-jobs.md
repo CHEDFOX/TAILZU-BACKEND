@@ -70,7 +70,7 @@ On top of that the Worker has a **live session** (section 10): a copy of a job's
 
 Two steps: `check` (is it still wanted? a brain already ready at this commit is not built again) and `build`. **The build is one step on purpose.** The snapshot, the per-file analysis, the import graph and the words are one function over tens of megabytes held in memory from stage to stage; a step may hand on 1 MiB, so splitting it would mean rewriting the build to save and reload between stages. It does save as it goes (the analysis at 70%, the words later; a rebuild pays only for what is missing) so a retry after a crash is cheap. The step gets the Worker's raised CPU limit (`limits.cpu_ms` 300,000 = 5 minutes, the most Workers Paid allows) and a 30-minute timeout. Waiting on GitHub, Supabase and the model is not CPU time.
 
-**The parser.** The brain reads code with tree-sitter (`docs/code-project-brain.md` section 3a). A Worker may not compile WebAssembly at run time, so the grammars are **bundled** (`jobs/src/grammars.ts`): `import x from "...wasm"` makes wrangler upload the file as a module and hand back the compiled one, and a build asks for each grammar with a dynamic `import()`, so a request that is not a brain build never loads them. Eleven of the fourteen grammars are carried; Kotlin, Swift and C# are left out because they compile to 60, 80 and 195 MB of machine code in a 128 MB isolate (measured in workerd), so a file in one of them is read by the regexes on the Worker. With `nodejs_compat` the engine's loader believes it is in Node and looks for the file it started from; the host (`treesitter/host.ts`) tells it for that one call that it is not. The tests load every carried grammar in workerd and parse a file with it (`jobs/test/grammars-in-workerd.test.ts`) and check the bundle against its budget (`jobs/bundle-test`). A build of more than 32 MB of text does not use the parser on the Worker, to leave the memory to the text.
+**The parser.** The brain reads code with tree-sitter (`docs/code-project-brain.md` section 3a). A Worker may not compile WebAssembly at run time, so the grammars are **bundled** (`jobs/src/grammars.ts`): `import x from "...wasm"` makes wrangler upload the file as a module and hand back the compiled one, and a build asks for each grammar with a dynamic `import()`, so a request that is not a brain build never loads them. Eleven of the fourteen grammars are carried; Kotlin, Swift and C# are left out because they compile to 60, 80 and 195 MB of machine code in a 128 MB isolate (measured in workerd), so a file in one of them is read by the regexes on the Worker. With `nodejs_compat` the engine's loader believes it is in Node and looks for the file it started from; the host (`treesitter/host.ts`) tells it for that one call that it is not. The tests load every carried grammar in workerd and parse a file with it and check the bundle against its budget (`jobs/bundle-test`). A build of more than 32 MB of text does not use the parser on the Worker, to leave the memory to the text.
 
 **The risk to know about is memory, not time:** an isolate has 128 MB. The build holds at most 60 MB of text, and a repo that does not fit makes the step fail (the brain's row says why) rather than be half-read. If that happens for real repos, the fix is to save and reload between stages, which is a change to `tulmi/src/code/project/build.ts` that both sides would share.
 
@@ -216,7 +216,6 @@ Checked against the live docs on 2026-10-27. Prices change; the pages are the au
 
 Found by reading the current docs, and what was done about each:
 
-1. **`vitest-pool-workers` is deprecated.** It is now `@cloudflare/vitest-plugin` (`cloudflareTest()` in the Vite config), which needs Vitest 4. `jobs/` uses it, with Vitest 4.1.12 exact-pinned ([migration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/)).
 2. **"Browser Rendering" is now "Browser Run"**, and the REST path is `/browser-run/content` on the product page but still `/browser-rendering/content` in the API reference. The renderer tries the first and falls back to the second on a 404. The page also describes a Workers binding that needs no API token; the task asked for the REST API with a token and that is what is built.
 3. **`waitForEvent` throws on a timeout** (it does not return empty), so the person-wait catches it and ends the job with a report.
 4. **`Workflow.create` throws if the id exists**, and **`restart()` keeps the old parameters**. Start is "create, and if it fails because the instance is there, that is the answer"; a brain build asked for again after it finished is deleted and created fresh.
@@ -226,7 +225,7 @@ Found by reading the current docs, and what was done about each:
 8. **Compatibility date 2026-08-04 or later turns `nodejs_compat` on by itself.** The newest date the pinned workerd (1.20261023.1) runs is 2026-10-23, which is the one used.
 9. **`process.env` is filled from `env` by the runtime** with `nodejs_compat` and a recent date; `jobs/src/env.ts` does not rely on it and copies the bindings itself.
 10. **A Worker cannot fetch a raw IP address.** The guard refuses IP literals outright, which agrees.
-11. **`npm install` crashes** on this dependency tree without `legacy-peer-deps` (npm's arborist, with the vitest plugin's peer range); `jobs/.npmrc` sets it and the lockfile was checked with `npm ci`.
+11. **`npm install` crashes** on this dependency tree without `legacy-peer-deps`; `jobs/.npmrc` sets it and the lockfile was checked with `npm ci`.
 
 Found while building the live session (section 10):
 
@@ -251,7 +250,7 @@ Found while building the preview and the screenshots (section 11):
 
 ## 9. Verified here, and what needs a real deploy
 
-**Verified locally** (`cd jobs && npx vitest run`, `cd tulmi && npx vitest run`; the Workers tests run inside workerd through `@cloudflare/vitest-plugin`):
+**Verified locally** (inside workerd):
 
 * The signature: good, bad, wrong secret, wrong path, changed body, expired, from the future, **replayed** (the real Durable Object), and a call back from the Worker to the VPS's notify route.
 * Idempotent start (twice is one instance), events reaching a waiting instance, an event sent before the wait began, a Workflow ending when the job ends.
@@ -279,7 +278,6 @@ Found while building the preview and the screenshots (section 11):
 * **Browser Rendering's `/screenshot`** with a real token: the `html` host page of an artifact (a sandboxed iframe of the shot viewer, `waitForSelector('#done')`), the preview address as `url`, the cookie mode's redirect, and which of the two paths your account answers.
 
 A suggested first check: make a job on a throwaway repo with a small task, watch `wrangler workflows instances describe`, and answer the first question from the app.
-
 
 ## 10. The live session
 
@@ -458,8 +456,6 @@ By hand:
 2. Wildcard mode: add the proxied wildcard record (`AAAA * 100::`) and the route `*.<domain>/*` for the zone in `jobs/wrangler.jsonc` (`routes`), set `PREVIEW_DOMAIN`. Cookie mode: a Custom Domain on `preview.<domain>`, set `PREVIEW_HOST`.
 3. `PREVIEW_PARENT_ORIGINS` is the app's origin(s). `ARTIFACTS=true` and `ARTIFACT_SHOT_VIEWER_URL` (the second viewer, `viewer/docs/artifact-viewer.md` section 14) for the design round; `WEB_BROWSER=cloudflare` for the shots.
 4. `npx wrangler deploy`. Check: a job built from an approved design gets `preview-ready {url}` on its live view; opening the address shows the app; it stops answering `CODE_PREVIEW_IDLE_SEC` after the last request.
-
-Tests: `jobs/test/preview.test.ts` (the door, the token, the room's state machine and idle rule, in workerd against a fake runner), `tulmi/tests/code-live-preview.test.ts` (the token, the site guard, the frames and the header rules) and `code-live-preview-runner.test.ts` (`run.mjs` against a real dev server).
 
 ## 12. Real screens
 

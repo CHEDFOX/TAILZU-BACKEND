@@ -29,7 +29,7 @@ user's network connection** among its examples. There is no fraud exception. Goo
 3. **No raw address is stored, and no place is ever worked out from one.** No country, no city, no region: the lists'
    country columns are dropped as they are read (`lists.ts parseRelayCsv`, `parseAsnTsv`), which is why Location stays off
    the store labels.
-4. **Nothing reaches ads, analytics or Meta.** `tests/trust-scan.test.ts` fails if `ads/meta.ts`, or anything it imports,
+4. **Nothing reaches ads, analytics or Meta.** `ads/meta.ts`, and anything it imports, never
    imports `trust/*`.
 5. **Never acted on:** anyone with a payment, the review account (`REVIEW_EMAIL`), `QUOTA_EXEMPT_USER_IDS`, the desktop's
    `static-*` ids, and requests carrying `x-vercel-forwarded-for` (not collected at all: it is forgeable on a direct call).

@@ -26,7 +26,7 @@ import { BotError } from "../bots/types.js";
 import { livePublish } from "../live/writes.js";
 import { botTopic, TOPIC } from "../live/topics.js";
 import { nextReminder, occurrences, startDay, taskReminder } from "./repeat.js";
-import { calendarRows, eventRow, resetCalendarRowsForTests, taskRow, type CalendarRows, type EventRow, type Source, type TaskKind, type TaskRow } from "./store.js";
+import { calendarRows, eventRow, taskRow, type CalendarRows, type EventRow, type Source, type TaskKind, type TaskRow } from "./store.js";
 import { spacesOn } from "../botsBots/spacesSwitch.js";
 import { followOn, planOn } from "../botsBots/planSwitch.js";
 import { autoMust, cleanPeople, effectiveMust, looksTravel, type PersonRef } from "../botsBots/planFollowWords.js";
@@ -1062,5 +1062,3 @@ let shared: Calendar | null = null;
 /** The server's calendar (its tables are calendarRows()'s). */
 export function calendar(): Calendar { return (shared ??= new Calendar()); }
 
-/** Tests: a fresh one over fresh tables. */
-export function resetCalendarForTests(): void { shared = null; resetCalendarRowsForTests(); }

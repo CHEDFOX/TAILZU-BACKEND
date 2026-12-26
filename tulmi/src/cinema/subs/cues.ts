@@ -340,18 +340,3 @@ export function assOf(cues: readonly Cue[], o: { width: number; height: number; 
   ].join("\n");
 }
 
-/** A cue list from SubRip text (the person's own file, or ours read back), for the checks and for re-use. */
-export function readSrt(srt: string): Cue[] {
-  const out: Cue[] = [];
-  const t = (s: string): number => { const m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(s); return m ? +m[1]! * 3600 + +m[2]! * 60 + +m[3]! + +m[4]!.padEnd(3, "0").slice(0, 3) / 1000 : NaN; };
-  for (const block of srt.replace(/\r/g, "").split(/\n{2,}/)) {
-    const lines = block.trim().split("\n");
-    const at = lines.findIndex((l) => l.includes("-->"));
-    if (at < 0) continue;
-    const [a, b] = lines[at]!.split("-->").map((x) => t(x.trim()));
-    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
-    const text = lines.slice(at + 1).join("\n").trim();
-    if (text) out.push({ n: out.length + 1, start: a!, end: b!, text, speaker: "0", said: { from: a!, to: b! } });
-  }
-  return out;
-}

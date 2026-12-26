@@ -252,7 +252,6 @@ const RESTS_ON: ReadonlyMap<ClassId, readonly Fact[]> = new Map(Object.values(CL
  */
 export const restsOn = (cls: ClassId): readonly Fact[] => RESTS_ON.get(cls) ?? [];
 
-const LIST: readonly WeakClass[] = Object.values(CLASSES);
 
 /** The lenses a kind is read through. Settings, builds, servers and manifests have one of their own; what no model reads has none. */
 export function lensesOf(kind: FileKind): readonly LensId[] {
@@ -270,10 +269,6 @@ export function lensOf(cls: ClassId, kind: FileKind): LensId | null {
   return CLASSES[cls].lenses.find((l) => own.includes(l)) ?? null;
 }
 
-/** The classes one lens asks about in one file, in the catalogue's order. */
-export function classesOf(lens: LensId, kind: FileKind, facts: ProjectFacts, path: string): ClassId[] {
-  return LIST.filter((c) => lensOf(c.id, kind) === lens && c.na(kind, facts, path) === null).map((c) => c.id);
-}
 
 // ------------------------------------------------------------- how bad it is
 

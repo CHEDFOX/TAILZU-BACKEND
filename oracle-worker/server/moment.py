@@ -9,7 +9,7 @@
                by the conversation, the question and the minute, so a retried message gets the same throw. The number mouth up names one of
                sixteen odù, read with Plutto's own lines (features/talks_back.py ODU), and handed to the reply as THE THROW
 
-Pure where it can be (wants_moment, wants_shells, throw), so every rule is a test (tests/test_moment.py).
+Pure where it can be (wants_moment, wants_shells, throw).
 """
 from __future__ import annotations
 
@@ -38,10 +38,8 @@ _YES_NO_HI = re.compile(r"\b(kya|kyaa)\b.*\b(hoga|hogi|honge|milega|milegi|milen
 _YES_NO_DEVA = re.compile(r"क्या.*(होगा|होगी|मिलेगा|मिलेगी|चाहिए|सकता|सकती|है)")
 _SHELLS = re.compile(r"\b(shells?|cowries?|cowrie|kauri|kaudi|kaudiyan|kodi|merindilogun|m[eé]r[iì]nd[ií]nl[oó]g[uú]n)\b|कौड़ी|कौड़ियाँ", re.I)
 
-
 def wants_shells(text: str) -> bool:
     return bool(_SHELLS.search(text or ""))
-
 
 def wants_moment(text: str) -> bool:
     """A question that wants a yes or a no. A when/what/why question does not: it wants a reading, not a verdict."""
@@ -50,16 +48,13 @@ def wants_moment(text: str) -> bool:
         return False
     return bool(_YES_NO_EN.search(t) or _YES_NO_HI.search(t) or _YES_NO_DEVA.search(t))
 
-
 def throw(seed: str) -> List[bool]:
     """Sixteen cowries: True is mouth up. The same seed throws the same."""
     rng = random.Random(int(hashlib.sha1(seed.encode("utf-8")).hexdigest()[:12], 16))
     return [rng.random() < 0.5 for _ in range(16)]
 
-
 def odu_of(shells: List[bool]) -> str:
     return ODU[max(0, sum(1 for s in shells if s) - 1)]
-
 
 # How a throw and a moment are read (principles.py).
 THROW_PRINCIPLES = (
@@ -73,7 +68,6 @@ MOMENT_PRINCIPLES = (
     "Never name Prashna or any technical term unless they ask how you know.",
 )
 
-
 def shells_cast(session: str, question: str, minute: Optional[str] = None) -> Dict[str, Any]:
     """The throw, its odù, and the brief the reply reads it from."""
     minute = minute or time.strftime("%Y-%m-%d %H:%M", time.gmtime())
@@ -86,7 +80,6 @@ def shells_cast(session: str, question: str, minute: Optional[str] = None) -> Di
     return {"deck": "shells", "title": "The shells", "spread_name": "Sixteen cowries",
             "picks": [{"label": f"{up} of 16 mouth up", "name": name, "reversed": False}],
             "shells": shells, "up": up, "brief": brief}
-
 
 def moment_brief(engine) -> Optional[Dict[str, Any]]:
     """Prashna for this minute at their place, as THE MOMENT for the reply; None when the engine cannot cast it."""

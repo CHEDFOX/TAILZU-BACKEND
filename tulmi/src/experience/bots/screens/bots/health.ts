@@ -70,14 +70,6 @@ export function healthRowKind(ctx: BotsCtx, bot: HealthBot): "on" | "off" | null
   return bot.skills.health === true ? "off" : null;
 }
 
-/**
- * Does this bot get the row at all? A bot already counting keeps it, whatever it was renamed to and wherever it is read. From
- * 8.9.1 the Motion choice and the sleep sub-row count too: either can be the only thing drawn (Motion with the health switches
- * off, sleep with them on), and the group has to exist for them.
- */
-export function hasHealthRow(ctx: BotsCtx, bot: HealthBot): boolean {
-  return healthRows(ctx, bot).length > 0;
-}
 
 /**
  * The card's words, both ways, in the same bytes: `healthLines()` writes each platform's version, and only the line that

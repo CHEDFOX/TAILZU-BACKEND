@@ -126,14 +126,3 @@ export function againAfter(verdict: Verdict): number {
   return 0;
 }
 
-/**
- * A missed exercise put back into what is left of the session, `after` exercises along. Pure: the list in, a new
- * list out, so a route can hand the app the whole remaining order again and never has to be trusted to do the sum.
- */
-export function requeue(rest: readonly Exercise[], ex: Exercise, after: number): Exercise[] {
-  if (after <= 0) return [...rest];
-  const out = [...rest];
-  // Past the end of what is left, it goes last: better late in this sitting than not at all.
-  out.splice(Math.min(after, out.length), 0, ex);
-  return out;
-}

@@ -36,7 +36,7 @@ import { z } from "zod";
 import { compose, type RoleId } from "../../principles/index.js";
 import { scanForSecrets } from "../policy.js";
 import { BudgetExceeded, type CallInput, type CallResult, type GatewayDeps } from "../brain/gateway.js";
-import { EXCERPT_CHARS, SUMMARY_BATCH, SUMMARY_FILES_MAX, WELCOME_CHARS, type Feature, type SymbolInfo } from "./types.js";
+import { SUMMARY_BATCH, SUMMARY_FILES_MAX, WELCOME_CHARS, type Feature, type SymbolInfo } from "./types.js";
 import type { OverviewDraft } from "./overview.js";
 
 export type CallFn = <T>(input: CallInput<T>, deps?: GatewayDeps) => Promise<CallResult<T>>;
@@ -104,50 +104,8 @@ export function pickForSummary(files: readonly Pickable[], limit = SUMMARY_FILES
     .slice(0, limit).map((f) => f.path);
 }
 
-// ------------------------------------------------------------------ excerpts
 
-export interface ExcerptFile { path: string; lang: string; text: string; symbols: readonly SymbolInfo[]; redact: boolean }
 
-/** The head of a file past a licence header. */
-function headOf(text: string, chars: number): string {
-  const lines = text.split("\n");
-  let i = 0;
-  // A leading comment block that mentions a licence is not what the file is about.
-  const first = lines.slice(0, 40).join("\n");
-  if (/^\s*(?:\/\*|\/\/|#|<!--)/.test(lines[0] ?? "") && /licen[sc]e|copyright|spdx/i.test(first)) {
-    while (i < lines.length && i < 40 && /^\s*(?:\/\*|\*|\/\/|#|<!--|-->)/.test(lines[i]!)) i += 1;
-  }
-  let out = "";
-  for (; i < lines.length && out.length < chars; i += 1) {
-    const l = lines[i]!.replace(/\s+$/, "");
-    if (!l && !out.endsWith("\n\n") && out) out += "\n";
-    else if (l) out += `${l.slice(0, 200)}\n`;
-  }
-  return out.slice(0, chars).trimEnd();
-}
-
-/**
- * What a model sees of a file: about 2,500 characters. The head, then the
- * signatures (the source line) of what the file exports and the routes it
- * serves. A file flagged as holding a secret is only its symbol names.
- */
-export function excerptOf(f: ExcerptFile, chars = EXCERPT_CHARS): string {
-  const names = f.symbols.filter((s) => s.kind !== "env").map((s) => (s.kind === "route" ? `${s.method} ${s.path}` : `${s.kind} ${s.name}`));
-  if (f.redact) return `(the file's text is withheld: it may hold a secret)\nsymbols: ${names.slice(0, 40).join(", ")}`.slice(0, chars);
-  const head = headOf(f.text, Math.floor(chars * 0.4));
-  const lines = f.text.split("\n");
-  const sigs: string[] = [];
-  let used = head.length + 12;
-  for (const s of f.symbols) {
-    if (s.kind === "env" || s.kind === "entry" || (s.exported === false && s.kind !== "route")) continue;
-    const src = (lines[s.line - 1] ?? "").trim().slice(0, 140);
-    if (!src || head.includes(src)) continue;
-    if (used + src.length + 1 > chars) break;
-    sigs.push(src);
-    used += src.length + 1;
-  }
-  return sigs.length ? `${head}\n--- exports and signatures ---\n${sigs.join("\n")}` : head;
-}
 
 const fence = (s: string) => s.replace(/<\/(file|dir|data)/gi, "<\\/$1");
 
@@ -189,30 +147,7 @@ async function ask<T>(ctx: SummaryCtx, cap: number, purpose: string, role: RoleI
   }
 }
 
-export type FileJob = ExcerptFile;
 
-/** One or two lines for each file, ten to a call. Returns what came back, and whether it all did. */
-export async function summarizeFiles(ctx: SummaryCtx, files: readonly FileJob[], cap: number): Promise<{ summaries: Map<string, string>; complete: boolean }> {
-  const out = new Map<string, string>();
-  let complete = true;
-  for (let i = 0; i < files.length; i += SUMMARY_BATCH) {
-    const batch = files.slice(i, i + SUMMARY_BATCH);
-    const asked = new Set(batch.map((f) => f.path));
-    const user = batch.map((f) => `<file path="${f.path}" lang="${f.lang}">\n${fence(excerptOf(f))}\n</file>`).join("\n");
-    const r = await ask(
-      ctx, cap, "brain.summarize.files", "index_files", user, FileSchema, 1200,
-    );
-    if (!r.ok) { complete = false; if (r.reason === "budget" || ctx.meter.failures >= FAILURES_MAX) break; continue; }
-    let got = 0;
-    for (const s of r.value.summaries) {
-      const line = asked.has(s.path) ? cleanSummary(s.summary) : null;
-      if (line) { out.set(s.path, line); got += 1; }
-    }
-    if (got < batch.length) complete = false;
-  }
-  if (out.size < files.length) complete = false;
-  return { summaries: out, complete };
-}
 
 // ------------------------------------------------------------ the parts, each with words
 

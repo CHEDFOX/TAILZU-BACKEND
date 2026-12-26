@@ -188,7 +188,6 @@ export function captureStore(): CaptureStore {
   const c = supabase();
   return withQueries(c ? new SupabaseTable<CaptureRow>(c, "plan_captures") : new MemoryTable<CaptureRow>(), c);
 }
-export const memoryCaptureStore = (): CaptureStore => withQueries(new MemoryTable<CaptureRow>(), null);
 
 const rowOf = (r: CaptureRow): CaptureRow => ({
   ...r, items: Array.isArray(r.items) ? r.items : [], added: r.added && typeof r.added === "object" ? r.added : {},

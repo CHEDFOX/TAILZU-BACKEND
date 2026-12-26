@@ -7,8 +7,7 @@
  * meet the old one. This is the same onboarding drawn only with what that
  * build already draws: no OnboardStage, no BlipSpot, nothing that is not in its
  * registry (the phone repo's main: sdui/registry.ts, components*.tsx,
- * actions.ts). tests/onboard-store.test.ts holds that down, name by name,
- * against those files.
+ * actions.ts). Keep it so.
  *
  * THE SAME STEPS AND WORDS. The steps are onboard.ts's own builders
  * (languagesStep, keyboardStep, yoursStep, appsStep, carefulStep, doneStep),

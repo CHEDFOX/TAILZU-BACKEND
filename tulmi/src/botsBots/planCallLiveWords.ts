@@ -1,7 +1,7 @@
 import { layOut } from "../principles/rule.js";
 /**
  * THE REALTIME CALL'S WORDS, RULES AND NUMBERS (planCallLive.ts is the session manager; docs/plan-ease.md "Calls"). Pure: no I/O, no
- * config read, no clock, so every rule here is a unit test (tests/plan-call-live-words.test.ts).
+ * config read, no clock, so every rule reads on its own.
  *
  *   callInstructions(o)        everything the model is told for the whole call: Nudj's own voice, then the call's rules and facts
  *   openingDirective(opening)  the one system item that makes it speak first, in English, with a mild "Hello"

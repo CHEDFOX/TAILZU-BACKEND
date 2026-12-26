@@ -37,7 +37,6 @@ import { FrontError, type Decision, type FrontCtx, type FrontResult, type Outcom
 export * from "./types.js";
 export { AttachmentRegistry, refFromBody } from "./attachments.js";
 export type { Handlers,  } from "./handlers.js";
-export { MemoryFrontStore } from "./store.js";
 export type { FrontStore,  } from "./store.js";
 export { Learning } from "./learn.js";
 

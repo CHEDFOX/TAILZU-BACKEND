@@ -12,7 +12,7 @@ them in. X0 Bot's apps join from a call screen that is server data like every ot
 * [6. What the server answers](#6-what-the-server-answers)
 * [7. Privacy](#7-privacy)
 * [8. Configuration and deploy](#8-configuration-and-deploy)
-* [9. Tests](#9-tests)
+* [9. Still to check](#9-still-to-check)
 * [10. Still to come](#10-still-to-come)
 
 ## 1. How it fits
@@ -216,32 +216,7 @@ unanswered, so the service holds a lock per seat and a lost race is `409 room_bu
 
 There is no webhook to register. Migration 0091 (`rooms`), run by the deploy with the others. Steps: DEPLOY.md, "Calls".
 
-## 9. Tests
-
-All in `tulmi/tests/`.
-
-* `rooms-sfu.test.ts`: a session made, tracks published by the mids of an offer, someone else's pulled in, the answer sent, tracks closed;
-  the App Secret in every header and in no error; a refusal, a busy session (406) and a network failure each in words for a person; an
-  answer that is not one refused; a link's code made, read back from what a person pastes, and sealed.
-* `rooms-service.test.ts`: a call made with its link sealed; a seat taken (the answer out, the bearer kept only as a hash, the SFU session
-  never on a screen), audio-only, and an app that joins again replacing its own seat; the lobby (waiting, the host told once and not while
-  in the call, a seat only once let in, one knock one seat, the lobby off); pulling someone else's tracks and never one's own; the heartbeat
-  carrying who is in and what each sends, a camera turned off, and a seat gone quiet leaving by itself; the day's minutes; a full call;
-  someone sent away; a call ended; the tick; an account deleted.
-* `rooms-routes.test.ts`: off without calls; the host's routes with the person's own id and only the checked fields (the name is their
-  profile's, never the body's); a bad offer refused before the service hears of it; the link's routes; the seat routes taking the seat as
-  their one credential and refusing anything that is not one; the mail bot's calls under the business's own name, for its owner and their
-  space's admin, never for a member who only answers addresses.
-* `rooms-page.test.ts`: Calls on the mail page, only when on; one call's screen (the link, the lobby, who is in, End on a second yes, an
-  ended call, one that isn't there), Join offered only to a client with the `call` block and everyone else told it is coming, never a web
-  page; and in a call: the seat taken as the screen opens, `needs` stating the block, a `Caller` per person inside an `Each` over the
-  call's own people, the controls as `call.set`, where the call stands read from its state, who waits let in without leaving, the
-  microphone asked for, and nothing to join for a call that ended. Every tree through the app's linter.
-* `TAILZU-FRONTEND/app/src/sdui/call/callCore.test.ts`: what to pull and what to let go as people come, go and turn a camera off; the hold
-  that stops a tile flickering between words; what the screen reads, and that the seat is never in it; who a tile means by "me",
-  "speaker" and a name; the wait before trying a dropped call again.
-* `TAILZU-DESKTOP/src/app/sdui/v2/blocks.test.js`: the window declares `call`; a `Caller` draws its ground before anyone is in the call
-  and a letter once someone is; the screen reads the call and never its seat.
+## 9. Still to check
 
 **Needs a live check**: a Cloudflare Realtime app set up, and a real call between two devices. Everything up to the media itself is
 covered here, but no test in this repo opens a microphone.

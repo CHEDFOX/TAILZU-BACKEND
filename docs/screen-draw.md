@@ -8,9 +8,7 @@ It is the same arrangement as everything else here — **the model proposes, cod
 `src/show` uses under a bot's answer (`docs/show.md`) and `src/cinema/scene` uses for a 3D scene. The reasoning
 chooses what belongs on the screen; code chooses how every pixel of it looks.
 
-Code: `tulmi/src/drawn/draw.ts`, the role `screen_draw` in `tulmi/src/principles/roles.ts`, its
-fixtures `tulmi/evals/screen_draw.jsonl`. Switch `SCREEN_DRAW` / `SCREEN_DRAW_USERS`, off.
-Tests: `tulmi/tests/screen-draw.test.ts`.
+Code: `tulmi/src/drawn/draw.ts`, the role `screen_draw` in `tulmi/src/principles/roles.ts`. Switch `SCREEN_DRAW` / `SCREEN_DRAW_USERS`, off.
 
 * [1. Why it picks blocks and not nodes](#1-why-it-picks-blocks-and-not-nodes)
 * [2. The path](#2-the-path)
@@ -76,7 +74,7 @@ if (!def) { /* drawn, or comingSoon */ }
 ```
 
 **A built screen never reaches it.** Every id in `BOTS_SCREENS` is answered by its own builder, exactly as it is
-today, and `tests/screen-draw.test.ts` holds that: Home with a model door present asks no model.
+today: Home with a model door present asks no model.
 
 It needs a door to a model, `deps.drawn` (`experience/bots/live.ts` `BotsDeps`). Every caller that has not been
 given one — the tests, the render check, `emptyDeps()` — behaves as before, which is how this landed without
@@ -124,12 +122,8 @@ ssh root@<server> 'cd ~/tulmi && ./deploy/set-env.sh SCREEN_DRAW=true SCREEN_DRA
 
 ## 7. What is built, and what is not
 
-**Built:** the role and its fixtures, the whole path of section 2, what is kept (section 4a), the switch and its
-stage, the wiring in `buildBotsScreen`, and `tests/screen-draw.test.ts` (26 cases: the switch, the asking blocks
-at depth, the addresses, the tree against the app's own design rules and `lintTree`, the call's role, tier and
-cap, a model that is down or answers rubbish, a built screen never being drawn, and for the cache — one call for
-a second request, one for both clients, a fresh call when the message would differ, a kept "nothing", a failed
-call kept nowhere, five at once drawing once, and nothing kept at 0).
+**Built:** the role, the whole path of section 2, what is kept (section 4a), the switch and its
+stage, and the wiring in `buildBotsScreen`.
 
 **Not built yet:**
 
@@ -139,6 +133,4 @@ call kept nowhere, five at once drawing once, and nothing kept at 0).
 * **Vocabulary 1 only.** By construction: `showNodes` emits what every build draws. Once `SDUI_V2` is on, a
   drawn screen could use the blocks a client declares (`hasBlock`, `BotsCtx.blocks`) — a real list, a real
   input, real motion — and a client without them would still get `comingSoon` rather than a broken screen.
-* **No eval run against a real model.** The fixtures are written and the known-good answer is held to the
-  checker, but how often the role draws something worth serving is unmeasured
-  (`npm run eval:prompts -- screen_draw`, costs money).
+* **Not measured against a real model**: how often the role draws something worth serving is unknown.

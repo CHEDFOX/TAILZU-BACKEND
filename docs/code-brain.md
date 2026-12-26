@@ -36,7 +36,7 @@ Each tier also carries a timeout (15 s for tiny up to 120 s for strong) and a pr
 
 ### How the ladders were picked (6 December 2026)
 
-Each candidate ran this repo's own prompt checks (`tulmi/scripts/eval-prompts.ts`, every role of its tier, two runs), with the price OpenRouter charged and the middle time of a call. Open-weight models are marked *open*.
+Each candidate ran our own prompt checks (every role of its tier, two runs), with the price OpenRouter charged and the middle time of a call. Open-weight models are marked *open*.
 
 | Tier | Model | Passed | Cost of the run | Middle call |
 | --- | --- | --- | --- | --- |
@@ -189,6 +189,4 @@ The table keeps only counts, the same for everyone: nothing about who asked or w
 * ~~Calls are not streamed.~~ **Out of date, and it was out of date when it was written.** `callModel` streams whenever the caller passes `onText` and is not asking for JSON: `drain()` hands on each piece as it comes, `firstTextMs` gives up a model that has said nothing before anything was shown, `onReset` says the words are void when a model fails after writing, and a streamed call its caller stopped is charged for the prompt and the words that came. Tier timeouts stay at or under two minutes. What is NOT there is a per-call way to say "once a model has written, the step is its own": the gateway voids what was shown and climbs, which is right for a job nobody is watching and wrong for a caller whose lines are ACTED on as they arrive (`onReset` can un-say words; it cannot un-press a button). That is the one thing the planner's own ladder still has and this does not, and it is what a move of `agent/llm.ts` onto this door would need first.
 * The job router writes `spent_paise` as an absolute number when a paid step reports its result (`jobs/router.ts`), so a model call that finishes in that same instant can be lost from the total: at most one call's price, in the person's favour.
 * Costs round up to the paise per call, so a job's spend can read a few paise high, never low.
-* The classifier's rules are keyword rules; the tiny model is what reads what they cannot. The rules table in `tests/code-brain-classify.test.ts` is where a miss is added as a case.
-
-Tests: `tulmi/tests/code-brain-{tiers,gateway,classify,route,stats}.test.ts`.
+* The classifier's rules are keyword rules; the tiny model is what reads what they cannot.

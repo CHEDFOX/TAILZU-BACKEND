@@ -77,8 +77,6 @@ export function deskHere(userId: string, now = Date.now()): boolean {
   return false;
 }
 
-/** For tests. */
-export function resetSeatsForTests(): void { seats.clear(); }
 
 /** The notice's id: the item its buttons answer, else the claim's key, in the characters an id may hold. */
 export function noticeIdOf(item: string | null | undefined, key: string): string {

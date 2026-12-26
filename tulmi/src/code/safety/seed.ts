@@ -14,7 +14,6 @@ import type { RunPatch, SafetyStore } from "./store.js";
 import { SAFETY_PHASE, type SafetyRun, type SafetyState } from "./types.js";
 import { AUDIT_TASK, FIX_TASK } from "./words.js";
 
-export { AUDIT_TASK, FIX_TASK } from "./words.js";
 
 declare module "./types.js" {
   interface SafetyCursor {

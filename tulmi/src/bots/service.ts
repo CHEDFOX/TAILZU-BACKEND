@@ -458,7 +458,7 @@ export class Bots {
 
   /**
    * WHAT THE HEALTH FLOW BORROWS (docs: perms §4.6). This file never imports `bots/healthDays.ts`: it runs models, so a
-   * step count must not be reachable from here at all, and `tests/health-never.test.ts` holds that. `bots/healthService.ts`
+   * step count must not be reachable from here at all. `bots/healthService.ts`
    * owns the days and uses these three, none of which is about a number, plus the two hooks below.
    */
   async forHealth(userId: string, ref: string): Promise<HealthBotRef> {

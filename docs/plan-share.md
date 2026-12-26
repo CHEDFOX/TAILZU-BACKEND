@@ -203,5 +203,3 @@ button, buys a plan, and the share they promised is waiting when the payment lan
 Both in `tulmi/src/config.ts` and `tulmi/.env.example`, in the shape of the other `*_USERS` settings. The tables are
 migration 0096; with the switch on and the tables missing, every route answers politely and `payerFor` answers "themselves".
 
-Tested in `tulmi/tests/plan-share.test.ts` (the notification's two buttons included) and `tulmi/tests/widgets.test.ts` (the
-item and the push that carries it).

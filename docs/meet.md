@@ -14,7 +14,7 @@ the desktop's note-taker keeps (`tulmi/src/notes/`).
 * [7. What the server answers](#7-what-the-server-answers)
 * [8. Privacy](#8-privacy)
 * [9. Configuration and deploy](#9-configuration-and-deploy)
-* [10. Tests](#10-tests)
+* [10. Still to check](#10-still-to-check)
 * [11. The bot in X0 Bot](#11-the-bot-in-x0-bot)
 * [12. Still to come](#12-still-to-come)
 
@@ -334,37 +334,7 @@ they live in memory, bounded, and a restart forgets them.
 
 Deploy steps are in DEPLOY.md ("Meetings"): the keys in `tulmi/.env`, the webhook in Recall's dashboard, then `./deploy/ship.sh`.
 
-## 10. Tests
-
-All in `tulmi/tests/`.
-
-* `meet-routes.test.ts`: the bot off without BOTS or without its service; the person's routes passing their own id and only the fields they take;
-  bad bodies refused before the service hears of them; an id that is not a uuid, or a meeting that is not theirs, a `404`; the service's errors in
-  their words; Recall's status webhook (`503` without a secret, `401` unsigned, one signed handled once however often it repeats); the live
-  webhook (a token that cannot be one, answered at once with and without the slash, one meeting's events in order, a replayed id not processed twice,
-  a failed event not stopping the next, the token alone when no secret is set); the stage (an unknown token, its page and its policy, a clip while
-  it is wanted, a clip's end, the event stream and the hub let go when the page goes); the bot listed only where Recall is set up, its slug
-  reserved, and the front door picking it for a call and its notes, never for a meeting to be planned or an invite written.
-* `meet-stage.test.ts`: the hub (no stage at once, the state told to a page that opens, `say` to every page, played and stopped, `stop` dropping
-  what waits, the timeout from a clip's length, a second clip waiting for the first, the last page closing, a clip kept until its time, a page that
-  throws dropped, `close` forgetting everything, one shared instance) and the page (names and token escaped, the addresses it uses).
-* `meet-calendar.test.ts`: the events with a link and the range asked for; the sweep scheduling each event once, only for people with auto-join, only
-  inside the window; a calendar meeting whose event is gone called off, the rest left; a person whose calendar is not connected skipped, the rest
-  going on; the timer starting and stopping.
-* `meet-digest.test.ts`: the chat's knowledge: none yet, live, scheduled, finished and failed meetings fenced as data, a stranger's closing fence kept
-  inert, a long digest cut.
-* `meet-page.test.ts`: the page (what it says with no meeting, joining by a link, what is in a call, coming up and recent, each row opening where it
-  belongs, the settings saving as they change, the calendar to connect first, the meetings that cannot be read, never a text starting with "@") and
-  the meeting's screen (in the call: Leave, Answer out loud and the notes so far; scheduled: Call it off, asking again; failed; done with the notes;
-  gone).
-* `meet-words.test.ts`: the meeting links (Meet, Zoom, Teams, Webex, nothing else, not even one inside another site's address); the bot's name
-  heard at the start of a line (set off, after a greeting, or before a question), its whole name as its intro says it, at the end of a question,
-  and alone; never when people talk about it ("X0 is slow on Android"); stop and leave.
-* `meet-service.test.ts`: the engine: joining (the link, the person's AI consent, the day's minutes, one bot per meeting, the Create Bot request
-  with the live address and the stage only when it speaks); the status flow (waiting with one push, in the call with its note, ended with the note
-  organised and its push, a call that ends before it was let in, fatal); transcript lines into the note with their speakers; a question by name
-  answered out loud through the stage, in the chat without one, the chat's questions in the chat, stop, leave, talking over it, its name and then
-  the question; the notes so far; scheduling and calling off; another person's meeting never read; an unknown token ignored.
+## 10. Still to check
 
 **Needs a live check**: a real call. A Google Meet link pasted; the bot let in; "X0, what have we covered so far?" answered out loud and again in
 the chat with "answer out loud" off; "X0, stop" and "X0, leave"; the note and its push after; a calendar meeting joined by itself; the stage's

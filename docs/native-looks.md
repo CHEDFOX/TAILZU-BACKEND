@@ -135,11 +135,10 @@ catalog and its art at once, and the same `when.users` gate as the bootstrap fla
 
 ## Publishing
 
-**Normal:** edit `shared/native/looks.json`, raise `v` by one, open a PR. CI runs the check and renders the previews.
+**Normal:** edit `shared/native/looks.json`, raise `v` by one, open a PR. Render the previews and look at them.
 
 **One style for the file.** `looks.json` is pretty-printed down to the node and compacted wherever a node fits in 150
-columns at its own indent. `npx tsx scripts/native-render/format.ts --write` puts it back in that style, and a test
-(`native-looks.test.ts`) fails when the file is not already there, so an edit is ten lines and never a whole-file reformat.
+columns at its own indent. `npx tsx scripts/native-render/format.ts --write` puts it back in that style, so an edit is ten lines and never a whole-file reformat.
 
 **Hot:** `PUT /v1/admin/native/looks?dry=1` first — it answers with every problem and what each design would lose — then the
 real `PUT`. `DELETE` rolls back to the file's catalog.

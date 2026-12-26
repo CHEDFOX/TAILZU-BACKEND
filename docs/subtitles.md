@@ -113,13 +113,6 @@ The row is `cinema_subtitles` (migration 0129). Its `plan` holds the cues in bot
 with the cinema bot's other files, under `u/<person>/cinema/subtitles/<job>/…`. Deleting the job, or the account, removes the row and
 every file. The sound goes to the recogniser and the words to the proofreader and translator only to make that person's subtitles.
 
-## Tests
-
-* `tests/subs-cues.test.ts`: the rules.
-* `tests/subs-service.test.ts`: the whole run over fake ports.
-* `tests/bots-door.test.ts`: asking for subtitles reaches the cinema bot.
-* The prompt fixtures `evals/sub_proof.jsonl` and `evals/sub_translate.jsonl`.
-
 ## Measured, and not yet proven live
 
 Run on 5 Dec with real ffmpeg, on a 1280×720 video and a 1080×1920 phone video (stored rotated):

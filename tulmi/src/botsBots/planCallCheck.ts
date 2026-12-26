@@ -185,12 +185,6 @@ export function answerCheck(userId: string, id: unknown, ans: CheckAnswer): bool
   return true;
 }
 
-/** Tests: nothing out. */
-export function resetChecksForTests(): void {
-  for (const [, p] of pending) p.settle({});
-  pending.clear();
-  held.length = 0;
-}
 
 // ------------------------------------------------------------------ what waits
 
@@ -217,8 +211,6 @@ export function holdCall(o: { userId: string; why: "driving" | "focus"; line: st
   return "held";
 }
 
-/** How many are waiting for one person (tests, and the end-of-Focus notice's count). */
-export const heldFor = (userId: string): number => held.filter((h) => h.userId === userId).length;
 
 /**
  * THE FOCUS ENDED: everything it was holding goes now, as ONE notice (the card promises "when the Focus ends, one notice lists

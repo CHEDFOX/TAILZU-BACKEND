@@ -11,8 +11,7 @@
  * `sure` is for what no check around it could make right. Where one could, the rule is not sure, or says in `doubt` what in the file speaks for it.
  *
  * EVERY PATTERN TAKES TIME IN PROPORTION TO THE TEXT, whatever the text is: it starts at a word, it never puts a repetition inside a repetition, and each
- * stretch it looks along has a length it stops at. Whoever writes a repo would else have a way to stop the check. tests/code-safety-sweep.test.ts runs each
- * one over a megabyte written to stall it.
+ * stretch it looks along has a length it stops at. Whoever writes a repo would else have a way to stop the check.
  *
  * Pure.
  */

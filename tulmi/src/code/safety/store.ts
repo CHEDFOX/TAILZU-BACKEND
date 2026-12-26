@@ -20,7 +20,6 @@ import {
   LIVE_STATUSES, RULES_V, type Closure, type Estimate, type FindingStatus, type NewFinding, type RunStatus, type SafetyFile, type SafetyFinding, type SafetyRun,
 } from "./types.js";
 
-export { cleanFinding } from "./kept.js";
 
 export interface NewRun { userId: string; projectId: string; branch: string; isPublic: boolean; estimate: Estimate }
 export type RunPatch = Partial<Omit<SafetyRun, "id" | "userId" | "projectId" | "createdAt" | "updatedAt">>;
@@ -465,4 +464,3 @@ export function safetyStore(): SafetyStore {
   return current;
 }
 
-export function setSafetyStoreForTests(s: SafetyStore | null): void { current = s; }

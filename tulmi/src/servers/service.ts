@@ -291,4 +291,3 @@ export function servers(): Servers | null {
   if (!serversOn()) return null;
   return (one ??= createServers({ store: serverStore(), connections: connectorStore(), onFirst: (u) => hooks.onFirst?.(u), onChange: (u) => hooks.onChange?.(u) }));
 }
-export function setServersForTests(s: Servers | null): void { one = s; }

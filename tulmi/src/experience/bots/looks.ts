@@ -541,16 +541,6 @@ export function dropPushed(): void {
   projections.clear();
 }
 
-/** Tests: forget what was read. */
-export function resetLooksForTests(): void {
-  fileLooks = undefined;
-  pushed = undefined;
-  highV = undefined;
-  offIds = undefined;
-  projections.clear();
-  try { rmSync(highFile(), { force: true }); } catch { /* nothing kept */ }
-  try { rmSync(offFile(), { force: true }); } catch { /* nothing kept */ }
-}
 
 /**
  * The bootstrap's word on the catalog: its version, and where an app fetches it. A build that plays only format 1
@@ -566,11 +556,6 @@ export function looksFlags(looksFormat = 1): Record<string, unknown> {
   return { "bots.looks": { v: c.v, f, url: `/v1/bots/looks?v=${c.v}&f=${f}`, off: offMoments() } };
 }
 
-/** The highest format any item in the catalog served now asks for. */
-export function activeFormat(): number {
-  const c = activeLooks();
-  return c ? formatOfCatalog(c) : 1;
-}
 
 // ---------------------------------------------------------------- for screens
 
@@ -617,10 +602,6 @@ export function idleSurprises(can: ReadonlySet<string>): { every: number; chance
   return { every: Number(i.every) || 30, chance: Number(i.chance), moments };
 }
 
-/** A build that plays scenes (format 2): the screens use it where a moment is only worth sending to one. */
-export function canScenes(can: ReadonlySet<string>): boolean {
-  return playsFormat(can) >= 2;
-}
 
 /** The switch itself: `BOTS_SCENES` and `BOTS_SCENES_USERS` in config.ts, read the way keyboard/skin.ts reads its own pair. */
 function scenesSwitch(): { on: boolean; users: string } {

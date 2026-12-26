@@ -31,7 +31,6 @@ const limitedUntil = new Map<string, number>();
 const LIMITED_MAX = 500;
 const DEFAULT_WAIT_MS = 60_000;
 
-export function resetGithubLimitForTests(): void { limitedUntil.clear(); }
 
 const keyOf = (token: string | undefined) => (token ? `t:${createHash("sha256").update(token).digest("hex").slice(0, 12)}` : "anon");
 

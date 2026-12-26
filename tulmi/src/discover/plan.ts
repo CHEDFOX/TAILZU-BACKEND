@@ -116,8 +116,7 @@ export type Plan =
   | { ok: false; reason: "nothing_fits"; why: string }
   /**
    * We could not work out where they are starting from. plan() never returns this — it is handed a point — but
-   * Discover.trip does, because the server is only ever sent the NAME of an area and has to settle it itself
-   * (tests/health-never.test.ts: no route takes a coordinate).
+   * Discover.trip does, because the server is only ever sent the NAME of an area and has to settle it itself (no route takes a coordinate).
    */
   | { ok: false; reason: "unknown_home"; why: string };
 

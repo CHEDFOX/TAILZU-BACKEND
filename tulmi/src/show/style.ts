@@ -130,9 +130,3 @@ export function controlLook(role: string, has: { copy?: boolean; say?: boolean }
 
 // ------------------------------------------------------------------ the whole lot, for a test and for a log
 
-/** Every look a role can land on, by family: what the design has to cover, and all it has to cover. */
-export const LOOKS = {
-  text: ["title", "heading", "body", "label", "meta", "big", "mono"] as const,
-  box: ["plain", "row", "card", "card:info", "card:tip", "card:warn", "card:good"] as const,
-  control: ["copy", "say"] as const,
-} as const;

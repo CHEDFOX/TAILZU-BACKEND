@@ -29,12 +29,6 @@ const COMMENT = "x0bot";
 export interface SshKey { key: string; passphrase?: string }
 export interface SshTarget { host: string; port: number; username: string; secret: SshKey; hostKey: string | null }
 
-/** Tests reach their own server on 127.0.0.1. Refused anywhere else, as egress.ts's hooks are. */
-let allowed: ReadonlySet<string> = new Set();
-export function allowSshForTests(ips: string[]): void {
-  if (ips.length && !process.env.VITEST) throw new Error("allowSshForTests is for tests only");
-  allowed = new Set(ips);
-}
 
 const no = (message: string) => new ConnectorError("rejected", message);
 
@@ -60,7 +54,7 @@ export async function checkHost(host: string): Promise<string> {
   let ips: string[];
   try { ips = isIP(host) ? [host] : (await dns.promises.lookup(host, { all: true, verbatim: true })).map((a) => a.address); } catch { throw no(`I can't find ${host}. Check the address.`); }
   if (!ips.length) throw no(`I can't find ${host}. Check the address.`);
-  if (ips.some((ip) => !allowed.has(ip) && isBlockedAddress(ip))) throw no("That address is inside a private network, and I can only reach servers on the internet. Connect it with the one-line command instead.");
+  if (ips.some((ip) => isBlockedAddress(ip))) throw no("That address is inside a private network, and I can only reach servers on the internet. Connect it with the one-line command instead.");
   return ips[0]!;
 }
 

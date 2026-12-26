@@ -93,8 +93,6 @@ export function clearLive(userId: string): void {
   slowed.delete(userId);
 }
 
-/** Tests. */
-export function forgetActionsForTests(): void { held.clear(); slowed.clear(); }
 
 /**
  * What Apple or Google just answered, kept with this account's score (summaries only: "ok", "fail", two bits, three labels).

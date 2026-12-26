@@ -6,8 +6,7 @@ card in full, and what they tap and linger on teaches the feed what they like. N
 
 Code: `tulmi/src/discover/`, the routes `tulmi/src/routes/bots/discover.ts`, the screen
 `tulmi/src/experience/bots/screens/discoverFeed.ts` (the feed's blocks on `bots.travel`, and `bots.travel.place`),
-the pictures in `tulmi/photos/` (credits in `tulmi/photos/CREDITS.md`), migrations 0099 and 0108. Tests:
-`tulmi/tests/discover*.test.ts`.
+the pictures in `tulmi/photos/` (credits in `tulmi/photos/CREDITS.md`), migrations 0099 and 0108.
 
 ## Two tiers, one bar
 

@@ -74,7 +74,7 @@ import {
 } from "./planCallWords.js";
 
 export type { CallSeed, CallState, CallView } from "./planCallWords.js";
-export { BACK_MAX, CALLS, DAY_MAX,   GRACE_MS, MAX_TURNS, RING2_MS, RING_MS,   TALK_IDLE_MS } from "./planCallWords.js";
+export {  CALLS,     MAX_TURNS,      } from "./planCallWords.js";
 
 /** The iPhone's ringtone, as a phone with the BotRingtone cap installed it in its app group's Library/Sounds. */
 export const RINGTONE = "x0_ring_1.wav";
@@ -222,8 +222,6 @@ export function callTable(): CallTable {
   const c = supabase();
   return withSweep(c ? new SupabaseTable<CallRow>(c, "plan_calls") : new MemoryTable<CallRow>(), c);
 }
-/** A fresh one in memory (tests). */
-export const memoryCallTable = (): CallTable => withSweep(new MemoryTable<CallRow>(), null);
 
 // ------------------------------------------------------------------ the service
 
@@ -1022,5 +1020,3 @@ export function realtimeOn(userId: string, row: Pick<CallRow, "rt_sec" | "rt_sta
 let shared: PlanCalls | null = null;
 /** The server's. */
 export function planCalls(): PlanCalls { return (shared ??= new PlanCalls()); }
-/** Tests: one of their own (null: a fresh one next time). */
-export function setPlanCalls(p: PlanCalls | null): void { shared = p; }

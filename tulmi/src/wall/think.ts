@@ -34,7 +34,7 @@ import { POST_MAX } from "./words.js";
 /**
  * The most one call may cost. The gateway refuses a call BEFORE it is made unless this covers its worst case: all of what
  * is sent, and every token of maxTokens written, at the price of the dearest model on the tier (brain/money.ts). So it has
- * to be above that, or no call is ever made; what a call really costs is a small part of it (tests/wall-money.test.ts).
+ * to be above that, or no call is ever made; what a call really costs is a small part of it.
  */
 export const THINK_CAP_PAISE = 140;
 export const THINK_MAX_TOKENS = 1100;

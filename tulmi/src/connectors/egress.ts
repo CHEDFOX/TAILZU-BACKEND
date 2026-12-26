@@ -31,12 +31,12 @@
 import dns from "node:dns";
 import { BlockList, isIP, isIPv4, isIPv6, type LookupFunction } from "node:net";
 import { Agent } from "undici";
-import { EgressRefused, PORTS, capBody, followRedirects, type EgressOptions, type FetchLike, type RefusedReason } from "./egressTypes.js";
+import { EgressRefused, PORTS, capBody, followRedirects, type EgressOptions, type FetchLike } from "./egressTypes.js";
 import { installSafeFetch, isSafeFetchInstalled } from "../web/safeFetch.js";
 
 // The refusal, the body cap, the walk through redirects and the fetch type are in egressTypes.ts (no node-only module), where the Cloudflare jobs Worker's own guard shares them. They are re-exported so nothing that imports them from here has to change.
 export { EgressRefused, capBody };
-export type { EgressOptions, FetchLike, RefusedReason };
+export type { EgressOptions, FetchLike };
 
 /** Most an MCP answer may be: one POST's response, or everything over the life of the GET stream. */
 const MCP_BODY_MAX = 1024 * 1024;
@@ -104,49 +104,20 @@ export function isBlockedAddress(ip: string): boolean {
   return inner ? BLOCKED.check(inner, "ipv4") : BLOCKED.check(bare, "ipv6");
 }
 
-// ---------------------------------------------------------------- the test seam
-
-/**
- * Tests run with no real DNS and talk to their own server on 127.0.0.1 over
- * plain http. `resolve` answers every DNS question in place of the system;
- * `allow` lets those addresses through and, while it is set, also lets plain
- * http and any port through. Only ever set under vitest: anywhere else it
- * throws, so a production process cannot be talked into it.
- */
-export interface EgressTestHooks {
-  resolve?: (host: string) => string[];
-  allow?: string[];
-}
-
-let testHooks: EgressTestHooks | null = null;
-
-export function setEgressTestHooks(hooks: EgressTestHooks | null): void {
-  if (hooks && !process.env.VITEST) throw new Error("setEgressTestHooks is for tests only");
-  testHooks = hooks;
-}
-
-const refused = (ip: string) => !testHooks?.allow?.includes(ip) && isBlockedAddress(ip);
-
 // ---------------------------------------------------------------- the checks
 
 /** The rules a URL has to meet before anything is sent to it (the address of a named host is checked at connect time). */
 function checkShape(u: URL): void {
-  const loose = !!testHooks?.allow?.length;
-  if (u.protocol !== "https:" && !(loose && u.protocol === "http:")) throw new EgressRefused("not_https");
-  if (!loose && !PORTS.has(u.port)) throw new EgressRefused("bad_port");
+  if (u.protocol !== "https:") throw new EgressRefused("not_https");
+  if (!PORTS.has(u.port)) throw new EgressRefused("bad_port");
   if (u.username || u.password) throw new EgressRefused("userinfo");
   if (u.hash) throw new EgressRefused("fragment");
   const host = u.hostname.replace(/^\[|\]$/g, "");
   // An address written into the URL is dialled without a DNS lookup, so the lookup below never sees it.
-  if (isIP(host) && refused(host)) throw new EgressRefused("private_address");
+  if (isIP(host) && isBlockedAddress(host)) throw new EgressRefused("private_address");
 }
 
 async function resolveAll(host: string, family = 0): Promise<dns.LookupAddress[]> {
-  if (testHooks?.resolve) {
-    return testHooks.resolve(host)
-      .map((address) => ({ address, family: isIPv6(address) ? 6 : 4 }))
-      .filter((a) => !family || a.family === family);
-  }
   return dns.promises.lookup(host, { all: true, family, verbatim: true });
 }
 
@@ -159,7 +130,7 @@ const guardedLookup: LookupFunction = (hostname, options, callback) => {
   const family = typeof options.family === "number" ? options.family : options.family === "IPv6" ? 6 : options.family === "IPv4" ? 4 : 0;
   resolveAll(hostname, family).then((addrs) => {
     if (!addrs.length) throw new EgressRefused("no_address");
-    if (addrs.some((a) => refused(a.address))) throw new EgressRefused("private_address");
+    if (addrs.some((a) => isBlockedAddress(a.address))) throw new EgressRefused("private_address");
     if (options.all) callback(null, addrs);
     else callback(null, addrs[0]!.address, addrs[0]!.family);
   }).catch((err: NodeJS.ErrnoException) => callback(err, "", 0));
@@ -183,7 +154,7 @@ export async function checkPublicUrl(raw: unknown): Promise<URL> {
     let addrs: dns.LookupAddress[];
     try { addrs = await resolveAll(host); } catch { throw new EgressRefused("no_address"); }
     if (!addrs.length) throw new EgressRefused("no_address");
-    if (addrs.some((a) => refused(a.address))) throw new EgressRefused("private_address");
+    if (addrs.some((a) => isBlockedAddress(a.address))) throw new EgressRefused("private_address");
   }
   return u;
 }
@@ -210,8 +181,6 @@ export function egressFetchWith(o: EgressOptions = {}): FetchLike {
   };
 }
 
-/** The guard alone, with no limits of its own. */
-export const egressFetch: FetchLike = egressFetchWith();
 /** An MCP server's calls and its stream: the call's own timeout applies (client.ts), the body is capped at 1 MiB. */
 export const mcpFetch: FetchLike = egressFetchWith({ maxBytes: MCP_BODY_MAX });
 /** Signing in: discovery, registration, token. Ten seconds and 256 KiB each. */

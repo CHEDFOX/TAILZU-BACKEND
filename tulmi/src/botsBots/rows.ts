@@ -144,5 +144,3 @@ export function table<R extends Row>(name: AreaTable): Table<R> {
   return t as unknown as Table<R>;
 }
 
-/** Tests: forget every table. */
-export function resetAreaTablesForTests(): void { made.clear(); }

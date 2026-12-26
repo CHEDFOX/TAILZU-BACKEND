@@ -68,16 +68,15 @@ are there too, and however many they are, what is really coming keeps its place 
 
 **Put off is what somebody put off.** The hour asked for with Later stands as "Put off"; a bill's own 6 pm reminder, or the day a to-do was moved to, does not.
 
-**The presses need migration 0144.** The table that writes them down (0058) refused every row on a real database, so each press answered 503. The tests
-play on a memory store and cannot see that; `tests/bill-paid.test.ts` reads the migrations for it.
+**The presses need migration 0144.** The table that writes them down (0058) refused every row on a real database, so each press answered 503.
 
-**The window knows fewer actions than the phone** and passes over one it doesn't know without a word: no `parallel`, no `download`. `tests/activity-screens.test.ts` holds its pages to that.
+**The window knows fewer actions than the phone** and passes over one it doesn't know without a word: no `parallel`, no `download`.
 
 **What stands still until it is answered stays until it is:** a job of Xode's that waits for an answer or a yes, somebody asking for
 a share of the plan, somebody's mail. After a week it goes last, so an old one is never in the way of today's.
 
 **The mark on the tab is counted elsewhere** (`experience/bots/live.ts`: Xode's questions and yeses, a connected app's yes, asks for a
-share of the plan). Whatever it counts has a row here; `tests/activity-mark.test.ts` runs both on the same records, because a mark
+share of the plan). Whatever it counts has a row here, because a mark
 with nothing under it is a riddle nobody can get rid of.
 
 ## Pressing
@@ -143,7 +142,6 @@ taken off; and what publishes `activity` when it changes (`src/live/topics.ts`).
 | words with names and times in them | `experience/say.ts`: a line is phrases, so a name never goes to a translator and the sentence still reads right in every language |
 | what the evening push counts | `you/push.ts` `dayOf`: the same rules, so "5 things done, 1 needs you." is what the tab shows |
 | what the render check draws | `scripts/bots-render/samples/activities.ts`: days made by the real rules. `npx tsx scripts/bots-render/showcase.ts --only 'bots\.activities'` |
-| tests | `activity-work`, `activity-board`, `activity-when`, `activity-one`, `activity-same-change`, `job-name` (the rules) · `activities`, `activity-mark` (the routes, from real stores; the tab's mark) · `activity-screens`, `activity-press` (what is drawn, and every press played on a screen: `tests/screen-player.ts`) · `activity-hooks`, `live-writes` (what keeps it true) · `approve-task` · `i18n-phrases` |
 
 `bots.routine` changes a routine in words: what it does, and when ("every Monday at 9"). The time is read by the same rules as Ask's
 card (`POST /v1/routines/:id/change`), and one they cannot read is refused, never guessed.

@@ -75,8 +75,6 @@ export function stopAsk(userId: string, id: unknown): boolean {
   return true;
 }
 
-/** How many asks are out with a stream (tests). */
-export const openAsks = (): number => open.size;
 
 /** A stage of the work in a few words, or null when there are none worth saying for it. */
 /** Between the answering bot's name and what it is doing, in the step line: "Chamen · Thinking…". */

@@ -34,8 +34,8 @@ import { botsMark } from "../../glyphs.js";
 import { idleLine } from "../shell/parts.js";
 
 /**
- * HOW THE BOTS ARE GROUPED. Every built-in belongs to exactly one group; `tests/bots-start.test.ts` holds that, so a
- * built-in added later cannot quietly go missing from the only place people browse.
+ * HOW THE BOTS ARE GROUPED. Every built-in belongs to exactly one group: put a new one in a group,
+ * or it goes missing from the only place people browse.
  */
 export const BOT_GROUPS: ReadonlyArray<{ id: string; title: string; line: string; slugs: readonly string[] }> = [
   { id: "day", title: "Your day", line: "What's on, and what's ahead", slugs: ["plan", "oracle"] },

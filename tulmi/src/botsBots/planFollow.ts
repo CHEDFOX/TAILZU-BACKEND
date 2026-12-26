@@ -1521,7 +1521,6 @@ export class PlanFollows {
 let shared: PlanFollows | null = null;
 /** The server's (made on first use; wired at boot by routes/bots/planFollows.ts). */
 export function planFollows(): PlanFollows { return (shared ??= new PlanFollows()); }
-export function setPlanFollows(p: PlanFollows | null): void { shared = p; }
 
 /** The follow source beside the person's days (planSources.ts): the cards and the row lines. */
 export function plugFollows(): void {

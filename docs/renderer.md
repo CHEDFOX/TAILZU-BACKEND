@@ -93,7 +93,6 @@ version has not moved since `af74cd7` landed, so a build carrying the blocks has
 them up. Where the text below says "not built" or "V1/S1", read it as
 built and switched off.
 
-
 None of the 13 blocks below is reachable from a screen yet: no client declares `blocks`, and `lintTree`'s `KIT_TYPES`
 rejects `List`, `Each`, `Input`, `Video`, `Audio`, `Camera`, `Use` and `Slot`. **Do not send any of this syntax.**
 
@@ -281,9 +280,9 @@ to know what a node *means*, which cannot be read off a tree, so they stay prose
 **The tells** (`tells`, never errors) are the marks of a drawing rather than a design: a small capitalised label above every heading, the
 same heading twice. They are counted so a drawing can be asked for again. After Nutlope's hallmark (MIT; the idea, not its text).
 
-**The app's own screens are the authority.** `tests/sdui-design.test.ts` builds **every** real page and holds it to the errors. One
+**The app's own screens are the authority**: every real page is held to the errors. One
 exception is written down there by name rather than quietly allowed: the **"Connect GitHub" button** on `bots.code` and `bots.code.start`
-is `#8a8a8a` on `#e6e6e6`, **2.8 to 1**, where 4.5 can be read. It may be meant as a disabled state. A *new* break still fails the test.
+is `#8a8a8a` on `#e6e6e6`, **2.8 to 1**, where 4.5 can be read. It may be meant as a disabled state.
 
 ## 6. Launch dark
 
@@ -349,9 +348,8 @@ Checks to run before you commit:
 | Twice-written regions match | `node tools/ci/marked-regions.mjs` | TAILZU-FRONTEND |
 | Knobs manifest current | `node tools/knobs/extract.mjs` (`--check` in CI) | TAILZU-FRONTEND |
 | Server knobs current | `node scripts/sync-knobs.mjs ../../TAILZU-FRONTEND/tools/knobs/app-knobs.json` | TAILZU-BACKEND/tulmi |
-| Phone tests | `npm test` (`node --test`) | TAILZU-FRONTEND/app |
-| Server typecheck and tests | `npm run typecheck`, `npm test` | TAILZU-BACKEND/tulmi |
-| Desktop tests | `npm test` | TAILZU-DESKTOP |
+| Phone typecheck | `npx tsc --noEmit` | TAILZU-FRONTEND/app |
+| Server typecheck and build | `npm run typecheck`, `npm run build` | TAILZU-BACKEND/tulmi |
 | Renders, and look at them | `npx tsx scripts/bots-render/render.ts <screen id>` | TAILZU-BACKEND/tulmi |
 
 ---
@@ -370,14 +368,8 @@ Nothing in this table is a promise about dates. **Never present unbuilt syntax a
 | Lists, inputs, media (`List`, `Each`, `Input`, `Video`, `Audio`, `Camera`) | **being built** (`src/sdui/components/**`, uncommitted) | syntax per SPEC 2.6, 2.8, 2.10; do not use in production screens |
 | **V1, the renderer wiring** (`Renderer.tsx`, `actions.ts`, `state.ts`): `$` / `$t`, `Use` / `Slot`, the rules host, `device.*`, `local.*`, `vocab` / `blocks` / `runtime` in the handshake | **not started** | until this lands, no block above is reachable from a screen |
 | **S1, the server screen checker** (`shared/types/sdui.ts` vocab 2, `tulmi/src/experience/sdui2/{build,lint,gate}.ts`, the frozen-screen and "open again / update" fallback) | **not started** (`sdui2/` does not exist; `SDUI_SCHEMA_VERSION` is still 1) | there is no builder or lint for the new syntax yet |
-| **D1, the desktop copy** (`TAILZU-DESKTOP/src/app/sdui/v2/**`) | **not started**; the generated kernels (`TAILZU-DESKTOP/src/app/sdui/kernel.js`, `TAILZU-BACKEND/shared/sdui/kernel.cjs` and its test) exist but are uncommitted | the window has none of the new blocks |
+| **D1, the desktop copy** (`TAILZU-DESKTOP/src/app/sdui/v2/**`) | **not started**; the generated kernels (`TAILZU-DESKTOP/src/app/sdui/kernel.js`, `TAILZU-BACKEND/shared/sdui/kernel.cjs`) exist | the window has none of the new blocks |
 | Native looks, bot scenes, the three phone actions | **landed, every switch off** | native designs stage by a `targets` rule's `when.users`; `BOTS_SCENES` and `PERM_HEALTH_*` stage by their `_USERS` list; `PERM_LOCATION`, `PERM_CONTACT_PICK`, `ACTIVITY_PUSH_START` and `ANDROID_BOTS_NOTICE` are global, with no stage. The three phone actions and native designs need the next store build first |
-
-Also in flight and uncommitted: `TAILZU-BACKEND/shared/sdui/kernel.cjs`, `tulmi/tests/sdui-kernel.test.ts` and this
-doc; `archi.md` is modified; in the frontend `tools/ci/marked-regions.mjs` (the `CoreExprGrammar` pair) is modified.
 
 The generated kernel copies are written by `node src/sdui/kernel/genKernel.mjs` in `TAILZU-FRONTEND/app`. Never edit
 them by hand.
-
-Before you start anything in this area, read `TAILZU-BACKEND/WORKING-ON.md`: it says which files another session is
-holding right now.

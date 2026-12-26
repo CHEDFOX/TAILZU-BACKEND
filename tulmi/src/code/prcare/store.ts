@@ -121,4 +121,3 @@ export function careStore(): CareStore {
   return current;
 }
 
-export function resetCareStoreForTests(): void { current = null; }

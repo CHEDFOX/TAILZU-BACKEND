@@ -148,8 +148,8 @@ function audioFormat(start: StartMessage): { sampleRate: number; channels: numbe
  * stable part a client branches on.
  *
  * The app tells these apart from its own native layer's text by their shape
- * (a full sentence, no colons, no jargon), so tests/stream-errors.test.ts
- * pins that shape for every entry.
+ * (a full sentence, no colons, no jargon), so every
+ * entry keeps that shape.
  */
 export const STREAM_ERROR_TEXT = {
   /** `start` never arrived. */
