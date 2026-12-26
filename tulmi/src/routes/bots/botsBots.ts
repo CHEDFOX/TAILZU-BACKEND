@@ -185,6 +185,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   book?: TalkRoutesParts["book"];
   /** The jobs X0 does by itself (src/errands), asked for at each message (botsTalk.ts). */
   errands?: TalkRoutesParts["errands"];
+  /** Babbl's lessons, answered in Talk (src/lingo/road.ts). */
+  lingo?: TalkRoutesParts["lingo"];
 } = {}): {
   sharedFor: (userId: string, slug: string) => Promise<Array<{ name: string; kind: string; text: string }>>;
   chatShared: (userId: string, slug: string) => Promise<Array<{ name: string; kind: string; text: string }>>;
@@ -202,7 +204,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerPlanInRoutes(app, deps, { ease: parts.ease, spaces: spacesArea }); // Nudj: the work calendar's link, captures, bills (routes/bots/planIn.ts)
   // TALK: the one screen's one thread (routes/bots/botsTalk.ts, docs/talk-door.md). It answers nothing itself: every message
   // goes through POST /v1/shell/ask, and this keeps the pair of turns so the thread reads as one conversation.
-  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}) });
+  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}), ...(o.lingo ? { lingo: o.lingo } : {}) });
   // Talk's voice mode as one live conversation (routes/bots/talkLive.ts, botsBots/talkLive.ts): the phone talks straight to the voice
   // service, and every question the voice cannot answer itself goes through the route above, as the person.
   registerTalkLiveRoutes(app, deps, { chat: parts.chat });

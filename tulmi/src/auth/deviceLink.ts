@@ -23,6 +23,9 @@
  * terminal's own (auth/deviceTokens.ts) instead of a session: so no address is needed, and an account with only a phone number
  * can approve it too.
  *
+ * A SERVER (kind "server", docs/servers.md): started by `xode server connect` on the machine itself. The approved poll gets that
+ * server's own key (servers/service.ts pair), which connects that server and signs nobody in.
+ *
  * THE SESSION is minted as the review pair's is (routes/account/reviewCode.ts): Supabase's admin API makes a one-time magic link
  * for the account's own address (nothing is sent), and the window gets only its hashed token, which it redeems with its
  * own anon key at /auth/v1/verify. The service key never leaves the server, and the window's session is a new, ordinary
@@ -36,6 +39,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { signInAddressFor } from "./signInAddress.js";
 import { supabase } from "./supabase.js";
 import { deviceTokens } from "./deviceTokens.js";
+import { servers } from "../servers/service.js";
 
 /** How long a request can be approved: long enough to find the phone, short enough that a photo of the screen is stale. */
 export const LINK_TTL_MS = 5 * 60_000;
@@ -58,8 +62,9 @@ export const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
 export const CODE_RE = /^[2-9A-HJ-NP-Z]{8}$/;
 
 export type LinkPlatform = "mac" | "windows" | "linux" | "";
-/** What is signing in: the desktop app's window ("app"), or Xode in a terminal ("cli"). */
-export type LinkKind = "app" | "cli";
+/** What is asking: the desktop app's window ("app"), Xode in a terminal ("cli"), or a server to be connected ("server"). */
+export type LinkKind = "app" | "cli" | "server";
+export const linkKind = (raw: unknown): LinkKind => (raw === "cli" || raw === "server" ? raw : "app");
 export type StoredStatus = "pending" | "approved" | "denied" | "used";
 /** What the phone and the window are told: a pending request past its time reads "expired". */
 export type LinkStatus = StoredStatus | "expired";
@@ -113,6 +118,8 @@ export interface DeviceLinkDeps {
   mint: (userId: string) => Promise<Minted>;
   /** A terminal's own token (kind "cli"); absent, an approved terminal's poll answers "failed". */
   issue?: (userId: string, device: { name: string; platform: LinkPlatform }) => Promise<{ token: string; id: string }>;
+  /** A server's own key (kind "server"); absent, an approved server's poll answers "failed". */
+  pair?: (userId: string, name: string) => Promise<{ token: string; id: string }>;
   now?: () => number;
   random?: (bytes: number) => Buffer;
 }
@@ -132,7 +139,8 @@ export type PollAnswer =
   | { status: "pending"; expiresAt: number }
   | { status: "expired" | "denied" | "used" | "failed" }
   | { status: "approved"; tokenHash: string; type: string }
-  | { status: "approved"; deviceToken: string; deviceId: string };
+  | { status: "approved"; deviceToken: string; deviceId: string }
+  | { status: "approved"; serverToken: string; serverId: string };
 export type Decision = { ok: true; deviceName: string } | { ok: false; error: "not_found" | "expired" | "decided" | "no_email" | "not_allowed" };
 
 export const hashOf = (s: string): string => createHash("sha256").update(s).digest("hex");
@@ -227,7 +235,7 @@ export function createDeviceLinks(deps: DeviceLinkDeps): DeviceLinks {
       let code = newCode();
       for (let i = 0; i < 3 && (await store.byCode(hashOf(code), at)); i++) code = newCode();
       const row: LinkRow = {
-        id: base64url(random(16)), kind: o.kind === "cli" ? "cli" : "app",
+        id: base64url(random(16)), kind: linkKind(o.kind),
         tokenHash: hashOf(token), secretHash: hashOf(secret), codeHash: hashOf(code),
         deviceName: cleanDeviceName(o.deviceName, platform), platform,
         ip: o.ip ? String(o.ip).slice(0, 64) : null, userAgent: o.userAgent ? String(o.userAgent).slice(0, 200) : null,
@@ -288,6 +296,10 @@ export function createDeviceLinks(deps: DeviceLinkDeps): DeviceLinks {
         const made = deps.issue ? await deps.issue(spent.userId, { name: spent.deviceName, platform: spent.platform }).catch(() => null) : null;
         return made ? { status: "approved", deviceToken: made.token, deviceId: made.id } : { status: "failed" };
       }
+      if (spent.kind === "server") {
+        const made = deps.pair ? await deps.pair(spent.userId, spent.deviceName).catch(() => null) : null;
+        return made ? { status: "approved", serverToken: made.token, serverId: made.id } : { status: "failed" };
+      }
       const minted = await deps.mint(spent.userId).catch((): Minted => ({ error: "failed" }));
       if ("error" in minted) return { status: "failed" };
       return { status: "approved", tokenHash: minted.tokenHash, type: minted.type };
@@ -340,7 +352,7 @@ interface DbRow {
 const iso = (ms: number) => new Date(ms).toISOString();
 const ms = (s: string | null): number | null => (s ? Date.parse(s) : null);
 const fromDb = (d: DbRow): LinkRow => ({
-  id: d.id, kind: d.kind === "cli" ? "cli" : "app", tokenHash: d.token_hash, secretHash: d.secret_hash, codeHash: d.code_hash, deviceName: d.device_name,
+  id: d.id, kind: linkKind(d.kind), tokenHash: d.token_hash, secretHash: d.secret_hash, codeHash: d.code_hash, deviceName: d.device_name,
   platform: cleanPlatform(d.platform), ip: d.ip, userAgent: d.user_agent, status: d.status, userId: d.user_id,
   createdAt: ms(d.created_at)!, expiresAt: ms(d.expires_at)!, decidedAt: ms(d.decided_at), usedAt: ms(d.used_at),
 });
@@ -360,8 +372,8 @@ function supabaseLinkStore(): LinkStore | null {
         id: r.id, token_hash: r.tokenHash, secret_hash: r.secretHash, code_hash: r.codeHash, device_name: r.deviceName,
         platform: r.platform, ip: r.ip, user_agent: r.userAgent, status: r.status, user_id: r.userId,
         created_at: iso(r.createdAt), expires_at: iso(r.expiresAt),
-        // Written only for a terminal, so the window's sign-in keeps working on a database without migration 0066's column.
-        ...(r.kind === "cli" ? { kind: r.kind } : {}),
+        // Written only for a terminal or a server, so the window's sign-in keeps working on a database without migration 0066's column.
+        ...(r.kind !== "app" ? { kind: r.kind } : {}),
       });
       fail("insert", error);
     },
@@ -451,14 +463,21 @@ export async function resumeSignIn(userId: string, sbIn?: ReturnType<typeof supa
   return mintSignIn(userId, sb);
 }
 
+/** A server approved in the app, where servers are on (SERVERS). */
+const pair: DeviceLinkDeps["pair"] = async (userId, name) => {
+  const s = servers();
+  if (!s) throw new Error("servers are off");
+  return s.pair(userId, name);
+};
+
 /** The real service: on whenever the server holds the service key (it can mint then), else null and the routes say so. */
 export function defaultDeviceLinks(): DeviceLinks | null {
   const store = supabaseLinkStore();
-  if (store) return createDeviceLinks({ store, mint: mintSignIn, issue: (userId, d) => deviceTokens().issue({ userId, ...d }) });
+  if (store) return createDeviceLinks({ store, mint: mintSignIn, pair, issue: (userId, d) => deviceTokens().issue({ userId, ...d }) });
   // A local server with no database (DEV_SKIP_AUTH, which config refuses in production): the terminal's sign-in works from
   // memory, so `xode login` can be tried end to end on one machine. A window's sign-in still cannot mint a session there.
   if (getConfig().DEV_SKIP_AUTH) {
-    return (devLinks ??= createDeviceLinks({ store: memoryLinkStore(), mint: async () => ({ error: "failed" }), issue: (userId, d) => deviceTokens().issue({ userId, ...d }) }));
+    return (devLinks ??= createDeviceLinks({ store: memoryLinkStore(), mint: async () => ({ error: "failed" }), pair, issue: (userId, d) => deviceTokens().issue({ userId, ...d }) }));
   }
   return null;
 }

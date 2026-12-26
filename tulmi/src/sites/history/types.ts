@@ -103,7 +103,7 @@ export interface SitePortrait {
   did?: DidView[];
 }
 
-export interface DidView { kind: "cart" | "found" | "arrived" | "placed"; title: string; line?: string; at: number; image?: string }
+export interface DidView { kind: "cart" | "found" | "arrived" | "placed" | "done"; title: string; line?: string; at: number; image?: string }
 
 /** The taste as a screen and a bot see it: the conclusions, never the evidence numbers behind them. */
 export interface TasteView {

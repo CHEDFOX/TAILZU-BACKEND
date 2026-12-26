@@ -203,7 +203,7 @@ describe("the two marks", () => {
 describe("the Talk door", () => {
   beforeEach(() => resetAreaTablesForTests());
 
-  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown; routines?: unknown } = {}) {
+  function served(o: { answer?: () => { status: number; body: unknown }; pictures?: unknown; orders?: unknown; routines?: unknown; lingo?: unknown } = {}) {
     const app = Fastify();
     const asked: Array<Record<string, unknown>> = [];
     // The front door, stubbed: what it decides is its own business and is tested in front-*.test.ts. What is tested here
@@ -230,7 +230,7 @@ describe("the Talk door", () => {
     let clock = Date.UTC(2026, 10, 2, 9, 0, 0);
     const parts = botsAreaParts({ bots, connectors: null, now: () => (clock += 1000) });
     const threads = { contacts: async () => ({ people: [{ userId: "u-mom", name: "Mom", spaces: ["s1"], bot: null }] }) } as never;
-    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}), ...(o.orders !== undefined ? { orders: () => o.orders as never } : {}) });
+    registerTalkRoutes(app, { rateLimit: RL, ...NONE, bots }, { chat: parts.chat, sessions: parts.sessions, threads, ...(o.lingo !== undefined ? { lingo: () => o.lingo as never } : {}), ...(o.pictures !== undefined ? { pictures: () => o.pictures as never } : {}), ...(o.orders !== undefined ? { orders: () => o.orders as never } : {}) });
     const say = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/v1/botsapp/talk", headers: who, payload });
     // `session` names one conversation to read instead of whichever is current (routes/bots/botsTalk.ts).
     const read = (o: { session?: string } = {}) => app.inject({
@@ -239,6 +239,43 @@ describe("the Talk door", () => {
     });
     return { app, asked, say, read, chat: parts.chat!, sessions: parts.sessions };
   }
+
+  it("a lesson is Babbl's own card, with no bot chosen; anything it does not take, or a named other bot, goes through the door", async () => {
+    const { cardLink, cardOf } = await import("../src/bots/cards.js");
+    const lingo = { answer: vi.fn(async (_u: string, w: string) => (w === "teach me spanish" ? { text: "Let's start Spanish.", opens: [cardLink({ k: "learn", target: "es", name: "Español" }, "Start")] } : null)) };
+    const t = served({ lingo });
+    const r = (await t.say({ message: "teach me spanish" })).json();
+    expect(r.shell.bot).toMatchObject({ slug: "lingo", name: "Babbl" });
+    expect(cardOf(r.turns.at(-1).opens[0].url)).toMatchObject({ k: "learn", target: "es" });
+    expect(t.asked).toHaveLength(0);
+    await t.say({ message: "is spanish hard?" });
+    await t.say({ message: "/plan teach me spanish" });
+    expect(t.asked).toHaveLength(2);
+    expect(lingo.answer).toHaveBeenCalledTimes(2);
+  });
+
+  it("a call to go into: Sribbu goes in; without a link it asks for one, and the link after that is the answer", async () => {
+    const { resetConfigForTests } = await import("../src/config.js");
+    vi.stubEnv("RECALL_API_KEY", "recall-key-for-this-test"); resetConfigForTests();
+    try {
+      const t = served();
+      const went: unknown[] = [];
+      t.app.post("/v1/meet/now", async (req, reply) => {
+        went.push(req.body);
+        return (req.body as { url?: string }).url ? reply.code(201).send({ meeting: { id: "11111111-1111-4111-8111-111111111111" } }) : reply.code(409).send({ code: "meet_which", message: "Which?" });
+      });
+      const a = (await t.say({ message: "take notes of my meeting" })).json();
+      expect(a.shell.text).toContain("Send me its link");
+      const b = (await t.say({ message: "https://meet.google.com/abc-defg-hij" })).json();
+      expect(b.shell.bot).toMatchObject({ slug: "mail", name: "Sribbu" });
+      expect(b.turns.at(-1).opens).toHaveLength(1);
+      expect(went).toEqual([{}, { url: "https://meet.google.com/abc-defg-hij" }]);
+      expect(t.asked).toHaveLength(0);
+      // The same link sent out of nowhere is a message like any other.
+      await t.say({ message: "https://meet.google.com/abc-defg-hij" });
+      expect(t.asked).toHaveLength(1);
+    } finally { vi.unstubAllEnvs(); resetConfigForTests(); }
+  });
 
   it("scrolls back: the newest forty first, thirty more each time the top is reached, to the very first turn", async () => {
     const { TalkWindows, setTalkWindowsForTests } = await import("../src/botsBots/talkWindow.js");

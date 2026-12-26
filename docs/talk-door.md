@@ -178,6 +178,25 @@ So a "bot interface" appears in the chat only where the answer needs one, and on
 model picks the blocks and the renderer gives them all one look. **A card is small on purpose**: a job's whole progress,
 a trip, a day's plan belong on their own pages, and the card is the way there.
 
+**The way there is a card any bot can leave** (`bots/cards.ts`, 26 Dec): a link among the answer's `opens` whose address
+is the card itself (`x0-card:`), so every road that carries links carries it and every chat that draws links draws it
+(`screens/bots/botCards.ts`). It is read as data: places and actions are lists of ours, and anything else is no card.
+
+| Bot | Done in the thread | Its card |
+|---|---|---|
+| Babbl | how something is said, a word kept, a due word used | the lesson, a new language, the word with Play ([lingo.md](lingo.md) 8c) |
+| Nudj | what its page's one box understands: a wait, a bill, the notes, a day, a family ask, a pasted notice (`botsBots/planTalk.ts`), before any model | Undo, Ask, Check and add, Open your Plan |
+| Nomaz | the trip kept and added to (`trip_save`, `botsBots/tripTool.ts`), and read back each turn; links it opened here are on the trip page too | Trip to Goa |
+| Kutt | the idea read from the talk while it answers (`cinema/propose.ts`) | Start the film, or start in 3D; subtitles, dubbing and the watch check open their pages |
+| Sribbu | goes into a call (`meet/ask.ts`: only when the message is plainly that, now) | the meeting, the meetings, the mail |
+| Keylessbord | writes in their own voice (`personality/voice.ts`); the newest answer reaches it whole, so "make it shorter" is about all of it | none: the words are the answer |
+| Chamen | what was drawn, thrown or kept is said under the reading | the first two of "Go deeper" |
+| Xode | its question back is said, with its options to tap; "ok, change it" is read with what came before | GitHub, the project |
+| a bot they made | its rows | its page, once a row changed; Connect for an app it lacks |
+
+Which card, for the bots whose answer does not decide it, is by rules (`bots/ways.ts`): one, and only where there is
+something there about this ask.
+
 Two things are new, and only these: each answer says **which bot gave it** (a turn's `by`), because one thread holds
 every bot now; and a **drawing's taps go back through the door** (`ShowOpts.path`), because the bot that drew a choice
 is not the thread's bot and need not be the one that should answer what was picked. The picks become the person's words
@@ -970,6 +989,7 @@ four above say otherwise.
 | the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
 | the Activities tab: the work, never the talk (what needs them, is being done, is coming, was done) | `docs/activities.md` |
 | an ask typed offline: its answer, put in this thread when it comes | `shell/sentAsks.ts` `setSentAskKeeper`, set in `botsTalk.ts` |
+| the cards the bots leave | `tulmi/src/bots/{cards,ways}.ts`, `screens/bots/botCards.ts` |
 | the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
 | talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |

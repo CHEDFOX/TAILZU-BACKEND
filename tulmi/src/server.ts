@@ -46,7 +46,9 @@ import { registerArtifactRoutes } from "./routes/artifacts.js";
 import { liveViewerOf } from "./artifacts/livehost.js";
 import { AttachmentRegistry, createFront } from "./front/index.js";
 import { talkResume, type TalkResume } from "./botsBots/talkResume.js";
-import { onNeedMet } from "./botsBots/needs.js";
+import { needMet, onNeedMet } from "./botsBots/needs.js";
+import { live } from "./live/bus.js";
+import { TOPIC } from "./live/topics.js";
 import { planOf } from "./http/guarded.js";
 import type { AuthedUser } from "./auth/supabase.js";
 import { createMedia, registerMedia, startMediaSweep } from "./media/index.js";
@@ -76,6 +78,7 @@ import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
+import { registerSiteActRoutes } from "./routes/bots/botsSiteAct.js";
 import { SiteHistories } from "./sites/history/service.js";
 import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
@@ -95,6 +98,9 @@ import { SITE_FACTS_PAISE } from "./sites/dossier/facts.js";
 import type { PayWay } from "./sites/dossier/types.js";
 import { searchUrlOf } from "./sites/known.js";
 import { SiteResearch } from "./sites/research/service.js";
+import { SiteActs } from "./sites/act/service.js";
+import { actKnown, actFinished } from "./sites/act/wire.js";
+import { SITE_ACT_SCHEME, sealTask } from "./sites/act/token.js";
 import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
 import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -133,13 +139,15 @@ import { registerMeetRoutes } from "./routes/bots/meet.js";
 import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
+import { lingoRoad, SAY_PAISE } from "./lingo/road.js";
+import { lingoStore } from "./lingo/store.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
-import { cinemaOn } from "./bots/builtin.js";
+import { cinemaOn, lingoOn } from "./bots/builtin.js";
 import { meetService } from "./meet/service.js";
 import { meetStore } from "./meet/store.js";
 import { spacePeople } from "./meet/people.js";
@@ -181,6 +189,8 @@ import { registerPushTokenRoutes, SupabasePushTokens } from "./push/tokens.js";
 import { registerReviewCodeRoute } from "./routes/account/reviewCode.js";
 import { registerDeviceLinkRoutes } from "./routes/account/deviceLink.js";
 import { registerDeviceRoutes } from "./routes/account/devices.js";
+import { registerServerRoutes } from "./routes/servers/servers.js";
+import { SERVERS_ID, setServerHooks } from "./servers/service.js";
 import { getConfig } from "./config.js";
 import { bookService } from "./book/index.js";
 import { resolveUser, supabase } from "./auth/supabase.js";
@@ -462,6 +472,9 @@ const ledger = new RunLedger({ log: app.log });
 const stopRuns = startRunSweeper({ store: runStore(), log: app.log });
 app.addHook("onClose", async () => { stopRuns(); });
 registerConnectorRoutes(app, { rateLimit: AUTHED_RL, connectors });
+// The person's own servers (src/servers, SERVERS): looked at and, asked each time, changed. An ask waiting for one goes on once it is there.
+setServerHooks({ onFirst: (userId) => needMet(userId, { kind: "app", ref: SERVERS_ID }), onChange: (userId) => live.publish([userId], TOPIC.you) });
+registerServerRoutes(app, { rateLimit: AUTHED_RL });
 // Xode's GitHub side: connect an install, pick a repo, start a work
 // branch (src/code). Off unless CODE_GITHUB is true; the routes then answer
 // 404 code_off, and with the GitHub App not set up, 503 not_configured.
@@ -688,10 +701,13 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
+const talkLingo = lingoRoad({ store: lingoStore, ctx: (userId) => ({ userId, budget: { maxPaise: SAY_PAISE } }) });
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
+  // Babbl's lessons and "how do you say" (src/lingo/road.ts): asked at each message, since LINGO is read then.
+  lingo: () => (lingoOn() ? talkLingo : null),
 });
 registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
@@ -810,6 +826,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         canSearch: d.canSearch, canOrder: kindOf(d.site).cart !== null,
         ...(d.readAt ? { readAt: d.readAt } : {}),
       })),
+      act: (userId, o) => {
+        const s = sealTask({ userId, ...o });
+        return s.ok ? { url: `${SITE_ACT_SCHEME}${s.token}`, name: catalogFor(s.task.site)?.name ?? s.task.site } : { error: s.error };
+      },
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
@@ -826,6 +846,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
+    // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
+    registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
+      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }) }),
+      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
+    }) });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
         // Words that are no ask cost nothing more: the sites only name a site in an ask already heard.

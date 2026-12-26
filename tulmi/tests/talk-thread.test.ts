@@ -38,11 +38,12 @@ describe("what the door is told of the thread", () => {
     ]);
   });
 
-  it("keeps the last three, cuts a long answer, and never passes on a slug that is not one", () => {
+  it("keeps the last three, cuts a long answer that is not the newest, and never passes on a slug that is not one", () => {
     const many = Array.from({ length: 5 }, (_x, i) => [turn({ id: `m${i}`, role: "me", text: `q${i}` }), turn({ id: `b${i}`, role: "bot", text: "x".repeat(900), by: { slug: "Not A Slug", name: "?", color: "" } })]).flat();
     const got = exchanges(many);
     expect(got.map((t) => t.said)).toEqual(["q2", "q3", "q4"]);
-    expect(got.every((t) => t.by === undefined && t.answer!.length === 500)).toBe(true);
+    expect(got.map((t) => t.answer!.length)).toEqual([500, 500, 900]);
+    expect(got.every((t) => t.by === undefined)).toBe(true);
   });
 
   it("the picker reads who answered beside what was said", () => {

@@ -107,7 +107,7 @@ export function topicsForWrite(method: string, route: string, params: Record<str
   else if (p.startsWith("/v1/code/runner/") || p === "/v1/code/github/webhook") return [];
   else if (p.startsWith("/v1/code/")) add(code);
   else if (p.startsWith("/v1/tasks/")) add(tasks, activity, home);
-  else if (p.startsWith("/v1/connectors")) add(you);
+  else if (p.startsWith("/v1/connectors") || p.startsWith("/v1/servers")) add(you);
   else if (p.startsWith("/v1/keybot/") || p === "/v1/words" || p === "/v1/snippets" || p.startsWith("/v1/train/")) add(keybot);
   else if (p === "/v1/you/data/delete") add(you, keybot, activity, home);
   else if (p.startsWith("/v1/you/") || p === "/v1/profile" || p.startsWith("/v1/pay/") || p.startsWith("/v1/billing/")) add(you);

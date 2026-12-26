@@ -110,6 +110,69 @@ describe("a course is a pair of tags, and no language is built in", () => {
     expect(third.json().course.from).toBe("fr");
   });
 
+  it("asks what to teach it in: any language but itself, theirs first, and what a course is taught in now", async () => {
+    let tick = 0;
+    const app = await server(new MemoryLingoStore(), () => T0 + tick++);
+    await call(app, "PUT", "/v1/lingo/course", { target: "ja", from: "ta" });
+    const fresh = (await call(app, "GET", "/v1/lingo/languages?for=es")).json();
+    const tags = (l: Array<{ tag: string }>) => l.map((x) => x.tag);
+    expect(fresh.course).toBeNull();
+    expect(tags(fresh.suggested).slice(0, 3)).toEqual(["ta", "en", "hi"]);
+    expect(tags(fresh.languages)).toEqual(expect.arrayContaining(["ta", "en", "yo"]));
+    expect(tags(fresh.languages)).not.toContain("es");
+    const on = (await call(app, "GET", "/v1/lingo/languages?for=ja&q=tam")).json();
+    expect(on.course).toEqual({ from: "ta", fromName: "தமிழ்" });
+    expect(tags(on.languages)).not.toContain("ta");
+  });
+
+  it("a write that says nothing of what it is taught in leaves it as it is", async () => {
+    let tick = 0;
+    const app = await server(new MemoryLingoStore(), () => T0 + tick++);
+    await call(app, "PUT", "/v1/lingo/course", { target: "es", from: "hi" });
+    await call(app, "PUT", "/v1/lingo/course", { target: "ja", from: "fr" });
+    expect((await call(app, "PUT", "/v1/lingo/course", { target: "es", level: "a2" })).json().course).toMatchObject({ from: "hi", level: "a2" });
+  });
+
+  it("changing what it is taught in writes the meanings again and keeps the progress; if it cannot, nothing changes", async () => {
+    const store = new MemoryLingoStore();
+    const asked: string[] = [];
+    let how: "down" | "short" | "ok" = "down";
+    const model = async (i: { messages: Array<{ content: string }> }) => {
+      if (how === "down") throw new Error("down");
+      const user = String(i.messages.at(-1)!.content);
+      asked.push(user);
+      const lines = [...user.matchAll(/^(\d+)\. (.+) = /gm)];
+      const items = lines.map((l) => ({ n: Number(l[1]), meaning: `hi:${l[2]}` }));
+      // The first answer leaves one out: it is asked for once more.
+      return { json: { items: how === "short" && asked.length === 1 ? items.slice(1) : items }, paise: 1, model: "m" };
+    };
+    const app = Fastify();
+    const units = new MemoryLessonBank();
+    await units.put("es", "hi", "u1", [{ text: "hola", meaning: "नमस्ते", kind: "word" }]);
+    registerLingoRoutes(app, { rateLimit: {}, bots: {}, store, now: () => T0, lessons: units, bank: new MemorySentenceBank() as never, call: model as never });
+    await app.ready();
+    await store.setCourse("u1", { target: "es", from: "en", level: "a1", goalMin: 10, calls: false, voice: null, streakDays: 4, lastDay: null, usedMs: T0, updatedMs: T0 }, T0);
+    await store.add("u1", "es", [{ item: "hola", gloss: "hello", kind: "word", source: "seed", unit: "u1" as never }, ...Array.from({ length: 60 }, (_, k) => ({ item: `palabra${k}`, gloss: `word ${k}`, kind: "word" as const, source: "asked" as const }))], T0);
+    const before = await store.items("u1", "es");
+    before[5]!.memory.reps = 7;
+    await store.save("u1", "es", before, T0);
+
+    const no = await call(app, "PUT", "/v1/lingo/course", { target: "es", from: "hi" });
+    expect(no.statusCode).toBe(503);
+    expect((await store.course("u1", "es"))!.from).toBe("en");
+    expect((await store.items("u1", "es")).find((i) => i.item === "hola")!.gloss).toBe("hello");
+
+    how = "short";
+    const r = await call(app, "PUT", "/v1/lingo/course", { target: "es", from: "hi" });
+    expect(r.json().course).toMatchObject({ from: "hi", streakDays: 4 });
+    const after = await store.items("u1", "es");
+    expect(after.find((i) => i.item === "hola")!.gloss).toBe("नमस्ते");
+    expect(after.filter((i) => i.gloss === `hi:${i.item}`)).toHaveLength(60);
+    expect(after.find((i) => i.item === before[5]!.item)!.memory.reps).toBe(7);
+    expect(asked.join("\n")).not.toContain("hola");
+    expect(asked).toHaveLength(3);
+  });
+
   it("keeps what the language is for, and treats skipping as a complete answer", async () => {
     const app = await server(new MemoryLingoStore());
     const skipped = await call(app, "PUT", "/v1/lingo/course", { target: "es", why: "", whyNote: "" });

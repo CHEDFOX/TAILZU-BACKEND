@@ -64,12 +64,12 @@ function picksOf(v: unknown): PickView[] {
   });
 }
 
-/** What was done for them: three kinds, each a line of words and a time. */
+/** What was done for them: four kinds, each a line of words and a time. */
 function didOf(v: unknown, site: string): DidView[] {
   return arr(v, 8).flatMap((x) => {
     const d = rec(x);
     const image = safeImage(d.image, site);
-    const kind = d.kind === "found" || d.kind === "arrived" ? d.kind : d.kind === "cart" ? "cart" : null;
+    const kind = d.kind === "found" || d.kind === "arrived" || d.kind === "done" ? d.kind : d.kind === "cart" ? "cart" : null;
     const title = str(d.title, 120);
     return kind && title ? [{ kind, title, at: num(d.at) ?? 0, ...(str(d.line, 160) ? { line: str(d.line, 160) } : {}), ...(image ? { image } : {}) }] : [];
   });

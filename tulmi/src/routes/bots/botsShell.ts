@@ -32,6 +32,7 @@
  *
  * Every route is the signed-in person's own (401 without a session). A part that is off reads as empty.
  */
+import { MESSAGE_MAX } from "../ask/front.js";
 import { greetingName } from "./botsFirstRun.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -76,7 +77,6 @@ import { widgetKnobs } from "../../widgets/now.js";
 
 /** Words a minute a person types: the product's standing figure (experience/desk/context.ts, history/stats.ts). */
 const TYPING_WPM = 40;
-const MESSAGE_MAX = 2000;
 const SLUG = /^(?:any|tailzu|[a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
 export interface ShellRoutesOptions {

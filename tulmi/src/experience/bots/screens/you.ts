@@ -28,6 +28,8 @@ import { siteActScreens } from "./sites/act.js";
 import { spaceScreens } from "./you/space.js";
 import { bookScreens } from "./you/book.js";
 import { devicesScreens } from "./you/devicesPage.js";
+import { serversPage, type ServersData } from "./you/serversPage.js";
+import { SERVERS_ID, serversOn } from "../../../servers/service.js";
 import type { Node, ActionRef, ActionSpec } from "../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, type IconName, box, icon, C, row, FACE, text, whenEq, seq, botAvatar, percent, primaryButton, open, SCREENS, usageMeter,
@@ -755,6 +757,7 @@ function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
     listRow({ label: "Usage", value: usedLine(meterOf(ctx, d?.usage)), onPress: open(SCREENS.usage) }),
     listRow({ label: "What pings you", value: d?.settings.notify.quiet ? "Quiet hours on" : "", onPress: open(SCREENS.notify) }),
     listRow({ label: "Connected apps", value: appsLine(d), onPress: open(SCREENS.apps) }),
+    ...(serversOn() ? [listRow({ label: "My servers", onPress: open(SCREENS.appConnect, { id: SERVERS_ID }) })] : []),
   ]);
   const privacy = listCard([
     listRow({ label: "Privacy", onPress: open(SCREENS.privacy) }),
@@ -787,7 +790,7 @@ export const youScreens: BotsScreen[] = [
   ...planShareScreens, // Share with someone / Ask for a plan (screens/you/planShareCard.ts)
   ...sitesScreens, // What a site said about their order (screens/sites.ts; CLOUD_BROWSER, off: the screen then draws "not switched on")
   ...forYouScreens, // What X0 has ready for them on a site, and what it did there (screens/sites/forYou.ts; CLOUD_BROWSER, off)
-  ...siteActScreens, // Steps a made bot got ready on a site, done on their phone when they tap Start (screens/sites/act.ts)
+  ...siteActScreens, // X0 doing a thing on a site while they watch (screens/sites/act.ts)
   ...orderScreens, // An order filled into a site's cart on their phone (screens/sites/order.ts; CLOUD_BROWSER, off)
   ...[SCREENS.usage, SCREENS.budget].map((id) => screen<UsagePage>({
     id,
@@ -842,14 +845,16 @@ export const youScreens: BotsScreen[] = [
     },
     build: (ctx, d) => (ctx.client === "desktop" ? appsDesk(ctx, d) : appsPhone(ctx, d)),
   }),
-  screen<AppData>({
+  screen<AppData | ServersData>({
     id: SCREENS.appConnect,
     load: async (ctx, deps) => {
       const id = String(ctx.params.id ?? "");
+      if (id === SERVERS_ID) return deps.api<ServersData>("GET", "/v1/servers");
       if (!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(id)) throw new Error("no app");
       return deps.api<AppData>("GET", `/v1/you/apps/${encodeURIComponent(id)}`);
     },
-    build: (ctx, d) => appConnect(ctx, d),
+    // The person's own servers are an app with a page of its own (you/serversPage.ts).
+    build: (ctx, d) => (ctx.params.id === SERVERS_ID ? serversPage(ctx, d as ServersData | undefined) : appConnect(ctx, d as AppData | undefined)),
   }),
   // The phone: its page, from the You page's answer. The window: a card with everything on it (you/settingsCard.ts), its apps too.
   screen<YouData | SettingsData>({

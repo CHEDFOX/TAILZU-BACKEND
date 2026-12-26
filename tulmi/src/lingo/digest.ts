@@ -29,7 +29,7 @@ const WHY_WORDS: Record<string, string> = {
   study: "they are studying it",
   curious: "they simply want to",
 };
-const NONE = "They have not started a language yet. Ask them which language they want to learn and which language they already speak, then start it for them.";
+const NONE = "They have not started a language yet. Once you know which one, call lingo_lesson with it: the card starts the course.";
 
 export interface DigestDeps {
   store?: LingoStore;
@@ -118,8 +118,8 @@ export async function lingoDigest(userId: string, o: DigestDeps = {}): Promise<s
     for (const it of fresh) lines.push(`- ${it.item} = ${it.gloss}`);
   }
   if (!ready.length && !fresh.length) lines.push("", "Nothing is due. Talk with them, and write down any new word they reach for.");
-  // The one thing it can DO. Without this line it talks about remembering words and never calls the tool that does it.
-  lines.push("", "Write down every word they reach for with lingo_note_words, and never say that you will remember one without calling it.");
+  // What it can DO. Without this line it talks about remembering words, and about lessons, and never calls the tool that does it.
+  lines.push("", "A word they reach for, or use, goes down with lingo_note_words; a lesson is lingo_lesson. Neither has happened until you call it.");
 
   return neutral(lines.join("\n"));
 }
