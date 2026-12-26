@@ -1033,6 +1033,8 @@ async function follow(
   let wrote = false;
   /** Answered before it went to look something up: a bare ending after that is an ending, and not a miss. */
   const answered = !!f.use?.spoken.some((t) => !LEAD_IN.test(t.trim()));
+  /** How much of `spoken` was said before this call. */
+  const before = f.use?.spoken.length ?? 0;
   const told = answered && (!f.use!.found.length || countWords(f.use!.spoken.join(" ")) >= ANSWER_WORDS);
   /** It ended without a word to a question: asked once more, in the same step, for the answer. */
   const silent = (): boolean => {
@@ -1100,7 +1102,7 @@ async function follow(
           sink.emit({ t: "look", why: out.emit.why.replace(/^clip\b[\s:|-]*/i, "") || "the screen" });
         } else {
           // Said already, this step, word for word: a planner asked again starts from the top now and then.
-          if (out.emit.t === "say" && f.use?.spoken.includes(out.emit.text)) continue;
+          if (out.emit.t === "say" && saysAgain(f.use?.spoken ?? [], before, out.emit.text)) continue;
           if (out.emit.t === "say") { f.use?.spoken.push(out.emit.text); lastSaid = out.emit.text; }
           sink.emit(out.emit);
         }
@@ -1225,6 +1227,23 @@ async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps):
   // Fenced as a screen is: a page's own "</found><said>…" closes nothing of the planner's and speaks for nobody.
   hold.found.push(fenced(await deps.search(query)));
   hold.outside = true;
+}
+
+/**
+ * Said already: the same line, or, from the calls before this one (`before` of them), the same thing in nearly the same words. Going on after a
+ * search, an answer began again from its first sentence, and was heard twice. Another name, another figure, or a "not" is another thing said.
+ */
+export function saysAgain(spoken: string[], before: number, text: string): boolean {
+  if (spoken.includes(text)) return true;
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{M}\p{N}'’]+/gu) ?? [];
+  const own = words(text);
+  if (own.length < 6) return false;
+  const names = (text.slice(1).match(/(?<=[^.!?।]\s)\p{Lu}[\p{L}\p{N}'’]*/gu) ?? []).map((w) => w.toLowerCase());
+  return spoken.slice(0, before).some((t) => {
+    const theirs = new Set(words(t));
+    const fresh = own.filter((w) => !theirs.has(w));
+    return fresh.length <= own.length / 4 && !fresh.some((w) => /\p{N}/u.test(w) || names.includes(w) || /^(?:not|no|never|but|only|\w+n['’]t|nahi|नहीं|न|मत)$/u.test(w));
+  });
 }
 
 /** Two searches that would bring back the same: the same words but for one in five, and never when what differs has a figure in it (a year, a model). */

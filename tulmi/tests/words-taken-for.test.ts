@@ -10,7 +10,7 @@ const { wantsSight } = await import("../src/agent/flow.js");
 const { asksForReply } = await import("../src/agent/grammar.js");
 const { planByRules } = await import("../src/web/search/plan.js");
 const { langOf } = await import("../src/pipeline/lang.js");
-const { sameSearch } = await import("../src/agent/run.js");
+const { sameSearch, saysAgain } = await import("../src/agent/run.js");
 const { depthOf } = await import("../src/askDecide/depth.js");
 
 describe("an order, a question, or a question and then an order", () => {
@@ -38,6 +38,13 @@ describe("one to take, asked for", () => {
 describe("the same search again", () => {
   it.each([["northlane cargo pants reviews quality", "Northlane baggy cargo pants reviews quality"], ["nexon ev review", "Nexon EV review"]])("is: %s / %s", (a, b) => { expect(sameSearch(a, b)).toBe(true); });
   it.each([["nexon ev review", "nexon ev price"], ["iphone 15 price in india", "iphone 16 price in india"], ["best phones under 20000 india 2025 review", "best phones under 20000 india 2026 review"]])("is not: %s / %s", (a, b) => { expect(sameSearch(a, b)).toBe(false); });
+});
+
+describe("a line said again after a search", () => {
+  const old = ["Your bill jumped because you used 612 units this month against 298 last month, and October's arrears of Rs 1,150 were added on top.", "The Moto G96 has a good display and a 5,000 mAh battery."];
+  it.each([old[0]!, "Your bill jumped because consumption went from 298 to 612 units, and Rs 1,150 of October's arrears were added on top."])("is left out: %s", (t) => { expect(saysAgain(old, 2, t)).toBe(true); });
+  it.each(["Your bill jumped because you used 740 units this month against 298 last month.", "And the CMF Phone has a good display and a 5,000 mAh battery.", "The Moto G96 has not a good display and a 5,000 mAh battery.", "Ask BSES for an actual reading, and the extra comes off next month.", "Added on top."])("is not: %s", (t) => { expect(saysAgain(old, 2, t)).toBe(false); });
+  it("within one answer only the very same line is", () => { expect(saysAgain(old, 0, "The Moto G96 has a good display and battery.")).toBe(false); expect(saysAgain(old, 0, old[1]!)).toBe(true); });
 });
 
 describe("words to send, asked for", () => {
