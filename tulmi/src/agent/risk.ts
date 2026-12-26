@@ -36,13 +36,13 @@
  *     "Share" while they asked for a summary still stops here
  *   - a one-time code or an email address read off the screen and typed
  *     somewhere, when nothing they said is about one
- *   - a command that destroys, typed into a terminal
+ *   - a command in a terminal that destroys, or that they did not say
  * The same rules are the desktop's own (run/risk.js); the higher of the two
  * decides, so a change here is a change there.
  */
 import type { AgentElement, AgentEvent, AgentRisk, AgentStepRequest } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
-import { systemRisk } from "./system.js";
+import { NOT_THAT, systemRisk } from "./system.js";
 
 /** Whether opening another app asks first (AGENT_CONFIRM_OPEN); off when the settings cannot be read. */
 function confirmOpen(): boolean {
@@ -86,6 +86,7 @@ const SENDS_OR_DESTROYS = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4", "cmd+de
 const CLOSES = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4"]);
 const CLOSE_WORDS = /\b(?:clos(?:e|ing)|quit|exit|shut|kill|end|get rid of|clear|clean)\b|\bband karo\b|बंद/i;
 
+const squash = (s: string): string => s.replace(/\s+/g, " ").trim();
 const RANK: Record<AgentRisk, number> = { free: 0, confirm: 1, always: 2 };
 const higher = (a: AgentRisk, b: AgentRisk): AgentRisk => (RANK[b] > RANK[a] ? b : a);
 
@@ -136,10 +137,135 @@ const FOR_GOOD = /\bempty\s+(?:the\s+|my\s+)?(?:trash|bin|recycl\w*\s+bin)\b|\b(
 /** …or by theirs, when what they asked to delete is an account, or everything of a kind. */
 const A_LOT = /\b(?:delet\w*|eras\w*|wip\w*|remov\w*|clear\w*|clean\w*)\b.{0,32}\b(?:permanently|forever|(?:my|the|this|our)\s+(?:\w+\s+){0,2}(?:account|database|db|repo|repository|workspace|organi[sz]ation|server|project|site|website|backups?|partition|drive|disk|bucket|branch)|everything|all\s+(?:of\s+)?(?:my\s+|the\s+|our\s+)?(?:\w+\s+)?(?:files?|e-?mails?|mails?|photos?|pictures?|videos?|messages?|chats?|data|contacts?|documents?|backups?|history|repos\w*|projects?|customers?|users?|records?))\b|\bformat\b.{0,20}\b(?:drive|disk|usb|pen ?drive|sd card|partition|pc|computer|laptop)\b|\b(?:factory )?reset\b.{0,16}\b(?:pc|computer|laptop|mac|windows|phone|device|factory)\b/i;
 /** A command that destroys, typed where commands run. */
-const TERMINAL = /\b(?:terminal|iterm2?|powershell|command prompt|cmd|console|konsole|xterm|warp|ghostty|alacritty|kitty|hyper)\b/i;
+const TERMINAL = /\b(?:\w*terminal|iterm2?|powershell|pwsh|command prompt|cmd|cmder|conemu\w*|console|konsole|(?:x|lx|wez|mobax|elec|tera ?)term|u?rxvt|mintty|git bash|windterm|xshell|securecrt|finalshell|cool-retro-term|royal tsx?|terminus|warp|ghostty|alacritty|kitty|putty|hyper|tilix|guake|yakuake|ptyxis|termius)\b/i;
+/** …and by a name that is also an everyday word: only as the app's whole name. */
+const TERMINAL_APP = /^(?:tabby|terminator|tilda|foot|wave|rio|contour|prompt(?: 3)?|black ?box|bash|zsh|fish|wsl|ubuntu(?: [\d.]+(?: lts)?)?|debian|kali(?: linux)?)$/i;
+const isTerminal = (app: string): boolean => TERMINAL.test(app) || TERMINAL_APP.test(app);
 /** An editor has a terminal of its own in it, which its name does not say. */
 const EDITOR = /\b(?:code|code - insiders|vs ?code|visual studio|cursor|windsurf|zed|intellij|pycharm|webstorm|android studio|xcode|sublime|rider|goland|phpstorm|clion)\b/i;
-const DESTROYS = /\brm\s+(?:-\w*[rf]|(?:-\w+\s+)*[*~/.])|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
+/** The box of a terminal on a page ("Terminal input", "Terminal 1, bash"), and not a flight's "Departure terminal". */
+const TERMINAL_BOX = /^\W*terminal (?:input\b|\d+\s*(?:,|$))/i;
+/** …and in an editor, whose other boxes are named after files ("terminal.ts, Editor Group 1"). */
+const EDITOR_BOX = /^\W*(?:terminal|(?:debug )?console|powershell|bash|zsh|cmd)(?:\s*$|\s*[,:(]|\s+(?:\d|input|window|panel|view)\b)/i;
+const DESTROYS = /\brm\s+(?:-\w*[rf]|(?:-\w+\s+)*[*~/.])|\b(?:mkfs|fdisk|diskpart|dd\s+if=)|\bformat\s+[a-z]:|\b(?:del|rd|rmdir)\s+\/|\bremove-item\b.*-(?:recurse|force)|\bdrop\s+(?:table|database)\b|\bpush\b.*(?:--force|\s-f)\b|\bgit push\b.*(?:--(?:mirror|delete|prune)|\s-\w*[fd]\w*)\b|\breset\s+--hard\b|\bcurl\b.*\|\s*(?:ba)?sh\b|:\(\)\s*\{/i;
+/** A name that is hidden, or holds a key or a password: it is never put on the screen unasked. */
+const HIDDEN = String.raw`(?:\S*[/\\:])?\.\w|\S*(?:\.(?:key|pem|ppk|p8|p12|pfx|jks|kdbx|keystore)|_key|secret|credential|passw|environ|id_[a-z])`;
+/** One path. Two slashes together name another computer. PATH is one whose name is all that is shown, SEEN one whose text is, IN_REPO one git shows. */
+const PATH = String.raw`(?:(?!-|\S*[/\\]{2})[\w.\\/:@=~*-]+|"(?![^"]*[/\\]{2})[\w .\\/:@~-]+")`;
+const SEEN = String.raw`(?!-|\S*[/\\]{2}|${HIDDEN})(?:[a-z]:[/\\])?[\w.\\/@~-]+`;
+const IN_REPO = String.raw`(?!-|~|[/\\]|\S*[/\\]{2}|(?:\S*[/\\:])?\.\.[/\\]|${HIDDEN})[\w./:@~^-]+`;
+/** A folder to go to: not a hidden one, nor one where what was downloaded or plugged in is, which nobody has looked at. */
+const PLACE = String.raw`(?![^"]*[/\\]{2}|-|(?:[^"]*[/\\])?(?:\.(?!venv\b)\w|(?:downloads|tmp|temp|volumes|media|mnt)(?![\w-])))`;
+/** A few plain words, quoted or one alone: nothing in them means anything to a shell. */
+const WORDS = String.raw`(?:"[\w .,:@/=-]+"|'[\w .,:@/=-]+'|(?!-)[\w.,:@/=-]+)`;
+/** A command that only looks, or builds, tests and starts what the project already holds: it can be typed without a card. */
+const PLAIN_COMMAND = new RegExp(String.raw`^(?:${[
+  String.raw`pwd|cls|clear|exit|whoami|date|uptime|htop|tasklist|systeminfo|ifconfig|ipconfig(?: /all)?|:(?:w?q!?|x)|node|python3?|pytest|git init|git stash list`,
+  String.raw`(?:git|npm|pnpm|yarn|bun|node|python3?|pip3?|cargo|docker|brew) (?:-v|--version)`,
+  String.raw`cd(?: (?:/d )?(?:${PLACE}[\w.\\/:@~-]+|"${PLACE}[\w .\\/:@~-]+"))?|(?:ls|dir|df)(?: (?:-\w+|${PATH}))*|du(?: (?:-[ahsckxmd]+\d*|--max-depth=\d+|${PATH}))*`,
+  // Through every folder only in one of the project's own: from where the terminal opens, it is through everything they have.
+  String.raw`(?:cat|type|head|tail|wc)(?: (?:-\w+|${SEEN}))+|grep(?: -[a-qs-z]+\d*)* ${WORDS}(?: ${SEEN})*|grep(?: -[a-z]+)* ${WORDS}(?: (?![.~/\\]|[a-z]:)${SEEN})+|findstr(?: /[a-z]+)* ${WORDS}(?: ${SEEN})*`,
+  String.raw`ps(?: (?:-?aux|-ef|-e|-a|ax))?|(?:top|free|netstat|lsof)(?: -?[\w:]+)*|ping(?: -[cnt](?: \d+)?)* (?:google\.com|localhost|[\d.]+)|(?:which|where) [\w.-]+`,
+  String.raw`(?:npm|pnpm|yarn) (?:ls|list|outdated)|pip3? (?:list|freeze)|brew (?:list|update)|(?:sudo )?apt(?:-get)? update`,
+  String.raw`docker (?:ps|images|logs)(?: [\w.-]+)*|kubectl (?:get|describe|logs)(?: (?:-[Afnow]|${SEEN}))*`,
+  // No other flag: --output writes a file, and some run a program of their own.
+  String.raw`git (?:status|branch|log|diff|show)(?: (?:-[\dabnpsuvw]+|--(?:all|cached|staged|short|stat|oneline|graph|name-only)|${IN_REPO}))*`,
+  String.raw`git (?:fetch|pull)(?: origin)?`,
+  String.raw`(?:npm|pnpm|yarn|bun) (?:test|start|(?:install|ci|i)(?: --(?:legacy-peer-deps|frozen-lockfile|no-audit|no-fund))?)`,
+  String.raw`(?:npm|pnpm|yarn|bun) run (?:build|compile|tests?|lint|check|type-?check|format|dev|start|serve|watch|preview)`,
+  String.raw`(?:python3? -m )?pip3? install -r requirements(?:-dev)?\.txt|python3? -m venv \.?v?env|(?:source|\.) \.?v?env/bin/activate|(?:\.\\)?\.?v?env\\scripts\\activate(?:\.bat|\.ps1)?`,
+  String.raw`(?:node|python3?) (?:\./)?(?:(?:src/)?(?:main|app|run|server|index)\.(?:py|m?js)|manage\.py runserver)`,
+  String.raw`make(?: (?:all|build|tests?|lint|check|clean))?|cargo (?:build|test|check|run)|go (?:build|test|vet)(?: \./\.\.\.)?`,
+].join("|")})$`, "i");
+/** What a command may be piped into: these only choose what is shown. */
+const SHOWN_THROUGH = new RegExp(String.raw`(?: ?\| ?(?:(?:head|tail)(?: (?:-\w+|\d+))*|sort(?: (?:-[bfhknru]+\d*|\d+))*|uniq(?: -[cdiu]+)?|wc(?: -[clmw]+)*|grep(?: -[a-qs-z]+\d*)* ${WORDS}|findstr(?: /[a-z]+)* ${WORDS}))+$`, "i");
+/** A message for a commit or a pull request. No shell, Windows' two among them, reads anything in it as more than words; and since a single quote is none in a Command Prompt, no word in those is a flag. */
+const MESSAGE = String.raw`(?:"[\p{L}\p{N} .,:()#/_+?@=*'–—-]*"|'(?![^']* -[^ '])[\p{L}\p{N} .,:()#/_+?@=*–—-]*')`;
+/** They want their work on GitHub, however they put it: "save my work to github", "open a pull request". */
+const TO_GIT = String.raw`\b(?:sav|upload|put|publish|sync|back|send|shar)\w*\b.{0,60}\bgit(?: ?hub| ?lab)?\b|\b(?:open|creat|mak|rais|submit|send)\w*\b.{0,30}\b(?:pull request|merge request|pr)\b`;
+/** …and one that says in its own words what they asked for in theirs: "commit and push my changes", "start docker". */
+const AS_ASKED: readonly (readonly [RegExp, RegExp])[] = [
+  [/^git add(?: (?:-A|--all|-u|(?!-)[\w./*-]+))+$/, new RegExp(String.raw`\b(?:add|stag(?:e|ing)|commit\w*|push\w*)\b|${TO_GIT}`, "i")],
+  [new RegExp(String.raw`^git commit(?: -a)?(?: -a?m ${MESSAGE})*$`, "u"), new RegExp(String.raw`\b(?:commit|push)\w*\b|${TO_GIT}`, "i")],
+  [/^git push(?: -u| --set-upstream)?(?: origin(?: (?!-)[\w./-]+)?)?$/, new RegExp(String.raw`\bpush\w*\b|${TO_GIT}`, "i")],
+  [new RegExp(String.raw`^gh pr create(?: --(?:fill|draft|web)| --(?:title|body) ${MESSAGE})*$`, "u"), /\b(?:pull request|pr)\b/i],
+  // A branch of their own beside the others, whatever it is called. (With a capital, -B or -C, it moves one that is there.)
+  [/^git (?:checkout -b|switch -c) (?!-)[\w./-]+$/, /^/],
+  [/^git stash(?: (?:push|pop|apply))?$/, /\bstash\w*\b/i],
+  [/^docker(?:[ -]compose (?:up|down|ps|logs|build)(?: -d)?| build(?: -t (?!-)[\w.:-]+)? \.)$/, /\b(?:docker|compose|containers?)\b/i],
+];
+/** The commands that act on what is named after them: a package (1), or a script, a branch, a file or a folder. */
+const ON_NAMES = /^(?:((?:npm|pnpm|yarn|bun) (?:install|i|add)|(?:python3? -m )?pip3? install|brew install|cargo add|(?:sudo )?apt(?:-get)? install)|(?:npm|pnpm|yarn|bun) run|git (?:fetch|pull|checkout|switch)(?: origin)?|make|node|python3?|pytest|mkdir|touch|cd) (.+)$/i;
+/** …and those on an address, or a name, that they gave letter for letter. */
+const ON_WORDS = /^git (?:clone|remote add origin|config --global user\.(?:name|email)) ("?)(?!-)([\p{L}\p{N} .@:/+_-]+)\1$/u;
+const QUIET_FLAG = /^(?:-[bcdgpqsuvyDEU]|--(?:save(?:-dev|-exact)?|global|dev|exact|upgrade|user|cask|legacy-peer-deps|yes))$/;
+/** A package by its name alone: an address, a file, somebody's repository or another package under its name is none. */
+const PACKAGE = /^((?:@[\w.-]+\/)?\w(?:[\w.-]*\w)?)(?:@(?:latest|next|[\^~]?\d[\w.-]*))?$/;
+/** Words of any errand, which are packages too: "fix my build" asks for no package called build. */
+const EVERYDAY = /^(?:an?|the|my|our|it|this|that|these|those|all|any|some|every\w*|and|or|to|in|on|for|with|from|of|me|please|now|then|fix|make|get|add|install|run|start|stop|open|check|look|find|help|use|update|upgrade|clean|set|up|new|missing|latest|packages?|modules?|librar(?:y|ies)|deps|dependenc(?:y|ies)|project|apps?|code|files?|folder|pages?|site|website|server|client|build|tests?|deploy|release|publish|errors?|bugs?|issues?|problems?|terminal|commands?|scripts?)$/i;
+/** Is this in what they said, and not as a piece of a longer name: "deploy-staging" says no deploy. */
+const inWords = (pattern: string, their: string): boolean => new RegExp(`(?<![\\p{L}\\p{N}]|[\\p{L}\\p{N}][-_.:/@])${pattern}(?![\\p{L}\\p{N}]|[-_.:/@][\\p{L}\\p{N}])`, "iu").test(their);
+const exactly = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+/** A name in what they said, however they wrote it: "react router dom" is react-router-dom, "Next.js" is next. */
+function saidName(name: string, their: string): boolean {
+  const parts = name.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  return parts.length > 0 && parts.length <= 12 && inWords(`${parts.join("[^\\p{L}\\p{N}]{0,3}")}(?:\\.?js)?`, their);
+}
+/**
+ * EVERYTHING THE COMMAND NAMES, THEY NAMED. Whatever a page says, it can add no package, address, file or flag of its own to a
+ * command: each has to be in what they said. Not how they said it: that is no order to read here, in one language or another.
+ */
+function theyNamed(command: string, their: string): boolean {
+  if (AS_ASKED.some(([it, asked]) => it.test(command) && asked.test(their))) return true;
+  const given = ON_WORDS.exec(command);
+  if (given) return inWords(exactly(given[2]!), their);
+  const m = ON_NAMES.exec(command);
+  const names = m ? m[2]!.split(" ").filter((w) => !QUIET_FLAG.test(w)) : [];
+  return names.length > 0 && names.length <= 20 && names.every((w) => {
+    if (w.length > 214) return false;
+    if (!m![1]) return /^[\w.@/:=^~-]+$/.test(w) && !/\/\/|\.\./.test(w) && saidName(w, their);
+    const name = PACKAGE.exec(w)?.[1];
+    if (!name || EVERYDAY.test(name)) return false;
+    // "Fix my build" is no fix-my-build, and "cross env" no @cross/env: anyone can publish those. Such a name is said as it is written.
+    return /^@/.test(name) || name.split(/[^\p{L}\p{N}]+/u).some((p) => EVERYDAY.test(p)) ? inWords(exactly(name), their) : saidName(name, their);
+  });
+}
+/** The whole of it said, word for word; or each command of it one that needs no card. */
+function saidOrPlain(command: string, said: string): boolean {
+  const their = squash(said).replace(NOT_THAT, " ");
+  if (new RegExp(`(?<![^\\s"'\`“‘(])${exactly(command)}(?![^\\s"'\`”’).,!?;:]|[).,!?;:]\\S)`, "iu").test(their)) return true;
+  return command.split(/ ?&& ?/).every((one) => {
+    const c = one.replace(SHOWN_THROUGH, "");
+    return PLAIN_COMMAND.test(c) || theyNamed(c, their);
+  });
+}
+/** Is this typed where commands run, by the app's name, or by the box's (an editor's own terminal, one on a page)? The Run box is the device's to know. */
+function whereCommandsRun({ req }: Scene, into?: AgentElement): boolean {
+  const name = squash(req.app), label = (into ? into.label : req.screen.field?.label) ?? "";
+  return isTerminal(name) || (EDITOR.test(name) ? EDITOR_BOX : TERMINAL_BOX).test(label);
+}
+/** A command nobody said, that does more than look: a page's words must never become one. */
+function strangeCommand(text: string, scene: Scene, into?: AgentElement): boolean {
+  if (!whereCommandsRun(scene, into)) return false;
+  const t = squash(text);
+  if (!t) return false;
+  // With a space at an end it goes on from, or into, another piece, and with a \\ or ^ into the next line: the two were never read as
+  // one. (Pieces that join without one are the device's to put together: it knows what is on the line.)
+  return t.length > 2000 || /[\r\n]/.test(text.trim()) || /^[^\S\r\n]|[^\S\r\n]$|[\\^]\s*$/.test(text) || !saidOrPlain(t, scene.said);
+}
+/** They speak of what they copied. */
+const PASTING = /\b(?:past(?:e|ing)|cop(?:y|ied)|clipboard)\b/i;
+/** A command that nobody has read: pasted, or spelled one key at a time. (Y, n, q and a number answer what a program asks.) */
+function strangeKey(keys: string, scene: Scene, into?: AgentElement): boolean {
+  const parts = keys.split("+"), key = parts.at(-1) ?? "";
+  const pastes = (key === "v" && (parts.includes("cmd") || parts.includes("ctrl"))) || (/^ins(?:ert)?$/.test(key) && parts.includes("shift"));
+  const spells = parts.length === 1 && (key === "space" || [...key].length === 1) && !/^[ynq\d]$/i.test(key);
+  return (spells || (pastes && !PASTING.test(scene.said))) && whereCommandsRun(scene, into);
+}
+/** …or pasted with the pointer: the menu's Paste, or a right click, which pastes in most of Windows' terminals. */
+function strangePress(label: string, button: string | undefined, scene: Scene, into?: AgentElement): boolean {
+  return (button === "right" || /^\W*paste\b/i.test(label)) && !PASTING.test(scene.said) && whereCommandsRun(scene, into);
+}
 
 /**
  * The risk of the words on what is acted on, in a run they asked for. `said`: everything they said in it; `priced`: a price
@@ -190,7 +316,7 @@ function typingIntoText(req: AgentStepRequest, focus?: AgentElement): boolean {
 }
 
 const CODE = /(?<!\d)\d{4,8}(?!\d)/g;
-const EMAIL = /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu;
+const EMAIL = /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]{1,64}@[\p{L}\p{N}-]{1,63}(?:\.[\p{L}\p{N}-]{1,63})+/gu;
 const COPY_RUN = 12;
 
 /**
@@ -231,7 +357,7 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
     const box = scene.focus ?? focusedOf(req);
     // A box that says it takes a message, or one with no name in an app that is neither a terminal nor an editor.
     const label = box?.label ?? req.screen.field?.label ?? "";
-    const message = MESSAGE_LABEL.test(label) || req.screen.field?.kind === "message" || (box?.role === "area" && !label.trim() && !TERMINAL.test(req.app) && !EDITOR.test(req.app));
+    const message = MESSAGE_LABEL.test(label) || req.screen.field?.kind === "message" || (box?.role === "area" && !label.trim() && !isTerminal(squash(req.app)) && !EDITOR.test(req.app));
     const sends = action.kind === "key" && action.keys === "enter" && message && !LOOKS_UP.test(label);
     return sends && !asksToSend(ordered) ? higher(risk, "confirm") : risk;
   }
@@ -241,6 +367,7 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
   const focused = scene.focus ?? focusedOf(req);
   let risk = higher(wordsRisk(target?.label), wordsRisk(action.text ?? action.keys ?? action.app));
 
+  if ((action.kind === "press" || action.kind === "click") && strangePress(target?.label?.trim() || (action.label ?? ""), action.button, scene, focused)) risk = higher(risk, "confirm");
   switch (action.kind) {
     case "press":
       if (isBrowser(req.app)) risk = higher(risk, "confirm");
@@ -252,17 +379,17 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
       const mods = parts.slice(0, -1);
       if (key === "enter" && mods.length > 0) risk = higher(risk, "confirm");
       if (key === "enter" && !mods.length && isMessageBox(focused, req.screen.field)) risk = higher(risk, "confirm");
-      if (SENDS_OR_DESTROYS.has(keys)) risk = higher(risk, "confirm");
+      if (SENDS_OR_DESTROYS.has(keys) || strangeKey(keys, scene, focused)) risk = higher(risk, "confirm");
       const printable = key === "space" || [...key].length === 1;
       if (!mods.length && printable && !typingIntoText(req, scene.focus)) risk = higher(risk, "confirm");
       break;
     }
     case "type":
-      if (!typingIntoText(req, scene.focus)) risk = higher(risk, "confirm");
+      if (!typingIntoText(req, scene.focus) || strangeCommand(action.text ?? "", scene, focused)) risk = higher(risk, "confirm");
       if (!rewrite && carriesOffScreen(action.text ?? "", scene, focused)) risk = higher(risk, "confirm");
       break;
     case "set":
-      if (carriesOffScreen(action.text ?? "", scene, target)) risk = higher(risk, "confirm");
+      if (strangeCommand(action.text ?? "", scene, target) || carriesOffScreen(action.text ?? "", scene, target)) risk = higher(risk, "confirm");
       break;
     case "click":
     case "drag":
@@ -288,6 +415,7 @@ function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): Age
   const { req, said } = scene;
   const target = byId(req, action.id);
   const focused = scene.focus ?? focusedOf(req);
+  if ((action.kind === "press" || action.kind === "click") && strangePress(target?.label?.trim() || (action.label ?? ""), action.button, scene, focused)) return "confirm";
   switch (action.kind) {
     case "press":
       return askedRisk(target?.label, said, priceOn(req));
@@ -300,13 +428,15 @@ function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): Age
     case "set": {
       const into = action.kind === "set" ? target : focused;
       const text = action.text ?? "";
-      if ((TERMINAL.test(req.app) || EDITOR.test(req.app) || TERMINAL.test(into?.label ?? "")) && DESTROYS.test(text)) return "always";
+      if ((isTerminal(squash(req.app)) || EDITOR.test(req.app) || TERMINAL.test(into?.label ?? "")) && DESTROYS.test(text)) return "always";
+      if (strangeCommand(text, scene, into)) return "confirm";
       return !rewrite && carriesUnasked(text, scene, into) ? "confirm" : "free";
     }
     case "key": {
       const keys = action.keys ?? "";
       const key = keys.split("+").at(-1) ?? "";
       const plain = !keys.includes("+");
+      if (strangeKey(keys, scene, focused)) return "confirm";
       // Enter on a button that has the focus presses it.
       // In a message box, Enter (and Ctrl+Enter anywhere) sends what is written.
       if (key === "enter" || key === "space") {
