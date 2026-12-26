@@ -12,7 +12,7 @@
  *   pickCall(user, own)   this call and the next one on the same page: bot and backdrop at random, neither the one just seen
  *   callPictures(colour)  the address of each of Xobe's pictures
  */
-import { apart, BACKDROP_NAMES, BACKDROPS, backdropUrl, callPortraitOf, cleanLook, colourHex, suits, type BackdropName } from "../../wall/index.js";
+import { apart, BACKDROP_NAMES, BACKDROPS, backdropUrl, callPortraitOf, suits, toyHex, type BackdropName } from "../../wall/index.js";
 
 export interface CallColour { skin: string; knob: string; shirt: string; dots: string }
 export const CALL_COLOURS = {
@@ -67,7 +67,7 @@ function draw(not: Pick<CallLook, "who" | "room"> | undefined, own: { skin: stri
  */
 export function pickCall(userId: string, own?: OwnBot, random: () => number = Math.random): [CallLook, CallLook] {
   const pics = own ? callPortraitOf(own.look, userId || undefined) as Record<CallPicture, string> | null : null;
-  const mine = own && pics ? { skin: colourHex(cleanLook(own.look)), handle: own.handle, pics } : null;
+  const mine = own && pics ? { skin: toyHex(own.look), handle: own.handle, pics } : null;
   const now = draw(seen.get(userId), mine, random);
   seen.delete(userId);
   seen.set(userId, { who: now.who, room: now.room });

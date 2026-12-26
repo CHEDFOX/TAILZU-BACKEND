@@ -33,7 +33,7 @@ export {
 } from "./wall.js";
 export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js";
 export type { Persona } from "./persona.js";
-export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
+export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, toyHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
 
 export { callPortraitOf, portraitComing, portraitOf, startPortraits, type Portrait } from "./portrait.js";
 export { apart, backdropOf, backdropUrl, BACKDROPS, BACKDROP_NAMES, groundOf, suits, type BackdropName } from "./backdrops.js";

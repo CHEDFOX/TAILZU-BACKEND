@@ -29,6 +29,12 @@ export const COLOURS: Record<string, string> = {
 };
 /** A look's colour as #rrggbb. */
 export const colourHex = (raw: unknown): string => COLOURS[cleanLook(raw).colour] ?? COLOURS.stone!;
+/** The same colours as the photographed toy has them, which are brighter: bot.py's own COLOURS. What stands behind a photographed bot goes by these. */
+export const TOY_COLOURS: Record<string, string> = {
+  moss: "#5fa03c", clay: "#d9562a", ochre: "#e09a12", sea: "#2f86c6", pine: "#1f8568", plum: "#a0489a", sand: "#c39243", stone: "#7b929b",
+  coral: "#f2543c", rose: "#e34d85", teal: "#12a8a4", navy: "#3355b4", lilac: "#9a7bf0", mint: "#3cc48c", olive: "#93a82a", night: "#44445a",
+};
+export const toyHex = (raw: unknown): string => TOY_COLOURS[cleanLook(raw).colour] ?? TOY_COLOURS.stone!;
 import type { Rand } from "./mind.js";
 
 export const LOOK_STEPS = {

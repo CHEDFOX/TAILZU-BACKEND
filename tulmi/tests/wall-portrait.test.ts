@@ -1,10 +1,10 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Render, RenderJob } from "../src/cinema/scene/ports.js";
 import { houseLooks } from "../src/wall/house/index.js";
-import { colourHex, LOOK_STEPS, optionsOf, type Look } from "../src/wall/look.js";
+import { LOOK_STEPS, optionsOf, TOY_COLOURS, toyHex, type Look } from "../src/wall/look.js";
 import { callPortraitOf, forgetPortraits, portraitComing, portraitKey, portraitOf, readNames, startPortraits, VIEWER_MAX, type Studio } from "../src/wall/portrait.js";
 import { callLoops, loopOf } from "../src/wall/portraitMoves.js";
 import { apart, APART_MIN, BACKDROP_NAMES, BACKDROPS, backdropOf, backdropUrl, groundOf } from "../src/wall/backdrops.js";
@@ -103,12 +103,19 @@ describe("a Wall bot photographed (docs/wall3d.md)", () => {
     }
   });
 
+  it("goes by the colours the toy is really photographed in", async () => {
+    const py = await readFile(path.join(import.meta.dirname, "../../shared/bots/wall3d/bot.py"), "utf8");
+    const said = Object.fromEntries([.../COLOURS = dict\(([^)]*)\)/.exec(py)![1]!.matchAll(/(\w+)="(#[0-9a-f]{6})"/g)].map((m) => [m[1], m[2]]));
+    expect(TOY_COLOURS).toEqual(said);
+    expect(Object.keys(TOY_COLOURS)).toEqual(optionsOf("colour"));
+  });
+
   it("a room for every colour: one that suits it, always the same for the same look, and different ones on the Wall", () => {
     const rooms = new Set<string>();
     for (const colour of optionsOf("colour")) for (const hat of optionsOf("hat")) {
       const l = { ...look, colour, hat } as Look, room = backdropOf(l);
       expect(backdropOf({ ...l })).toBe(room);
-      expect(apart(colourHex(l), BACKDROPS[room].ground), `${colour} in ${room}`).toBeGreaterThanOrEqual(APART_MIN);
+      expect(apart(toyHex(l), BACKDROPS[room].ground), `${colour} in ${room}`).toBeGreaterThanOrEqual(APART_MIN);
       expect(groundOf(l)).toMatch(/^#[0-9a-f]{6}$/);
       expect(backdropUrl(room, "square")).toContain(`/faces/backdrops/${room}-square.webp`);
       rooms.add(room);
