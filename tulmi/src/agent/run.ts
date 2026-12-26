@@ -263,7 +263,7 @@ const spokenBlock = (spoken: string[]): string => (spoken.length
 /** An answer that gave up, or sent them off to look, back to the planner that wrote it: found out by it instead. */
 const digBlock = (gaveUp: string | undefined, shut: string | undefined): string => [
   ...(gaveUp ? [`<your_answer>\n${fenced(gaveUp)}\n</your_answer>\nYou were about to leave them with that. Finding it out is your work, not theirs: SEARCH it now, by the thing's own name and what they need to know of it, then answer. Only what no search could hold (a word on their screen too small to read) is told to them as it is.`] : []),
-  ...(shut ? [`You were about to open ${fenced(shut).slice(0, 200)}. They asked a question, so nothing is opened for them now: SEARCH for what you wanted from it, or answer, and offer to open it.`] : []),
+  ...(shut ? [`You were about to open ${fenced(shut).slice(0, 200)}. They want the answer, not a page to look for it on, so nothing is opened for them now: SEARCH for what you wanted from it, or answer, and offer to open it.`] : []),
 ].join("\n");
 
 /** After one that stopped at a colon ("Reply like this:"). */
@@ -818,7 +818,7 @@ async function planWithModel(
     const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last || hold.enough ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
     const missed = !hold.gaveUp && !hold.found.length && !last;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !hold.enough && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, quiet: asks && quietOf(hold, s.said) }),
+      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !hold.enough && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, finds: !!s.offer && !last && !hold.shut && !hold.enough && !!deps.search && !/\b(?:google|browser|open|page|tab)\b/i.test(s.offer), quiet: asks && quietOf(hold, s.said) }),
       stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system, thinkNow(hold.found.length > 0)),
       ...common,
       // On the phone an order that cannot be done there is said to be so, once: it is not a question to be asked again. One that was done, in an
@@ -876,7 +876,7 @@ const inTheirs = (said: string): string => {
 /** The second reading of what they said. */
 const alsoNote = (also: string): string => `Their recording was also heard as: "${fenced(also)}" Where the two differ, go by the one that fits what is in front of them and what was just talked about, and say nothing of it.`;
 /** Their yes, with what it accepts. */
-const acceptNote = (offer: string): string => `<said> is their yes to what you offered them at the end of your last answer: "${fenced(offer)}" That is what they want now: do it, whole, without asking again.`;
+const acceptNote = (offer: string): string => `<said> is their yes to what you offered them at the end of your last answer: "${fenced(offer)}" That is what they want now: do it, whole, without asking again and with no word about their yes. If it was to find something, your first SAY names the one you would take, with its price and why, then the others.`;
 
 /** The person's context for this step, "" when there is none or it could not be read. */
 async function contextOf(ctx: StepContext, said: string): Promise<string> {

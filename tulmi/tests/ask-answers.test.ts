@@ -75,6 +75,16 @@ describe("a question about whether", () => {
     expect(r.sent.some((e) => e.t === "action" && e.kind === "open")).toBe(true);
   });
 
+  it("yes to finding something is not answered with a search engine's page, unless the page was the offer", async () => {
+    const after = (offer: string) => req("yes", { thread: [{ asked: "should I buy these", answered: `Skip them, they fade. ${offer}` }] } as Partial<AgentStepRequest>);
+    const page = "OPEN https://www.google.com/search?q=cargo+pants+that+last\n";
+    const r = await step(after("Want me to find cargo pants that last longer?"), [page, "SEARCH hard wearing cargo pants\n", "SAY Levi's 578, Rs 2,699: heavy twill.\nDONE\n"]);
+    expect(r.sent.some((e) => e.t === "action")).toBe(false);
+    expect(r.asked).toEqual(["hard wearing cargo pants"]);
+    expect(r.said.at(-1)).toContain("Levi's 578");
+    expect((await step(after("Want me to open a Google search for others?"), [page])).sent.some((e) => e.t === "action")).toBe(true);
+  });
+
   it("whose last turn asks for one more search is asked for the answer alone, sooner than told that nothing was found", async () => {
     const looks = ["SEARCH northlane reviews\n", "SEARCH cargo pants fabric fade\n", "SEARCH trousers refund complaints\n"];
     const r = await step(req("should I buy these"), [...looks, "SEARCH one more thing\n", "SAY Skip them: buyers say the colour fades.\nDONE\n"]);

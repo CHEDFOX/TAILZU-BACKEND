@@ -819,6 +819,8 @@ export interface ReaderRules {
   quiet?: boolean;
   /** A round is left on a run that only answers: an OPEN there goes back too, to be answered or looked up, where it used to vanish. */
   back?: boolean;
+  /** They said yes to its offer to find something: a search engine's page opened for them is the finding handed back, and goes back to be done. */
+  finds?: boolean;
 }
 
 const CANNOT = "(?:can(?:no|')t|cannot|couldn'?t|could not|unable to|not able to|don'?t (?:have|know)|do not (?:have|know)|have no way to)\\b(?! (?:see|find|spot) (?:any|a single|anything) (?:errors?|mistakes?|typos?|problems?|issues?|bugs?|wrong|faults?))";
@@ -882,6 +884,9 @@ export function withoutSearchTalk(text: string): string {
   if (!ABOUT_SEARCH.test(text)) return text;
   return (text.match(/[^.!?।]+(?:\.(?=\S)[^.!?।]*)*[.!?।]*\s*/gu) ?? [text]).filter((s) => !ABOUT_SEARCH.test(s)).join("").trim();
 }
+
+/** A search engine's page of results, by its address. */
+const RESULTS_PAGE = /^https?:\/\/(?:www\.)?(?:google\.[a-z.]+\/search|bing\.com\/search|duckduckgo\.com\/\?|search\.yahoo\.)/i;
 
 /** Leave asked for, or an offer made, in place of doing it. */
 export const ASKS_LEAVE = /\b(?:(?:do|would) you (?:want|like) me to|want me to|(?:shall|should|may|can) i (?:go ahead|proceed|continue|start|do|open|close|make|send|create|draw|delete|move|turn|shut|restart|set|change|try|help)|is (?:it|that) ok(?:ay)?(?: if| to)|are you sure|would you like to (?:proceed|continue)|(?:^|[.!?] |please |(?:can|could) you )confirm (?:that|if|you))\b/i;
@@ -1029,6 +1034,7 @@ export class LineReader {
     this.decide = rules.decide === true && !this.answers;
     this.dig = rules.dig === true && this.search;
     this.back = rules.back === true;
+    this.finds = rules.finds === true;
     this.quiet = rules.quiet === true;
   }
 
@@ -1037,6 +1043,7 @@ export class LineReader {
   private told = "";
   private readonly quiet: boolean;
   private readonly back: boolean;
+  private readonly finds: boolean;
 
   private readonly sketch: boolean;
   private readonly system: boolean;
@@ -1252,6 +1259,7 @@ export class LineReader {
     }
     // Words it would have typed for them after "Reply like this:": they are the answer.
     if (this.mode === "show" && line.verb === "TYPE" && line.text && /:\s*$/.test(this.told)) return this.say(line.text);
+    if (line.verb === "OPEN" && this.finds && !this.acts && RESULTS_PAGE.test(line.url ?? "")) { this.done = true; return [{ shut: line.url! }]; }
     if (this.mode === "show" && line.verb === "OPEN" && this.back) { this.done = true; return [{ shut: line.url ?? line.app }]; }
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
     if (line.verb === "SYSTEM" && !this.system) return [];
