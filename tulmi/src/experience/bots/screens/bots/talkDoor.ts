@@ -256,11 +256,18 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
 
 /**
  * THE RUNS OF THE NEWEST TWO TURNS THAT HAVE ONE. Only the newest run that is still reading keeps its unseen read: a screen
- * draws at most two unseen SiteViews in all, and the older one says where it is and offers its picks instead.
+ * draws at most two unseen SiteViews in all, and the older one says where it is and offers its picks instead. A run falls back to
+ * picks for the words it was planned from: `did.orderAsk` (a bot opened it, or a short reply narrowed it), else the message before it.
+ * With no orders of theirs to pick from, those are dishes for the hour or the site's search, as an order waited for gets: a look that
+ * found nothing left "Looking at what Swiggy has" over an empty space.
  */
 async function loadResearched(ctx: BotsCtx, deps: BotsDeps, turns: readonly ChatTurn[]): Promise<Record<string, ResearchShown>> {
-  const mine = turns.flatMap((t, i) => (t.role === "bot" && t.did?.research ? [{ t, words: [...turns.slice(0, i)].reverse().find((x) => x.role === "me")?.text ?? "" }] : [])).slice(-2);
-  const shown = await Promise.all(mine.map((m) => loadResearchTurn(deps, ctx, m.t.did!.research!, m.words)));
+  const mine = turns.flatMap((t, i) => (t.role === "bot" && t.did?.research ? [{ t, words: t.did.orderAsk ?? [...turns.slice(0, i)].reverse().find((x) => x.role === "me")?.text ?? "" }] : [])).slice(-2);
+  const shown = await Promise.all(mine.map(async (m): Promise<ResearchShown> => {
+    const s = await loadResearchTurn(deps, ctx, m.t.did!.research!, m.words);
+    if (!s.view || !s.plan || s.plan.length) return s;
+    return { ...s, plan: starterPicks([s.view.site], readOrderAsk(m.words) ?? { usual: false, last: false, want: [] }, ctx.live.now, ctx.tzOffsetMinutes) };
+  }));
   const out: Record<string, ResearchShown> = {};
   let reading = false;
   for (let i = mine.length - 1; i >= 0; i--) {

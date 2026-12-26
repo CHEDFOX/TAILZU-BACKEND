@@ -9,6 +9,9 @@
  * shown the links as a numbered list of their words and no address; it says which number, and code picks the address and
  * checks it is https on the site. A price it worked out, a rating it rounded and a brand it guessed are all gone, because
  * each must be written on the page. What it cannot be trusted with is exactly what a shopper would be shown as fact.
+ *
+ * CLOSED IS READ OFF THE PAGE BY CODE (shutOn): a place the site shows as closed or opening later at three in the morning is no
+ * answer to "is anything taking orders?". Nothing here says a place is open, because a page that is silent has not said so.
  */
 import { z } from "zod";
 import { askJson } from "../../code/work/model.js";
@@ -16,6 +19,7 @@ import { fenced } from "../../agent/prompt.js";
 import { KINDS } from "../history/kinds.js";
 import { LINKS_END, LINKS_START, type PageLink } from "../history/orders.js";
 import { imageFor, safeImage, splitImages, type PageImage } from "../history/pictures.js";
+import type { Shut } from "../history/types.js";
 import type { Brief, Candidate } from "./types.js";
 
 /** What one read may cost: a tiny model on a long page. The ceiling, not a budget anybody thinks about. */
@@ -111,8 +115,53 @@ function onSite(url: string, site: string): string | undefined {
   } catch { return undefined; }
 }
 
+/** How a page says a place is not taking orders now, and how it says a thing is gone. The first two are of the place, so of all it sells. */
+const CLOSED = /\b(?:closed\b|opens\s+(?:at|tomorrow|next|in\s+\d))/i;
+const REFUSES = /\b(?:not\s+(?:accepting|taking|delivering)|unserviceable)\b/i;
+const GONE = /\b(?:sold\s+out|out\s+of\s+stock)\b/i;
+const UNAVAILABLE = /\b(?:currently|temporarily)\s+unavailable\b/i;
+/** The most of the page one result's own words are looked for in. */
+const CARD_CHARS = 240;
+
+/**
+ * WHICH RESULTS THE PAGE ITSELF SAYS ARE CLOSED OR GONE. Each result is a stretch of the page: from its seller's name when that
+ * comes just before it, else from its own, up to where the next result starts. The mark has to be inside that stretch (or in the
+ * note the model copied for it), so one closed place never closes its neighbour; and a closed place closes every dish of its own, since
+ * the page says it once, over all of them. A name is never read as a mark ("Closed Loop Coffee").
+ */
+function shutOn(page: string, list: readonly Candidate[], kind: Brief["kind"]): Map<Candidate, Shut> {
+  const says = (c: Candidate, words: string): Shut | undefined => {
+    let w = words;
+    for (const n of [c.by, c.name]) if (n) w = w.split(flat(n)).join(" ");
+    if (kind === "food" && CLOSED.test(w)) return "closed";
+    return GONE.test(w) ? "sold out" : UNAVAILABLE.test(w) || (kind === "food" && REFUSES.test(w)) ? "not available" : undefined;
+  };
+  const ofPlace = (words: string): boolean => CLOSED.test(words) || REFUSES.test(words);
+  const from = new Map<string, number>();
+  const at = list.map((c) => {
+    const n = flat(c.name), i = page.indexOf(n, from.get(n) ?? 0);
+    if (i >= 0) from.set(n, i + n.length);
+    return { c, i, end: i + n.length };
+  }).filter((x) => x.i >= 0).sort((a, b) => a.i - b.i);
+  const starts = at.map((x, k) => {
+    const by = x.c.by ? page.lastIndexOf(flat(x.c.by), x.i) : -1;
+    return by >= (k ? at[k - 1]!.end : 0) && x.i - by <= CARD_CHARS ? by : x.i;
+  });
+  const shut = new Map<Candidate, Shut>(), places = new Map<string, Shut>();
+  const mark = (c: Candidate, words: string): void => {
+    const how = says(c, words);
+    if (!how) return;
+    shut.set(c, how);
+    if (kind === "food" && c.by && how !== "sold out" && ofPlace(words.split(flat(c.by)).join(" "))) places.set(flat(c.by), how);
+  };
+  for (const c of list) if (c.note) mark(c, flat(c.note));
+  at.forEach((x, k) => mark(x.c, page.slice(starts[k], Math.min(starts[k + 1] ?? page.length, x.end + CARD_CHARS))));
+  for (const c of list) { const how = c.by ? places.get(flat(c.by)) : undefined; if (how) shut.set(c, how); }
+  return shut;
+}
+
 /** What the model said, held to the page. A result whose name is not on it is dropped; a field it cannot show is dropped. */
-export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: SearchPage, site: string): Candidate[] {
+export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: SearchPage, site: string, kind: Brief["kind"] = "food"): Candidate[] {
   const words = flat(page.text);
   const out: Candidate[] = [];
   const seen = new Set<string>();
@@ -141,7 +190,8 @@ export function candidatesFrom(reply: z.infer<typeof CandidatesReply>, page: Sea
     });
     if (out.length >= CANDIDATES_MAX) break;
   }
-  return out;
+  const shut = shutOn(words, out, kind);
+  return out.map((c) => { const how = shut.get(c); return how ? { ...c, closed: how } : c; });
 }
 
 /** What the model is told: what was searched for, the links as words, the page, fenced. */
@@ -149,6 +199,7 @@ export function candidatesUser(brief: Brief, page: SearchPage): string {
   const k = KINDS[brief.kind];
   return [
     `Searched for: ${fenced(brief.want)}. This is a ${brief.kind} site: ${k.item}s from a ${k.place}.`,
+    `Where the page marks a result ${brief.kind === "food" ? "closed or opening later" : "sold out"}, its note is those words.`,
     "LINKS:",
     ...page.links.map((l, i) => `${i + 1}. ${fenced(l.label).slice(0, 100)}`),
     "<page>",
@@ -169,7 +220,7 @@ export async function readCandidates(userId: string, brief: Brief, page: { text:
       tier: "tiny", purpose: "site.candidates", role: "site_candidates",
       user: candidatesUser(brief, read), schema: CandidatesReply, maxTokens: 1800,
     });
-    return r.ok ? candidatesFrom(r.value, read, brief.site) : [];
+    return r.ok ? candidatesFrom(r.value, read, brief.site, brief.kind) : [];
   } catch {
     return [];
   }

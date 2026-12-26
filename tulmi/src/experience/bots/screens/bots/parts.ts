@@ -4,7 +4,7 @@
 
 import { SITE_ACT_SCHEME } from "../../../../bots/blueprint/siteAct.js";
 import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
-import { needOf, type Need } from "../../../../botsBots/needs.js";
+import { needOf, PAGE_SCHEME, type Need } from "../../../../botsBots/needs.js";
 import { catalogSite } from "../../../../sites/catalog.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
@@ -325,6 +325,8 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     ? needAction(needOf(o.url) ?? { kind: "github" }, o.label)
     : o.url.startsWith(SITE_ACT_SCHEME)
       ? open(SCREENS.siteAct, { t: o.url.slice(SITE_ACT_SCHEME.length) })
+      // A page made in the answer (botsBots/needs.ts PAGE_SCHEME) opens on its own screen, as its row in Activity does.
+      : o.url.startsWith(PAGE_SCHEME) ? open(SCREENS.design, { id: o.url.slice(PAGE_SCHEME.length) })
       : { kind: "openUrl", url: o.url, handoff: true } as ActionRef);
   if (t.opens?.length) out.push(row(t.opens.slice(0, 3).map((o, i) => button(o.label.length > 28 ? `${o.label.slice(0, 27)}…` : o.label, go(o), { kind: i ? "secondary" : "primary", size: "md", icon: "link" })), { gap: 8, flexWrap: "wrap" }));
   return out;

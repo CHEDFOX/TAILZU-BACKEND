@@ -82,7 +82,7 @@ import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
 import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
 import { orderDid } from "./sites/history/token.js";
-import { whereOf } from "./sites/whereabouts.js";
+import { countryFor, whereOf } from "./sites/whereabouts.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { historyStore } from "./sites/history/store.js";
@@ -207,6 +207,7 @@ import { registerDraftRoutes } from "./routes/writing/draft.js";
 import { registerEditRoutes } from "./routes/writing/edit.js";
 import { registerAskRoutes } from "./routes/ask/ask.js";
 import { registerAgentRoutes } from "./routes/ask/agent.js";
+import { webLookupFor } from "./agent/webLookup.js";
 import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
@@ -645,8 +646,8 @@ if (botsParts.chat) {
     plan: (userId) => planOf({ id: userId } as AuthedUser),
     askBot: async (userId, slug, said) => {
       if (!bots) throw new Error("bots off");
-      const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, ctx: { attachments: [], recent: [], mode: "text" } });
-      return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), paise: a.paise };
+      const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, cards: true, ctx: { attachments: [], recent: [], mode: "text" } });
+      return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), ...(a.order ? { order: a.order } : {}), ...(a.routine ? { routine: a.routine } : {}), paise: a.paise };
     },
     order: async (userId, said) => {
       const p = await talkOrders?.plan(userId, said, whereOf(userId).tz ?? 330, { phone: true });
@@ -838,7 +839,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
             const line = row.state === "asking"
               ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
               : `Finding the best ${want} on ${name} for you. I'm looking at what ${name} has, then at what people who bought it say.`;
-            return { options: [], research: row.id, line };
+            return { options: [], research: row.id, line, ...(row.state === "asking" ? { asking: true as const } : {}) };
           }
         }
         // No orders read yet: the site they are signed in to, opened for them, rather than the door's "I can't".
@@ -859,6 +860,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         const live = wantsNew(had, ask) ? await histories.discoverFor(userId, ask.want.join(" ")).catch(() => []) : [];
         const options = planOrder(had, ask, Date.now(), tz, live);
         return options.length ? { options, line: planLine(options) } : null;
+      },
+      shown: async (userId, researchId) => {
+        const v = await research.get(userId, researchId).catch(() => null);
+        return v?.state === "done" ? { want: v.want, options: v.options } : null;
       },
       // The area a research run asked for, said in words: kept for that site, and the run carries on reading.
       answer: async (userId, researchId, said) => {
@@ -1094,8 +1099,15 @@ registerAssistantRoutes(app, {
   rateLimit: AGENT_RL,
   connectors,
   ledger,
-  plan: (system, userMessage, signal, picture, log) => planStream(system, userMessage, {
-    signal, picture,
+  // As the desktop's Ask looks things up and knows them (routes/ask/agent.ts): a static bearer is nobody's, and gets no search.
+  search: (user, tz) => {
+    if (!cfg.AGENT_WEB_SEARCH || user.id.startsWith("static-")) return null;
+    const look = webLookupFor(user.id);
+    return (query) => look(query, countryFor(user.id, tz));
+  },
+  context: personContext,
+  plan: (system, userMessage, signal, picture, log, think) => planStream(system, userMessage, {
+    signal, picture, ...(think ? { think } : {}),
     log: (call) => {
       app.log.info({ ask: call }, "assistant ask model call");
       log?.(call);

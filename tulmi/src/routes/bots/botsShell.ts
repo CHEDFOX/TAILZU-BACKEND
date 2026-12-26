@@ -302,7 +302,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const slug = j.bot?.slug ?? (j.result?.job || j.decision?.route === "code" ? "code" : "tailzu");
     const name = j.bot?.name ?? (slug === "code" ? "Xode" : "X0");
     const upi = (j.answer?.opens ?? []).map((x) => upiOf(x.url)).find((x) => !!x);
-    await events().add(user.id, { kind: "ask", bot: slug, title: message, paise: Math.max(0, Math.round(j.result?.paise ?? 0)), amountPaise: 0, payee: "" }, now()).catch((err) => req.log.warn({ err }, "shell: ask not written down"));
+    // From a private window (agent/botDoor.ts): what was asked there is written down nowhere, the list of what they did included.
+    if (b.private !== true) await events().add(user.id, { kind: "ask", bot: slug, title: message, paise: Math.max(0, Math.round(j.result?.paise ?? 0)), amountPaise: 0, payee: "" }, now()).catch((err) => req.log.warn({ err }, "shell: ask not written down"));
     started.add(user.id);
     const out = {
       ...j,
@@ -313,6 +314,8 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
         ...(typeof j.answer?.finds === "string" && j.answer.finds ? { finds: j.answer.finds } : {}),
         // A bot made from Talk (bots/blueprint/maker.ts): its questions' token, or the bot made, for Talk's card.
         ...(j.answer?.made && typeof j.answer.made === "object" ? { made: j.answer.made } : {}),
+        // A routine the bot got ready itself (bots/talkTools.ts): the same card to save as one read off the words above.
+        ...(j.answer?.routine && typeof j.answer.routine === "object" ? { routine: j.answer.routine } : {}),
         ...(typeof (j.result?.job as { id?: unknown } | undefined)?.id === "string" ? { job: (j.result!.job as { id: string }).id } : {}),
         ...(clientId ? { clientId, ...(typedAt ? { typedAt } : {}) } : {}),
       },
@@ -513,7 +516,7 @@ interface AskReply {
   decision?: { route?: string };
   result?: { text?: string; paise?: number; job?: unknown; artifacts?: unknown };
   bot?: { slug: string; name: string };
-  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string; made?: unknown; images?: unknown; artifacts?: unknown; show?: unknown };
+  answer?: { opens?: Array<{ label: string; url: string }>; approvals?: unknown[]; finds?: string; made?: unknown; routine?: unknown; images?: unknown; artifacts?: unknown; show?: unknown };
 }
 
 /** True as soon as one of them is (a failed one counts as no). */

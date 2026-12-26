@@ -29,7 +29,7 @@ import { mayUseCloudBrowser, siteAllowed } from "../gate.js";
 import { looksSignedOut } from "../read.js";
 import { SiteError } from "../service.js";
 import type { VisitedPage } from "../../web/browser/types.js";
-import type { OrderAsk } from "../history/ask.js";
+import { noPlaceIn, type OrderAsk } from "../history/ask.js";
 import { kindOf } from "../history/kinds.js";
 import { startFor, type SiteHistory } from "../history/plan.js";
 import type { Taste } from "../history/taste/profile.js";
@@ -219,7 +219,7 @@ export class SiteResearch {
       ...(c.price ? { total: c.price, price: c.price } : {}),
       ...(c.rating ? { rating: c.rating } : {}), ...(c.ratings ? { ratings: c.ratings } : {}),
       ...(x.said && x.host ? { said: x.said, host: x.host } : {}),
-      ...(x.caveat ? { caveat: x.caveat } : {}),
+      ...(x.caveat ? { caveat: x.caveat } : {}), ...(c.closed ? { closed: c.closed } : {}),
       ...(c.image ? { image: c.image } : {}),
       ...(best ? { best: true as const } : {}),
     };
@@ -230,6 +230,8 @@ export class SiteResearch {
     if (r.state !== "asking" || r.need !== "location") return null;
     const near = said.replace(/[^\p{L}\p{N} ,-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim();
     if ((near.match(/\p{L}/gu) ?? []).length < 3) return null;
+    // "Anything veg", "you choose", "leave it", "cancel" name no area; kept as theirs, one would be where every later order goes.
+    if (noPlaceIn(near)) return null;
     await this.d.saveNear(userId, r.site, near);
     r.brief = { ...r.brief, near };
     r.state = "reading";

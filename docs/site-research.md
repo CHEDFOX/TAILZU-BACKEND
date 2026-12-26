@@ -26,7 +26,9 @@ Talk hears an ask  →  a brief  →  the phone reads the site's own search, uns
 
 ## When it runs, and when it does not
 
-It runs when **all** of these hold (`server.ts` `talkOrders.plan`):
+It starts from an ask Talk's rules read, or from the bot that is answering (`order_options`, docs/talk-door.md 6p), which makes
+one plain sentence of what it understood and hands it to the same place. It runs when **all** of these hold (`server.ts`
+`talkOrders.plan`):
 
 * **The turn is from a phone** (anything that is not the desktop app). Only a phone can read the site's own search page,
   as them. The window is answered as it was before research existed. A phone too old to hold a site is told the same words,
@@ -50,8 +52,9 @@ new dish, or the site opened at its search.
 
 `brief.ts`, by rules, no model: the same words give the same brief every time. It holds what they want and what narrows it.
 
-* **What** they want, as words, with the money and the narrowing words taken out ("a phone charger under 500, veg" is
-  "phone charger").
+* **What** they want, as words, with the money taken out and the narrowing words first ("biryani under 500, veg" is "veg
+  biryani"): what the site is searched for, and what Talk says it is finding. Fit is judged on the thing alone, and "veg" has
+  its own weight (below). "Anything veg" and "something light" name no thing, so there is no brief.
 * **The money.** What they said wins, because "under 500" is an instruction and what they paid before is a guess about them:
   "under 500", "below 2k", "between 500 and 1000", "2k se kam", "₹800 earbuds" (a sum with a money mark and no word before
   it is a ceiling). A bare number is not a budget: "iphone 15" and "pack of 6" name things. Said nothing, the budget is **what
@@ -98,12 +101,19 @@ numbered list of **their words, never their addresses** (`candidates.ts`). Then 
 * **The picture** is only the site's own, from an image server the catalog names (`pictures.ts`), or none.
 * **The note** is kept only if those words are on the page.
 
+* **Closed, or gone, is read by code** (`shutOn`): the stretch of the page that is this result's (its restaurant's name to the
+  next result) holding the site's own words for it: closed, opens at 11, not accepting orders, sold out, out of stock. A name
+  that holds such a word ("Closed Loop Coffee") is not a mark. A closed place closes every dish of its own, since the page says it
+  once over all of them. Nothing here ever says a place is open: a page that is silent has not said so.
+
 The page is data: fenced before the model sees it, which is told to copy what it shows. A candidate with no price has no
 price; one nobody rated has no rating.
 
 ## Three to look at closely
 
-`rank.ts`, by rules, the same page giving the same three every time. A rating is worth what its number of raters make it, so
+`rank.ts`, by rules, the same page giving the same three every time. What the page marks closed or sold out is left out while
+anything else is there; when every result is, they are kept and the card says "CLOSED NOW", "SOLD OUT" or "NOT AVAILABLE NOW", as the
+page has it, where it says "BEST PICK", and "Swiggy shows it as closed right now." under it. A rating is worth what its number of raters make it, so
 it is pulled toward the middle (3.8) by fifty imaginary raters first: a 4.8 from six people is a hope, a 4.4 from nine thousand
 is a fact. A result nobody rated scores the middle with no weight. Then fit comes first (how many of the words they asked
 for are in the name or the brand), then the rating, then their money (within the budget a little up, over it down, a lot down
@@ -143,7 +153,7 @@ area in their orders), the run starts as **asking**: nothing is read and no card
 come to? Tell me your area and city, and I'll find the best biryani near you." Their next short reply (six words or fewer,
 at least three letters) is taken as the area, kept for that site as what they said (80 characters; letters, digits, spaces,
 commas and hyphens), and the run carries on reading. Talk answers "Got it. Finding the best biryani near Koramangala
-Bengaluru." A reply that cannot be an area is read with the ask it answers, as any short answer to an order is. Nothing else is ever asked: for a product there is no question.
+Bengaluru." A reply that names no area (`ask.ts` `noPlaceIn`: "anything veg", "paneer tikka", "cancel", "leave it") is never kept as one, since every later order would go there: it is read with the ask it answers when it is about it, and by the bot when it is not. Nothing else is ever asked: for a product there is no question.
 
 ## What the person sees in Talk
 

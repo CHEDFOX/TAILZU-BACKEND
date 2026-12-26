@@ -23,6 +23,8 @@ export interface Need {
 }
 
 export const NEED_SCHEME = "x0-need:";
+/** A page made in an answer, as a link in its `opens`: "x0-page:<artifact id>". Its button opens the page's own screen; it is no need. */
+export const PAGE_SCHEME = "x0-page:";
 const REF = /^[A-Za-z0-9:_.-]{1,80}$/;
 
 /** A need as a link in a bot's answer (`opens`). */

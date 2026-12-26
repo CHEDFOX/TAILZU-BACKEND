@@ -50,7 +50,11 @@ describe("what the bot is told about sites", () => {
     expect(user).toContain("compares what the site offers with what buyers say");
     expect(user).toContain("cash on delivery");
     expect(user).toContain("never pays online and never types a card number, a UPI PIN or a code");
-    expect(user).toContain('"order …", "buy …"');
+    // It is never handed words for the person to say. Outside Talk's thread it says where the card is; in it, the card is its own to open
+    // (talk-cards.test.ts).
+    expect(user).not.toMatch(/"order …"|"buy …"|when they say it in words/);
+    expect(user).toContain("The card is in Xobe's chat, not in this answer");
+    expect(user).not.toContain("order_options");
     expect(user).not.toContain("ask in Talk");
     expect(user).not.toContain("never presses, types, orders or pays");
   });

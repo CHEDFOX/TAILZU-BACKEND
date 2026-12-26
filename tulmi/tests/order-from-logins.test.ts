@@ -40,7 +40,32 @@ describe("picks before anything is known of them (plan.ts starterPicks)", async 
     expect(veg.map((o) => o.place)).toEqual(["Paneer butter masala", "Veg biryani", "Dal makhani"]);
     expect(planLine(veg)).toContain("all veg");
   });
-  it("a dish they named is still the search for it", () => {
+  it("a dish they named is still the search for it, with what narrows it", () => {
     expect(starterPicks(["swiggy.com"], readOrderAsk("order biryani for me")!, NIGHT, 330)[0]!.place).toBe("biryani");
+    expect(starterPicks(["swiggy.com"], readOrderAsk("order veg biryani")!, NIGHT, 330)[0]!.place).toBe("veg biryani");
+  });
+  it("late at night is its own hour, and \"non veg\" is never answered with veg", () => {
+    const LATE = Date.UTC(2026, 10, 29, 21, 53); // 3:23 am IST
+    const late = starterPicks(["swiggy.com"], readOrderAsk("order food")!, LATE, 330);
+    expect(planLine(late)).toContain("a late bite");
+    expect(starterPicks(["swiggy.com"], readOrderAsk("order late night snacks")!, NIGHT, 330)[0]!.why).toContain("a late bite");
+    const meat = starterPicks(["swiggy.com"], readOrderAsk("order something non veg")!, NIGHT, 330);
+    expect(meat.length).toBeGreaterThan(0);
+    for (const o of meat) expect(o.place).toMatch(/chicken|egg|mutton|fish|keema/i);
+  });
+  it("veg, with only meat in what they order, is picks for the hour that are veg and never the meat", async () => {
+    const { planOrder, wantsNew } = await import("../src/sites/history/plan.js");
+    const had = [1, 2, 3].map((n) => ({ key: `no:${n}`, site: "swiggy.com", place: "Biryani House", local: `2026-11-2${n}T20:00`, seenAt: 1, items: [{ name: "Chicken Biryani", qty: 1 }], total: 300 }));
+    const h = [{ site: "swiggy.com", orders: had, readAt: NIGHT }] as never;
+    const ask = readOrderAsk("order something veg")!;
+    // It names nothing, so it is no new thing to look into.
+    expect(wantsNew(h, ask)).toBe(false);
+    const got = planOrder(h, ask, NIGHT, 330, []);
+    expect(got.length).toBeGreaterThan(0);
+    expect(got.map((o) => [o.place, ...o.items.map((i) => i.name)].join(" ")).join(" ")).not.toMatch(/chicken/i);
+    expect(got[0]!.why).toContain("I haven't seen you order veg on Swiggy");
+    // A veg biryani is new to somebody who only has the chicken one.
+    expect(wantsNew(h, readOrderAsk("order veg biryani")!)).toBe(true);
+    expect(planOrder(h, readOrderAsk("order something non veg")!, NIGHT, 330, [])[0]).toMatchObject({ place: "Biryani House" });
   });
 });

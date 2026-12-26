@@ -53,6 +53,8 @@ import { setPlanSummary } from "../../botsBots/planEase.js";
 import { clearShared, dropSharedCache } from "../../bots/shared.js";
 import { forgetAll as forgetContext } from "../../context/index.js";
 import { talkSessions } from "../../talk/session.js";
+import { forgetRecent } from "../../agent/recent.js";
+import { forgetDid } from "../../shell/events.js";
 import { applyPatch, clock } from "../../you/settings.js";
 import { ASSISTANT_NAME, nicknameOf } from "../../experience/assistantName.js";
 import { getPersonality } from "../../personality/store.js";
@@ -316,6 +318,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       const cleared = await clearShared(user.id);
       await forgetContext(user.id).catch(() => undefined);
       talkSessions().forget(user.id);
+      forgetRecent(user.id);
+      await forgetDid(user.id);
       return reply.send({ ok: true, cleared });
     } catch (err) { return fail(reply, err); }
   });
@@ -451,6 +455,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       const r = await deleteMyData(user.id, { media: deps.media }, app.log);
       // What every bot read of them (and their space's marks) is gone with the facts, not half a minute later.
       dropSharedCache(user.id);
+      // Nor what X0 keeps of their asks, and the copy of those on Activities: they are what they said, as the chats are.
+      if (r.ok) { await forgetContext(user.id).catch(() => undefined); talkSessions().forget(user.id); forgetRecent(user.id); await forgetDid(user.id).catch(() => undefined); }
       if (!r.ok) return reply.code(503).send({ code: "delete_unavailable", message: "Deleting isn't available right now. Try again shortly." });
       return reply.send({ ok: true, cleared: r.cleared });
     } catch (err) { return fail(reply, err); }

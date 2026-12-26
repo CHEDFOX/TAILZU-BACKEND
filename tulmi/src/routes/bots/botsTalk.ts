@@ -55,9 +55,10 @@ import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import type { Book } from "../../book/index.js";
-import type { OrderOption } from "../../sites/history/types.js";
-import { orderDid } from "../../sites/history/token.js";
-import { readOrderAsk } from "../../sites/history/ask.js";
+import { orderDid, orderToken, readOrderToken } from "../../sites/history/token.js";
+import { carriesOn, onto, readOrderAsk } from "../../sites/history/ask.js";
+import { anotherCard, cardWords, planOrderWords, type OrderPlan, type OrderPlanner } from "../../sites/history/orderTool.js";
+import { PAGE_SCHEME } from "../../botsBots/needs.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /**
@@ -100,18 +101,10 @@ export interface TalkRoutesParts {
 
 /**
  * What Talk needs to answer "order my usual": the orders X0 would place, best first, and the line it says over them. Null
- * when the words are no ask to order, or there is no history to order from; then the door answers, as before.
+ * when the words are no ask to order, or there is no history to order from; then the door answers, and the bot it picks holds this
+ * same planner as a tool (sites/history/orderTool.ts), for every way of asking the rules here do not know.
  */
-export interface TalkOrders {
-  /**
-   * `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. `research`: a thing
-   * they named is being looked into on the site (src/sites/research); the thread draws that run under the words. `phone`:
-   * the message came from a phone, the only client that can read a site's search for it.
-   */
-  plan(userId: string, words: string, tz: number, o?: { phone?: boolean }): Promise<{ options: OrderOption[]; line: string; wait?: { site: string; words: string }; research?: string } | null>;
-  /** The reply to a research run's own question ("which area?"), or null when these words do not answer it. */
-  answer?(userId: string, researchId: string, said: string): Promise<{ line: string; research: string } | null>;
-}
+export type TalkOrders = OrderPlanner;
 
 /** Who answers with an order: Talk itself, which is where the person asked. */
 const ORDER_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
@@ -133,6 +126,8 @@ const OWN_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG
 
 /** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
 const TOLD_CHARS = 500;
+/** The newest answer, whole or nearly: "tell me about the seventh one" is about the end of a list that 500 characters cut at six. */
+const LAST_TOLD_CHARS = 2_000;
 const BOT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
@@ -142,14 +137,25 @@ const BOT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * the conversation so far, so "and Saturday?" has its subject even when another bot spoke last.
  */
 export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
-  return everyExchange(before).slice(-RECENT_EXCHANGES);
+  return everyExchange(before, { newest: LAST_TOLD_CHARS }).slice(-RECENT_EXCHANGES);
+}
+
+/**
+ * What a turn drew, in words, for the bot asked next: the thread shows an order card and the bot is only sent text, so "the second one"
+ * and "how much is it" were about nothing it could see. Names a site wrote, as every card's are.
+ */
+function drew(t: ChatTurn | undefined): string {
+  if (t?.did?.order) { const said = cardWords(readOrderToken(t.did.order)); return said ? ` (cards under it: ${said})` : ""; }
+  // A run that waits for their area has nothing under it: its words are the question.
+  return t?.did?.research && !t.text.includes("?") ? " (a card under it fills in with what the site shows)" : "";
 }
 
 /** How many exchanges go to the door and the bot whole; the ones before them go as an outline (bots/thread.ts). */
 export const RECENT_EXCHANGES = 3;
 
-/** Every exchange of the turns given, oldest first: what they said, who answered, and the answer cut short. */
-export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
+/** Every exchange of the turns given, oldest first: what they said, who answered, and the answer cut short (`newest`: the last one's room, with what it drew). */
+export function everyExchange(before: readonly ChatTurn[], o: { newest?: number } = {}): Array<{ said: string; by?: string; answer?: string }> {
+  const lastMe = before.reduce((n, t, i) => (t.role === "me" && t.text.trim() ? i : n), -1);
   const out: Array<{ said: string; by?: string; answer?: string }> = [];
   before.forEach((me, i) => {
     if (me.role !== "me" || !me.text.trim()) return;
@@ -157,7 +163,9 @@ export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string
     let bot: ChatTurn | undefined;
     for (let k = i + 1; before[k]?.role === "bot"; k += 1) if (before[k]!.text.trim() || !bot) bot = before[k];
     const by = bot?.by?.slug && BOT_SLUG.test(bot.by.slug) && bot.by.slug.length <= 40 ? bot.by.slug : "";
-    const answer = bot?.text.replace(/\s+/g, " ").trim().slice(0, TOLD_CHARS) ?? "";
+    const whole = o.newest && i === lastMe ? o.newest : 0;
+    const under = whole ? drew(bot).slice(0, 700) : "";
+    const answer = `${(bot?.text ?? "").replace(/\s+/g, " ").trim().slice(0, (whole || TOLD_CHARS) - under.length)}${under}`.trim();
     out.push({ said: me.text.slice(0, TOLD_CHARS), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
   });
   return out;
@@ -203,6 +211,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
     req.log.error({ err: (err as Error)?.name }, "talk: request failed");
     return reply.code(500).send({ code: "failed", message: "Couldn't do that just now." });
   };
+
+  // The bot that answers in Talk opens the same order card these routes do (bots/talkTools.ts): it is handed the same planner.
+  deps.bots?.useOrders?.(() => parts.orders?.() ?? null);
 
   // An ask typed offline is answered with nobody looking (shell/sentAsks.ts): what was said and its answer go into this thread, as if asked here.
   const { chat } = parts;
@@ -442,9 +453,12 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
       // Read off the words alone (no model) and answered with no model either; nothing is spent, and the card only opens the
       // site with the cart filled — they still check it and pay there. With no history to go on, the door answers as before.
-      const recent = exchanges(before);
-      const earlier = earlierLines(all, recent.length);
       const orders = parts.orders?.() ?? null;
+      // What the newest answer's look at a site came to is on their screen, and not in the thread: read back, so it can be spoken of.
+      const lastRun = before.at(-1)?.role === "bot" ? before.at(-1)!.did?.research : undefined;
+      const found = lastRun && orders?.shown ? await orders.shown(s.user.id, lastRun).catch(() => null) : null;
+      const recent = exchanges(found?.options.length ? [...before.slice(0, -1), { ...before.at(-1)!, did: { ...before.at(-1)!.did, order: orderToken(found.options) } }] : before);
+      const earlier = earlierLines(all, recent.length);
       // A tapped choice is the answer to a bot's question and goes back to it, unless the label tapped is itself an order
       // ("Order ghee podi idli"): then it is read as an order like typed words, and only that (no short follow-up for a tap).
       const tappedOrder = !!asker && asker === TALK_SLUG && readOrderAsk(read.message || said) != null;
@@ -452,10 +466,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         const tz = tzOf(b);
         // Only a phone can read the site's own search for a thing they name: the same reading of the client the door gets.
         const phone = b.device !== "desktop";
-        let plan: Awaited<ReturnType<TalkOrders["plan"]>> = await orders.plan(s.user.id, read.message || said, tz, { phone }).catch(() => null);
+        const around = { tz, phone, now: parts.sessions.clock(), sites: deps.bots?.ports?.sites?.() ?? null };
+        const typed = await planOrderWords(orders, s.user.id, read.message || said, around).catch(() => null);
+        // `ask` is kept only when the words planned are not the person's own message: those are in the thread already.
+        let plan: (OrderPlan & { ask?: string }) | null = typed ? { ...typed, ask: undefined } : null;
         // A SHORT ANSWER TO AN ORDER ("you choose", "veg", "something light", or the area a research run asked for): read
-        // with the order it answers, so the thread carries on instead of starting over. Only right after Talk's own order turn.
-        if (!plan && !asker && read.by === "any" && said.split(/\s+/).length <= 6 && orderReply(said)) {
+        // with the order it answers, so the thread carries on instead of starting over. Only right after a turn that drew an order,
+        // whichever way it was opened. "Something else" on its own is another card without what was on it (anotherCard); said with more
+        // ("something else, not so heavy") it goes to the bot, which is told what was on the card.
+        if (!plan && !asker && read.by === "any" && ANOTHER.test(said)) {
+          const at = before.map((t) => t.role).lastIndexOf("bot"), lastBot = before[at];
+          const asked = before.slice(0, Math.max(at, 0)).reverse().find((t) => t.role === "me");
+          const base = lastBot?.did?.orderAsk ?? asked?.text.slice(0, 300) ?? "";
+          const shown = lastBot?.did?.order ? readOrderToken(lastBot.did.order) : at === before.length - 1 ? found?.options ?? [] : [];
+          if (shown.length && base) plan = await anotherCard(orders, s.user.id, said, base, shown, { ...around, ...(found ? { looked: found.want } : {}) }).catch(() => null);
+        }
+        if (!plan && !asker && read.by === "any" && said.split(/\s+/).length <= 6 && orderReply(said) && !ANOTHER.test(said)) {
           const lastBot = [...before].reverse().find((t) => t.role === "bot");
           const lastMe = [...before].reverse().find((t) => t.role === "me");
           const researched = lastBot?.did?.research;
@@ -463,12 +489,14 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
             const got = await orders.answer(s.user.id, researched, said).catch(() => null);
             if (got) plan = { options: [], line: got.line, research: got.research };
           }
-          if (!plan && lastBot && (lastBot.did?.order || lastBot.did?.orderWait || researched) && lastMe?.text) {
-            plan = await orders.plan(s.user.id, `${lastMe.text.slice(0, 300)}. ${said}`, tz, { phone }).catch(() => null);
+          // Only a reply the rules are sure is about that order: "cancel", "ok" and "near me" are the bot's to read (ask.ts carriesOn).
+          const base = lastBot?.did?.orderAsk ?? lastMe?.text.slice(0, 300) ?? "";
+          if (!plan && lastBot && (lastBot.did?.order || lastBot.did?.orderWait || researched) && base && carriesOn(base, said, !!researched)) {
+            plan = await planOrderWords(orders, s.user.id, onto(base, said), around).catch(() => null);
           }
         }
         if (plan) {
-          const did: TurnDid = orderDid(plan);
+          const did: TurnDid = orderDid({ options: plan.options, ...(plan.wait ? { wait: plan.wait } : {}), ...(plan.research ? { research: plan.research } : {}), ...(plan.ask ? { ask: plan.ask } : {}) });
           const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
             said, text: plan.line, by: ORDER_BY, did,
             ...(read.forName ? { forName: read.forName } : {}),
@@ -520,9 +548,9 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 
 /** What the shell's door answers, as much of it as Talk reads (routes/bots/botsShell.ts). */
 interface DoorReply {
-  result?: { text?: string } | undefined;
+  result?: { text?: string; artifacts?: unknown } | undefined;
   decision?: { connect?: unknown } | undefined;
-  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown; artifacts?: unknown; order?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
@@ -545,10 +573,17 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
     ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
     // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
     ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
+    // An order card the bot opened itself (bots/talkTools.ts order_options): the same fields a typed order leaves, checked where they
+    // are kept and again where they are drawn (botsBots/chat.ts didOf, sites/history/token.ts).
+    ...keptOrder(j.answer?.order),
   };
   // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
   // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
-  const opens = (Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url));
+  // A page it made comes first: its words are "here it is", and the thread had nothing to press.
+  const opens = [
+    ...pagesOf(j),
+    ...(Array.isArray(j.answer?.opens) ? j.answer.opens : []).filter((o) => !!o && typeof o.url === "string" && !upiOf(o.url)),
+  ];
   // WHAT IT NEEDS FIRST (botsBots/needs.ts): GitHub, birth details, a mail address, an app. Its button is one of the links;
   // the turn is marked, so once it is given the ask is picked up by itself (botsBots/talkResume.ts).
   const need = needIn(opens) ?? (j.decision?.connect === "github" ? { kind: "github" as const } : null);
@@ -564,6 +599,21 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
     ...(j.answer?.show ? { show: j.answer.show } : {}),
     ...(images.length ? { images } : {}),
   };
+}
+
+/** What an order the bot opened leaves on the turn: the known fields, as text. */
+function keptOrder(v: unknown): Pick<TurnDid, "order" | "orderWait" | "research" | "orderAsk"> {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return Object.fromEntries((["order", "orderWait", "research", "orderAsk"] as const).flatMap((k) => (typeof o[k] === "string" && o[k] ? [[k, o[k]]] : [])));
+}
+
+/** The pages an answer made (the front door's own, or a bot's artifact tools), each as a button that opens it (screens/bots/parts.ts). */
+function pagesOf(j: DoorReply): Array<{ label: string; url: string }> {
+  const ids = [j.result?.artifacts, j.answer?.artifacts].flatMap((l) => (Array.isArray(l) ? l : []))
+    .map((a) => (a && typeof a === "object" ? (a as { id?: unknown }).id : undefined))
+    .filter((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id));
+  // The newest ones: a page changed three times in an answer is one page.
+  return [...new Set(ids)].slice(-3).map((id, i, all) => ({ label: all.length > 1 ? `Open page ${i + 1}` : "Open the page", url: `${PAGE_SCHEME}${id}` }));
 }
 
 export { talkName, OWN_BY };
@@ -616,6 +666,8 @@ export function keptMade(v: unknown): string {
  * other message: glued onto the order it would have come back as a second order card.
  */
 const OTHER_ASK = /^(?:tell|send|write|remind|call|play|set|open|text|message|mail|email|book|plan|create|draft|translate|schedule|summari[sz]e|explain|thanks?|thank you|ty|ok(?:ay)?\s+thanks|hi|hello|hey|bye|good\s+(?:morning|night|evening))\b|\b(?:weather|news|score|meeting|calendar|inbox|reminder)\b/i;
+/** A reply that wants something not on the card: only a bot that is told what was on it can give that. */
+const ANOTHER = /\b(?:else|others?|another|different|instead|more\s+(?:options?|places?|choices?|ideas?))\b|\b(?:aur|dusr[aei]|doosr[aei])\b/i;
 const QUESTION_START = /^(?:what|who|why|how|when|where|is|are|can|could|should|will|do|does)\b/i;
 const ORDER_CUE = /\b(?:cheap|cheaper|price|cost|deliver|delivery|veg|non-?veg|spicy|light|option|options|else|other|order|eat|food|dish|meal|portion|rating|near|nearby|fast|quick)\w*\b/i;
 export function orderReply(said: string): boolean {

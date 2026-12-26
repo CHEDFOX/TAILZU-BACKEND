@@ -249,6 +249,10 @@ describe("the shell's routes", () => {
     expect(asked).toEqual([{ message: "Book the Pune train", device: "phone", mode: "text", bot: "travel" }]);
     expect(r.json().shell).toMatchObject({ bot: { slug: "travel", name: "Nomaz" }, text: "Here is the plan.", paise: 240, needs: 1, upi: upiOf(UPI)!.link });
     expect(await events.list("u1", 0)).toMatchObject([{ kind: "ask", bot: "travel", title: "Book the Pune train", paise: 240 }]);
+    // Handed over from a private window (agent/botDoor.ts): answered, and written down nowhere.
+    const p = await app.inject({ method: "POST", url: "/v1/shell/ask", headers: who("u1"), payload: { message: "a surprise trip for two", bot: "travel", device: "desktop", private: true } });
+    expect(p.json().shell).toMatchObject({ text: "Here is the plan." });
+    expect(await events.list("u1", 0)).toHaveLength(1);
   });
   it("ask: the person's clock goes on when the device said one, and none is made up for a device that did not", async () => {
     const { app, asked } = served({ bots: { target: async () => null } });

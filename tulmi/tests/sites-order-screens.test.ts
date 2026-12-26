@@ -98,6 +98,24 @@ describe("the best pick", () => {
   });
 });
 
+describe("a pick the site marks closed", () => {
+  it("says so where it would say best pick, on the card, in the list, and after it was kept", async () => {
+    const { orderToken, readOrderToken } = await import("../src/sites/history/token.js");
+    const shut = readOrderToken(orderToken([{ ...FOOD, closed: "closed" }]))[0]!;
+    expect(shut.closed).toBe("closed");
+    const t = texts(bestCard(shut, { ctx: ctxOf() }));
+    expect(t).toContain("CLOSED NOW");
+    expect(t).not.toContain("BEST PICK");
+    expect(t).toContain("Swiggy shows it as closed right now.");
+    expect(texts(othersCard([shut])).join(" ")).toContain("closed now");
+    expect(texts(bestCard({ ...BEST, closed: "sold out" }, { ctx: ctxOf() }))).toContain("SOLD OUT");
+    // A dish that is sold out is not a closed place, and is not called one.
+    expect(texts(bestCard({ ...FOOD, closed: "sold out" }, { ctx: ctxOf() }))).toContain("Swiggy shows it as sold out right now.");
+    expect(readOrderToken(orderToken([FOOD]))[0]!.closed).toBeUndefined();
+    expect(readOrderToken(JSON.stringify({ v: 1, options: [{ ...FOOD, closed: "anything" }] }))[0]!.closed).toBeUndefined();
+  });
+});
+
 describe("how to pay, on a card", () => {
   const buttons = (n: Node): string[] => texts(n).filter((x) => ["Cash on delivery", "Pay online", "Order this", "Buy this", "Try this"].includes(x));
 

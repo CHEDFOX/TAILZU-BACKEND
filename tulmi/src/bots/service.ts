@@ -43,7 +43,8 @@ import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug } from "./builtin.js";
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
-import { frontRoad, pickBot } from "./door.js";
+import { pickBot, roadOf } from "./door.js";
+import type { OrderPlanner } from "../sites/history/orderTool.js";
 import { asksAbilities } from "../abilities/list.js";
 import type { MomentDeps } from "./moment.js";
 import type { HealthBotRef } from "./healthService.js";
@@ -161,9 +162,18 @@ export interface AskInput {
   work?: NonNullable<RunRequest["work"]> & { capPaise: number };
   /** Their offset from UTC, in minutes, for work done when no request says it. */
   tz?: number;
-  /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on the reasoning tier. */
+  /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on a tier that thinks first. */
   deep?: boolean;
+  /** Answered in Talk's own thread, which keeps and draws what a bot opens (run.ts cards). Set by the front door for Talk alone. */
+  cards?: boolean;
 }
+
+/**
+ * What one ask that needs careful thought may cost on X0's own bots, in paise: the thinking, a look at the web and the answer really cost
+ * 140 to 220, and at a bot's ordinary 200 the call after the look was refused. The day still holds it, and a bot of the person's own
+ * keeps the budget they gave it.
+ */
+const DEEP_ASK_PAISE = 400;
 
 export interface KeyAnswer {
   answer: BotAnswer;
@@ -269,6 +279,9 @@ export class Bots {
   private routines: Routines | null = null;
   /** The routines, built after the bots (server.ts): a made bot's jobs run as them. */
   useRoutines(r: Routines | null): void { this.routines = r; }
+  private orders: () => OrderPlanner | null = () => null;
+  /** The planner behind Talk's order card (routes/bots/botsTalk.ts), asked for at each run: the server builds it after the bots. */
+  useOrders(get: () => OrderPlanner | null): void { this.orders = get; }
 
   /** Nothing runs for a person whose bots are stopped (their account waits to be deleted). */
   /** Set by `useHealth`. Absent only in a test that made `Bots` by hand; then there are no days to drop either. */
@@ -677,7 +690,7 @@ export class Bots {
   // ------------------------------------------------------------------ asking
 
   private runDeps() {
-    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(this.moment ? { moment: this.moment } : {}), now: this.now };
+    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(this.moment ? { moment: this.moment } : {}), now: this.now, orders: this.orders(), routines: this.routines };
   }
 
   private rest(i: AskInput) {
@@ -686,7 +699,7 @@ export class Bots {
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
-      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}),
+      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: true } : {}),
       ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
       ...(i.work ? { work: { runId: i.work.runId, background: i.work.background } } : {}),
     };
@@ -732,7 +745,8 @@ export class Bots {
     const answer = await runBot(this.runDeps(), {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
-      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left : Math.min(def.budgets.perRequestPaise, left), ...this.rest(input),
+      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left
+        : Math.min(input.deep && def.ownerId === null ? Math.max(def.budgets.perRequestPaise, DEEP_ASK_PAISE) : def.budgets.perRequestPaise, left), ...this.rest(input),
     });
     if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;
@@ -827,7 +841,7 @@ export class Bots {
   // ------------------------------------------------------------------ the front door
 
   /** "Ask any bot" (`bot` is "any"), or a bot the person chose: where the message goes. */
-  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean } = {}): Promise<Target> {
+  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean; /** The front door is off here: it has no roads to send anything down. */ noRoads?: boolean } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
       // IN XOBE, WHAT IS NOBODY'S IS TALK'S OWN BOT'S (`own`: the ask itself, never the preview of who would answer). Not once its day is
       // spent, which is when what is left can't hold one whole ask: a smaller rest is refused before the first call (run.ts, 402) and
@@ -853,8 +867,12 @@ export class Bots {
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
         ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
       }, userId, message, defs, ctx);
-      if (!picked.bot && own && !picked.reasons.includes("model:make") && frontRoad(picked.message, ctx) === null) {
-        return { kind: "bot", bot: own, by: picked.reasons.includes("model:none") ? "model" : "rules", message: picked.message, confidence: 0.6, reasons: [...picked.reasons, "talk:nobody"], paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
+      // A road that is not there is not taken: a page needs the service that makes pages, and every road needs the front door on. Talk's bot
+      // answers in words then, where the person used to be told that something is not switched on.
+      const road = roadOf(picked.message, ctx, picked.reasons);
+      const there = !o.noRoads && road !== null && (road !== "design" || !!this.ports.artifacts?.service);
+      if (!picked.bot && own && !picked.reasons.includes("model:make") && !there) {
+        return { kind: "bot", bot: own, by: picked.reasons.some((x) => x === "model:none" || x === "model:page") ? "model" : "rules", message: picked.message, confidence: 0.6, reasons: [...picked.reasons, "talk:nobody"], paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
       }
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };

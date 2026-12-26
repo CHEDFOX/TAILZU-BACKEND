@@ -9,10 +9,11 @@
  * scores as the middle with no weight at all. Fit comes first (the words they asked for, their budget, the narrowing words
  * they said), then the damped rating, then, among equals, their lean: the lower price for value, the higher for premium.
  */
+import { MEAT } from "../history/ask.js";
+import { withoutMusts } from "./brief.js";
 import type { Brief, Candidate } from "./types.js";
 
 const MIDDLE = 3.8, WEIGHT = 50;
-const MEAT = /\b(?:chicken|mutton|lamb|goat|egg|eggs|fish|prawns?|shrimp|crab|beef|pork|keema|gosht|murg|seafood)\b/i;
 const MEAT_FREE = new Set(["veg", "vegan", "jain", "eggless"]);
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -23,7 +24,7 @@ const keyOf = (c: Candidate): string => `${norm(c.name)}|${norm(c.by ?? "")}`;
 export const damped = (rating: number, ratings: number): number => (rating * ratings + MIDDLE * WEIGHT) / (ratings + WEIGHT);
 
 function fit(brief: Brief, c: Candidate): number {
-  const want = wordsOf(brief.want);
+  const want = wordsOf(withoutMusts(brief.want));
   if (!want.length) return 0;
   const name = new Set(wordsOf(c.name)), by = new Set(wordsOf(c.by ?? ""));
   return (want.filter((w) => name.has(w) || by.has(w)).length / want.length) * 10;
@@ -51,7 +52,10 @@ function musts(brief: Brief, c: Candidate): number {
 /** The best n, one for each distinct name and seller, in the page's order among equals. */
 export function shortlist(brief: Brief, candidates: readonly Candidate[], n = 3): Candidate[] {
   const seen = new Set<string>();
-  const uniq = candidates.filter((c) => { const k = keyOf(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  const every = candidates.filter((c) => { const k = keyOf(c); if (seen.has(k)) return false; seen.add(k); return true; });
+  // What the site marks closed or gone is offered only when it is all there is, and its card then says so (service.ts optionOf).
+  const taking = every.filter((c) => !c.closed);
+  const uniq = taking.length ? taking : every;
   const prices = uniq.map((c) => c.price).filter((p): p is number => !!p);
   const lo = Math.min(...prices), hi = Math.max(...prices);
   const lean = (c: Candidate): number => {

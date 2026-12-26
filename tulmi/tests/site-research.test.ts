@@ -117,11 +117,10 @@ describe("the brief", () => {
     expect(c.budget).toEqual({ min: 500, max: 700, by: "orders" });
   });
 
-  it("keeps the musts out of the want and the area on the brief", () => {
+  it("keeps the musts in what is searched for and said, and the area on the brief", () => {
     const b = briefFor({ site: "swiggy.com", ask: ask("order a veg biryani"), words: "order a veg biryani", orders: [], near: "Koramangala Bengaluru" });
     expect(b.musts).toEqual(["veg"]);
-    expect(b.want).not.toMatch(/veg/);
-    expect(b.want).toMatch(/biryani/);
+    expect(b.want).toMatch(/^veg .*biryani/);
     expect(b.kind).toBe("food");
     expect(b.near).toBe("Koramangala Bengaluru");
   });
@@ -146,6 +145,22 @@ describe("the shortlist", () => {
     const list = [c("Chicken Biryani", { rating: 4.5, ratings: 900 }), c("Veg Biryani", { rating: 4.0, ratings: 900 })];
     expect(shortlist(brief({ kind: "food", want: "biryani", musts: ["veg"] }), list, 1)[0]!.name).toBe("Veg Biryani");
     expect(shortlist(brief({ want: "x" }), [c("One"), c("Two"), c("Three")], 3).map((x) => x.name)).toEqual(["One", "Two", "Three"]);
+  });
+
+  it("leaves out what the page marks closed while there is anything else, and keeps it when that is all there is", () => {
+    const shut = c("Veg Biryani", { rating: 4.8, ratings: 9000, closed: "closed" }), open = c("Biryani", { rating: 3.9, ratings: 40 });
+    expect(shortlist(brief({ kind: "food", want: "veg biryani" }), [shut, open], 3).map((x) => x.name)).toEqual(["Biryani"]);
+    expect(shortlist(brief({ kind: "food", want: "veg biryani" }), [shut], 3).map((x) => x.name)).toEqual(["Veg Biryani"]);
+  });
+
+  it("an ask that only narrows has nothing to look for, and the narrowing words are searched with the thing", () => {
+    const of = (words: string) => briefFor({ site: "swiggy.com", ask: readOrderAsk(words)!, words, orders: [] });
+    expect(of("order something veg").want).toBe("");
+    expect(of("order anything")?.want).toBe("");
+    expect(of("order biryani, veg please")).toMatchObject({ want: expect.stringMatching(/^veg biryani/), musts: ["veg"] });
+    // What it costs them is read off the thing itself: "veg" in the words does not hide their biryani orders.
+    const had = [1, 2, 3].map((n) => order(n, "swiggy.com", "Hyderabadi Biryani", 200 + n * 10));
+    expect(briefFor({ site: "swiggy.com", ask: readOrderAsk("order veg biryani")!, words: "order veg biryani", orders: had }).budget).toMatchObject({ min: 215, max: 225, by: "orders" });
   });
 
   it("leans to the lower price for value and the higher for premium, one per name and seller", () => {
@@ -214,6 +229,29 @@ describe("what the model copies off a search page, held to the page", () => {
     expect(figureOf("12.3k ratings")).toBe(12300);
     expect(figureOf(4.4)).toBe(4.4);
     expect(figureOf("none")).toBeUndefined();
+  });
+
+  it("reads closed and sold out off the page, for the result it stands beside and no other", async () => {
+    const food = splitSearch([
+      "[x0-links]", "Night Owl\thttps://www.swiggy.com/restaurants/night-owl-1", "[/x0-links]",
+      "Night Owl Kitchen", "Egg Fried Rice", "₹190 Opens at 11 AM", "Midnight Diner", "Veg Fried Rice", "₹170 25 min",
+    ].join("\n"));
+    const found = candidatesFrom(reply([{ name: "Egg Fried Rice", by: "Night Owl Kitchen", price: 190 }, { name: "Veg Fried Rice", by: "Midnight Diner", price: 170 }]), food, "swiggy.com");
+    expect(found.map((c) => c.closed)).toEqual(["closed", undefined]);
+    // The mark before its own name (a site that writes it over the picture), the next result's untouched.
+    const over = splitSearch("Midnight Diner\nVeg Fried Rice\n₹170 25 min\nNight Owl Kitchen Closed\nEgg Fried Rice ₹190");
+    expect(candidatesFrom(reply([{ name: "Veg Fried Rice", by: "Midnight Diner" }, { name: "Egg Fried Rice", by: "Night Owl Kitchen" }]), over, "swiggy.com").map((c) => c.closed)).toEqual([undefined, "closed"]);
+    // The page says a place is closed once, over all its dishes: the second one is no more to be had than the first.
+    const two = splitSearch("Night Owl Kitchen 4.6 Closed\nEgg Fried Rice ₹190\nVeg Fried Rice ₹170\nMidnight Diner 25 min\nVeg Biryani ₹150 Sold out");
+    expect(candidatesFrom(reply([
+      { name: "Egg Fried Rice", by: "Night Owl Kitchen" }, { name: "Veg Fried Rice", by: "Night Owl Kitchen" }, { name: "Veg Biryani", by: "Midnight Diner" },
+    ]), two, "swiggy.com").map((c) => c.closed)).toEqual(["closed", "closed", "sold out"]);
+    // A name is not a mark.
+    const cafe = splitSearch("Closed Loop Coffee\nCold Brew ₹190");
+    expect(candidatesFrom(reply([{ name: "Cold Brew", by: "Closed Loop Coffee" }]), cafe, "swiggy.com")[0]!.closed).toBeUndefined();
+    // In a shop "closed" is a toe; "unavailable" is what counts.
+    const shop = splitSearch("Closed Toe Sandals ₹900\nRunning Shoes ₹1,200 Currently unavailable");
+    expect(candidatesFrom(reply([{ name: "Closed Toe Sandals" }, { name: "Running Shoes" }]), shop, "amazon.in", "shopping").map((c) => c.closed)).toEqual([undefined, "not available"]);
   });
 
   it("asks a tiny model with the links as words only, and never throws", async () => {

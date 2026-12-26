@@ -13,13 +13,14 @@
  *   how often, how lately
  *
  * When they name something they have never ordered there, the honest answer is the site's own search for it, said as that.
+ * "Veg" on its own names nothing: it keeps to what they order that is veg, and with none of that, to veg picks for the hour.
  * When they have no history at all there is no plan: Talk answers in words, as it did before.
  */
 import { catalogFor } from "../catalog.js";
 import { searchUrlOf } from "../known.js";
 import { kindOf } from "./kinds.js";
 import { rebuysOf } from "./taste/features.js";
-import type { OrderAsk } from "./ask.js";
+import { dietOf, MEAT, searchFor, thingWords, type OrderAsk } from "./ask.js";
 import { comboKey, dayOf, itemWords, DAY_NAMES, hourOf, SLOT_WORDS, slotOf } from "./portrait.js";
 import type { OrderItem, OrderOption, SiteOrder, Slot } from "./types.js";
 import type { Discovery } from "./taste/discover.js";
@@ -97,6 +98,13 @@ function combosOf(h: SiteHistory): Combo[] {
   return [...by.values()];
 }
 
+/** Whether a combo keeps to what they said of veg or not, by its dishes' names. */
+function suits(c: Combo, diet: "veg" | "nonveg" | undefined): boolean {
+  if (!diet || kindOf(c.site).kind !== "food") return true;
+  const meat = c.items.some((i) => MEAT.test(i.name));
+  return diet === "veg" ? !meat : meat;
+}
+
 /** How many of the words they said this combo answers: its place and its dishes. */
 function matches(c: Combo, want: readonly string[]): number {
   if (!want.length) return 0;
@@ -120,7 +128,7 @@ function score(c: Combo, ask: OrderAsk, slot: Slot, day: number, nowLocal: strin
   const isLast = !!newestKey && newest.key === newestKey;
   const fresh = newest.local ? agoWords(newest.local, nowLocal) : "";
   const recent = !!newest.local && /^(today|yesterday|\d+ days ago)$/.test(fresh);
-  const hit = matches(c, ask.want);
+  const hit = matches(c, thingWords(ask));
 
   let s = Math.log2(1 + n) * 3 + (inSlot / n) * 4 + (onDay >= 2 ? 1.5 : 0) + (recent ? 1 : 0) + hit * 10;
   if (ask.usual) s += n * 2;
@@ -166,8 +174,9 @@ export function sitesFor(histories: readonly SiteHistory[], ask: OrderAsk): Site
 
 /** Whether the words name something they have never ordered: then the web is worth a live look (service.ts discoverFor). */
 export function wantsNew(histories: readonly SiteHistory[], ask: OrderAsk): boolean {
-  if (!ask.want.length) return false;
-  return !sitesFor(histories, ask).flatMap(combosOf).some((c) => matches(c, ask.want) > 0);
+  const want = thingWords(ask);
+  if (!want.length) return false;
+  return !sitesFor(histories, ask).flatMap(combosOf).some((c) => suits(c, dietOf(ask)) && matches(c, want) > 0);
 }
 
 /** A place found on the web for them, as an order: the item, at that place, starting at the site's search for the place. */
@@ -181,9 +190,10 @@ function discoveryOption(site: string, d: Discovery): OrderOption {
 
 /** The new place that suits this ask best: one for the item they named, else the nearest hunch first. */
 function bestDiscovery(picks: readonly Discovery[], ask: OrderAsk, tried: ReadonlySet<string>): Discovery | undefined {
-  const fresh = picks.filter((d) => !tried.has(norm(d.place)));
-  if (ask.want.length) {
-    const hit = fresh.find((d) => ask.want.some((w) => ` ${norm(`${d.item} ${d.place} ${d.category} ${d.asked ?? ""}`)} `.includes(` ${w}`)));
+  const veg = dietOf(ask) === "veg", want = thingWords(ask);
+  const fresh = picks.filter((d) => !tried.has(norm(d.place)) && !(veg && MEAT.test(d.item)));
+  if (want.length) {
+    const hit = fresh.find((d) => want.some((w) => ` ${norm(`${d.item} ${d.place} ${d.category} ${d.asked ?? ""}`)} `.includes(` ${w}`)));
     if (hit) return hit;
     return undefined;
   }
@@ -211,9 +221,11 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
   const newest = usable.flatMap((h) => h.orders.filter((o) => !o.cancelled))
     .sort((a, b) => (b.local ?? "").localeCompare(a.local ?? "") || b.seenAt - a.seenAt)[0];
 
-  const all = usable.flatMap(combosOf).map((c) => score(c, ask, slot, day, nowLocal, newest?.key));
-  const named = ask.want.length ? all.filter((x) => matches(x.c, ask.want) > 0) : all;
-  const tried = new Set(all.map((x) => norm(x.c.place)));
+  const want = thingWords(ask), diet = dietOf(ask);
+  const every = usable.flatMap(combosOf).map((c) => score(c, ask, slot, day, nowLocal, newest?.key));
+  const all = every.filter((x) => suits(x.c, diet));
+  const named = want.length ? all.filter((x) => matches(x.c, want) > 0) : all;
+  const tried = new Set(every.map((x) => norm(x.c.place)));
   const home = usable.find((h) => searchUrlOf(h.site))?.site ?? usable[0]!.site;
   const picks = [...live, ...usable.flatMap((h) => h.picks ?? [])];
   const found = bestDiscovery(picks, ask, tried);
@@ -231,7 +243,7 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
   // What runs out and is due again (taste/features.ts rebuysOf), on sites where things run out. Named by what they asked
   // for, or all of them when they asked for nothing in particular.
   const due = usable.filter((h) => kindOf(h.site).rebuy).flatMap((h) => rebuysOf(h.orders, nowLocal).filter((r) => r.due).map((r) => ({ h, r })))
-    .filter(({ r }) => !ask.want.length || ask.want.some((w) => ` ${norm(`${r.name} ${r.place}`)} `.includes(` ${w}`)))
+    .filter(({ r }) => !want.length || want.some((w) => ` ${norm(`${r.name} ${r.place}`)} `.includes(` ${w}`)))
     .map(({ h, r }): OrderOption => ({
       site: h.site, place: r.place, items: [{ name: r.name, qty: 1 }], why: "About time for more",
       url: startFor(h.site, r.place, [{ name: r.name, qty: 1 }], r.link), ...(r.total ? { total: r.total } : {}),
@@ -244,16 +256,21 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
 
   // Running out comes before everything: the thing they will need anyway.
   due.forEach(add);
-  if (ask.want.length && !named.length) {
+  if (want.length && !named.length) {
     // Something they have never had here: what the web found for it, else the site's own search, then what they usually have.
     add(discovery);
     if (!discovery) {
       const site = ask.site && searchUrlOf(ask.site) ? ask.site : usable.find((h) => searchUrlOf(h.site))?.site;
-      const words = ask.want.join(" ");
+      const words = searchFor(ask);
       if (site) add({ site, place: words, items: [], search: true, url: startUrl(site, words), why: `You haven't ordered ${words} on ${catalogFor(site)?.name ?? site} before. I'll open its search.` });
     }
     known.forEach(add);
-  } else if (ask.usual || ask.last || ask.want.length || chooser !== "explorer") {
+  } else if (!all.length) {
+    // "Veg", and nothing they order there is (or the other way round): picks for the hour that are, said as a guess.
+    add(discovery);
+    const site = (ask.site && searchUrlOf(ask.site) ? ask.site : undefined) ?? usable.find((h) => searchUrlOf(h.site))?.site;
+    if (site) hourPicks(site, slot, diet, false).forEach(add);
+  } else if (ask.usual || ask.last || want.length || chooser !== "explorer") {
     // What they asked for, or what they trust: first. One new thing beside it, never more than one.
     add(known[0]);
     add(discovery);
@@ -294,7 +311,7 @@ export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderO
     ?? (ask.kind ? undefined : usable[0]);
   if (!site) return [];
   const name = catalogFor(site)?.name ?? site;
-  const words = ask.want.join(" ");
+  const words = searchFor(ask);
   if (words) return [{ site, place: words, items: [], search: true, url: startUrl(site, words), why: `Here's ${words} on ${name}. Pick one there; the cart and paying are yours.` }];
   return [{ site, place: name, items: [], search: true, url: `https://www.${site}/`, why: `${name} is ready. What would you like? Name a dish and I'll open it there, or tap to look around.` }];
 }
@@ -302,8 +319,8 @@ export function planFromLogins(logins: readonly string[], ask: OrderAsk): OrderO
 /**
  * PICKS BEFORE ANYTHING IS KNOWN OF THEM: an order asked for with no orders read (none yet, or the read found none). Never a
  * question back: three things that suit the hour, each opening the site's search for it, the first as the card. What they
- * said narrows it: "veg" (or vegetarian, vegan, jain) keeps to vegetarian dishes; a dish they named is the search itself
- * (planFromLogins). Said plainly as a first guess, because it is one.
+ * said narrows it: "veg" (or vegetarian, vegan, jain) keeps to vegetarian dishes, "non veg" to the others; a dish they named
+ * is the search itself, with what narrows it (planFromLogins). Said plainly as a first guess, because it is one.
  */
 const STARTERS: Record<Slot, { veg: string[]; any: string[] }> = {
   breakfast: { veg: ["Masala dosa", "Idli vada", "Poha"], any: ["Masala dosa", "Egg bhurji pav", "Idli vada"] },
@@ -312,22 +329,33 @@ const STARTERS: Record<Slot, { veg: string[]; any: string[] }> = {
   dinner: { veg: ["Paneer butter masala", "Veg biryani", "Dal makhani"], any: ["Chicken biryani", "Paneer butter masala", "Butter chicken"] },
   late: { veg: ["Veg fried rice", "Margherita pizza", "Veg sandwich"], any: ["Chicken fried rice", "Pizza", "Burger"] },
 };
-const DIET = new Set(["veg", "vegetarian", "vegan", "jain", "nonveg", "non", "healthy", "light", "spicy", "choose", "anything", "whatever", "decide", "pick", "suggest"]);
+
+/** A dish for that hour, and one that keeps to veg or not when they said: what a live look at a site starts from (orderTool.ts). */
+export function dishesFor(slot: Slot, diet?: "veg" | "nonveg"): string[] {
+  if (diet === "veg") return STARTERS[slot].veg;
+  const meat = STARTERS[slot].any.filter((d) => MEAT.test(d));
+  return diet === "nonveg" && meat.length ? meat : STARTERS[slot].any;
+}
+
+/** Those dishes, each opening the site's search for it. `unknown`: none of their orders there are known yet. */
+function hourPicks(site: string, slot: Slot, diet: "veg" | "nonveg" | undefined, unknown: boolean): OrderOption[] {
+  const name = catalogFor(site)?.name ?? site;
+  const meal = slot === "late" ? "a late bite" : slot === "evening" ? "a snack" : slot;
+  const kept = diet === "veg" ? ", all veg" : "";
+  const first = unknown
+    ? `I don't know your orders on ${name} yet, so here's a first guess for ${meal}${kept}. Tap one; it gets better as I learn what you order.`
+    : `I haven't seen you order ${diet === "nonveg" ? "non veg" : "veg"} on ${name}, so here's a first guess for ${meal}${kept}. Tap one to open its search.`;
+  return dishesFor(slot, diet).map((dish, i): OrderOption => ({
+    site, place: dish, items: [], search: true, url: startUrl(site, dish), why: i === 0 ? first : `${dish} on ${name}`,
+  }));
+}
 
 export function starterPicks(logins: readonly string[], ask: OrderAsk, now: number, tz: number): OrderOption[] {
-  const named = ask.want.filter((w) => !DIET.has(w));
-  if (named.length || (ask.kind && ask.kind !== "food")) return planFromLogins(logins, { ...ask, want: named.length ? named : ask.want });
+  if (thingWords(ask).length || (ask.kind && ask.kind !== "food")) return planFromLogins(logins, ask);
   const hosts = logins.map((l) => l.toLowerCase().replace(/^www\./, ""));
   const site = (ask.site && hosts.includes(ask.site) ? ask.site : undefined) ?? hosts.find((h) => searchUrlOf(h) && kindOf(h).kind === "food");
   if (!site) return planFromLogins(logins, ask);
-  const name = catalogFor(site)?.name ?? site;
-  const slot = ask.slot ?? slotOf(hourOf(localNow(now, tz)) ?? 20);
-  const veg = ask.want.some((w) => w === "veg" || w === "vegetarian" || w === "vegan" || w === "jain");
-  const meal = slot === "late" ? "a late bite" : slot === "evening" ? "a snack" : slot;
-  return STARTERS[slot][veg ? "veg" : "any"].map((dish, i): OrderOption => ({
-    site, place: dish, items: [], search: true, url: startUrl(site, dish),
-    why: i === 0 ? `I don't know your orders on ${name} yet, so here's a first guess for ${meal}${veg ? ", all veg" : ""}. Tap one; it gets better as I learn what you order.` : `${dish} on ${name}`,
-  }));
+  return hourPicks(site, ask.slot ?? slotOf(hourOf(localNow(now, tz)) ?? 20), dietOf(ask), true);
 }
 
 /** The line Talk says over the card: the first option, said the way a person would. */

@@ -449,7 +449,8 @@ describe("the Talk door", () => {
       expect(f.answered).toHaveLength(1);
       expect(f.planned.map((p) => p.words)).toEqual(["order the best biryani", "veg", "order the best biryani. veg"]);
       const turns = (await t.read()).json().turns as Array<{ did?: Record<string, unknown> }>;
-      expect(turns[3]!.did).toEqual({ research: RUN });
+      // The words it was planned from are on the turn, so the reply after this one carries on from them.
+      expect(turns[3]!.did).toEqual({ research: RUN, orderAsk: "order the best biryani. veg" });
     });
   });
 

@@ -19,8 +19,11 @@
  *
  * IN TALK (`understand`, Xobe: the one door) the model reads every message, whatever the rules say; the rules answer only when it
  * cannot be asked, and then only when they are sure. It reasons before it assigns (`think`, on the cheap tier) and says when the
- * answer itself needs careful thought (`deep`): Xobe then answers on the strong tier (front/decide.ts). The desktop's one key asks
- * the same router (POST /v1/shell/route).
+ * answer itself needs careful thought (`deep`): the bot then writes it on a tier that thinks first (run.ts), and the front door's own
+ * reply does too (front/decide.ts). The desktop's one key asks the same router (POST /v1/shell/route).
+ *
+ * TWO THINGS IT CAN NAME ARE NOT BOTS: "make" (a new bot of theirs) and "page" (a web page, a screen or a mockup to look at). Each is
+ * offered in the message itself, and each comes back as a reason ("model:make", "model:page"), never as a bot.
  *
  * Nothing about the message is kept: `reasons` are short ids.
  */
@@ -43,7 +46,7 @@ export const BotPickReply = z.object({
   think: z.string().max(800).optional(),
   bot: z.string().max(60).nullable(),
   confidence: z.number().min(0).max(1),
-  /** Answering it well needs careful thought (maths, a plan, a hard why, a choice with trade-offs): Xobe answers it on the strong tier. */
+  /** Answering it well needs careful thought (maths, a plan, a why, a choice with trade-offs): it is written on a tier that thinks first (run.ts). */
   deep: z.boolean().optional(),
 }).strict();
 export type BotPickReply = z.infer<typeof BotPickReply>;
@@ -373,7 +376,10 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
   return [
     `Bots:\n<<<\n${list}\n>>>`,
     ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
-    ...(o.make ? ["Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\")."] : []),
+    ...(o.make ? [
+      "Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\").",
+      "Also: page — a web page, an app screen or a mockup made for them to look at, only when they ask for one to be made, or to change the one just made. Never for finding, choosing or being shown a thing that exists.",
+    ] : []),
     ...(said ? [`What they said just before, and who answered:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
@@ -392,7 +398,8 @@ const CODE_ASKED = new Set(["answer:code_no_project", "answer:write_code"]);
  * the date, the conversation and what it kept of them, and can look things up; the front door's plain reply has none of that, and it
  * answered "what's the date" and "who won last night" from a model's memory. Free: the front door's own rules, read again.
  */
-export function frontRoad(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): "hello" | "code" | "design" | "research" | null {
+export type FrontRoad = "hello" | "code" | "design" | "research" | null;
+export function frontRoad(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): FrontRoad {
   if (ctx.projectId) return "code";
   const r = readByRules(message, ctx);
   const has = (ids: ReadonlySet<string>) => r.signals.some((s) => ids.has(s));
@@ -401,11 +408,31 @@ export function frontRoad(message: string, ctx: Pick<FrontCtx, "projectId" | "at
   // Files sent along are read for Talk's bot too: what is asked of them is not code or a page because of a word in it.
   if (ctx.attachments.length) return null;
   if (has(CODE_ASKED)) return "code";
-  // "Make it blue" right after a page the front door made goes on from that page, which only that road can change.
-  const last = ctx.recent.at(-1);
-  const pageBefore = !!last && (!last.by || last.by === "tailzu") && readByRules(last.said, { ...ctx, recent: [] }).signals.some((x) => DESIGN_ASKED.has(x));
-  if (has(DESIGN_ASKED) || (pageBefore && (CHANGE_IT.test(message) || r.intent === "design"))) return "design";
+  if (has(DESIGN_ASKED) || changesPage(message, ctx)) return "design";
   return RESEARCH_ASKED.test(message) ? "research" : null;
+}
+
+/** "Make it blue" right after a page the front door made goes on from that page, which only that road can change. */
+function changesPage(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): boolean {
+  const last = ctx.recent.at(-1);
+  if (!last || (last.by && last.by !== "tailzu")) return false;
+  return readByRules(last.said, { ...ctx, recent: [] }).signals.some((x) => DESIGN_ASKED.has(x)) && (CHANGE_IT.test(message) || readByRules(message, ctx).intent === "design");
+}
+
+/**
+ * THE SAME, ONCE THE PICKER HAS READ THE MESSAGE. The rules see a word ("screen", "card", "menu", "error"); the picker saw what was
+ * asked. "Which SIM card is best", "show me the menu of that place" and "my phone screen is cracked" were sent by a word to a road
+ * with no tools, though the picker had read them and named nobody. So a page is made when the picker says one was asked for (or the
+ * message changes the page just made), code is that road's only with a project in hand (Xode was on the picker's list and was not named),
+ * and the rules decide alone only when the picker could not be asked.
+ */
+export function roadOf(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, reasons: readonly string[]): FrontRoad {
+  // Files sent along are Talk's bot's to read, whatever is made of them. With a project in hand, a page is that project's own.
+  if (reasons.includes("model:page")) return ctx.projectId ? "code" : ctx.attachments.length ? null : "design";
+  const road = frontRoad(message, ctx);
+  if (!reasons.includes("model:none")) return road;
+  if (road === "code" && !ctx.projectId) return null;
+  return road === "design" && !changesPage(message, ctx) ? null : road;
 }
 
 /**
@@ -487,6 +514,7 @@ async function pickBotRequest(
       const why = r.value.deep === true ? ["model:deep"] : [];
       // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
       if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
+      if (d.understand.make && r.value.bot === "page" && r.value.confidence >= 0.5) return { ...none(["model:page", ...why]), paise: r.paise, ...deep };
       const chosen = namedBot(r.value.bot, all);
       // A follow-up to the bot that answered last needs less certainty (0.3): staying in the conversation is the safe guess,
       // and dropping it to nobody lost what "and for tomorrow?" was about. Any other bot still needs 0.5.

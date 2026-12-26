@@ -10,7 +10,7 @@
  * a candidate with no price has no price, and one nobody rated has no rating.
  */
 import type { SiteKind } from "../history/kinds.js";
-import type { OrderOption } from "../history/types.js";
+import type { OrderOption, Shut } from "../history/types.js";
 
 export interface Candidate {
   name: string;
@@ -23,6 +23,8 @@ export interface Candidate {
   url?: string;
   image?: string;
   note?: string;
+  /** The page marks it closed, opening later, sold out or not to be had here: shown only when nothing open was found, and said on its card. */
+  closed?: Shut;
 }
 
 export interface Brief {

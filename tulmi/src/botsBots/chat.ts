@@ -31,7 +31,7 @@ import type { Shown } from "../show/types.js";
 import { table, type Table } from "./rows.js";
 import { botSaid } from "../bots/notifyReply.js";
 import { sessions as sessionStore, type Sessions } from "./sessions.js";
-import { ORDER_TOKEN_MAX } from "../sites/history/token.js";
+import { ORDER_ASK_MAX, ORDER_TOKEN_MAX } from "../sites/history/token.js";
 
 export interface ChatTurnRow {
   [k: string]: unknown;
@@ -84,6 +84,11 @@ export interface TurnDid {
    * reading, then the best pick, under the words (screens/bots/talkDoor.ts).
    */
   research?: string;
+  /**
+   * The words the order on this turn was planned from, when they are not the person's own message: a bot opened the card itself
+   * (sites/history/orderTool.ts), or a short reply was read onto the order before it. What the next short reply carries on from.
+   */
+  orderAsk?: string;
   /** A job X0 took on (src/errands): its id. The thread draws how far it has got (screens/bots/errandCard.ts). */
   errand?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
@@ -231,12 +236,13 @@ function didOf(v: unknown): TurnDid | null {
   const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), research = word(o.research, ID_RE, 64), errand = word(o.errand, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
   const order = typeof o.order === "string" ? o.order.slice(0, ORDER_TOKEN_MAX) : "";
   const orderWait = typeof o.orderWait === "string" && /^[a-z0-9.-]{3,80}\|[^\n]{0,300}$/.test(o.orderWait) ? o.orderWait : "";
+  const orderAsk = (order || orderWait || research) && typeof o.orderAsk === "string" ? o.orderAsk.replace(/\s+/g, " ").trim().slice(0, ORDER_ASK_MAX) : "";
   const made = typeof o.made === "string" && o.made.length <= 6000 && o.made.startsWith("{") ? o.made : "";
   const upi = typeof o.upi === "string" && /^upi:\/\//i.test(o.upi) ? o.upi.slice(0, 1000) : "";
   const needs = Number.isFinite(o.needs) ? Math.max(0, Math.min(99, Math.round(o.needs as number))) : 0;
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
-  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(made ? { made } : {}) };
+  const did: TurnDid = { ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(orderAsk ? { orderAsk } : {}), ...(made ? { made } : {}) };
   return Object.keys(did).length ? did : null;
 }
 

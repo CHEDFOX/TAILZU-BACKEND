@@ -105,6 +105,10 @@ export interface SitePortrait {
 
 export interface DidView { kind: "cart" | "found" | "arrived" | "placed"; title: string; line?: string; at: number; image?: string }
 
+/** Why a thing can't be had this minute, as its page says it: the place is closed, the thing is sold out, or it can't be ordered here now. */
+export const SHUTS = ["closed", "sold out", "not available"] as const;
+export type Shut = (typeof SHUTS)[number];
+
 /** The taste as a screen and a bot see it: the conclusions, never the evidence numbers behind them. */
 export interface TasteView {
   insights: string[];
@@ -149,4 +153,6 @@ export interface OrderOption {
   caveat?: string;
   /** What was looked at to choose: "Compared 12 on Amazon · read 5 reviews". */
   looked?: string;
+  /** How the site's own page showed it when it was read, and so was everything else: said on the card, in the page's own sense. */
+  closed?: Shut;
 }

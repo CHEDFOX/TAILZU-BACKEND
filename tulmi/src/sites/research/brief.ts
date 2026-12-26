@@ -10,7 +10,7 @@
  * ("what you usually spend"). A bare number is no budget at all: "iphone 15" and "pack of 6" name things, not money.
  */
 import { kindOf, type SiteKind } from "../history/kinds.js";
-import type { OrderAsk } from "../history/ask.js";
+import { searchFor, type OrderAsk } from "../history/ask.js";
 import type { SiteOrder } from "../history/types.js";
 import type { Taste } from "../history/taste/profile.js";
 import type { Brief } from "./types.js";
@@ -112,7 +112,8 @@ export function mustsFrom(words: string): string[] {
   return [...new Set(found.sort((a, b) => a[0] - b[0]).map((f) => f[1]))].slice(0, 5);
 }
 
-function withoutMusts(words: string): string {
+/** The thing alone: what is matched against a result's name, where "veg" has its own weight (rank.ts). */
+export function withoutMusts(words: string): string {
   let rest = words;
   for (const [, re] of MUSTS) { re.lastIndex = 0; rest = rest.replace(re, " "); }
   return rest;
@@ -152,9 +153,12 @@ export function briefFor(o: { site: string; ask: OrderAsk; words: string; orders
   const said = budgetFrom(o.words);
   const spoken = said.max !== undefined || said.min !== undefined;
   // The amount a said budget names may still be in the words as a token of its own ("500" left by "500 rs").
-  const named = o.ask.want.filter((w) => !(spoken && (/^\d[\d.,]*k?$/.test(w) || BUDGET_WORDS.has(w))));
-  const want = withoutMusts(withoutBudget(named.join(" "))).replace(/\s+/g, " ").trim();
-  const byOrders = said.max === undefined && said.min === undefined ? budgetFromOrders(o.orders, want, kind) : undefined;
+  // "Anything veg" and "something light" name nothing to look for: there is no brief, and they get picks instead.
+  const named = searchFor(o.ask).split(" ").filter((w) => !(spoken && (/^\d[\d.,]*k?$/.test(w) || BUDGET_WORDS.has(w))));
+  const thing = withoutMusts(withoutBudget(named.join(" "))).replace(/\s+/g, " ").trim();
+  // What is searched for and said to them keeps the words that narrow it: asked for a veg biryani, "the best biryani" reads as unheard.
+  const want = thing && [...musts, thing].join(" ");
+  const byOrders = said.max === undefined && said.min === undefined ? budgetFromOrders(o.orders, thing, kind) : undefined;
   const budget = said.max !== undefined || said.min !== undefined
     ? { ...(said.max !== undefined ? { max: said.max } : {}), ...(said.min !== undefined ? { min: said.min } : {}), by: "said" as const }
     : byOrders;

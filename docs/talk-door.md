@@ -442,8 +442,8 @@ marks its messages `everyApp` (`botsTalk.ts` → `/v1/shell/ask` → `/v1/ask`),
   tools under its usual name (`gmail__search_mail`). The apps' own permission tiers hold: a read runs, a change asks first.
 * **It is told what it can reach**: the apps by name, the sites they are signed in to, and what is being watched there with
   its latest card ("Headphones order — Out for delivery · arriving 6 pm"), so "where is my order?" is answered from it.
-* **Sites stay read only** (`docs/sites.md`): the one thing it may do with one is watch another page (`site_watch`), and it is
-  told it cannot press, type, order or pay on them.
+* **Sites stay read only** (`docs/sites.md`): what it may do with one is read, watch another page (`site_watch`) and open the
+  order card (`order_options`, section 6p). It is told it cannot press, type, order or pay on them.
 * **An ask about something they connected that no bot fits** ("anything from HDFC in my Gmail?", "is my Amazon refund done?")
   goes to Talk's own bot instead of the front door's road, which has no tools and would answer from nothing
   (`bots/service.ts target`, `touchesWhatTheyConnected`: an app or site named, or what they hold, "my inbox", "my order").
@@ -456,8 +456,10 @@ Outside Talk nothing changes: a bot keeps to its own list, and no site is offere
 Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
 
 * **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
-  and how its answer began. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so a
-  follow-up ("and Saturday?") goes where the last ask went.
+  and what it answered: the newest one up to 2,000 characters, the two before it 500. "Tell me about the seventh" is about
+  the list just given, and used to be read with its second half cut off. What was drawn under it (the options on an order
+  card) is said in a bracket after it. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so
+  a follow-up ("and Saturday?") goes where the last ask went.
 * **An answer to a bot's own question goes back to that bot** (`askedBy`): when the newest turn is a bot's drawing and the
   message is its picks, or the label of one of its options, no model is asked who should answer. Only a bot of theirs or
   Talk's own, never Xode. Anything else typed is routed on its merits.
@@ -677,9 +679,27 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
 * **The router reasons before it assigns** (`bots/door.ts` understand, role `bot_pick`): on the cheap tier (as quick as the
   tiny one and a better reader), it writes a short `think` (what they want done, whose job that is) before `bot`. The
   reasoning is never shown or kept; only short ids (`model:understood`, `model:deep`) leave the door.
-* **It says when the answer needs careful thought** (`deep`: maths, a plan, a hard why, a choice with trade-offs). When nobody
-  else's job, Xobe answers it itself on the strong tier with its reasoning on (`FrontCtx.think: "deep"` → `front/decide.ts`
-  `xobe:deep`; a code question it marks deep is the strong tier's too). A lookup, a task and small talk stay cheap.
+* **It says when the answer needs careful thought** (`deep`: maths, a plan, a why, a choice with trade-offs). Whichever bot
+  answers then writes on the code tier, which thinks before it writes (`bots/run.ts`): with room for that thinking on top of
+  the answer's own (`REASONING_ALLOWANCE`, else the thinking takes the answer's room and it comes back cut), with a medium
+  answer at least, and with up to ₹4 for the one ask on X0's own bots (`DEEP_ASK_PAISE`: a look at the web and then a thought
+  answer cost ₹1.40 to ₹2.20, and the second call was refused at the ordinary ₹2). A bot of the person's own keeps the budget
+  they gave it, and the day's cap holds everyone. If the money runs short after the looking, the answer is written from what
+  was found on a tier that does not think. An ask that goes down the front door's own roads thinks there (`FrontCtx.think:
+  "deep"` → `front/decide.ts` `xobe:deep`). A lookup, a task and small talk stay cheap.
+* **Nobody's ask goes to Talk's own bot, not to a word in it** (`bots/door.ts roadOf`). The front door's rules see a word
+  ("screen", "card", "menu", "error"); the router read the message. "Which SIM card is best", "show me the menu of that place"
+  and "my phone screen is cracked" were sent by a word to the page maker or to a code reply with no tools. Now the router can
+  say a page was asked for (`page`, offered beside `make`), and then one is made whatever the words were
+  (`FrontCtx.page`); with no such word from it, only a change to the page just made ("make it blue") goes there, and code
+  goes down that road only with a project in hand. The rules alone decide when the router could not be asked.
+* **A road that is not there is not taken.** With pages off on the server, or the front door off, Talk's bot answers in words
+  instead of the person being told that something is not switched on.
+* **A page that was made can be opened**: its turn has "Open the page" (`x0-page:<id>` in `opens`, `botsBots/needs.ts
+  PAGE_SCHEME`), which opens the page's own screen.
+* **Nudj and Keylessbord can look something up in Talk** (`run.ts LOOKS_UP`: the web search and the page reader, only there),
+  because the router sends them asks that turn on a fact ("plan Saturday around the new film"). The bot that reads their mail
+  stays without the web on purpose.
 * **Xode from plain words** (`front/decide.ts`): sent from Talk (no project in hand) by someone with projects, the front door's
   model reads every message with their projects listed and names the one it is about; a change is then a job in it and a
   question is the code's, as if sent from inside it. One project only and a change to code: it can only be that one
@@ -886,6 +906,74 @@ and Blip acts it out. On the phone, **the voice carries the moods too**.
 - **Read aloud:** `POST /v1/speak` takes `mood` (a TalkMood). It is added as a voice steer (`MOOD_VOICE`) to any
   `instructions`. An unknown mood adds nothing. The desktop can send a turn's mood with each sentence it fetches.
 
+### 6p. Whatever Talk can open, the bot that answers can open (26 Dec)
+
+The owner, at 3:23 in the morning and signed in to Swiggy: "See if any restaurant is taking orders". The answer said to name a
+dish, and "Anything veg" was then answered with 'Say "order ghee podi idli" and the Swiggy card will appear'. Talk could show
+that card all along. It opened it only for words its rules know, before any model is asked, and the bot that answered everything
+else had no way to open it and was told in its own message to hand the person the words. **The rule now: what a bot could tell
+them to say, it does itself.**
+
+| Tool | What it opens | Who has it |
+|---|---|---|
+| `order_options` (`sites/history/orderTool.ts`) | the order card, or the look into the best one (docs/site-research.md): their usual, a dish, a product, "anything veg", what is open now | any bot answering in Talk |
+| `computer_task` (`bots/talkTools.ts`) | a job handed to their computer (`src/computer`) | Talk's own bot, from the phone, with a computer linked and no file sent along |
+| `routine_draft` (`bots/talkTools.ts`) | the card to save something done again (docs/routines.md) | Talk's own bot |
+
+Pictures (`make_picture`, 3b), the book (`book_*`) and signing in to a site (`site_connect`, 6g) were already tools, and a new
+bot is started by the router (`make`, 6f).
+
+* **The same service and the same card.** A tool hands the planner that the typed words go to (`Bots.useOrders`, set where
+  Talk's routes are registered) one plain sentence made of what the model understood (`orderWords`: "order the best veg
+  biryani from swiggy, open now"), which the same rules read back. What comes out rides on the answer (`answer.order`,
+  `answer.routine`), is kept on the turn as a typed order's is (`did.order`, `did.research`, `did.orderWait`,
+  `did.routine`) and is drawn the same. Nothing else is drawn over it. An answer that comes back empty says the card's own line.
+* **Only in Talk's own thread**, where it is kept and drawn (`RunRequest.cards`, set by the front door for a drawn, every-app
+  ask). Never through a key, in the test console, or in a job working by itself.
+* **It opens, and spends nothing.** Cash on delivery or paying online, the cart and paying stay the person's, on the card and on
+  the site (docs/site-portrait.md 3b). A routine is saved by them. The computer asks there before anything that is hard to undo.
+* **A computer job holds only words the person said or was shown** (`theirWords`: this message and the last two exchanges), and
+  an address or a long number only if they said it themselves, since an answer may have quoted a mail. Words from a page, a mail or a file are refused, so nothing read can send their computer to work. A word that shuts, sends, deletes or changes something is held to the same rule as any other: "shut down the computer" needs "shut" to be theirs. Something for later is a
+  routine's, not the computer's, and it is one job an answer. An ask picked up by itself once something was connected
+  (`talkResume.ts`) never has this tool: the first time it was asked may have handed the job over already.
+* **What is open now.** Asked at an hour ("open now", "still delivering", "taking orders"), on a phone, for a site signed in
+  there whose delivery area is known, the card is a live look: the phone reads the site's own search. With no dish named X0
+  looks for the first of what they usually have at that hour, or a dish for the hour when it knows none, and the bot is told
+  which it chose so it can say so. A place the page marks closed or opening later is left out (docs/site-research.md). With no
+  area known the card is picks for that hour that each open the site's search, and the bot is told that none of it says a
+  place is open. A dish they named is the site's search for it then, never the look that waits for "which area?": that draws
+  nothing, and the bot's words would say it is looking. A look that finds nothing leaves picks that open the site.
+* **A short reply carries on from the card** (`ask.ts onto`): "anything veg", "koi bhi veg", "कुछ वेज", "paneer tikka", "for
+  breakfast". The words the card was planned from are on the turn (`did.orderAsk`) when they are not the person's own message, and
+  the reply is read onto them by the rules, with no model. The newest word on veg or not wins and takes a meat dish's meat with it.
+* **Only when the rules are sure it is about that order** (`ask.ts carriesOn`). A no, a nod, a place or anything they do not know
+  ("no thanks", "cancel", "near me", "Indiranagar") goes to the bot, which can open another card; read as a dish, each came back as
+  "Finding the best cancel on Swiggy". "Something cheaper" is the
+  rules' only for a thing named and compared on the site, which is compared again. No such word is kept as the area food comes to.
+* **"Something else" is another card, at once and with no model** (`orderTool.ts anotherCard`; "another one", "kuch aur dikhao"): the
+  same order without anything that was on it, then this hour's dishes, then the rest of the day's; where they asked what is open, a
+  look for another dish. What was turned down rides on the turn (", not ghee podi idli"), so asking again never brings it back. Said
+  with more ("something else, less oily") it is the bot's, which is told what was on the card, a finished look included
+  (`OrderPlanner.shown`), and passes `avoid`.
+* **The rules read an order only when they are sure of it** (`ask.ts`). The bot has the same card and understands any language, so a
+  doubtful one is its to read: anything turned down ("don't order anything" was an order, "something other than idli" a search for
+  those words), and a vague ask with words left over ("kuch meetha mangwao"). Filler is no dish: "kuch khilao yaar bhook lagi hai"
+  looked for the best "khilao bhook lagi".
+* **The card speaks for itself.** The bot says one short sentence over it, in their language: not the names, the prices, how it works or
+  what it cannot see. The part of the day, and "open now", count only when the person said so; models filled in both. For a thing
+  they never ordered, a bot's card is its search alone.
+* **One card an answer, and three looks at most.** Asked for a second card, the first is replaced and the bot is told so.
+* **The bots' own message says it too** (`bots/look.ts`): "anything a tool of yours can do: do it now and show it, and never tell
+  them words to say or type to get it"; for the web, "a result that misses what they asked: search again in other words, and
+  open the best page before you judge". The lines are at most ten, and when there are more sources than that the rules and the
+  web's lines are the ones kept.
+
+Tests: `tests/talk-cards.test.ts` (the two messages above through the real route with a scripted model, the tool, the reply, the
+computer and the schedule) and `tests/talk-answers.test.ts` (where an ask goes, a page's button, thinking and its money, what
+each bot can look up). `tests/talk-rig.ts` is Talk whole for a test. The points on "something else",
+what the rules read, and the one sentence over a card came from putting the same messages to a real model, which the scripted ones could
+not show: do that again after changing the tool's words (`scripts/claude-door.ts` answers on a Claude key).
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have
@@ -952,6 +1040,7 @@ four above say otherwise.
 | the two marks, read for nothing | `tulmi/src/botsBots/talkWords.ts` |
 | the thread's turns (`by`, `did`, `forName`, `keepDoor`, `wordsOfPicks`) | `tulmi/src/botsBots/chat.ts` |
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
+| what the answering bot can open (6p) | `tulmi/src/bots/talkTools.ts`, `tulmi/src/sites/history/orderTool.ts` |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
 | the head (Xobe's name plate or face; the only one) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
@@ -980,7 +1069,7 @@ box, the thread that would not read). `tests/talk-one-chat.test.ts`: no bot's ow
 routed by the door and kept in Xobe's thread (never refused), "@" riding along, "/" naming a bot answering in Xobe's thread,
 the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: Xobe's name plate, no button, and
 no Xode head. `tests/bots-code.test.ts`: Xode's pages' back arrow to Xobe. `tests/front-decide.test.ts`: a project picked from
-the words keeps the code road; one project is picked without asking; `think: "deep"` is the strong tier. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
+the words keeps the code road; one project is picked without asking; `think: "deep"` is the strong tier on that road. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
 Xobe, and its starters said to Xobe with the bot named. `tests/bots-door.test.ts`: the model picks for every message in
 Talk, and when it cannot be asked the rules route only what they are sure of.
 The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome
@@ -1011,6 +1100,8 @@ and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.j
 
 **Needs a live check** (nothing here can know):
 
+* **Whether real models open the card** when an ask only hints at food or a purchase, and stop telling people what to type.
+* **How the sites word "closed"** on their search pages at night: the marks looked for are in `research/candidates.ts` (`CLOSED` and the three after it).
 * **Whether the door picks the right bot often enough to carry the whole app.** Talk makes the front door's pick the
   main way anything gets done, and it was previously one way among several. `pickedBy` is written down on every
   decision ([front-door.md](front-door.md) section 9) — read real ones before widening the rollout.

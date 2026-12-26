@@ -80,8 +80,13 @@ describe("a pick of nobody, from Xobe (service.ts target)", () => {
   });
 
   it("a hello, a page to design and a bot to make still go down the front door", async () => {
+    const pages = { service: {} } as never;
     const r = await rig(nobody);
-    for (const said of ["thanks!", "design a landing page for my bakery"]) expect(await r.bots.target(ALICE, "any", said, none, undefined, XOBE), said).toMatchObject({ kind: "front", bot: null });
+    expect(await r.bots.target(ALICE, "any", "thanks!", none, undefined, XOBE)).toMatchObject({ kind: "front", bot: null });
+    const page = await rig((s) => (s.purpose === "bot.pick" ? { json: { bot: "page", confidence: 0.9 } } : "ok"), { artifacts: pages });
+    const to = await page.bots.target(ALICE, "any", "design a landing page for my bakery", none, undefined, XOBE);
+    expect(to).toMatchObject({ kind: "front", bot: null });
+    expect(to.reasons).toContain("model:page");
     const make = await rig((s) => (s.purpose === "bot.pick" ? { json: { bot: "make", confidence: 0.9 } } : "ok"));
     expect((await make.bots.target(ALICE, "any", "make me a bot that tracks my rent", none, undefined, XOBE)).reasons).toContain("model:make");
   });

@@ -96,13 +96,13 @@ describe("picking up the ask once GitHub is connected", () => {
 });
 
 describe("signed in to a site it needed", () => {
-  const asked = (said: string, order?: Parameters<typeof talkResume>[0]["order"]) => {
+  const asked = (said: string, order?: Parameters<typeof talkResume>[0]["order"], opened: object = {}) => {
     const clock = { t: 1_800_000_000_000 };
     const chat = new BotChat({} as never, () => clock.t, new MemoryTable());
     const bots: string[] = [];
     const resume = talkResume({
       chat, plan: async () => "paid", now: () => clock.t, publish: () => undefined, ...(order ? { order } : {}),
-      askBot: async (_u, slug, words) => { bots.push(`${slug}: ${words}`); return { text: "Your train is at 6.", bot: { slug, name: "Talk" }, paise: 3 }; },
+      askBot: async (_u, slug, words) => { bots.push(`${slug}: ${words}`); return { text: "Your train is at 6.", bot: { slug, name: "Talk" }, paise: 3, ...opened }; },
     });
     return { chat, bots, resume, kept: chat.keepDoor(U, "talk", {
       said, text: "Connect one of these.", by: { slug: "talk", name: "Talk", color: "#000" }, did: { need: "site:swiggy.com" },
@@ -116,6 +116,12 @@ describe("signed in to a site it needed", () => {
     expect(await r.resume.met(U, { kind: "site", ref: "zomato.com" })).toBe(true);
     expect(r.bots).toEqual(["talk: when is my train"]);
     expect((await r.chat.recent(U, "talk", 5)).at(-1)!.text).toBe("You're signed in. Picking up where we left off.\n\nYour train is at 6.");
+  });
+  it("a card the bot opened itself comes with its answer", async () => {
+    const r = asked("kuch khilao", undefined, { order: { orderWait: "zomato.com|biryani", orderAsk: "order biryani" }, routine: { token: "t1" } });
+    await r.kept;
+    expect(await r.resume.met(U, { kind: "site", ref: "zomato.com" })).toBe(true);
+    expect((await r.chat.recent(U, "talk", 5)).at(-1)!.did).toEqual({ orderWait: "zomato.com|biryani", orderAsk: "order biryani", routine: "t1" });
   });
   it("an order gets its card, with no bot asked", async () => {
     const r = asked("order biryani", async () => ({ text: "Here's a good one.", did: { orderWait: "zomato.com|order biryani" } }));

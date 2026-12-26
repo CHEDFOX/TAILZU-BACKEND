@@ -109,13 +109,18 @@ place or product on their page and in Talk, with why it is for them and what som
 
 1. **Talk hears an ask** (`ask.ts readOrderAsk`, no model): a verb of getting and food, a food site or "the usual";
    Hinglish too ("biryani order karo", "kuch khane ko mangao"), and "I'm hungry". Never a question about an order that
-   exists ("where is my order", "cancel my order") or a how-to.
+   exists ("where is my order", "cancel my order") or a how-to. **Said any other way** ("is anything open?", "kuch khilao"),
+   the bot that answers opens the same card itself with a tool, `order_options` (`orderTool.ts`, docs/talk-door.md 6p): it
+   never tells the person what to type.
 2. **The planner picks** (`plan.ts planOrder`, no model): a dish or place they named narrows it; "the usual" weighs how
    often; "same as last time" is the newest; otherwise this part of the day and this day of the week, how often and how
    lately. Up to three, at different places. **What goes first is a judgement about the person:** a creature of habit
    gets their usual first and one new place beside it; an explorer, asked for nothing in particular, gets the new place
    first; "the usual" is the usual for anyone. A dish they have never ordered is a live find on the web, said through
-   their taste, else the site's search. No history: no plan, and the door answers as before.
+   their taste, else the site's search. **"Veg" or "non veg" is kept to** (`suits`, by the dishes' names): their usual is
+   the usual of those, and when nothing they order is, picks for the hour that are. It is never taken for a dish's name.
+   No history: up to three things for this hour (`starterPicks`; late at night is its own hour), each opening the site's
+   search, said as a first guess.
 3. **Talk answers with the card** (`orderCard.ts`): the place, the dishes, about what it costs, why ("Your usual
    Saturday dinner"), and how to order. On a phone that draws a site, for a site with a cart, that is the two choices of §3b.
    Anywhere else it is one "Order this" and the line "I fill the cart on Swiggy while you watch. You check it and pay
