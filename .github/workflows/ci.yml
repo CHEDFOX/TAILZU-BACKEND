@@ -51,6 +51,12 @@ jobs:
           DEV_SKIP_AUTH: "true"
           OPENROUTER_API_KEY: not-a-key
           GROQ_API_KEY: not-a-key
+          # The image owns /data; here the server keeps its files in the runner's own folder.
+          MEDIA_DIR: ${{ runner.temp }}/media
+          DOWNLOADS_DIR: ${{ runner.temp }}/downloads
+          CONTROL_DIR: ${{ runner.temp }}/control
+          TRUST_LISTS_DIR: ${{ runner.temp }}/trust
+          SITE_DIR: ${{ runner.temp }}/site
         run: |
           PORT=8799 HOST=127.0.0.1 node dist/tulmi/src/server.js > /tmp/server.log 2>&1 &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8799/healthz && exit 0; sleep 1; done
