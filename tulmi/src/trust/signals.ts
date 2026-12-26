@@ -18,10 +18,7 @@
 import { netKey, type NetClass } from "./netKey.js";
 import { netClassOf } from "./netClass.js";
 import { trustStore, type TrustStore } from "./store.js";
-import { TRUST_KEEP_DAYS } from "./defaults.js";
 
-/** Only these request fields may ever be read here (docs/trust.md rule 7; tests/trust-scan.test.ts holds the list). */
-export const READABLE_FIELDS = ["ip", "userAgent", "platform", "bundle", "appVersion", "capabilities", "x-app-", "x-tz-tls-"] as const;
 
 /** A user agent that is a script, not a phone. OkHttp claiming iOS is in here too: Android's client, on the wrong platform. */
 const SCRIPT_UA = /(python-requests|curl\/|go-http-client|axios\/|node-fetch|libwww|wget|scrapy|httpie|postman)/i;
@@ -193,5 +190,3 @@ export async function collect(o: {
   return { netClass: seenNet.netClass, asn: seenNet.asn, accountsOnNet, wrote };
 }
 
-/** What the sweeper drops: anything older than the 30 days the policy promises. */
-export const keepDays = (): number => TRUST_KEEP_DAYS;

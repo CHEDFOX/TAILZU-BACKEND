@@ -75,4 +75,3 @@ export class Drafts {
 let shared: Drafts | null = null;
 /** The store the routes use; tests inject their own Drafts (with a MemoryTable) instead. */
 export const drafts = (): Drafts => (shared ??= new Drafts());
-export const resetDraftsForTests = (): void => { shared = null; };

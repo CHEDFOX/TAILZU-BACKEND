@@ -52,7 +52,7 @@ import {
 } from "./planFollowStore.js";
 import {
   FOLLOW_TIMINGS, RUNG_RANK, autoMust, dueAgainAt, capDay, cleanPeople, effectiveMust, firstName, followLine, followPushWords, followTitle, forOthers, isOpenState,
-  isUuid, keyOf, ladderOf, laterAt, laterChoices, looksMed, missAt, nextHolder, stepLine, tellTarget, utcDay, whenWords,
+  isUuid, keyOf, ladderOf, laterAt, laterChoices, missAt, nextHolder, stepLine, tellTarget, utcDay, whenWords,
   type FollowAnswer, type FollowKind, type FollowPerson, type FollowPushKind, type FollowState, type FollowTimings, type FollowVerb,
   type FollowVia, type LadderStep, type LaterChoice, type MustWhy, type PersonHow, type PersonKey, type PushWordsIn, type StepChannel,
   type StepRung, type StepState,
@@ -1557,4 +1557,3 @@ export const FOLLOW_ACTS: Record<string, PlanAct> = {
   deny: { scope: "session", run: viaApp((u, i) => planFollows().allow(u, i.followId, false)) },
 };
 
-export { looksMed };

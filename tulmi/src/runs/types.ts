@@ -13,9 +13,9 @@
  * The store is Supabase (migration 0019) with an in-memory twin for tests and
  * for AGENT_RUN_LEDGER off, the default (store.ts).
  */
-import type { AgentTurn, RunOutcome, RunReason, RunReceipt } from "../../../shared/types/api.js";
+import type { AgentTurn, RunOutcome, RunReason } from "../../../shared/types/api.js";
 
-export type { RunOutcome, RunReason, RunReceipt };
+export type { RunOutcome, RunReason,  };
 export type Surface = "phone" | "desktop";
 /** A run's state in the ledger: how it ended, or still running. */
 export type RunState = RunOutcome | "running";

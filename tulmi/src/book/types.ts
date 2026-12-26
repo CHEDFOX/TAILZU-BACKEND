@@ -38,10 +38,8 @@ export const MONEY_SIGN: Record<Exclude<MoneyWay, "settled">, 1 | -1> = { lent: 
 
 /** A thing: lent to someone, or borrowed from someone. */
 export const THING_WAYS = ["lent", "borrowed"] as const;
-export type ThingWay = (typeof THING_WAYS)[number];
 /** A promise: the person's own, or someone else's to them. */
 export const PROMISE_WAYS = ["mine", "theirs"] as const;
-export type PromiseWay = (typeof PROMISE_WAYS)[number];
 
 export interface BookEntry {
   /** Short and stable: what a bot names to change or forget it. */
@@ -112,8 +110,6 @@ export const LIMITS = {
   amountMajor: 100_000_000,
 } as const;
 
-/** The tables a person owns, for deleting their data and their account (routes/account/account.ts). */
-export const BOOK_USER_TABLES = ["book_entries"] as const;
 
 /** Where an answer is said: the person's offset from UTC in minutes (India's, 330, when not known), and the time now. */
 export interface BookClock { now: number; tz?: number }

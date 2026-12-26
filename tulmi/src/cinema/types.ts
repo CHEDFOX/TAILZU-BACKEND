@@ -72,7 +72,6 @@ export const TIERS: readonly Tier[] = ["draft", "standard", "premium"];
 
 /** How much asking a request gets (producer.ts): a clip none, a short the storyboard, a film the script and the storyboard. */
 export type Lane = "clip" | "short" | "film";
-export const LANES: readonly Lane[] = ["clip", "short", "film"];
 
 export type FilmStatus = "writing" | "script" | "boarding" | "board" | "rendering" | "cutting" | "done" | "failed" | "stopped";
 

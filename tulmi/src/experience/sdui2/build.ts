@@ -23,8 +23,8 @@
  * in the screen's test, as `lintTree` is run today.
  */
 import type {
-  ActionRef, ActionSpec, AudioProps, BlockName, CameraProps, Defs, EachProps, ExprCondition, GestureSpec,
-  CallerProps, InputProps, ListProps, MotionEase, MotionKeys, Node, NodeMotion, RuleSpec, ScreenResponse, SubscribeSpec,
+  ActionRef, ActionSpec, BlockName, Defs, EachProps, ExprCondition, 
+  CallerProps, InputProps, ListProps, Node, RuleSpec, ScreenResponse, 
   TextTemplate, ValueBinding, VideoProps,
 } from "../../../../shared/types/sdui.js";
 import { lintScreen } from "./lint.js";
@@ -47,8 +47,6 @@ export const whenExpr = (expr: string, n: Node): Node => ({ ...n, visibleIf: con
 
 // ===================================================================== templates (B2)
 
-/** A screen's templates, by name. Pass to `vocab2(screen, { defs })`. */
-export const defs = (map: Defs): Defs => map;
 
 /** Draw a template. A `Use` carries nothing else: a style or a visibleIf on it would be lost when it expands. */
 export function use(def: string, args?: Record<string, unknown>, slots?: Record<string, Node | Node[]>): Node {
@@ -99,10 +97,7 @@ export function input(props: InputProps, o: FieldOpts = {}): Node {
 export interface PlayerOpts { style?: Style; children?: Node[]; on?: Record<string, ActionRef> }
 
 export const video = (props: VideoProps, o: PlayerOpts = {}): Node => player("Video", props, o);
-export const audio = (props: AudioProps, o: PlayerOpts = {}): Node => player("Audio", props, o);
 
-/** The viewfinder, or the code scanner. Its children draw until the permission is granted, and over it after. */
-export const camera = (props: CameraProps, o: PlayerOpts = {}): Node => player("Camera", props, o);
 
 // ===================================================================== a call (B14, docs/rooms.md)
 
@@ -129,49 +124,24 @@ function player(type: string, props: object, o: PlayerOpts): Node {
 
 // ===================================================================== motion and gestures (B4, B5)
 
-/** Keyframes over a clock in seconds: `keys([[0, 0], [0.26, 1, "out"]])`. */
-export const keys = (k: Array<[number, number] | [number, number, MotionEase]>, loop?: boolean): MotionKeys =>
-  ({ k, ...(loop ? { loop } : {}) });
 
-/** Motion on a node, typed. Returns the node with the motion on it; the node is not changed in place. */
-export const withMotion = (n: Node, m: NodeMotion): Node => ({ ...n, motion: m });
 
-/** The same, as a value, for a screen that builds its motion once and uses it twice. */
-export const motion = (m: NodeMotion): NodeMotion => m;
 
-/** One gesture. `min`, `max` and `snap` are numbers, never `v()`. */
-export const gesture = (g: GestureSpec): GestureSpec => g;
 
-/** Fingers on a node. */
-export const withGestures = (n: Node, gestures: GestureSpec[]): Node => ({ ...n, gestures });
 
-/** A Screen's or a Scroll's own offset, under `ui.`, so a motion can drive off it. */
-export const withScroll = (n: Node, into: string): Node => ({ ...n, scrollInto: into });
 
 // ===================================================================== rules (B3)
 
-/** One rule: exactly one of `when`, `every` or `after`. */
-export const rule = (r: RuleSpec): RuleSpec => r;
 
 /** Fired on the change from false to true. */
 export const when = (id: string, expr: string, action: ActionRef, o: Omit<RuleSpec, "id" | "when" | "do"> = {}): RuleSpec =>
   ({ id, when: cond(expr), do: action, ...o });
 
-/** Every so many milliseconds (at least 1000, or 250 while visible and in front). */
-export const every = (id: string, ms: number, action: ActionRef, o: Omit<RuleSpec, "id" | "every" | "do"> = {}): RuleSpec =>
-  ({ id, every: ms, do: action, ...o });
 
-/** Once, this long after the rule starts. */
-export const after = (id: string, ms: number, action: ActionRef, o: Omit<RuleSpec, "id" | "after" | "do"> = {}): RuleSpec =>
-  ({ id, after: ms, do: action, ...o });
 
-/** Rules on one node: live only while it is on screen. */
-export const withRules = (n: Node, rules: RuleSpec[]): Node => ({ ...n, rules });
 
 // ===================================================================== data and local (B9, B10)
 
-/** Listen to a live topic. A topic, not a path. */
-export const subscribe = (s: SubscribeSpec): ActionSpec => ({ kind: "subscribe", ...s } as unknown as ActionSpec);
 
 /** Remember something on this phone: a hint dismissed, a draft, a last choice. Never a secret. */
 export const localSet = (path: string, value: unknown): ActionSpec => ({ kind: "local.set", path, value } as unknown as ActionSpec);

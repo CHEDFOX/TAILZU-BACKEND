@@ -19,7 +19,7 @@
  * Imports only planSafe.ts, calendar/words.ts and planDue.ts (dueAgainAt), and planKinds.ts as a type.
  */
 import { APPOINTMENT, cutAt, lockSafe, looksHealth, safeTitle } from "./planSafe.js";
-import { DAY, MIN, clockAt, dayOf, dayWords, minuteOf, shiftDay, startOfDay } from "../calendar/words.js";
+import { MIN, clockAt, dayOf, dayWords, minuteOf, shiftDay, startOfDay } from "../calendar/words.js";
 import { dueAgainAt } from "./planDue.js";
 import type { FOLLOW_KIND_IDS } from "./planKinds.js";
 
@@ -349,4 +349,4 @@ export function followLine(o: { state: FollowState; holder: string; holderIsAske
 export const capDay = (now: number, tz: number): string => dayOf(now, tz);
 /** The whole server's caps count on the UTC day. */
 export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
-export { DAY, MIN };
+export {  MIN };

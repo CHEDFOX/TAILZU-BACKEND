@@ -24,7 +24,7 @@ import { toast } from "../firstRun/parts.js";
 import { mailField } from "./mailCards.js";
 import { abs, CINEMA } from "./cinemaScreens.js";
 import { loadScene, sceneLine, SCENES, type SceneView } from "./cinema3dData.js";
-import { type BotPageData, chatBar, isDesk, lookOf, setState } from "./parts.js";
+import { chatBar, isDesk, lookOf, setState } from "./parts.js";
 import type { CinemaPageData } from "./cinemaPage.js";
 import { openMedia } from "../media.js";
 import { watchEntry } from "./cinemaWatch.js";
@@ -296,4 +296,3 @@ export const cinema3dScreens: BotsScreen[] = [
   }),
 ];
 
-export type { BotPageData };

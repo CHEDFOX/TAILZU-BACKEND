@@ -42,7 +42,7 @@ import { planCalls, type CallRow, type PlanCalls } from "./planCall.js";
 import { spokenOf } from "./planCallWords.js";
 import { parseItem } from "../widgets/items.js";
 import {
-  GOODBYE_LEAD_SEC, IDLE_MS, LIVE_MAX, READY_MS, TOOLS_IN_A_ROW, autoTurnsOff, autoTurnsOn, callInstructions, callTools,
+  GOODBYE_LEAD_SEC, IDLE_MS, READY_MS, TOOLS_IN_A_ROW, autoTurnsOff, autoTurnsOn, callInstructions, callTools,
   goodbyeDirective, keywordsOf, lockedMatches, lockedOf, maxSecOf, offeredNames, openingDirective, pricesOf, resumeDirective,
   sttUsdOfSeconds, turnsEchoed, usdOfUsage, VOICE_TOOLS, sessionConfig, type GoodbyeKind, type Locked, type RealtimeTool,
   type RealtimeUsage,
@@ -680,7 +680,6 @@ const ACTIONS: Readonly<Record<string, string>> = {
 };
 
 /** The capacity of one process. Past it a call simply stays a turn call; it is not a limit on anybody. */
-export { LIVE_MAX };
 
 let shared: PlanCallLive | null = null;
 /** The server's. */

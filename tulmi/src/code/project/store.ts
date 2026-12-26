@@ -422,6 +422,4 @@ export function projectBrainStore(): ProjectBrainStore {
   return current;
 }
 
-export function resetProjectBrainStoreForTests(): void { current = null; }
 
-export type { BrainStatus };

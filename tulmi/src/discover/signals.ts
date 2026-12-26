@@ -60,9 +60,6 @@ export function dwellWeight(ms: number): number {
   return 0.5 + 1.5 * through;
 }
 
-/** A tile counts as seen at all only when this much of it was on screen for this long. */
-export const SEEN_FRACTION = 0.5;
-export const SEEN_MS = 300;
 
 export interface Signal {
   kind: SignalKind;

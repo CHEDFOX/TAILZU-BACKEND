@@ -21,7 +21,7 @@
  * At most 24,000 characters. The rules and the feature map are what is cut
  * first when it is too long.
  */
-import { MEMORY_CHARS, type Baseline, type BaselineResult, type Conventions, type Feature, type Hotspot, type Structure } from "./types.js";
+import { MEMORY_CHARS, type Baseline, type Conventions, type Feature, type Hotspot, type Structure } from "./types.js";
 
 export interface BrainForMemory {
   project: { fullName: string; defaultBranch: string };
@@ -145,4 +145,3 @@ export function withBaseline(memory: string, baseline: Baseline | null): string 
   return `${memory.slice(0, at).trimEnd()}\n\n${section}${next >= 0 ? `\n${memory.slice(next)}` : ""}`.slice(0, MEMORY_CHARS + 4000);
 }
 
-export type { BaselineResult };

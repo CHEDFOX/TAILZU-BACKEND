@@ -25,7 +25,6 @@ import { HANDLE_MAX, HANDLE_MIN } from "../../../../wall/handle.js";
 
 const NAME = "wName", FREE = "wFree", STEP = "wStep", IMAGINED = "wImagined", DONE = "wDone", CLOSED = "wClosed", OPEN = "wOpen";
 const says = cardSays("wSaid");
-export { CLOSED as WALL_MAKE_CLOSED, OPEN as WALL_MAKE_OPEN };
 /**
  * What the Wall starts with while there is no bot. CLOSED: the living card was put away. OPEN: the plain card is showing. A build
  * with living cards starts with the living card up; one without has no such card, so the plain one is up from the start.

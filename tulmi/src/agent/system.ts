@@ -109,8 +109,6 @@ export function parseComputerAct(arg: string): SystemCommand | null {
   return { act, ...(value !== undefined && (act === "volume" || act === "brightness") ? { value } : {}), ...(inS && (POWER_ACTS.has(act) || act === "lock") ? { inS } : {}) };
 }
 
-/** The act as a history line and back ("SYSTEM volume 40"). */
-export const systemLine = (c: SystemCommand): string => `SYSTEM ${c.act}${c.value !== undefined ? ` ${c.value}` : ""}${c.inS ? ` in ${c.inS} s` : ""}`;
 
 /** What they said that asks for each act that ends their session, in any words: with none of them, the act was not theirs. */
 const ASKED_FOR: Partial<Record<SystemAct, RegExp>> = {

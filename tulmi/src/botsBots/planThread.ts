@@ -22,7 +22,7 @@ import { directionsLink } from "../connectors/handoffs/links.js";
 import { isDayKey, minuteOf, shiftDay, weekdayOf } from "../calendar/words.js";
 import { rowOf, type DayItem, type RowCtx, type RowView } from "./planRows.js";
 import type { NeedsCard } from "./planNeeds.js";
-import { clockOf, EVENING_HOUR, longDate, type WeekLine } from "./planDay.js";
+import { clockOf, EVENING_HOUR, type WeekLine } from "./planDay.js";
 import type { PlanLeg, PlanTravel } from "./planTravel.js";
 import { addedWhen, keepClock } from "./planMake.js";
 
@@ -324,5 +324,3 @@ export function addedOf(rows: readonly KeyedRow[], o: { now: number; tz: number;
   return { line: keepClock(`Added: ${first.title}${when ? `, ${when}` : ""}`), fresh };
 }
 
-/** "Thu 12 Nov". */
-export const dateOf = (day: string): string => longDate(day);

@@ -35,10 +35,10 @@ import { isBlockedAddress } from "../../connectors/egress.js";
 import { CdpClient, CdpError, type CdpSession } from "./cdp.js";
 import { launch, type LaunchedChrome } from "./chrome.js";
 import { startGuard, type Guard, type GuardOptions } from "./guard.js";
-import { BrowserError, type BrowserErrorCode, type RenderOptions, type RenderedPage, type Renderer, type HeldPage, type ShotOptions, type SiteState, type VisitElement, type VisitOptions, type VisitedPage } from "./types.js";
+import { BrowserError, type RenderOptions, type RenderedPage, type Renderer, type HeldPage, type ShotOptions, type SiteState, type VisitElement, type VisitOptions, type VisitedPage } from "./types.js";
 
 export { BrowserError };
-export type { BrowserErrorCode, RenderOptions, RenderedPage, Renderer, HeldPage, ShotOptions, SiteState, VisitElement, VisitOptions, VisitedPage };
+export type {  RenderOptions, RenderedPage, Renderer, HeldPage, ShotOptions, SiteState,  VisitOptions, VisitedPage };
 
 /**
  * THE THREE SCRIPTS THAT RUN INSIDE THE PAGE (visit()). Plain strings, stringified into Runtime.evaluate, so they

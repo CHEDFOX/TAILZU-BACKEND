@@ -2,7 +2,6 @@
  * /safety, THE WORDS EVERY PART OF IT SHARES (docs/code-safety.md): the classes of weakness, the ledger of what was read, a check (a run),
  * a finding, and what one of its jobs carries in its own state. Numbers here are caps, and each is said to the person when it is hit.
  */
-import type { Audit } from "../resources/audit.js";
 
 export const RULES_V = 1;
 export const FILES_MAX = 20_000;
@@ -181,4 +180,3 @@ declare module "../agent/types.js" { interface AgentState { safety?: SafetyState
 export const SAFETY_PHASE = "safety" as const;
 export const isSafetyPhase = (p: string): boolean => p === SAFETY_PHASE;
 
-export type DepsAudit = Audit;

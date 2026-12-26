@@ -41,7 +41,7 @@ import { GAP_MS } from "../../botsBots/sessions.js";
 import { isNewPicture, isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
-import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
+import { readTalk, slashBots, TALK_COMMANDS } from "../../botsBots/talkWords.js";
 import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
 import { talkLive } from "../../botsBots/talkLive.js";
 import { talkWindows, WINDOW_MOST } from "../../botsBots/talkWindow.js";
@@ -656,7 +656,7 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
   };
 }
 
-export { talkName, OWN_BY };
+export {  OWN_BY };
 
 /** What the bot is told when a photo or a file came with no words: the file is the question. */
 export function filesLine(files: readonly TurnFile[]): string {

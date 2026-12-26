@@ -24,10 +24,9 @@ import { advise, describe } from "./ask.js";
 import { WatchCheck, type WatchRow } from "./check.js";
 import { answeredFrom, LEARN_EVERY_MS, WatchLearner, type Answered, type HeadRow } from "./learn.js";
 
-export { WatchCheck, WatchError, WATCH_TOPIC, WORDS_MAX, type WatchRow, type WatchResult, type WatchStep } from "./check.js";
-export { readCurve, FALL, WEAK_OPENING, type Stretch, type CurveRead, type Advice } from "./read.js";
+export { WatchCheck, WatchError,   type WatchRow,   } from "./check.js";
 export { asksOutcome } from "./check.js";
-export { WatchLearner, MIN_CHECKS, type Outcome } from "./learn.js";
+export { WatchLearner,   } from "./learn.js";
 
 const CINEMA = "cinema";
 

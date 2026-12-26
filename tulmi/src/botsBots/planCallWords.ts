@@ -41,8 +41,6 @@ export const TALK_IDLE_MS = 5 * 60_000;
 export const DAY_MAX = 3;
 /** Since the last call's ring, server-started or a Call back. */
 export const GAP_MS = 15 * 60_000;
-/** The phone: a ringing notification older than this is stale (RING_MS + 5 s). */
-export const STALE_RING_MS = 50_000;
 /** The person's turns per call. */
 export const MAX_TURNS = 8;
 /**

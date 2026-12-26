@@ -17,7 +17,6 @@
  */
 import { getConfig } from "../config.js";
 import { Polite, userAgentFor, type FetchFn } from "../places/polite.js";
-import { PlacesBusy } from "../places/types.js";
 import type { LatLon, Photo } from "./types.js";
 
 export const COMMONS_URL = "https://commons.wikimedia.org/w/api.php";
@@ -171,4 +170,3 @@ export function photosFromConfig(fetch?: FetchFn): PhotoSource | null {
   return commonsPhotos({ url, ...(contact ? { contact } : {}), ...(fetch ? { fetch } : {}) });
 }
 
-export { PlacesBusy };

@@ -30,7 +30,6 @@ import { pathOfPlace } from "./split.js";
 import { RECHECK_ROUNDS, type Closure, type SafetyFile, type SafetyFinding, type SafetyRun, type SafetyState } from "./types.js";
 import { BACK_ON, isChanged, isProven, READ_FIRST } from "./words.js";
 
-export { closureOf } from "./closure.js";
 
 declare module "./types.js" {
   interface SafetyState {

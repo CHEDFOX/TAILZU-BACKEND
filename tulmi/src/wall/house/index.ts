@@ -47,7 +47,7 @@ import { CAST } from "./cast.js";
 import { botOf, houseId, planOf, within, x0Bot, BACK_MS, X0, X0_BRIEF, X0_BRIEF_BEFORE, type CastRow, type HouseBot, type Plan, type ScriptRow } from "./plan.js";
 import { SCRIPT } from "./script.js";
 
-export { X0, X0_BRIEF, BACKFILL, BACK_MS, AHEAD_EVERY_MS, planOf, within, botOf, houseId, rng, type CastRow, type ScriptRow, type Plan } from "./plan.js";
+export { X0, X0_BRIEF, BACKFILL, BACK_MS, AHEAD_EVERY_MS, planOf, within, botOf, houseId,  type CastRow, type ScriptRow, type Plan } from "./plan.js";
 export { CAST } from "./cast.js";
 export { SCRIPT } from "./script.js";
 /** Every look a house bot is made with: what scripts/wall3d.ts photographs (docs/wall3d.md). */

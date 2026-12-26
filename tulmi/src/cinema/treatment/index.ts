@@ -6,7 +6,6 @@
  *   understand.ts  depthFor (how much thinking a request gets), understand (the call), normalize, treatmentFrom
  *   tell.ts        what the makers, the eye and the person are each told from it
  */
-export { CRAFTS, craftOf, craftsFor, TOOLS, type Craft } from "./craft.js";
 export { EYE_FIELD, missedOf, tellEye, tellMaker, tellPerson, tellRetry, type PersonLine } from "./tell.js";
-export { LIMITS, type Depth, type Hazard, type Kind, type Treatment } from "./types.js";
-export { askText, callFor, depthFor, normalize, thinkerFor, TOKENS, treatmentFrom, understand, type AskFn, type Signals, type Thinker, type UnderstandAsk } from "./understand.js";
+export { LIMITS, type Depth,  type Kind, type Treatment } from "./types.js";
+export { askText, callFor, depthFor, normalize, thinkerFor, TOKENS, treatmentFrom, understand, type AskFn,  type Thinker, type UnderstandAsk } from "./understand.js";

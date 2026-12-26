@@ -31,8 +31,8 @@ import { DubService, type DubModels } from "./service.js";
 import * as sound from "./sound.js";
 import type { DubRow } from "./types.js";
 
-export { DubService, DubError, keysOf, MAX_AUDIO_SECONDS, MAX_VIDEO_SECONDS, type DubRow } from "./service.js";
-export { LANGUAGES, languageOf, DUB_STEPS, DUB_TOPIC, type DubStep, type DubPlan } from "./types.js";
+export { DubService, DubError,    type DubRow } from "./service.js";
+export { LANGUAGES, languageOf, DUB_STEPS,    } from "./types.js";
 
 const list = (s: string): string[] => s.split(",").map((x) => x.trim()).filter(Boolean);
 

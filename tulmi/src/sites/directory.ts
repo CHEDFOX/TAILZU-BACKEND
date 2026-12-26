@@ -49,6 +49,5 @@ import { MIDDLE_EAST } from "./directory/mena.js";
 import { AFRICA } from "./directory/africa.js";
 import { ASIA_PACIFIC } from "./directory/asiaPacific.js";
 
-export type { DirectoryCategory } from "./directory/entry.js";
 
 export const DIRECTORY: readonly SiteEntry[] = [...GLOBAL, ...INDIA, ...AMERICAS, ...EUROPE, ...MIDDLE_EAST, ...AFRICA, ...ASIA_PACIFIC];

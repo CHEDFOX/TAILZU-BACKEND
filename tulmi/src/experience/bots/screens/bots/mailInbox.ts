@@ -47,9 +47,6 @@ export const openThread = (b: string, tid: string, folder: string): ActionSpec =
 export const openCompose = (b: string, o: { tid?: string; re?: string; fwd?: string } = {}): ActionSpec =>
   ({ kind: "navigate", screenId: SCREENS.mailCompose, params: { b, ...o } });
 
-/** "Write": new mail from any of the domain's addresses (the mailbox's head, and the mail bot's page). */
-export const writeButton = (b: string): Node => labelled(row([icon("plus", { size: 18, color: C.paper }), text("Write", { size: 14, weight: 600, color: C.paper, lineHeight: 18 })],
-  { gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", alignSelf: "center" }, openCompose(b)), "Write an email");
 
 /** What the AI did with a conversation, in two words. */
 const AI_TAG: Record<string, string> = { needs_person: "Needs you", drafted: "AI draft", scheduled: "Sends soon", sent: "AI answered" };

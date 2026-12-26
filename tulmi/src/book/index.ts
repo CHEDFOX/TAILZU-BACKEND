@@ -6,8 +6,6 @@
  */
 export * from "./types.js";
 export { bookService } from "./service.js";
-export { bookStore, memoryBookStore } from "./store.js";
+export {  memoryBookStore } from "./store.js";
 export { BOOK_TOOLS, runBookTool } from "./tools.js";
-export { readQuick, type Quick } from "./quick.js";
-export { personKey, samePerson, readAmount, money } from "./words.js";
-export { balances } from "./ledger.js";
+export {    money } from "./words.js";

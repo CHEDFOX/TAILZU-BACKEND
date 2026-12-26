@@ -22,7 +22,6 @@ import type { AttentionRead, WatchRead } from "../../media/worker.js";
 import { adviceUser, fallbackSummary, readCurve, type Advice, type CurveRead, type Stretch } from "./read.js";
 import { ASK_AFTER_MS, readOutcome, type Outcome } from "./learn.js";
 
-export const WATCH_TOPIC = "cinema.watch";
 export const WORDS_MAX = 2000;
 export const LIST_MAX = 20;
 export type WatchStep = "reading" | "watching" | "describing" | "attending" | "advising";

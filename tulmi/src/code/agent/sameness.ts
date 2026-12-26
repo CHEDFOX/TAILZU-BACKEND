@@ -29,8 +29,6 @@
 import type { ProbeResult } from "./probe.js";
 import { lab } from "./coherence.js";
 
-/** How many recent projects the question "have we made this before" looks back over. */
-export const RECENT = 10;
 /** A share of the recent set landing on one answer, above which the set has stopped spreading out. */
 export const CONCENTRATED = 0.5;
 

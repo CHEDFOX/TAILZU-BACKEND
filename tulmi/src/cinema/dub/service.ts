@@ -39,7 +39,7 @@ import {
   speechSpans, srtOf, syncSpan, targetOf, toLines, type DubPrices,
 } from "./script.js";
 import { activeRmsDb, activeSpans, bandsOf, envelope, eqFilter, eqMatch, gainOf, lagOf, syncVerdict, type SyncRead } from "./signal.js";
-import { DUB_STEPS, languageCode, LANGUAGES, type DubPlan, type DubRow, type DubStep, type Line, type Shot, type Speaker } from "./types.js";
+import { DUB_STEPS, languageCode, LANGUAGES, type DubPlan, type DubRow, type DubStep, type Line, type Shot } from "./types.js";
 
 /** The longest upload dubbed: a video, and a sound. */
 export const MAX_VIDEO_SECONDS = 300;
@@ -877,4 +877,4 @@ export function shotKeys(plan: DubPlan | null, key: (name: string, type: string)
   return plan.shots.filter((s) => s.sync).flatMap((s) => [key(`shot-${s.n}`, "video/mp4"), key(`shot-${s.n}-voice`, "audio/mpeg")]);
 }
 
-export type { DubRow, DubPlan, Line, Shot, Speaker };
+export type { DubRow, DubPlan, Line, Shot,  };

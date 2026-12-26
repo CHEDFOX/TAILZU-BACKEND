@@ -16,7 +16,7 @@ import { familyOf } from "../brain/tiers.js";
 import type { Classification } from "../brain/types.js";
 import { redactText } from "../work/index.js";
 import { askJson, cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
-import { partDiff, diffLine, type FileChange } from "./diff.js";
+import { partDiff, type FileChange } from "./diff.js";
 import { REVIEW_DIFF_CHARS, type PartReview, type ReviewFinding, type TeamPart } from "./types.js";
 
 export const PartReviewVerdict = z.object({
@@ -115,4 +115,3 @@ export async function reviewDiff(model: ModelCtx, i: ReviewInput, round: number,
   };
 }
 
-export { diffLine };

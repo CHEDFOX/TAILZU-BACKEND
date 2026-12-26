@@ -24,7 +24,6 @@
  */
 import { z } from "zod";
 import type { CallFn } from "./deps.js";
-import { judge } from "./bar.js";
 import { parseBuilt, type Built, type Resolved } from "./build.js";
 import type { Card, Photo, Source } from "./types.js";
 import { TAGS } from "./taxonomy.js";
@@ -168,4 +167,3 @@ export function sourcesFrom(rows: ReadonlyArray<{ url: string; fetchedAt: number
   return out;
 }
 
-export { judge };

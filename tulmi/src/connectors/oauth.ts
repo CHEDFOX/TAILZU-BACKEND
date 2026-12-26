@@ -61,7 +61,7 @@ import { decrypt, encrypt } from "./crypto.js";
 import { EgressRefused, oauthFetch, type FetchLike } from "./egress.js";
 import type { ConnectorStore } from "./store.js";
 
-export { STATE_TTL_SEC, ConnectorError, signState, verifyState, type StateIssuer, type VerifiedState } from "./state.js";
+export { STATE_TTL_SEC, ConnectorError, signState, verifyState,   } from "./state.js";
 import { ConnectorError, signState, verifyState } from "./state.js";
 
 /**

@@ -212,18 +212,6 @@ export interface MadeView { ok: true; key: string; n: number; day: string; line:
 /** POST .../plan/make/undo. */
 export interface MakeUndoReply { ok: true; removed: number }
 
-// ------------------------------------------------------------------ what the screen posts (routes/bots/planMake.ts checks it all)
-
-/** POST .../plan/make/draft. `keep: "1"`: the card's own What words (READ_AI): fill only what the card left empty. */
-export interface MakeDraftBody { words: string; tz: number; d?: CardDraft; list?: CardDraft[]; at?: string; day?: string; keep?: "1" }
-/** POST .../plan/make/check. `day0`: the day the card opened with. `fix.item` and `drop`: "0".."2". */
-export interface MakeCheckBody {
-  list: CardDraft[]; d?: CardDraft; at?: string; tz: number; day0?: string; fix?: { item: string; id: string }; drop?: string;
-}
-/** POST .../plan/make: `key` is the one the last draft or check answer gave. */
-export interface MakeDoneBody { key: string; list: CardDraft[]; tz: number }
-/** POST .../plan/make/undo: `n` 1..ROWS_MAX. */
-export interface MakeUndoBody { key: string; n: number }
 
 /** What the rules read beyond the words: the person's people (id → name), their items on the days needed, their pings settings. */
 export interface MakeCtx {

@@ -31,11 +31,7 @@ import { workerFromConfig } from "./worker.js";
 
 export * from "./types.js";
 export { MemoryBlobStore, R2BlobStore } from "./blob.js";
-export type { BlobStore } from "./blob.js";
 export { MemoryMediaStore } from "./store.js";
-export type { MediaStore, NewItem } from "./store.js";
-export type { Transcriber } from "./speech.js";
-export type { WorkerClient } from "./worker.js";
 export { MediaService } from "./service.js";
 export { registerMedia } from "./attach.js";
 

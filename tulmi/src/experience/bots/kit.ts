@@ -50,9 +50,9 @@ import { C, botLook, type BotLook } from "./palette.js";
 import { SCREENS } from "./ids.js";
 import { failed as momentFailed, SENT_ATTACHMENTS, SENT_WORDS, start as momentStart, streamed as momentStreamed, type MomentFiles } from "./askMoment.js";
 
-export { C, PALETTE_HEX, botLook, BUILTIN_SLUGS, type BotLook } from "./palette.js";
-export { icon, mark, movingMark, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark, ICONS, type IconName, type Mark, type TabId } from "./glyphs.js";
-export { blipUrl, headUrl, BLIP_POSES, type BlipPose } from "./art.js";
+export { C, PALETTE_HEX, botLook,  type BotLook } from "./palette.js";
+export { icon, mark, movingMark, peekKey, shapes, statusMark, tabGlyph, botsMark, botsGlyph, tailzuMark,  type IconName, type Mark, type TabId } from "./glyphs.js";
+export {    type BlipPose } from "./art.js";
 export { SCREENS, botRoute } from "./ids.js";
 export { percent, whenWords } from "../../you/usage.js";
 
@@ -180,8 +180,6 @@ export const BOTS_THEME: Partial<ThemeTokens> = {
   },
 };
 
-/** Spacing (Kit1): 4 8 12 16 20 24 32. Radii: chip 10, card 20, input 28, pill = half the height. */
-export const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32 } as const;
 export const RADIUS = { chip: 10, card: 20, list: 18, input: 28 } as const;
 
 // ===================================================================== text
@@ -1078,30 +1076,6 @@ export function segmented(options: Array<{ label: string; value: string }>, path
   }, seq({ kind: "setState", path, value: opt.value }, o.onChange))), { padding: 3, borderRadius: 12, backgroundColor: C.surface, gap: 2 });
 }
 
-/**
- * A PILL SWITCHER BETWEEN TWO SCREENS THAT ARE ONE SURFACE (Talk and Xode: docs/talk-door.md).
- *
- * Not `segmented`, and the difference is the point. A segmented control picks a VALUE on the page you are on, so the
- * page stays and its state changes. These pills cross between two SCREENS: Talk's thread and Xode's projects are
- * different pages, each with its own load, its own cache and its own state, and pretending otherwise — drawing both
- * trees into one screen behind a `visibleIf` — would make every open of Talk fetch Xode's projects too.
- *
- * So the pill you are on is drawn filled and does nothing, and the other one navigates. It reads as one surface with a
- * switch on it, which is what it is, and it costs one screen fetch, which a switcher should.
- *
- * `here` marks the pill you are on. A pill with no action and no `here` is drawn quiet and does nothing (a surface the
- * build or the switches cannot reach).
- */
-export function pillSwitch(items: Array<{ label: string; here?: boolean; onPress?: ActionRef; label2?: string }>, style: Style = {}): Node {
-  return row(items.map((it) => labelled(box([
-    text(it.label, { size: 13, weight: 500, lineHeight: 17, align: "center", color: it.here ? C.ink : it.onPress ? C.grey70 : C.idle }),
-  ], {
-    paddingVertical: 7, paddingHorizontal: 16, borderRadius: 10, flexShrink: 0,
-    ...(it.here ? { backgroundColor: C.paper } : {}),
-  }, it.here ? undefined : it.onPress), it.label2 ?? (it.here ? `${it.label}, where you are` : it.label))), {
-    padding: 3, borderRadius: 12, backgroundColor: C.surface, gap: 2, alignSelf: "flex-start", flexShrink: 0, ...style,
-  });
-}
 
 /**
  * A switch's look (40 x 24, ink when on, #e0e0e0 when off), following a state path. Not pressable itself. `on`: when it shows on
@@ -1119,16 +1093,6 @@ export function switchRow(labelText: string, path: string, o: { sub?: string; on
   return listRow({ label: labelText, sub: o.sub, left: o.left, right: switchMark(path), chevron: false, onPress: seq({ kind: "toggleState", path }, o.onChange) });
 }
 
-/**
- * A stepper (Kit1: "Reviewers  −  2  +"). The server knows the value, so each side runs its own action (save the
- * value one step down or up, then refresh); nothing is counted on the device.
- */
-export function stepper(value: string, onMinus: ActionRef | undefined, onPlus: ActionRef | undefined): Node {
-  const side = (name: IconName, a: ActionRef | undefined, label: string) => box([icon(name, { size: 16, color: a ? C.ink : C.idle, label })], {
-    width: 32, height: 32, borderRadius: 16, borderWidth: 1, borderColor: C.outline, alignItems: "center", justifyContent: "center",
-  }, a);
-  return row([side("minus", onMinus, "Less"), text(value, { size: 15, weight: 600, align: "center", style: { minWidth: 44 } }), side("plus", onPlus, "More")], { gap: 10 });
-}
 
 /** A back bar: a 44 x 44 chevron (pulled 10 left), an optional title, and something on the right. */
 /**

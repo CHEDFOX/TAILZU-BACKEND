@@ -109,5 +109,3 @@ export function partDiff(changes: readonly FileChange[], max: number): { text: s
   return { text: out.join("\n"), files, omitted };
 }
 
-/** The diff as a short line for the work log. */
-export const diffLine = (d: { files: number; omitted: number }): string => `${d.files} file${d.files === 1 ? "" : "s"} changed${d.omitted ? `, ${d.omitted} too long to show` : ""}`;

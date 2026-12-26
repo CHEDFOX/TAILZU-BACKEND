@@ -20,14 +20,6 @@ export function sayToXobe(ctx: BotsCtx, slug: string, words: string, fail: Actio
   return call("POST", XOBE_TALK, { message: words, bot: slug, device: ctx.client, mode: "text", tz: ctx.tzOffsetMinutes }, { ok: toTalk, fail });
 }
 
-/** A conversation with a bot (botsBots/sessions.ts Session), as the sessions route serves it. */
-export interface BotSession {
-  id: string;
-  title: string;
-  frame: string | null;
-  startedAt: number;
-  touchedAt: number;
-}
 
 /** XOBE'S DOORWAY, at the foot of a bot's page: it looks like the box it opens, and opens Xobe. "/<slug>" names this bot there. */
 export function talkKey(ctx: BotsCtx, bot: { slug: string; name: string; look: Parameters<typeof botAvatar>[0] }): Node {

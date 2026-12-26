@@ -69,7 +69,7 @@ export { diffSnapshots } from "./merkle.js";
 export type { BuildMode, ProjectBrainDeps, ReadDepth } from "./build.js";
 export type { DeclaredDep } from "./registry.js";
 export type { BaselineResult, BrainView, Feature, Hotspot, StoredFile, StoredText, SymbolInfo } from "./types.js";
-export { MemoryProjectBrainStore, SupabaseProjectBrainStore, projectBrainStore, resetProjectBrainStoreForTests } from "./store.js";
+export { MemoryProjectBrainStore, SupabaseProjectBrainStore, projectBrainStore } from "./store.js";
 export type { ProjectBrainStore } from "./store.js";
 
 // --------------------------------------------------------------------- views

@@ -20,7 +20,7 @@
  * call can be heard in a test with no network.
  */
 
-import type { AudioFormat, Note, NoteSegment } from "../../../shared/types/api.js";
+import type { AudioFormat, NoteSegment } from "../../../shared/types/api.js";
 import { downTo16k, hasSound, monoFrom, readPacket, wavOf } from "./pcm.js";
 import type { Sfu } from "./sfu.js";
 
@@ -197,5 +197,3 @@ export class Ears {
   }
 }
 
-/** Whether a note still exists to write into (a person may delete it mid-call). */
-export const noteGone = (n: Note | null | undefined): boolean => n === null;

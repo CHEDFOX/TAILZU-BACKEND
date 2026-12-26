@@ -10,7 +10,7 @@
  * with what it says. It runs once for each cut (`Film.screening.of` is the cut's fingerprint), only for a film that was read before it was
  * written, and a call that fails leaves the film done exactly as it would have been.
  */
-import { EYE_FIELD, missedOf, tellEye, type Treatment } from "./treatment/index.js";
+import { missedOf, tellEye, type Treatment } from "./treatment/index.js";
 import type { Think } from "./plan.js";
 import type { Film, Screening } from "./types.js";
 
@@ -25,8 +25,6 @@ export function wantsScreening(film: Pick<Film, "treatment" | "cut" | "screening
   return !!film.treatment && !!film.cut.video && film.cut.of === cut && film.screening?.of !== cut;
 }
 
-/** The contract line the role carries for its answer (principles/roles.ts cinema_screening). */
-export const SCREEN_ANSWER = `{${EYE_FIELD},"note":"one plain sentence on what would most improve it, or null"}`;
 
 const clean = (v: unknown): string | null => {
   const s = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 240) : "";

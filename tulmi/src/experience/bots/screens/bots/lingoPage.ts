@@ -36,7 +36,7 @@ import { teachIn } from "./teachIn.js";
 import { LINGO_SLUG } from "../../../../bots/builtin.js";
 import { lingoTopic } from "../../../../live/topics.js";
 import { GAP, type Exercise } from "../../../../lingo/session.js";
-import type { Gesture, Mastery, Performance } from "../../../../lingo/set.js";
+import type { Mastery, Performance } from "../../../../lingo/set.js";
 import type { Learner } from "../../../../lingo/types.js";
 import type { Progress } from "../../../../lingo/session.js";
 
@@ -1032,11 +1032,6 @@ function whyLine(): Node[] {
 /** The words for a mark's reason, for a screen to show. The grader returns a code, never a sentence. */
 export const whyWords = (why: string): string => WHY[why] ?? "not quite";
 
-/** How a finished set reads. The celebration is the server's (set.ts gestureFor); these are only its words. */
-export function setEnd(p: Performance, g: Gesture): { head: string; body: string; cheer: boolean; scale: number } {
-  const w = END[p];
-  return { head: w.head, body: w.body, cheer: g.cheer, scale: g.scale };
-}
 
 /**
  * WHAT IS SAID AT THE END OF A SET, and it is the only reward in here — there are no points, no gems and no score,

@@ -56,7 +56,6 @@ export interface SessionView {
 }
 export type SessionData = { view?: SessionView; down?: boolean; scenes?: ScenesData };
 
-export const openSession = (id: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.session, params: { s: id } });
 
 export async function loadSession(ctx: BotsCtx, deps: Deps): Promise<SessionData> {
   const id = /^[A-Za-z0-9_-]{1,64}$/.test(String(ctx.params.s ?? "")) ? String(ctx.params.s) : "";

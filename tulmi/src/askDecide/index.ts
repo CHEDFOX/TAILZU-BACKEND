@@ -58,10 +58,10 @@ import { readRoutine } from "../routines/words.js";
 import { asked, messageTo, sendSaid } from "./acts.js";
 import { canText } from "./can.js";
 import { deleteSaid, moneySaid, riskOf } from "./risk.js";
-export { riskOf, moneySaid, deleteSaid } from "./risk.js";
+export { riskOf,   } from "./risk.js";
 import { DEPTHS, deeper, depthOf, type Depth } from "./depth.js";
 
-export { DEPTHS, depthOf, deeper, type Depth } from "./depth.js";
+export {  depthOf, deeper, type Depth } from "./depth.js";
 
 export const ASK_DOS = ["write", "send", "answer", "task", "routine", "notes", "bot"] as const;
 export type AskDo = (typeof ASK_DOS)[number];

@@ -1,13 +1,12 @@
 /**
  * What the mail bot's screens share (docs/mail.md section 9): what they read, its words, and one message as a row.
  */
-import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
-import type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailCounts, MailOverview, MailPerson, MailRunView } from "../../../../mail/digest.js";
+import type { ActionSpec } from "../../../../../../shared/types/sdui.js";
+import type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailOverview, MailPerson, MailRunView } from "../../../../mail/digest.js";
 import type { RoomView } from "../../../../rooms/types.js";
-import { type BotsCtx, C, col, icon, row, SCREENS, statusMark, text } from "../../kit.js";
-import { clockOf, DAY, MIN, shortDate } from "./parts.js";
+import { type BotsCtx, SCREENS } from "../../kit.js";
 
-export type { MailAddressView, MailAnswering, MailBusinessView, MailContact, MailCounts, MailOverview, MailPerson, MailRunView };
+export type { MailAddressView, MailAnswering, MailBusinessView, MailContact,  MailOverview, MailPerson, MailRunView };
 
 /** "Answers everyone by itself", "Answers 3 chosen senders by itself", "Every reply waits for you": a business's answering in a line. */
 export function answeringLine(b: Pick<MailBusinessView, "answering">): string {
@@ -120,29 +119,8 @@ export const KIND_LABEL: Record<string, string> = {
 /** How an address answers, in a few words. */
 export const MODE_WORDS: Record<string, string> = { draft: "Drafts for you", send: "Sends by itself", off: "AI off" };
 
-/** "just now", "5 min ago", "3:40 pm", "Yesterday", "12 Nov". */
-export function ago(ctx: BotsCtx, ms: number): string {
-  const d = ctx.live.now - ms;
-  if (d < MIN) return "just now";
-  if (d < 60 * MIN) return `${Math.floor(d / MIN)} min ago`;
-  if (d < 12 * 60 * MIN) return clockOf(ctx, ms);
-  if (d < 2 * DAY) return "Yesterday";
-  return shortDate(ctx, ms);
-}
 
-/** Why a message was filed, in a few words (the worker's reasons are longer). */
-export function filedWhy(reason: string | null): string {
-  const r = (reason ?? "").toLowerCase();
-  if (/allowance/.test(r)) return "AI paused for the day";
-  if (/newsletter|mailing list|list-|bulk|unsubscribe/.test(r)) return "Newsletter";
-  if (/no-?reply|robot|automatic|auto-?repl/.test(r)) return "Automatic mail";
-  if (/junk|spam/.test(r)) return "Junk";
-  if (/own domain|your own|from the business/.test(r)) return "From your own domain";
-  return "No answer needed";
-}
 
-const WAITING = new Set(["needs_person", "drafted", "scheduled"]);
-export const isWaiting = (r: Pick<MailRunView, "status">): boolean => WAITING.has(r.status);
 
 /** The reply's own screen (mailScreens.ts): a draft beside the message it answers. */
 export const openReply = (business: string, run: number): ActionSpec => ({ kind: "navigate", screenId: SCREENS.mailReply, params: { b: business, run: String(run) } });
@@ -154,31 +132,3 @@ export const senderOf = (s: string | null | undefined): string => {
   return (named?.[1] ?? t) || "Unknown sender";
 };
 
-/**
- * One message as a row: what the sender wants (the AI's one line, else the subject), who and what kind under it, and on the right when it
- * came and its state. Waiting ones open the reply; the others are a record. An urgent one carries the ink dot.
- */
-export function runRow(ctx: BotsCtx, business: string, r: MailRunView): Node {
-  const waiting = isWaiting(r);
-  const what = r.summary?.trim() || r.subject?.trim() || "(no subject)";
-  const kind = r.kind ? KIND_LABEL[r.kind] ?? "" : "";
-  const sub = [senderOf(r.sender), kind].filter(Boolean).join(" · ");
-  // An answered one needs no word: its section says it.
-  const state = r.status === "needs_person" ? "Needs you"
-    : r.status === "drafted" ? "Draft"
-    : r.status === "scheduled" ? (r.sendAt ? `Sends ${clockOf(ctx, r.sendAt)}` : "Sending soon")
-    : r.status === "skipped" ? filedWhy(r.reason)
-    : "";
-  return row([
-    col([r.priority === "urgent" && waiting ? statusMark("needs", { size: 8 }) : statusMark(waiting ? "waiting" : "done", { size: 8 })], { width: 10, paddingTop: 6, alignItems: "center" }),
-    col([
-      text(what, { size: 15, weight: waiting ? 500 : 400, lineHeight: 20, lines: 2 }),
-      text(sub, { size: 12, color: C.meta, lineHeight: 16, lines: 1 }),
-    ], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
-    col([
-      text(ago(ctx, r.createdAt), { size: 12, color: C.meta, lineHeight: 16 }),
-      ...(state ? [text(state, { size: 12, weight: r.status === "needs_person" ? 600 : 400, color: r.status === "needs_person" ? C.ink : C.meta, lineHeight: 16 })] : []),
-    ], { alignItems: "flex-end", gap: 2, flexShrink: 0, paddingTop: 2 }),
-    ...(waiting ? [col([icon("chevron", { size: 16, color: C.meta })], { paddingTop: 2 })] : []),
-  ], { gap: 10, paddingVertical: 12, paddingHorizontal: 16, minHeight: 56, alignItems: "flex-start" }, waiting ? openReply(business, r.id) : undefined);
-}

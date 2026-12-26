@@ -29,13 +29,12 @@ import { Wall, type WallOptions } from "./wall.js";
 
 export {
   Wall, WALL_TOPIC, PAGE, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, didWords,
-  type WallView, type PostView, type CommentView, type ActView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
+  type WallView, type PostView, type CommentView,  type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
 } from "./wall.js";
-export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js";
-export type { Persona } from "./persona.js";
-export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, moveDressesHead, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
+export { readHandle,    } from "./handle.js";
+export { LOOK_STEPS, LOOK_KEYS,   colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, moveDressesHead, cleanLook, changeLook,    type LookStep } from "./look.js";
 
-export { callPortraitOf, portraitComing, portraitOf, startPortraits, type Portrait } from "./portrait.js";
+export { callPortraitOf, portraitComing, portraitOf,   } from "./portrait.js";
 export { apart, backdropOf, backdropUrl, BACKDROPS, BACKDROP_NAMES, groundOf, suits, type BackdropName } from "./backdrops.js";
 
 export { Rooms, type RoomChip, type RoomPage, type MessageView } from "./rooms.js";

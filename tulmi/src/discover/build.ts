@@ -23,35 +23,9 @@
  * A card that parses still has to clear the bar (bar.ts) before anyone sees it.
  */
 import { judge, type Verdict } from "./bar.js";
-import { isBudget, seasonFrom, tagsOf, TAGS } from "./taxonomy.js";
+import { isBudget, seasonFrom, tagsOf } from "./taxonomy.js";
 import type { Card, LatLon, Source } from "./types.js";
 
-/** The slots, as the model is given them. Kept next to parseBuilt so the two can never drift apart. */
-export const BUILD_SLOTS: Record<string, unknown> = {
-  type: "object",
-  additionalProperties: false,
-  required: ["title", "hook", "moment", "story", "tags", "months", "budget", "effort", "rarity", "wow", "sources"],
-  properties: {
-    title: { type: "string", minLength: 8, maxLength: 70, description: "The ACT, not the place name: 'The bamboo grove before anyone wakes'." },
-    hook: { type: "string", minLength: 20, maxLength: 120, description: "One line for the tile: a thing seen or heard, and the hour it happens." },
-    moment: { type: "string", minLength: 6, maxLength: 90, description: "The hour, tide or turn of the season when the place is itself: 'first light, before the first coach'. If there is no such moment, say so and the place gets no card." },
-    dated: { type: ["string", "null"], maxLength: 140, description: "Its past with a date in it, from your sources: 'a capital of half a million until 1565'. Null when the place's pull is not history." },
-    story: { type: "string", minLength: 80, maxLength: 1200, description: "Two or three short paragraphs. Every fact in them must come from the pages you were given." },
-    tags: { type: "array", minItems: 3, maxItems: 5, items: { type: "string", enum: [...TAGS] } },
-    months: { type: "array", minItems: 1, maxItems: 12, items: { type: "integer", minimum: 1, maximum: 12 }, description: "The months it is at its best, not the months it is open." },
-    budget: { type: "string", enum: ["budget", "moderate", "premium", "luxury"] },
-    effort: { type: "integer", minimum: 1, maximum: 5, description: "1 you step off a bus, 5 you train for it." },
-    rarity: { type: "number", minimum: 0, maximum: 1, description: "0 everyone has heard of it, 1 almost nobody has." },
-    wow: { type: "number", minimum: 0, maximum: 1 },
-    sources: {
-      type: "array", minItems: 2, maxItems: 6,
-      items: {
-        type: "object", additionalProperties: false, required: ["url", "readAt"],
-        properties: { url: { type: "string" }, readAt: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$" } },
-      },
-    },
-  },
-};
 
 /** What the pipeline already knows before the model is asked: the resolved place. */
 export interface Resolved {

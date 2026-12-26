@@ -21,7 +21,7 @@ import { chargedTo } from "../usage/cost.js";
 import { recordUsage } from "../usage/metering.js";
 import { livePublish } from "../live/writes.js";
 import { Ears } from "./ears.js";
-import { Scribe, SCRIBE_NAME } from "./scribe.js";
+import { Scribe } from "./scribe.js";
 import { readAloud, Speaker } from "./speaker.js";
 import type { RoomStore } from "./store.js";
 import { roomTopic } from "../live/topics.js";
@@ -138,4 +138,3 @@ async function heard(noteId: string, userId: string, seg: NoteSegment, seconds: 
   await recordUsage({ user, source: "rest", audioSeconds: seconds, sttSeconds: seconds, words, model: "rooms" }).catch(() => undefined);
 }
 
-export { SCRIBE_NAME };

@@ -84,4 +84,3 @@ export const passthroughProjector: Projector = PASSTHROUGH;
 
 export const projectLooks = loaded.projectLooks;
 export const formatOfCatalog = loaded.formatOfCatalog;
-export const ProjectError = loaded.ProjectError;

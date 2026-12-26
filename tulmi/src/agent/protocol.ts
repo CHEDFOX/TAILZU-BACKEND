@@ -33,7 +33,7 @@ import type {
 import { readPage } from "../talk/page.js";
 import { elementLine } from "./prompt.js";
 
-export type { AgentElement, AgentEvent, AgentStepRequest, AgentTurn };
+export type {  AgentEvent, AgentStepRequest,  };
 
 /** The contract's ceilings. The element count and the whole screen's size come
  *  from config (AGENT_MAX_ELEMENTS, AGENT_SCREEN_MAX_CHARS). */

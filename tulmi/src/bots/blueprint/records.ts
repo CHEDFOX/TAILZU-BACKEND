@@ -170,7 +170,6 @@ export function recordStore(): RecordStore {
   if (!current) { const sb = supabase(); current = sb ? new SupabaseRecordStore(sb) : new MemoryRecordStore(); }
   return current;
 }
-export function resetRecordStoreForTests(s?: RecordStore): void { current = s ?? null; }
 
 /** Whether a table may take one more row. */
 export async function roomFor(s: RecordStore, userId: string, botId: string, table: string): Promise<boolean> {

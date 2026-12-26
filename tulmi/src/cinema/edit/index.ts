@@ -42,8 +42,8 @@ import { songsFromConfig, type SongMaker } from "./songs.js";
 import { studioFromConfig } from "./studio.js";
 import type { EditKind, EditRow } from "./types.js";
 
-export { EditError, EditService, editKeysOf, type ChangeAsk } from "./service.js";
-export type { EditFrom, EditKind, EditRow, EditVersion, OpenFrom } from "./types.js";
+export { EditError, EditService,   } from "./service.js";
+export type {   EditRow,  OpenFrom } from "./types.js";
 
 /** How long an address lent to a model lasts: as long as the provider may take to fetch it. */
 const LENT_MS = 30 * 60_000;

@@ -32,8 +32,8 @@ import * as render from "./render.js";
 import { SubtitleService } from "./service.js";
 import type { SubRow } from "./types.js";
 
-export { SubtitleService, SubError, subKeysOf, MAX_AUDIO_SECONDS, MAX_VIDEO_SECONDS } from "./service.js";
-export { SUB_STEPS, SUBS_TOPIC, type SubRow, type SubPlan, type SubStep } from "./types.js";
+export { SubtitleService, SubError,    } from "./service.js";
+export { SUB_STEPS,  type SubRow,   } from "./types.js";
 
 let priced: { at: number; usd: number } | null = null;
 /** What the first recogniser costs a second, from OpenRouter's list, read at most every six hours. */

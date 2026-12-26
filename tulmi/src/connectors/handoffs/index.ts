@@ -12,4 +12,4 @@ export function handoffConnector(id: string, o: HandoffOptions = {}): NativeConn
 }
 
 export { HANDOFF_IDS, type HandoffOptions } from "./apps.js";
-export { linkKind, onPhone, type LinkKind } from "./links.js";
+export { linkKind, onPhone,  } from "./links.js";

@@ -22,7 +22,7 @@ import { fold } from "./grade.js";
 import { createHash } from "node:crypto";
 import type { Sentence } from "./sentences.js";
 import { underCap, type SetShape } from "./set.js";
-import { MODE_OF, SPOKEN_KINDS, type ExerciseKind, type ItemMarks, type Learner, type LingoItem, type Mark, type Verdict } from "./types.js";
+import { MODE_OF, SPOKEN_KINDS, type ExerciseKind, type ItemMarks, type Learner, type LingoItem, type Mark } from "./types.js";
 
 /**
  * What a sentence with a hole in it shows where the word was taken out. One marker everywhere, so the screens never
@@ -418,4 +418,3 @@ export function wire(ex: Exercise, ref: string): Omit<Exercise, "item" | "accept
 }
 
 /** Re-exported so a caller marking an answer never has to reach past the session for the verdict type. */
-export type { Verdict };

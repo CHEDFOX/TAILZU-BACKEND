@@ -155,4 +155,3 @@ export function errandStore(): ErrandStore {
   if (!current) { const sb = supabase(); current = sb ? new SupabaseErrandStore(sb) : new MemoryErrandStore(); }
   return current;
 }
-export function resetErrandStoreForTests(s: ErrandStore | null = null): void { current = s; }

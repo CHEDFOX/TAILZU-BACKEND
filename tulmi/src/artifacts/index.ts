@@ -29,14 +29,10 @@ import { ArtifactDataShotStore, type ShotStore } from "./shots.js";
 import { artifactStore } from "./store.js";
 
 export * from "./types.js";
-export type { DesignKitCss, ArtifactPayload, HostMsg, FrameMsg } from "./protocol.js";
 export { ArtifactService } from "./service.js";
-export type { Access, ArtifactView, SharedView, DataScope } from "./service.js";
+export type { Access,    } from "./service.js";
 export { deleteViewerData } from "./store.js";
-export type { ArtifactStore, ArtifactExport, StoredKit } from "./store.js";
-export type { CompareHook, CompareInput, CompareResult, DesignIssue, ViewportResult } from "./build.js";
-export type { ShotStore, ShootDeps, ShotMeta } from "./shots.js";
-export type { ViewportName } from "./shothost.js";
+export type { ShotStore,   } from "./shots.js";
 
 /** What the server holds while artifacts are on. */
 export interface Artifacts {
