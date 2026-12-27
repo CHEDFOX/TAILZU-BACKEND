@@ -3,7 +3,7 @@
  * it that was ever made. An edit never writes over what it started from: it adds a version, and the project's head says which one is
  * shown. Going back is moving the head, so an edit after going back starts a new branch and loses nothing.
  */
-import type { EditOp } from "./ops.js";
+import type { Box, EditOp, Point } from "./ops.js";
 
 export type EditKind = "image" | "video" | "sound";
 /** Where what is edited came from. A song starts here, from words, and `motion` here too: a picture brought to life. */
@@ -30,7 +30,46 @@ export interface EditVersion {
   bytes?: number;
   /** A song the song model made: what it needs to change it again. */
   song?: SongState;
+  /** The edits that made it from its parent, and the uploads they used: what lets it be made again without another one (service.ts restack). */
+  ops?: EditOp[];
+  files?: string[];
+  /** What it is made of. Absent: it is where a line of edits starts. */
+  stack?: Stack;
+  /** One of several made from the same ask, to choose from: the number of the first of them. */
+  take?: number;
 }
+
+/**
+ * The edits a version is made of, oldest first, each by the number of the version it first made; a minus is one that is switched off.
+ * `base` is the version they all start from.
+ */
+export interface Stack { base: number; on: number[] }
+
+/** What the person marked by hand: a part of the picture, a stretch of time, and what their words are for. */
+export interface Pick {
+  area?: Box;
+  shape?: Point[];
+  from?: number;
+  to?: number;
+  /** `words`: what they type is to be put on it. `retype`: it replaces the words `was` in the picture. `lyrics`: it is sung there. */
+  as?: "words" | "retype" | "lyrics";
+  was?: string;
+}
+
+/** A part of a song, or of any sound that changes along the way. */
+export interface StudyPart { name: string; from: number; to: number }
+/** What the editor shows of one version of a video or a sound (study.ts), kept in a file beside it. */
+export interface Study {
+  /** The sound's loudness along its length, a letter a step (0 to z). Empty: no sound. */
+  peaks: string;
+  parts: StudyPart[];
+  /** Where a video changes from one shot to the next. */
+  cuts: number[];
+  /** Its frames on one picture: how many, and how many to a row. */
+  strip?: { n: number; cols: number };
+}
+/** Words found in a picture, and where. */
+export interface Found { text: string; area: Box }
 
 /** How a song was made (songs.ts), as long as the sound still comes from it. */
 export interface SongState {
@@ -75,6 +114,13 @@ export interface EditJob {
   /** What the person is told when it is done. */
   say: string;
   notes: string[];
+  /** The part they marked, which what they said is about. */
+  pick?: Pick;
+  /** How many to make of it, to choose from, and the first one made. */
+  takes?: number;
+  first?: number;
+  /** The same version with other edits on, instead of a new edit: the stack it should have. */
+  stack?: Stack;
 }
 
 export interface EditRow {

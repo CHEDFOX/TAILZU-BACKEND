@@ -3,7 +3,7 @@
  * video's sound and the picture tools (pixels.ts) on its frames; this is what moves both together.
  *
  *   openVideo   anything a person gives, as the H.264 MP4 the desk works on; one of ours that already is one is kept bit for bit
- *   clipEdit    trim, remove, speed, reverse, fade, join
+ *   clipEdit    trim, remove, move, repeat, speed, reverse, fade, join
  *   stretch     from..to alone, for a model to work on: no sound, no bigger than the model needs
  *   patch       a stretch a model made again, brought to the video's own size, rate and length and put in its place; the sound untouched
  *   append      another video after (or before) this one, in this one's size and rate
@@ -15,7 +15,7 @@ import { pictureOf } from "../dub/sound.js";
 import { extOf } from "../media.js";
 import { AAC, even, ff, make, MINUTES, noBigger, STEREO, t3, taken, x264 } from "./ff.js";
 import { partOf, type EditOp } from "./ops.js";
-import { tempo } from "./sounds.js";
+import { orderOf, tempo } from "./sounds.js";
 import type { Work } from "./types.js";
 
 /** The longest video played backwards: every frame has to be held to be turned round. */
@@ -105,6 +105,7 @@ export async function clipEdit(op: EditOp, w: Work, file?: Bytes | null): Promis
   switch (op.do) {
     case "trim": return keep(w, [[from, to]]);
     case "remove": return keep(w, [[0, from], [to, w.seconds]]);
+    case "move": case "repeat": return keep(w, orderOf(op, w.seconds));
     case "speed": {
       const [rate, snd] = await Promise.all([rateOf(w), sounding(w)]);
       return make([w], "video/mp4", ([p]) => ["-i", p!, "-filter_complex", `[0:v]setpts=PTS/${op.amount},fps=${rate}[v]${snd ? `;[0:a]${STEREO},${tempo(op.amount!)}[a]` : ""}`, "-map", "[v]", ...(snd ? ["-map", "[a]", ...AAC] : []), ...x264(w.seconds / op.amount!)], WHY);

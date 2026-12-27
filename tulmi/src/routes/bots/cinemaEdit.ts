@@ -5,8 +5,14 @@
  *   POST   /v1/cinema/edits               { from: "picture" | "film" | "upload", id } opens it: the same project each time -> 200 EditView
  *   POST   /v1/cinema/edits/songs         { words, lyrics?, instrumental?, seconds? } a song made from words -> 202 EditView
  *   GET    /v1/cinema/edits/:id           -> EditView
- *   POST   /v1/cinema/edits/:id/change    { words } or { ops: [...] } (ops.ts), files?: [an upload's id, or its attachment], on?: a version
+ *                                         with what the editor shows of the version on show: `see`, null while it is being worked out, and
+ *                                         `found`, the writing in a picture, null until it was asked for (/words)
+ *   POST   /v1/cinema/edits/:id/change    { words } or { ops: [...] } (ops.ts), files?: [an upload's id, or its attachment], on?: a version,
+ *                                         pick?: what they marked by hand { area?, shape?, from?, to?, as?, was? }, takes?: 2 to choose from
  *                                         -> 202 EditView (state working; the new version arrives on it)
+ *   POST   /v1/cinema/edits/:id/layers    { on: [2, -3, 5] } its edits, in order, a minus for one switched off -> 200 or, when it has to be
+ *                                         made, working -> EditView
+ *   POST   /v1/cinema/edits/:id/words     the writing in a picture -> { words: [{ text, area }] }
  *   POST   /v1/cinema/edits/:id/use       { n } the version shown: undo, redo, going back -> EditView
  *   POST   /v1/cinema/edits/:id/rename    { name } -> EditView
  *   DELETE /v1/cinema/edits/:id           the project and its versions; what it was made from stays -> { ok: true }
@@ -36,19 +42,28 @@ function doing(r: EditRow): string {
   if (j.opening) return "Opening it";
   if (j.song) return "Making your song";
   if (j.motion) return "Bringing it to life";
+  if (j.stack) return "Putting it together";
   if (!j.ops) return "Reading what you want";
   const op = j.ops[Math.min(j.at, j.ops.length - 1)];
+  if (j.takes === 2) return j.first === undefined ? "Making the first of two" : "Making the second";
   const n = j.ops.length > 1 ? ` (${Math.min(j.at + 1, j.ops.length)} of ${j.ops.length})` : "";
   return op ? `${NOW[specOf(op.do).how]}${n}` : "Working on it";
 }
 const NOW = { tool: "Making the edit", model: "Making the change", studio: "In the music studio" } as const;
 
+/** The edits the version on show is made of, oldest first, and which are on. */
+function layersOf(r: EditRow): { n: number; on: boolean; what: string }[] {
+  const v = r.versions.find((x) => x.n === r.head);
+  return (v?.stack?.on ?? []).flatMap((n) => { const made = r.versions.find((x) => x.n === Math.abs(n)); return made ? [{ n: Math.abs(n), on: n > 0, what: made.what }] : []; });
+}
+
 /** A project as the apps read it: no owner id, no file keys, no costs; each version's file as a signed link. */
 export const editView = (r: EditRow) => ({
   id: r.id, kind: r.kind, name: r.name, from: r.origin_kind, state: r.state, doing: doing(r), asked: r.job?.words ?? "", reply: r.reply, error: r.error, head: r.head,
   versions: r.versions.map((v) => ({
-    n: v.n, parent: v.parent, what: v.what, words: v.words, seconds: v.seconds, length: v.seconds ? clockOf(v.seconds) : "", width: v.width, height: v.height, type: v.type, url: link(v.key), at: v.at,
+    n: v.n, parent: v.parent, what: v.what, words: v.words, seconds: v.seconds, length: v.seconds ? clockOf(v.seconds) : "", width: v.width, height: v.height, type: v.type, url: link(v.key), at: v.at, ...(v.take ? { take: v.take } : {}),
   })),
+  layers: layersOf(r),
   createdMs: r.created_ms, updatedMs: r.updated_ms,
 });
 
@@ -87,10 +102,14 @@ export function registerCinemaEditRoutes(app: FastifyInstance, deps: EditRouteDe
   app.get(`${BASE}/:id`, rl, door(async (user, s, req) => {
     const r = await s.get(user.id, idOf(req));
     if (!r) throw new EditError("There is no such edit.", 404);
-    return editView(r);
+    const [see, found] = await Promise.all([s.study(r).catch(() => null), s.wordsRead(r)]);
+    return { ...editView(r), found, see: see ? { ...see.study, strip: see.study.strip && see.strip ? { ...see.study.strip, url: link(see.strip) } : null } : null };
   }));
+  app.post(`${BASE}/:id/layers`, rl, door(async (user, s, req, b) => editView(await s.layers(user.id, idOf(req), b.on))));
+  app.post(`${BASE}/:id/words`, rl, door(async (user, s, req) => ({ words: await s.found(user.id, idOf(req)) })));
   app.post(`${BASE}/:id/change`, rl, door(async (user, s, req, b) => editView(await s.change(user.id, idOf(req), {
     words: str(b.words), ...(Array.isArray(b.ops) ? { ops: b.ops } : {}), files: fileIds(b.files), ...(Number.isInteger(b.on) ? { on: b.on as number } : {}),
+    ...(b.pick && typeof b.pick === "object" ? { pick: b.pick } : {}), ...(b.takes === 2 ? { takes: 2 } : {}),
   })), 202));
   app.post(`${BASE}/:id/use`, rl, door(async (user, s, req, b) => editView(await s.use(user.id, idOf(req), Number(b.n)))));
   app.post(`${BASE}/:id/rename`, rl, door(async (user, s, req, b) => editView(await s.rename(user.id, idOf(req), str(b.name)))));

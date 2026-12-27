@@ -1318,6 +1318,8 @@ export const SEND_PLANE_CAPABILITY = "SendPlane";
 
 /** Declared in capabilities.components by a build that draws LiveView. */
 export const LIVE_VIEW_COMPONENT = "LiveView";
+/** A build whose LiveView plays a video where it is on the page; without it an iPhone opens every video full screen. */
+export const LIVE_VIEW_INLINE_CAPABILITY = "LiveViewInline";
 /** Declared by a build that keeps an outbox (see above). */
 export const OUTBOX_CAPABILITY = "Outbox";
 

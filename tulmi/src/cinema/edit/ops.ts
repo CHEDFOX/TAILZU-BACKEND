@@ -10,6 +10,8 @@
 import type { EditKind } from "./types.js";
 
 export interface Box { x: number; y: number; w: number; h: number }
+/** A point of the picture, as fractions of it from its top left. */
+export type Point = readonly [x: number, y: number];
 export type Place = "top" | "middle" | "bottom" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
 
 export interface EditOp {
@@ -19,6 +21,10 @@ export interface EditOp {
   to?: number;
   /** The part of the picture it is for, as fractions of it. Absent: the whole of it. */
   area?: Box;
+  /** The same part as a finger drew round it, inside `area`. Absent: all of the box. */
+  shape?: Point[];
+  /** Where the middle of what is put on the picture goes, when it was put there by hand; else `at`. */
+  spot?: { x: number; y: number };
   text?: string;
   lyrics?: string;
   /** How much, in the edit's own unit (see OPS). */
@@ -39,6 +45,8 @@ export interface EditOp {
 
 export const LOOKS = ["black-white", "vintage", "warm", "cool", "cinematic", "vivid", "fade", "noir", "dreamy", "grain"] as const;
 export const SHAPES = ["1:1", "4:5", "5:4", "3:4", "4:3", "2:3", "3:2", "9:16", "16:9", "21:9"] as const;
+/** What a change changes, when that is not simply what is said: it decides what must stay (made.ts KEEPS). */
+export const CHANGES = ["angle", "light", "place", "camera"] as const;
 export const TONES = ["bass", "treble", "warm", "bright", "phone", "radio", "underwater"] as const;
 export const SPACES = ["echo", "room", "hall"] as const;
 export const TRACKS = ["vocals", "backing_vocals", "drums", "bass", "guitar", "keyboard", "percussion", "strings", "synth", "fx", "brass", "woodwinds"] as const;
@@ -73,7 +81,7 @@ export const OPS = {
   text: { on: SEEN, how: "tool", did: "Added words", needs: ["text"], time: true, amount: [0.02, 0.3, 0.07], tell: "text drawn on it; at: where; amount: letter height as a share of the picture's shorter side; color: #rrggbb; from/to on a video" },
   place: { on: SEEN, how: "tool", did: "Placed a picture on it", needs: ["file"], time: true, amount: [0.03, 1, 0.25], tell: "file: an attached picture (a logo, a sticker) laid on top; at: where; amount: its width as a share of the picture" },
   // The picture made again.
-  change: { on: SEEN, how: "model", did: "Changed", needs: ["text"], time: true, tell: "text: what should be different, one clear instruction that names what stays the same; use it for adding, replacing, recolouring, relighting, retouching, a new background or a new style. area when only one part of a picture changes. On a video give from/to when only a stretch changes" },
+  change: { on: SEEN, how: "model", did: "Changed", needs: ["text"], pick: CHANGES, time: true, tell: "text: what should be different, one clear instruction that names what stays the same; use it for adding, replacing, recolouring, relighting, retouching, a new background or a new style. area when only one part of a picture changes. On a video give from/to when only a stretch changes. pick, only for these: angle (seen from another side, closer or wider), light (only the light changes), place (everything round the people or the thing changes), camera (on a video, the camera now moves)" },
   erase: { on: SEEN, how: "model", did: "Took something out", either: ["text", "area"], time: true, tell: "text: what to remove; area on a picture when you can see where it is" },
   expand: { on: ["image"], how: "model", did: "Extended the picture", needs: ["pick"], pick: SHAPES, tell: "the scene continued past its edges into a wider or taller shape; pick: the shape, as for crop; text: what should be there, if they said" },
   cutout: { on: ["image"], how: "model", did: "Removed the background", tell: "the background taken away, in whatever language they say it: the subject alone on a transparent background; text: which subject, if there are several" },
@@ -81,6 +89,8 @@ export const OPS = {
   // Time.
   trim: { on: HEARD, how: "tool", did: "Trimmed", either: ["from", "to"], time: true, tell: "keep only from..to; \"only the part with...\" is this and nothing more" },
   remove: { on: HEARD, how: "tool", did: "Cut a part out", needs: ["from", "to"], time: true, tell: "cut from..to out and close the gap" },
+  move: { on: HEARD, how: "tool", did: "Moved a part", needs: ["from", "to", "amount"], amount: [0, 36_000, 0], time: true, tell: "from..to taken out and put back in at another moment; amount: the second of the file as it is now that it goes in front of (0: the start; its length: the end)" },
+  repeat: { on: HEARD, how: "tool", did: "Repeated a part", needs: ["from", "to"], time: true, tell: "from..to heard or seen twice, one straight after the other" },
   speed: { on: HEARD, how: "tool", did: "Changed the speed", time: true, needs: ["amount"], amount: [0.25, 4, 1], tell: "amount: 2 is twice as fast; voices keep their pitch; from/to for only a part of it" },
   reverse: { on: HEARD, how: "tool", did: "Reversed", time: true, tell: "backwards; from/to for only a part of it" },
   fade: { on: HEARD, how: "tool", did: "Faded", needs: ["pick"], pick: ["in", "out", "both"], amount: [0.2, 15, 1.5], tell: "pick: in, out, both; amount: seconds" },
@@ -128,6 +138,10 @@ const moment = (v: unknown): number | null => {
   const m = typeof v === "string" ? /^\s*(\d{1,3}):(\d{1,2}(?:\.\d+)?)\s*$/.exec(v) : null;
   return m ? Number(m[1]) * 60 + Number(m[2]) : num(v);
 };
+/** The edits that can be kept to one part of what is seen. */
+export const ON_AN_AREA: ReadonlySet<string> = new Set(["change", "erase", "crop", "adjust", "look"]);
+/** The edits that change where things are in the picture, so that nothing made before them lines up with it any more. */
+export const MOVES_PICTURE: ReadonlySet<string> = new Set(["crop", "rotate", "flip", "expand", "enlarge"]);
 const clamp = (n: number, a: number, b: number): number => Math.min(b, Math.max(a, n));
 const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 const said = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
@@ -163,6 +177,29 @@ export function readArea(v: unknown): Box | null {
   return box.w * box.h > 0.95 ? null : box;
 }
 
+/** The most points a drawn part is kept in. */
+export const MAX_POINTS = 80;
+/** A part drawn with a finger, held inside the picture; null when it is not a shape with an inside. */
+export function readShape(v: unknown): Point[] | null {
+  if (!Array.isArray(v) || v.length < 3) return null;
+  const step = Math.max(1, v.length / MAX_POINTS);
+  const out: Point[] = [];
+  for (let i = 0; i < v.length; i += step) {
+    const p = v[Math.floor(i)] as unknown;
+    const x = Array.isArray(p) ? num(p[0]) : null, y = Array.isArray(p) ? num(p[1]) : null;
+    if (x === null || y === null) return null;
+    out.push([r3(clamp(x, 0, 1)), r3(clamp(y, 0, 1))]);
+  }
+  const twice = out.reduce((s, [x, y], i) => { const [a, b] = out[(i + 1) % out.length]!; return s + x * b - a * y; }, 0);
+  return Math.abs(twice) / 2 > 0.0002 ? out : null;
+}
+/** The box round a shape. */
+export function boxOf(shape: readonly Point[]): Box {
+  const xs = shape.map((p) => p[0]), ys = shape.map((p) => p[1]);
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return { x: r3(x), y: r3(y), w: r3(Math.max(0.01, Math.max(...xs) - x)), h: r3(Math.max(0.01, Math.max(...ys) - y)) };
+}
+
 export const NO_INSIDE = "Changing a song from the inside isn't set up here yet. I can still cut it, fade it, and change its volume, speed and tone.";
 
 export interface OpContext { kind: EditKind; seconds: number; files: number; /** Songs can be changed from the inside here. */ studio: boolean; /** And by saying any change at all, which only the song model takes. */ song?: boolean }
@@ -196,8 +233,14 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
       if (op.do === "remove" && b - a > c.seconds - 0.2) return { why: "That would cut all of it out." };
     }
   }
-  const area = readArea(r.area);
-  if (area && c.kind === "image" ? ["change", "erase", "crop"].includes(op.do) : area && op.do === "crop") op.area = area!;
+  const shape = op.do !== "crop" && ON_AN_AREA.has(op.do) ? readShape(r.shape) : null;
+  const area = shape ? boxOf(shape) : readArea(r.area);
+  if (area && ON_AN_AREA.has(op.do)) op.area = area;
+  if (shape) op.shape = shape;
+  if (op.do === "text" || op.do === "place") {
+    const s = (r.spot && typeof r.spot === "object" ? r.spot : {}) as Record<string, unknown>, x = num(s.x), y = num(s.y);
+    if (x !== null && y !== null) op.spot = { x: r3(clamp(x, 0, 1)), y: r3(clamp(y, 0, 1)) };
+  }
   const text = said(r.text, op.do === "voice" ? 1500 : 600);
   if (text) op.text = text;
   const lyrics = said(r.lyrics, 4000);
@@ -228,6 +271,7 @@ export function readOp(raw: unknown, c: OpContext): { op: EditOp } | { why: stri
   const missing = (spec.needs ?? []).find((k) => op[k] === undefined);
   if (missing) return { why: WANTS[missing] ?? "Something is missing for that edit." };
   if (spec.either && !spec.either.some((k) => op[k] !== undefined)) return { why: WANTS[spec.either[0]!] ?? "Something is missing for that edit." };
+  if (op.do === "move" && op.amount! > op.from! - 0.05 && op.amount! < op.to! + 0.05) return { why: "It is there already." };
   if (op.do === "speed" && op.amount === 1) return { why: "That is the speed it already has." };
   if (op.do === "pitch" && op.amount === 0) return { why: "That is the pitch it already has." };
   if (op.do === "rotate" && op.amount === 0) return { why: "Say how far to turn it." };
@@ -258,20 +302,31 @@ export function tellOp(op: EditOp): string {
   const when = op.from !== undefined || op.to !== undefined ? ` ${clockOf(op.from ?? 0)}${op.to !== undefined ? ` to ${clockOf(op.to)}` : " on"}` : "";
   const word = (x: string | undefined): string => (x ?? "").replace(/_/g, " ").replace(/^black-white$/, "black and white");
   const quote = (x: string | undefined): string => (x ? `: ${x.length > 60 ? `${x.slice(0, 57).trimEnd()}...` : x}` : "");
+  const there = op.area && op.do !== "crop" ? " in one part" : "";
+  // The first sentence says what; what comes after it is for the model.
+  const what = op.text?.split(/(?<=[.!?])\s/)[0]?.replace(/\.$/, "");
   switch (op.do) {
+    case "adjust": {
+      const k = (["brightness", "contrast", "saturation", "warmth", "sharpness", "blur"] as const).filter((x) => op[x]);
+      const up = k.length === 1 && op[k[0]!]! > 0;
+      const one = { brightness: up ? "Brighter" : "Darker", contrast: up ? "More contrast" : "Less contrast", saturation: up ? "More colour" : "Less colour", warmth: up ? "Warmer" : "Cooler", sharpness: up ? "Sharper" : "Softer", blur: "Blurred" };
+      return `${k.length === 1 ? one[k[0]!] : "Light and colour"}${there}${when}`;
+    }
+    case "change": return `${op.pick ? { angle: "New angle", light: "New light", place: "New place", camera: "Camera" }[op.pick] ?? s.did : s.did}${there}${when}${quote(what)}`;
     case "crop": return op.pick ? `Cropped to ${op.pick}` : "Cropped";
     case "expand": return `Extended to ${op.pick}`;
-    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look${when}`;
+    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look${there}${when}`;
     case "speed": return `${op.amount}x speed${when}`;
     case "pitch": return `Pitch ${op.amount! > 0 ? "+" : ""}${op.amount}${when}`;
     case "enlarge": return `Enlarged ${op.amount}x`;
     case "stems": return op.pick === "voice" ? "Kept only the voice" : "Took the voice out";
     case "layer": return `Added ${word(op.pick)}`;
+    case "move": return `Moved ${clockOf(op.from!)} to ${clockOf(op.to!)}${op.amount! <= 0.05 ? " to the start" : ""}`;
     case "volume": return `${op.amount === 0 ? "Silenced" : "Changed the volume"}${when}`;
     case "tone": return `Tone: ${word(op.pick)}${when}`;
     case "space": return `Added ${op.pick === "echo" ? "an echo" : `a ${op.pick}`}${when}`;
     case "extend": return `Made ${op.amount} seconds longer`;
-    case "change": case "erase": case "text": case "voice": case "effect": case "music": case "cover": case "section": case "band": return `${s.did}${when}${quote(op.text)}`;
+    case "erase": case "text": case "voice": case "effect": case "music": case "cover": case "section": case "band": return `${s.did}${when}${quote(op.text)}`;
     default: return `${s.did}${when}`;
   }
 }

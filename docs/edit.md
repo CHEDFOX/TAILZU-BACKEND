@@ -4,10 +4,10 @@ A person says what should change about a picture, a film, a video, a sound or a 
 version is kept, and undo and redo lose nothing. It works on what the bot made and on what they bring themselves.
 
 **Where.** In the talk with Xobe (docs/talk-door.md section 3c): send or make a thing, then say it. Tapping the thing opens it on a screen of its
-own: the thing, one box to say what to change, Undo and Redo when there is somewhere to go, Save, and three quick changes. There are no tool
-tabs and no version list: every edit below is asked for in words.
+own: the thing, to touch, and one box to say what to change. The tools for what was touched come with the touch ("By hand", below). A build that
+can't run a page has the thing, the box, Undo, Redo, Save and three quick changes. Every edit can also be asked for in words.
 
-Code: `tulmi/src/cinema/edit/`. Doors: `routes/bots/cinemaEdit.ts`. Screen: `bots.cinema.edit`, `screens/bots/cinemaEdit.ts`. Server only.
+Code: `tulmi/src/cinema/edit/`. Doors: `routes/bots/cinemaEdit.ts`. Screen: `bots.cinema.edit`, `screens/bots/cinemaEdit.ts`.
 
 ## What can be changed
 
@@ -24,6 +24,35 @@ edit is one row there and one case where it is made.
 **What they did not ask to change does not change.** A picture's part is laid back into the original's own pixels with a soft edge; a video's
 stretch goes back in its place with the original sound under it; a song's part
 is joined into the original take, or left by the song model, which is told to keep the rest as it was.
+
+## By hand
+
+The picture, the video or the song is a small web page of ours in the app's `LiveView` (`edit/hands/`): the same page for everybody, holding
+nothing. The screen (`screens/bots/editByHand.ts`) tells it what to show and turns what is done on it into calls to the doors, as the person.
+The page has no token, reads files from our own address only, and may call nothing.
+
+| | Touch | What comes with it |
+|---|---|---|
+| Picture | draw round a part, or tap one | Change, Remove, Recolour, Adjust, Blur, Looks, for that part |
+| | tap the words in it (after "Words in it") | type over them, in the same lettering |
+| | nothing | Crop by its edges, Adjust, Looks, Add words and Logo dragged into place, Cut out, New angle, New light |
+| Video | tap a shot in the strip; drag its ends, or drag it somewhere else | Cut, Keep only, Slow, Fast, New light, Swap, New place, New angle, Camera, Looks, words, Backwards, Repeat, Mute |
+| | draw round something in the frame | the same tools as in a picture |
+| | nothing | Crop, Adjust, Looks, Add words, Music, Sound, Speed, Logo |
+| Song | tap a part; drag its ends, or drag it somewhere else | Redo and New words (two to choose from), Remove, Keep only, Repeat, Louder, Quieter, Silent, Echo |
+| | nothing | Add an instrument, New style, Only voice, Karaoke, Speed, Pitch, Fade |
+
+* **Edits** lists what was done, each with a switch. One switched off is left out and the ones after it are done again (`layers`, `stack.ts`);
+  what a model made is put back from what it changed, not paid for again. When the edits after it can't be done without it, that is said.
+* **Words typed in the box are about what is marked** (`pick`, `onThePick`): the area and the times go with them in code, not by the reader's
+  guess. On a song's part, a wish that would be for the whole song is made in that part.
+* **Light and looks show as they are moved**, drawn in the page with the same curves as the real edit, which is made at Done. If one is changed in
+  `pixels.ts`, change it in `hands/picture.ts` too.
+* **A person is swapped by words only**, for somebody made up. There is no way in for a photo of a real person's face.
+* What it shows of a video or a song (`see`: the wave, where shots begin, a song's parts, a strip of frames) is worked out once for each version
+  in the background (`study.ts`), and sent to nobody. The words in a picture are read by a model, only when asked for (role `cinema_edit_words`).
+* The apps hand a page at most 8 KB at a time: `told` keeps under it.
+* **iPhone:** a video plays inside the page on a build that says `LiveViewInline`; an older one shows its frames there and opens Play full screen.
 
 ## How a change runs
 

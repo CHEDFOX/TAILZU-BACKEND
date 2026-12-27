@@ -1519,9 +1519,11 @@ export interface PageOpts {
    * The window's page fills the window and does not scroll as a whole: the body scrolls inside itself (Xode's chat beside its job). The
    * page then scrolls ONLY where the body has a box of its own that does (`overflowY: "auto"`, or a scrollBox): with none, whatever is
    * longer than the window is out of reach. A chat that is the whole page needs no `fixed`: `startAtEnd` with its box as the `dock`.
-   * The phone's page is unchanged.
+   * The phone's page is unchanged, unless `fills`.
    */
   fixed?: boolean;
+  /** The phone: the body fills what the footer leaves, and nothing scrolls (a page of its own to touch: the editor). */
+  fills?: boolean;
   /** Over the top of the page, outside its scroll (a HeadBar): before the phone's Screen, before the window's column. */
   pinned?: Node[];
   /**
@@ -1737,13 +1739,13 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
     children: [
       ...(pinBack ? [col(backNode(o), { paddingHorizontal: 20, paddingTop: 8, backgroundColor: C.paper })] : []),
       ...(o.pinned ?? []),
-      {
+      ...(o.fills ? [col([...(pinBack ? [] : backNode(o)), ...o.body], { flex: 1, minHeight: 0, backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: 8, gap: o.gap ?? 22 })] : [{
         type: "Screen",
         props: { paddingBottom: 24, ...(atEnd(ctx, o) ? { startAtEnd: true, ...(o.holdEndWhile ? { holdEndWhile: o.holdEndWhile } : {}) } : {}) },
         ...screenOn(ctx, o),
         style: { backgroundColor: C.paper, paddingHorizontal: 20, paddingTop: o.back && !pinBack ? 8 : 16, gap: o.gap ?? 22 },
         children: [...(pinBack ? [] : backNode(o)), ...o.body],
-      },
+      } as Node]),
       // The footer sits outside the scroll, so nothing moved it for the keyboard: its field (the ask bar, "Tell Xode what to do")
       // went under the keyboard as it opened. `keyboard: "above"` keeps it just above the keyboard while one of its fields has it.
       // `footerFlush`: no room round it at all, so what it holds sits straight on the bar under it — the bot who lives behind
