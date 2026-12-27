@@ -62,8 +62,11 @@ const hasProc = existsSync("/proc/self/stat");
 /** Folders of Chrome profiles in the temp directory. */
 const profileDirs = (): string[] => readdirSync(tmpdir()).filter((n) => join(tmpdir(), n).startsWith(PROFILES));
 
-/** Live (not zombie) processes started with one of our profile folders. */
-function chromeProcesses(): number[] {
+/**
+ * Live (not zombie) processes started with one of our profile folders: every one, or only the browsers themselves (`mainOnly`). An open Chrome
+ * starts and replaces its own helpers (`--type=renderer` and so on) whenever it likes, so a new helper is not a new Chrome.
+ */
+function chromeProcesses(mainOnly = false): number[] {
   if (!hasProc) return [];
   const found: number[] = [];
   for (const name of readdirSync("/proc")) {
@@ -71,7 +74,8 @@ function chromeProcesses(): number[] {
     try {
       const stat = readFileSync(`/proc/${name}/stat`, "utf8");
       if (stat.slice(stat.lastIndexOf(")") + 2, stat.lastIndexOf(")") + 3) === "Z") continue; // dead, waiting for a parent to say so
-      if (readFileSync(`/proc/${name}/cmdline`, "utf8").includes(PROFILES)) found.push(Number(name));
+      const cmd = readFileSync(`/proc/${name}/cmdline`, "utf8"); // its parts are parted by NULs, or by spaces once a helper has rewritten them
+      if (cmd.includes(PROFILES) && !(mainOnly && /[\0\s]--type=/.test(cmd))) found.push(Number(name));
     } catch { /* gone while we looked */ }
   }
   return found;
@@ -469,12 +473,12 @@ describe.skipIf(!chromePath)("the headless Chrome engine", () => {
   describe("what the browser will not open", () => {
     it("anything but http(s) is bad_url, and Chrome is not even started for it", async () => {
       const fresh = new BrowserEngine({ chromePath: chromePath! });
-      const running = new Set(chromeProcesses());
+      const running = new Set(chromeProcesses(true));
       for (const url of ["file:///etc/passwd", "ftp://example.com/x", "javascript:alert(1)", "chrome://version", "data:text/html,<p>hi</p>", "about:blank", "view-source:http://example.com/", "blob:http://example.com/x", "not a url", ""]) {
         await expect(fresh.render(url), url).rejects.toMatchObject({ name: "BrowserError", code: "bad_url" });
       }
       expect(fresh.state().running).toBe(false);
-      expect(chromeProcesses().every((p) => running.has(p))).toBe(true); // nothing new was started
+      expect(chromeProcesses(true).every((p) => running.has(p))).toBe(true); // no new Chrome was started
       await fresh.close();
     });
 
