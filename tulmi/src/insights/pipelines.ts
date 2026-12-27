@@ -164,6 +164,13 @@ export const AREAS: readonly MapArea[] = [
           { id: "ask", name: "Ask the front door", what: "A real request goes through the front door and its answer is spoken.", kind: "rules", slots: [], purposes: [] },
         ],
       },
+      {
+        id: "talk.call", name: "A video call's write-up", what: "A finished video call becomes a page to go back to: what it was about, what came of it and the pictures.",
+        steps: [
+          { id: "keep", name: "Keep the moments", what: "The words and the few pictures that mattered are kept while the call goes on.", kind: "rules", slots: [], purposes: [] },
+          { id: "write", name: "Write it up", what: "What was said and seen becomes a headline, a short summary and what is left to do.", kind: "text", slots: ["tier:cheap"], purposes: ["talk.call"] },
+        ],
+      },
     ],
   },
   // ============================================================================================================== Your bots
@@ -313,6 +320,27 @@ export const AREAS: readonly MapArea[] = [
           { id: "fix", name: "Do the ask", what: "A job on the same branch makes the fix.", kind: "text", slots: ["tier:code", "tier:strong"], purposes: ["agent.work"], optional: true, when: "There is something to fix" },
         ],
       },
+      {
+        id: "xode.localize", name: "Translating an app", what: "A project's words are put into other languages, in the app's own voice.",
+        steps: [
+          { id: "study", name: "Study the app", what: "The app's words become who it is for, how it speaks and which names stay.", kind: "text", slots: ["tier:strong"], purposes: ["localize.study"] },
+          { id: "words", name: "Settle the key words", what: "The words the app leans on are settled once for each language.", kind: "text", slots: ["tier:strong"], purposes: ["localize.words"] },
+          { id: "translate", name: "Translate the lines", what: "The lines are translated in batches, each with where it stands in the app.", kind: "text", slots: ["tier:cheap", "tier:indic"], purposes: ["localize"] },
+          { id: "check", name: "Check every line", what: "Rules read each line for lost values, broken markup and length.", kind: "rules", slots: [], purposes: [] },
+          { id: "again", name: "Ask again", what: "A line that failed the check is asked for once more, with what was wrong.", kind: "text", slots: ["tier:strong"], purposes: ["localize.again"], optional: true, when: "A line failed the check" },
+        ],
+      },
+      {
+        id: "xode.safety", name: "Safety check", what: "A project is read for ways in, and only what holds up is shown.",
+        steps: [
+          { id: "sweep", name: "Sweep by rules", what: "Every file is read by rules for doors, keys and known mistakes.", kind: "rules", slots: [], purposes: [] },
+          { id: "threat", name: "Think like an attacker", what: "The project becomes a list of what is worth taking and the ways to it.", kind: "text", slots: ["tier:strong"], purposes: ["safety.threat"] },
+          { id: "hunt", name: "Hunt for ways in", what: "The code is read part by part for ways in.", kind: "text", slots: ["tier:code"], purposes: ["safety.hunt"] },
+          { id: "chain", name: "Join the clues", what: "Small weaknesses are read together for a way in that no one of them is.", kind: "text", slots: ["tier:strong"], purposes: ["safety.chain"] },
+          { id: "refute", name: "Prove it wrong", what: "A model from another maker tries to knock each finding down.", kind: "text", slots: ["tier:review"], purposes: ["safety.refute"] },
+          { id: "recheck", name: "Check the fix", what: "After a fix, the same way in is tried again.", kind: "text", slots: ["tier:review"], purposes: ["safety.recheck"], optional: true, when: "A fix was made" },
+        ],
+      },
     ],
   },
   // ============================================================================================================== Cinema
@@ -379,6 +407,15 @@ export const AREAS: readonly MapArea[] = [
           { id: "translate", name: "Translate", what: "Each line is put into the language asked for, short enough to read.", kind: "text", slots: ["tier:strong"], purposes: ["cinema.subs.translate", "cinema.subs.translate_again"], optional: true, when: "Another language is wanted" },
         ],
       },
+      {
+        id: "cinema.edit", name: "Editing", what: "A few words change a picture, a video or a song that is already there.",
+        steps: [
+          { id: "plan", name: "Understand the change", what: "The words and what is there become a list of exact changes.", kind: "text", slots: ["tier:strong", "tier:vision"], purposes: ["cinema.edit.plan"] },
+          { id: "words", name: "Find the writing", what: "Every piece of writing in the picture and where it stands is found.", kind: "vision", slots: ["tier:vision"], purposes: ["cinema.edit.words"], optional: true, when: "Writing in a picture is to change" },
+          { id: "song", name: "Describe the music", what: "A named artist or song becomes a description of how it sounds.", kind: "text", slots: ["tier:cheap"], purposes: ["cinema.song.words"], optional: true, when: "A song is asked for" },
+          { id: "make", name: "Make the change", what: "Cuts, speed and sound are done on our own machine and the result is kept as a new version.", kind: "rules", slots: [], purposes: [] },
+        ],
+      },
     ],
   },
   // ============================================================================================================== Wall
@@ -406,6 +443,7 @@ export const AREAS: readonly MapArea[] = [
           { id: "unit", name: "Write the unit", what: "One unit of the course is written for that pair of languages and kept for everybody.", kind: "text", slots: ["tier:cheap"], purposes: ["lingo_unit"], optional: true, when: "Nobody has needed it yet" },
           { id: "session", name: "Run the session", what: "Rules order the cards, mark the answers and set when each comes back.", kind: "rules", slots: [], purposes: [] },
           { id: "say", name: "Answer a question", what: "A learner's own phrase is put into the language they are learning.", kind: "text", slots: ["tier:cheap"], purposes: ["lingo_say"], optional: true, when: "They ask how to say something" },
+          { id: "gloss", name: "Translate the meanings", what: "The meanings on the cards are written in the language the learner reads.", kind: "text", slots: ["tier:cheap"], purposes: ["lingo_gloss"], optional: true, when: "The meanings are in another language" },
         ],
       },
     ],
@@ -484,6 +522,14 @@ export const AREAS: readonly MapArea[] = [
           { id: "candidates", name: "Read the results", what: "The site's own search page becomes a list of candidates.", kind: "text", slots: ["tier:tiny"], purposes: ["site.candidates"] },
           { id: "shortlist", name: "Shortlist three", what: "Rules pick the three worth a closer look.", kind: "rules", slots: [], purposes: [] },
           { id: "verdict", name: "Weigh the reviews", what: "What buyers wrote is read and the three are ranked, with checked quotes.", kind: "text", slots: ["tier:cheap"], purposes: ["site.verdict"], optional: true, when: "Reviews were found" },
+        ],
+      },
+      {
+        id: "sites.act", name: "Doing it on the site", what: "X0 works a site the person is signed in to, on their own phone, after one tap.",
+        steps: [
+          { id: "read", name: "Read the page", what: "The phone reads what is on the page and what can be pressed.", kind: "rules", slots: [], purposes: [] },
+          { id: "decide", name: "Choose the next step", what: "The goal, what is done so far and the page become one next step.", kind: "text", slots: ["tier:code"], purposes: ["site.act"] },
+          { id: "gate", name: "Hold what matters", what: "Rules stop before paying or anything that cannot be undone, and ask first.", kind: "rules", slots: [], purposes: [] },
         ],
       },
       {

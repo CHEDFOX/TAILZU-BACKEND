@@ -67,9 +67,8 @@ export const COMPUTER_TASK_TOOL: ToolDef = {
 export const ROUTINE_DRAFT_TOOL: ToolDef = {
   name: "routine_draft",
   description:
-    "Get a card ready to save something X0 does for them again and again on a schedule, under your answer. Only when they want it done "
-    + "regularly and it is known how often and what. Nothing runs until they save the card. "
-    + "say: one line with how often, the time, and then what to do (\"every weekday at 8 am, tell me the weather\").",
+    "Get a card ready, under your answer, to save something X0 does for them on a schedule. Only when it is known how often and what. "
+    + "Nothing runs until they save it. say: one line: how often, the time, then what to do.",
   parameters: {
     type: "object", additionalProperties: false, required: ["say"],
     properties: { say: { type: "string", minLength: 6, maxLength: 400 } },

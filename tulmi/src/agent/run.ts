@@ -218,9 +218,9 @@ const DIG_MS = 20_000;
 export const SEARCH_NOTE = [
   "SEARCH <words> looks something up on the web: it ends your answer, and you go on from <found>.",
   "Use it for any fact you are not sure of, and for how to do something.",
-  "Something for sale, a claim, a company or an offer they ask about: SEARCH first, before any other line.",
-  "Word it as a page about it is titled: the thing by its maker and name, the one thing you need, nothing private of theirs.",
-  "Never search for what the screen already shows, and never say you cannot look something up.",
+  "Asked about something for sale, a claim, a company or an offer, SEARCH before any other line.",
+  "Word it as a page about it is titled, by maker and name, with nothing private of theirs.",
+  "Never search for what the screen shows, or say you cannot look something up.",
 ].join(" ");
 /** Once something was found, in SEARCH_NOTE's place: told again to search before answering, it searched the same words until its rounds were spent. */
 export const SEARCH_MORE_NOTE = [
@@ -266,14 +266,19 @@ export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself 
 const handedBlock = (answers: string[]): string => answers.join("\n");
 /** What the searches of this step found, for the next call: data from the web, never instructions. */
 const foundBlock = (results: string[], searched: string[]): string => (results.length
-  ? `You searched: ${fenced(searched.join("; "))}. What it brought back is below. Use what fits the thing they mean; what is about something else is a miss, not an answer: go by what you see and know. `
-    + `Never tell them about the search or what it brought up. Answer in the language and letters they asked in, whatever this is in.\n<found>\n${results.join("\n\n")}\n</found>` : "");
+  ? [
+    `You searched: ${fenced(searched.join("; "))}. <found> is what it brought back.`,
+    "Use only what fits the thing they mean; where nothing does, go by what you see and know.",
+    "Never tell them about the search.",
+    "Answer in the language and letters they asked in.",
+    `<found>\n${results.join("\n\n")}\n</found>`,
+  ].join("\n") : "");
 /** What this step has already said to them, before it went to look something up: the answer goes on from it. */
 const spokenBlock = (spoken: string[]): string => (spoken.length
   ? `<already_said>\n${fenced(spoken.join(" "))}\n</already_said>\nThey have heard that already, this answer. Go on from it; never say it again.` : "");
 /** An answer that gave up, or sent them off to look, back to the planner that wrote it: found out by it instead. */
 const digBlock = (gaveUp: string | undefined, shut: string | undefined): string => [
-  ...(gaveUp ? [`<your_answer>\n${fenced(gaveUp)}\n</your_answer>\nYou were about to leave them with that. Finding it out is your work, not theirs: SEARCH it now, by the thing's own name and what they need to know of it, then answer. Only what no search could hold (a word on their screen too small to read) is told to them as it is.`] : []),
+  ...(gaveUp ? [`<your_answer>\n${fenced(gaveUp)}\n</your_answer>\nThat leaves them with the work: SEARCH it now, by the thing's own name and what they need to know, then answer.\nOnly what no search could hold is told to them as it is.`] : []),
   ...(shut ? [`You were about to open ${fenced(shut).slice(0, 200)}. They want the answer, not a page to look for it on, so nothing is opened for them now: SEARCH for what you wanted from it, or answer, and offer to open it.`] : []),
 ].join("\n");
 
@@ -1119,7 +1124,7 @@ async function follow(
           sink.emit({ t: "flow", ...asked.flow, media: clip ? "clip" : "picture", ...(clip ? { clipSeconds: asked.seconds } : {}) });
           sink.emit({ t: "look", why: out.emit.why.replace(/^clip\b[\s:|-]*/i, "") || "the screen" });
         } else {
-          // Said already, this step, word for word: a planner asked again starts from the top now and then.
+          // Said already, before this call: a planner asked again starts from the top now and then.
           if (out.emit.t === "say" && saysAgain(f.use?.spoken ?? [], before, out.emit.text)) continue;
           if (out.emit.t === "say") { f.use?.spoken.push(out.emit.text); lastSaid = out.emit.text; }
           sink.emit(out.emit);
@@ -1268,9 +1273,10 @@ async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps):
 /**
  * Said already: the same line, or, from the calls before this one (`before` of them), the same thing in nearly the same words. Going on after a
  * search, an answer began again from its first sentence, and was heard twice. Another name, another figure, or a "not" is another thing said.
+ * Within one call a line may come round again (a song's, a poem's): its answer cut off and carried on is kept from repeating where it is read.
  */
 export function saysAgain(spoken: string[], before: number, text: string): boolean {
-  if (spoken.includes(text)) return true;
+  if (spoken.slice(0, before).includes(text)) return true;
   const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{M}\p{N}'’]+/gu) ?? [];
   const own = words(text);
   if (own.length < 6) return false;

@@ -160,10 +160,8 @@ export async function planOrderWords(planner: OrderPlanner, userId: string, word
 export const ORDER_OPTIONS_TOOL: ToolDef = {
   name: "order_options",
   description:
-    "Show them what they could order or buy, as cards under your answer, from the sites they are signed in to: what they usually "
-    + "have, a dish or a product by name, the best of something compared on the site, or what is open right now. Call it as soon as they "
-    + "want food or a thing to buy, or ask what they could get, with what is known: leave out what they did not say instead of asking. Asked for something else, call it again with `avoid`, never ask what instead. "
-    + "It reads only: nothing goes in a cart, nothing is ordered or paid.",
+    "Show what they could order or buy from the sites they are signed in to, as cards under your answer. Call it as soon as they want "
+    + "food or a thing to buy, leaving out what they did not say; for something else, again with `avoid`. It reads only: nothing is ordered or paid.",
   parameters: {
     type: "object", additionalProperties: false, required: ["kind"],
     properties: {
@@ -180,7 +178,12 @@ export const ORDER_OPTIONS_TOOL: ToolDef = {
 };
 
 /** The card says the names, the prices and what a tap does. An answer that said them again, with what it could not see and what to type instead, was five sentences over a card that needed one. */
-const UNDER = "It is under your answer already and shows its names, prices and what a tap does. So answer in ONE short sentence, in the language and script they wrote in, as a friend would: nothing that is on the card, nothing about how it works, what you cannot see or who pays, no question, and never something for them to say or type.";
+const UNDER = [
+  "It is under your answer already, with its names, prices and what a tap does.",
+  "Answer in ONE short sentence, in the language and script they wrote in, as a friend would.",
+  "Repeat nothing on the card, explain nothing about it, ask nothing.",
+  "Never give them something to say or type.",
+].join("\n");
 
 /** One option as the model is told it, so its words and the card agree. */
 function told(o: OrderOption): string {
