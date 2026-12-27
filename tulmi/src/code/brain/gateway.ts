@@ -73,6 +73,7 @@ import { temperatureFor, type CallRecord } from "../../agent/llm.js";
 import { isReasoningRequiredError, learnReasoningRequired, lowestEffort, maxTokensWithReasoning, reasoningIsOff } from "../../agent/reasoning.js";
 import { getConfig } from "../../config.js";
 import { modelBreakerKeys, sharedBreakers, type Breakers, type Ticket } from "../../guard/breaker.js";
+import { failedAs, noteCall } from "../../insights/calls.js";
 import { retryJitter } from "../../guard/timing.js";
 import { openrouter } from "../../pipeline/openrouter.js";
 import { principleText } from "../../principles/library.js";
@@ -633,7 +634,12 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
   }
 
   /** A call settled: the line, the ledger row, and (when it was billed) the job's spend. */
-  async function settle(rec: CallRecord, paise: number): Promise<void> {
+  async function settle(rec: CallRecord, paise: number, really?: "gone" | "none"): Promise<void> {
+    // The team's call log (insights/calls.ts): how this try ended, counted. No person and no word of the call.
+    noteCall({
+      door: "brain", purpose: input.purpose, model: rec.model, outcome: rec.outcome === "failed" && really ? really : rec.outcome, status: rec.status,
+      fallback: rec.model !== plan.ladder[0], tokensIn: rec.promptTokens, tokensOut: rec.completionTokens, usd: rec.costUsd, ms: rec.ms,
+    });
     log.info({
       model: rec.model, ...(input.tier ? { tier: input.tier } : {}), purpose: input.purpose, outcome: rec.outcome,
       ...(rec.promptTokens !== undefined ? { promptTokens: rec.promptTokens } : {}),
@@ -778,7 +784,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
       rec.outcome = failure.kind === "timeout" ? "timeout" : "failed";
       if (failure.status !== undefined) rec.status = failure.status;
       if (ticket) breakers!.failure(ticket);
-      await settle(rec, 0);
+      await settle(rec, 0, failedAs(err));
       throw failure;
     } finally {
       clearTimeout(timer);
@@ -941,6 +947,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
       trail.push({ model, outcome: "skipped", skipped: "breaker" });
       lastError = new Error("every model on the ladder is cooling off after failures");
       log.info({ model, purpose: input.purpose, breaker: gate.by, retryInMs: gate.retryInMs }, "code brain: skipping a model whose breaker is open");
+      noteCall({ door: "brain", purpose: input.purpose, model, outcome: "skipped", fallback: model !== plan.ladder[0] });
       continue;
     }
     const ticket = gate ? gate.ticket : null;
@@ -951,6 +958,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
       // (the budget cannot be checked, so no call is made) and a bug are the caller's to hear about.
       if (!(err instanceof CallFailure || err instanceof JsonInvalid)) throw err;
       lastError = err;
+      if (err instanceof JsonInvalid) noteCall({ door: "brain", purpose: input.purpose, model, outcome: "invalid", fallback: model !== plan.ladder[0] });
       log.info({ model, purpose: input.purpose, ...(err instanceof CallFailure ? { kind: err.kind, ...(err.status !== undefined ? { status: err.status } : {}) } : { kind: "invalid_json" }) }, "code brain: moving on to the next model");
     } finally {
       // A probe that came to nothing (a budget refusal, a stopped caller) must not keep the breaker shut.

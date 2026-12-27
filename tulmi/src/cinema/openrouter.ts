@@ -13,6 +13,7 @@
  * never as links to our storage, so nothing of a person's is left at an address. Nothing here logs a prompt, a picture or a URL.
  */
 import { getConfig } from "../config.js";
+import { mediaNote, noteCall, noteEnded, noteIfFails, noteStarted, noteWhenDone } from "../insights/calls.js";
 import { imageCatalog, parseImageLive, type CatalogImageModel } from "./imageModels.js";
 import { allJobs, catalog, parseLive, type CatalogModel, type JobModel } from "./models.js";
 import type { Aspect } from "./types.js";
@@ -110,11 +111,14 @@ export async function makeImage(o: { model: string; prompt: string; aspect: stri
     ...(o.format ? { output_format: o.format } : {}),
     ...(o.refs?.length ? { input_references: o.refs.map((url) => ({ type: "image_url", image_url: { url } })) } : {}),
   };
-  const r = (await call("/images", { method: "POST", body: JSON.stringify(body), timeoutMs: 180_000 })) as {
+  // The team's call log (insights/calls.ts): the model, how the try ended, what it cost. Never the prompt or the picture.
+  const t0 = Date.now();
+  const r = (await noteIfFails(call("/images", { method: "POST", body: JSON.stringify(body), timeoutMs: 180_000 }), mediaNote("image", o.model))) as {
     data?: { b64_json?: unknown; media_type?: unknown }[];
     usage?: { cost?: unknown };
   } | null;
   const first = r?.data?.[0];
+  noteCall({ ...mediaNote("image", o.model), outcome: typeof first?.b64_json === "string" && first.b64_json ? "ok" : "empty", usd: typeof r?.usage?.cost === "number" ? r.usage.cost : 0, ms: Date.now() - t0 });
   if (!first || typeof first.b64_json !== "string" || !first.b64_json) throw new MediaError("failed", "The picture did not come back.");
   return {
     bytes: Buffer.from(first.b64_json, "base64"),
@@ -190,7 +194,9 @@ export function videoBody(a: VideoAsk): Record<string, unknown> {
 
 /** Starts a take. Its job id is what `videoStatus` asks about. */
 export async function startVideo(a: VideoAsk): Promise<string> {
-  const r = (await call("/videos", { method: "POST", body: JSON.stringify(videoBody(a)), timeoutMs: 90_000 })) as { id?: unknown } | null;
+  // The team's call log (insights/calls.ts): a take that did not start is noted now; one that did is noted when videoStatus hears how it ended.
+  const r = (await noteIfFails(call("/videos", { method: "POST", body: JSON.stringify(videoBody(a)), timeoutMs: 90_000 }), mediaNote("video", a.model))) as { id?: unknown } | null;
+  noteStarted(r?.id, mediaNote("video", a.model));
   if (!r || typeof r.id !== "string" || !r.id) throw new MediaError("failed", "The take did not start.");
   return r.id;
 }
@@ -206,16 +212,19 @@ export async function videoStatus(job: string): Promise<VideoState> {
   try {
     r = (await call(`/videos/${encodeURIComponent(job)}`, { timeoutMs: 30_000 })) as typeof r;
   } catch (err) {
+    if (err instanceof MediaError && err.code === "gone") noteEnded(job, { outcome: "failed", status: 404 });
     if (err instanceof MediaError && err.code === "gone") return { status: "failed", error: "The take was lost at the provider." };
     throw err;
   }
   const status = typeof r?.status === "string" ? r.status : "";
   if (status === "completed") {
     const list = [r?.unsigned_urls, r?.urls].find((u) => Array.isArray(u) && typeof u[0] === "string") as string[] | undefined;
+    noteEnded(job, { outcome: list ? "ok" : "empty", usd: typeof r?.usage?.cost === "number" ? r.usage.cost : 0 });
     if (!list) return { status: "failed", error: "The take finished without a clip." };
     return { status: "done", url: list[0]!, usd: typeof r?.usage?.cost === "number" ? r.usage.cost : null };
   }
   if (status === "failed" || status === "cancelled" || status === "expired") {
+    noteEnded(job, { outcome: status === "failed" ? "failed" : status === "cancelled" ? "stopped" : "timeout" });
     const e = typeof r?.error === "string" ? r.error : (r?.error as { message?: unknown } | undefined)?.message;
     return { status: "failed", error: typeof e === "string" && e ? e.slice(0, 200) : `The take ${status}.` };
   }
@@ -265,6 +274,10 @@ export function parseAudioStream(text: string): { bytes: Buffer; usd: number | n
   return bytes.length ? { bytes, usd } : null;
 }
 
+/** soundOut, and how the try ended on the team's call log (insights/calls.ts): the model, what it cost, or that no sound came. Never the words asked. */
+const notedSound = (model: string, words: string, fallbackUsd: number): Promise<{ bytes: Buffer; usd: number } | null> =>
+  noteWhenDone(soundOut(model, words, fallbackUsd), mediaNote("sound", model), (out) => (out ? { usd: out.usd } : { outcome: "empty" }));
+
 async function soundOut(model: string, words: string, fallbackUsd: number): Promise<{ bytes: Buffer; usd: number } | null> {
   const res = await fetch(`${BASE}/chat/completions`, {
     method: "POST",
@@ -291,7 +304,7 @@ async function soundOut(model: string, words: string, fallbackUsd: number): Prom
  * is not being asked for music - what comes back otherwise is a tune, and a tune under a tune is a mess. Null when it gives none.
  */
 export function makeSound(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
-  return soundOut("google/lyria-3-clip-preview", `Sound design, not music. No melody, no instruments, no singing, no speech. About ${Math.round(seconds)} seconds of: ${prompt}`, 0.04);
+  return notedSound("google/lyria-3-clip-preview", `Sound design, not music. No melody, no instruments, no singing, no speech. About ${Math.round(seconds)} seconds of: ${prompt}`, 0.04);
 }
 
 /**
@@ -300,5 +313,5 @@ export function makeSound(prompt: string, seconds: number): Promise<{ bytes: Buf
  */
 export function makeMusic(prompt: string, seconds: number): Promise<{ bytes: Buffer; usd: number } | null> {
   const model = seconds > 30 ? "google/lyria-3-pro-preview" : "google/lyria-3-clip-preview";
-  return soundOut(model, `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}`, 0.04);
+  return notedSound(model, `Instrumental film score, no vocals, about ${Math.round(seconds)} seconds: ${prompt}`, 0.04);
 }

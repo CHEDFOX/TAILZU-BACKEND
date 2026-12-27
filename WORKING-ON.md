@@ -1,5 +1,20 @@
 # Being built right now (read before you start)
 
+## 27 Dec: THE SERVER TELLS THE TEAM'S DASHBOARD ABOUT ITSELF, SERVER ONLY (no app update)
+
+The server writes two things into the database for the team's dashboard (Xooteq Mail, "App insights"), neither with a person, a word
+anybody said or an error's message in it (`tulmi/src/insights/`, docs/insights.md). The map: every pipeline as a short row of steps
+with the models behind each step as the server is set up, written after boot and every six hours. The call log: how every try at a
+model ended, counted by day, door, purpose, model and outcome, written every 15 seconds, kept 180 days. A new model call needs its
+purpose on a step of `insights/pipelines.ts`, or tests/insights-map.test.ts fails. On by default; `INSIGHTS=false` turns both off.
+Migration 0146 (runs on deploy). Not yet tried against a real deployment: the writes through Supabase (the function
+`insight_calls_add`, the sweep, the map's row) have run only against a local Postgres and a stand-in client. Not in the call log yet:
+live speech and the live voice, the app's translations, the safety check, dubbing's sound, the two workers (the list is in the doc).
+
+Holds: `tulmi/src/insights/`, `tulmi/scripts/insights-map.ts`, the call log's lines in `code/brain/gateway.ts`, `agent/llm.ts`,
+`pipeline/writing/model.ts`, `usage/cost.ts` (`openRouterUsd`), `notes/organise.ts`, `pipeline/{stt,tts}.ts`, `cinema/openrouter.ts`,
+`server.ts` (`startInsights`), `config.ts` (`INSIGHTS`), `usage/tokens.ts` (`PARTS`), tests insights-*. Remove this item when it lands.
+
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)
 
 The second tab no longer shows conversations. A row is a piece of work with an outcome (a bill, a change in an app, a call, a film, a

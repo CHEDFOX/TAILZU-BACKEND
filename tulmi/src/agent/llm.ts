@@ -65,6 +65,7 @@
 import { getConfig } from "../config.js";
 import { modelBreakerKeys, sharedBreakers, type Breakers } from "../guard/breaker.js";
 import { openrouter } from "../pipeline/openrouter.js";
+import { failedAs, noteCall } from "../insights/calls.js";
 import { addCostUsd, openRouterUsd } from "../usage/cost.js";
 import { allowedEffort, EFFORTS, isReasoningRequiredError, learnReasoningRequired, lowestEffort, maxTokensWithReasoning, reasoningRequired, type Effort } from "./reasoning.js";
 
@@ -357,6 +358,7 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
     if (gate && !gate.ok) {
       lastError = new Error(`${model} is cooling off after failures (${gate.by})`);
       console.warn(`[ask] not asking ${model}: its breaker is open (${gate.by}, ${gate.retryInMs}ms to its next probe)`);
+      noteCall({ door: "ask", purpose: "ask", model, outcome: "skipped", fallback: model !== models[0] });
       continue;
     }
     const ticket = gate?.ok ? gate.ticket : null;
@@ -377,6 +379,7 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
     if (think) call.think = think;
     let wrote = false;
     let ranOut = false;
+    let really: "gone" | "none" | undefined;
     try {
       const open = () => openrouter().chat.completions.create(
         plannerRequest(model, system, userFor(model), maxTokens, { providerSort, bigger, ...(think ? { think } : {}) }) as never,
@@ -438,6 +441,7 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
       call.outcome = timedOut ? "timeout" : "failed";
       const status = (err as { status?: unknown })?.status;
       if (typeof status === "number") call.status = status;
+      really = failedAs(err);
       // Written to, or cancelled by the device: there is nothing to fall back for.
       if (wrote || opts.signal?.aborted) return;
       lastError = err;
@@ -457,7 +461,13 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
       // What it cost, on the request's tally for the usage meter (usage/cost.ts): OpenRouter's charge, else its tokens, estimated.
       // openRouterUsd also puts the tokens on the person's token log (usage/tokens.ts), so it is always asked; given OpenRouter's own charge
       // it answers with that, and estimates only without one.
-      addCostUsd(openRouterUsd({ usage: { cost: call.costUsd, prompt_tokens: call.promptTokens, completion_tokens: call.completionTokens } }, { where: "ask", model }));
+      addCostUsd(openRouterUsd({ usage: { cost: call.costUsd, prompt_tokens: call.promptTokens, completion_tokens: call.completionTokens } }, { where: "ask", model, noted: true }));
+      // The team's call log (insights/calls.ts): how this try ended, counted. No person and no word of the call. A try the device
+      // cancelled is the person stopping it, not the model failing (the breakers are told the same, above).
+      noteCall({
+        door: "ask", purpose: "ask", model, outcome: call.outcome !== "failed" ? call.outcome : opts.signal?.aborted ? "stopped" : really ?? "failed",
+        status: call.status, fallback: model !== models[0], tokensIn: call.promptTokens, tokensOut: call.completionTokens, usd: call.costUsd, ms: call.ms,
+      });
       opts.log?.(call);
     }
   }

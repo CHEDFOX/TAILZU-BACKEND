@@ -19,6 +19,7 @@
 import OpenAI from "openai";
 import type { Note, NoteSegment } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
+import { noteIfFails } from "../insights/calls.js";
 import { guardClient } from "../privacy/aiGate.js";
 import { addCostUsd, openRouterUsd } from "../usage/cost.js";
 import type { NoteBody } from "./store.js";
@@ -116,7 +117,8 @@ export function parseBody(raw: string, labels: Set<string>): NoteBody | null {
 
 async function ask(system: string, user: string): Promise<string> {
   const cfg = getConfig();
-  const res = await llm().chat.completions.create({
+  // A failure goes on the team's call log (insights/calls.ts); an answer is noted where it is priced (openRouterUsd below).
+  const res = await noteIfFails(llm().chat.completions.create({
     model: cfg.NOTES_MODEL || cfg.CLEANUP_MODEL,
     temperature: 0,
     // Room for a reasoning model's thinking as well as the note.
@@ -128,7 +130,7 @@ async function ask(system: string, user: string): Promise<string> {
     messages: [{ role: "system", content: system }, { role: "user", content: user }],
     // OpenRouter's usage accounting: what it charged comes back with the answer, for the usage meter (usage/cost.ts).
     ...({ usage: { include: true } } as Record<string, unknown>),
-  });
+  }), { door: "reader", purpose: "notes", model: cfg.NOTES_MODEL || cfg.CLEANUP_MODEL });
   addCostUsd(openRouterUsd(res, { where: "notes", model: cfg.NOTES_MODEL || cfg.CLEANUP_MODEL }));
   return res.choices[0]?.message?.content ?? "";
 }
