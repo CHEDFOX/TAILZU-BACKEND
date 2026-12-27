@@ -5,8 +5,8 @@
  *   mediaOf(ctx, e, v)     the thing itself, to look at, play or hear (the talk draws it with this too: makeCard.ts)
  *   bots.cinema.edit       params: id (a project), or from and of (what to open: "picture", "film")
  *
- * The screen is the thing, one box, and three one-tap changes. Undo and Redo are there only when there is something to go to. Every
- * other edit there is (ops.ts) is asked for in words, so there is nothing to learn and nothing to look for.
+ * The screen is the thing and one box. On a build that runs a page (LiveView) the thing can be touched, and the tools for what was
+ * touched appear with it (editByHand.ts); any other build has three one-tap changes. Every edit there is (ops.ts) can also be said.
  */
 import type { ActionSpec, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
 import { botTopic } from "../../../../live/topics.js";
@@ -14,26 +14,20 @@ import { editOn } from "../../../../cinema/switches.js";
 import { vocab2, video } from "../../../sdui2/build.js";
 import {
   type BotsCtx, page, row, col, text, box, card, meta, notice, primaryButton, button, quietButton, icon, labelled, back, picture, statusMark,
-  hasBlock, when, call, seq, open, SCREENS, toTab, C,
+  hasBlock, canLive, when, call, seq, open, SCREENS, toTab, C,
 } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { canPlay, canUpload, playButton, playingLine, uploadChip, uploadPick } from "../../media.js";
 import { openMedia } from "../media.js";
 import { toast } from "../firstRun/parts.js";
 import { mailField } from "./mailCards.js";
+import { canTouch, handsOn } from "./editByHand.js";
+import { EDITS, abs, plain, type EditView, type EditVersionView, type EditsData } from "./editView.js";
 import { isDesk, refresh, setState } from "./parts.js";
 
+export { EDITS, abs, plain, type EditView, type EditVersionView, type EditsData };
+
 type Api = { api<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> };
-
-export const EDITS = "/v1/cinema/edits";
-export const abs = (path: string): string => (/^(https?:\/\/|data:)/.test(path) ? path : `${process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"}${path}`);
-
-export interface EditVersionView { n: number; parent: number; what: string; words: string; seconds: number; length: string; width: number; height: number; type: string; url: string; at: number }
-export interface EditView {
-  id: string; kind: "image" | "video" | "sound"; name: string; from: string; state: "working" | "ready"; doing: string; asked: string; reply: string; error: string;
-  head: number; versions: EditVersionView[]; createdMs: number; updatedMs: number;
-}
-export interface EditsData { studio: boolean; edits: EditView[] }
 
 export async function loadEdits(deps: Api): Promise<EditsData | undefined> {
   if (!editOn()) return undefined;
@@ -46,8 +40,6 @@ const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "
 export const openEdit = (id: string): ActionSpec => open(SCREENS.cinemaEdit, { id });
 /** Opens a picture or a film of theirs at the desk. */
 export const editThis = (from: "picture" | "film", id: string): ActionSpec => open(SCREENS.cinemaEdit, { from, of: id });
-/** Their own words, never read as a reference by the app. */
-export const plain = (s: string): string => (/^[$@]/.test(s) ? `\\${s}` : s);
 /** Opens it full size, where it is saved and shared. */
 export const saveIt = (e: EditView, v: EditVersionView): ActionSpec => openMedia({ url: abs(v.url), name: `${e.name.slice(0, 60)} ${v.n}`, mime: v.type });
 
@@ -84,8 +76,9 @@ const TAPS: Readonly<Record<EditView["kind"], ReadonlyArray<readonly [string, Op
   sound: [["Karaoke", { do: "stems", pick: "music" }], ["Only the voice", { do: "stems", pick: "voice" }], ["Fade out", { do: "fade", pick: "out" }]],
 };
 
-function head(ctx: BotsCtx, title: string): Node {
-  if (isDesk(ctx)) return text(title, { size: 22, weight: 600, lineHeight: 28, lines: 1 });
+/** Its name, with the way back beside it: in the window that is a line of its own, but on the page that needs the room (`tight`). */
+function head(ctx: BotsCtx, title: string, tight = false): Node {
+  if (isDesk(ctx) && !tight) return text(title, { size: 22, weight: 600, lineHeight: 28, lines: 1 });
   return row([
     labelled(box([icon("back", { size: 24 })], { width: 44, height: 44, marginLeft: -10, alignItems: "center", justifyContent: "center" }, back()), "Back"),
     text(title, { size: 19, weight: 600, lineHeight: 24, lines: 1, style: { flexShrink: 1 } }),
@@ -101,12 +94,12 @@ const drop = (e: EditView): Node[] => [
 /** What is happening to it, in a line. */
 export const workingLine = (e: EditView): Node => row([statusMark("working", { color: C.ink }), text(`${e.doing || "Working on it"}…`, { size: 15, weight: 500, lineHeight: 20, style: { flexShrink: 1 } })], { gap: 10, alignItems: "center" });
 
-/** The box: what to change, with a file to use. */
-function sayBar(ctx: BotsCtx, e: EditView, desk: boolean): Node[] {
+/** The box: what to change, with a file to use. `touch`: what is marked in the thing goes with it. */
+function sayBar(ctx: BotsCtx, e: EditView, desk: boolean, touch = false): Node[] {
   const say = {
     kind: "condition", if: { truthy: "ce_say" },
-    then: call("POST", `${EDITS}/${e.id}/change`, { words: "$state.ce_say", files: "$state.ce_files" }, {
-      ok: seq(setState("ce_say", ""), { kind: "clearState", path: "ce_files" }, { kind: "clearState", path: "sent" }, refresh), fail: toast("$event"),
+    then: call("POST", `${EDITS}/${e.id}/change`, { words: "$state.ce_say", files: "$state.ce_files", ...(touch ? { pick: "$state.ce_pick", ...(e.kind === "sound" ? { takes: 2 } : {}) } : {}) }, {
+      ok: seq(setState("ce_say", ""), { kind: "clearState", path: "ce_files" }, { kind: "clearState", path: "sent" }, ...(touch ? [{ kind: "clearState", path: "ce_pick" } as ActionSpec] : []), refresh), fail: toast("$event"),
     }),
     else: toast("Say what to change first."),
   } as ActionSpec;
@@ -148,9 +141,25 @@ function projectScreen(ctx: BotsCtx, e: EditView, desk: boolean): { body: Node[]
   return { body: out, foot: sayBar(ctx, e, desk), v2 };
 }
 
+/** The thing to touch, filling the page between its name and the box. */
+function touchPage(ctx: BotsCtx, d: EditsData | undefined, e: EditView, desk: boolean): ScreenResponse {
+  const v = e.versions.find((x) => x.n === e.head) ?? e.versions.at(-1)!;
+  const title = row([
+    col([head(ctx, plain(e.name), true)], { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+    quietButton("Save", saveIt(e, v), { size: "md" }),
+  ], { gap: 8, alignItems: "center", flexShrink: 0 });
+  return page(ctx, {
+    title: e.name, nav: "talk", ...(desk ? { maxWidth: 1080 } : {}), fixed: true, fills: true, gap: 12, live: [botTopic("cinema")],
+    body: [title, handsOn(ctx, d?.studio === true, e)],
+    footer: sayBar(ctx, e, desk, true),
+    state: { ce_say: "", ce_files: [], ce_pick: null },
+  });
+}
+
 export function editPage(ctx: BotsCtx, d: EditsData | undefined, o: { one?: EditView; error?: string } = {}): ScreenResponse {
   const desk = isDesk(ctx);
   const one = o.error ? undefined : o.one;
+  if (one && canTouch(ctx, one)) return touchPage(ctx, d, one, desk);
   const p = one ? projectScreen(ctx, one, desk) : null;
   const empty = o.error ?? (d ? "" : "Editing isn't available just now. Pull to try again.");
   const out = page(ctx, {
@@ -184,7 +193,10 @@ export const cinemaEditScreens: BotsScreen[] = [
         await deps.api<EditView>("POST", EDITS, { from, id: of }).then((e) => { one = e; }, () => { error = "That couldn't be opened to edit. It may have been deleted."; });
       }
       const d = await loadEdits(deps);
-      if (id) { one = d?.edits.find((e) => e.id === id) ?? await deps.api<EditView>("GET", `${EDITS}/${id}`).catch(() => undefined); if (!one && d) error = "That edit isn't there any more."; }
+      // Its own door says more than the list: its wave, its shots, the words in it. Only the page to touch needs them.
+      const more = async (x: string): Promise<EditView | undefined> => deps.api<EditView>("GET", `${EDITS}/${x}`).catch(() => undefined);
+      if (id) { one = (canLive(ctx) ? await more(id) : undefined) ?? d?.edits.find((e) => e.id === id) ?? await more(id); if (!one && d) error = "That edit isn't there any more."; }
+      else if (one && canLive(ctx)) one = (await more(one.id)) ?? one;
       return { ...(d ? { d } : {}), ...(one ? { one } : {}), ...(error ? { error } : {}) };
     },
     build: (ctx, x) => editPage(ctx, x?.d, { ...(x?.one ? { one: x.one } : {}), ...(x?.error ? { error: x.error } : {}) }),

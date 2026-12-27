@@ -28,7 +28,7 @@ import { changesTime, findWords, movesTime, planEdit, rewordSong, tellOps } from
 import { openVideo } from "./clips.js";
 import { askStudio, doEdit, EditError, filmPicture, newSong, type Desk, type Makers } from "./made.js";
 import { measure } from "./ff.js";
-import { needsAi, needsStudio, readOp, type EditOp } from "./ops.js";
+import { needsAi, readOp, type EditOp } from "./ops.js";
 import { forEye, marked, openPicture, whatChanged } from "./pixels.js";
 import { openSound, seal } from "./sounds.js";
 import { active, moves, nearest, readPick, readStack, stackOf, timesIn, typedFor, under, withEdits } from "./stack.js";
@@ -429,7 +429,7 @@ export class EditService {
     await this.keepVersion(row, row.kind === "sound" ? await sealed(w) : w, {
       parent: base.n, what: tellOps(job.ops), words: job.words, made: { ops: job.ops, files: job.files, on: base }, ...(job.first !== undefined ? { take: job.first } : {}),
     });
-    if (job.takes === 2 && job.first === undefined && job.ops.some((op) => needsStudio(op, row.kind))) return this.again(row, job);
+    if (job.takes === 2 && job.first === undefined && job.ops.some((op) => op.do === "section")) return this.again(row, job);
     if (job.first !== undefined) row.head = job.first;
     await this.rest(row, [job.say || (job.words ? "Done." : ""), ...job.notes].filter(Boolean).join(" "), true);
   }
@@ -625,6 +625,14 @@ export class EditService {
     await this.d.charge(ownerId, r.usd);
     await this.d.files.put(at, Buffer.from(JSON.stringify(r.found)), "application/json");
     return r.found;
+  }
+
+  /** Those words, if they were read before: null until then. Asks no model. */
+  async wordsRead(row: EditRow): Promise<Found[] | null> {
+    const v = row.versions.find((x) => x.n === row.head);
+    if (!v || row.kind !== "image") return null;
+    const kept = await this.d.files.get(this.studyKey(row, v, "words")).catch(() => null);
+    try { return kept ? (JSON.parse(kept.toString("utf8")) as Found[]) : null; } catch { return null; }
   }
 
   private remember<T extends Shown | null>(key: string, x: T): T {

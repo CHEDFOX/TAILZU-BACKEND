@@ -5,7 +5,8 @@
  *   POST   /v1/cinema/edits               { from: "picture" | "film" | "upload", id } opens it: the same project each time -> 200 EditView
  *   POST   /v1/cinema/edits/songs         { words, lyrics?, instrumental?, seconds? } a song made from words -> 202 EditView
  *   GET    /v1/cinema/edits/:id           -> EditView
- *                                         with what the editor shows of the version on show (`see`), null while it is being worked out
+ *                                         with what the editor shows of the version on show: `see`, null while it is being worked out, and
+ *                                         `found`, the writing in a picture, null until it was asked for (/words)
  *   POST   /v1/cinema/edits/:id/change    { words } or { ops: [...] } (ops.ts), files?: [an upload's id, or its attachment], on?: a version,
  *                                         pick?: what they marked by hand { area?, shape?, from?, to?, as?, was? }, takes?: 2 to choose from
  *                                         -> 202 EditView (state working; the new version arrives on it)
@@ -101,8 +102,8 @@ export function registerCinemaEditRoutes(app: FastifyInstance, deps: EditRouteDe
   app.get(`${BASE}/:id`, rl, door(async (user, s, req) => {
     const r = await s.get(user.id, idOf(req));
     if (!r) throw new EditError("There is no such edit.", 404);
-    const see = await s.study(r).catch(() => null);
-    return { ...editView(r), see: see ? { ...see.study, strip: see.study.strip && see.strip ? { ...see.study.strip, url: link(see.strip) } : null } : null };
+    const [see, found] = await Promise.all([s.study(r).catch(() => null), s.wordsRead(r)]);
+    return { ...editView(r), found, see: see ? { ...see.study, strip: see.study.strip && see.strip ? { ...see.study.strip, url: link(see.strip) } : null } : null };
   }));
   app.post(`${BASE}/:id/layers`, rl, door(async (user, s, req, b) => editView(await s.layers(user.id, idOf(req), b.on))));
   app.post(`${BASE}/:id/words`, rl, door(async (user, s, req) => ({ words: await s.found(user.id, idOf(req)) })));

@@ -22,7 +22,8 @@ const { SAMPLES, apiFor } = await import("../scripts/bots-render/samples/index.j
 const ALL = { has: () => true } as unknown as Set<string>;
 const RETIRED = new Set(Object.keys(RETIRED_SCREENS));
 const overflow = (n: Node): unknown => (n.style as { overflowY?: unknown } | undefined)?.overflowY;
-const scrolls = (n: Node): boolean => overflow(n) === "auto" || overflow(n) === "scroll" || n.type === "Scroll";
+// A LiveView is a page of its own, fitted to its box, and what is longer scrolls inside it.
+const scrolls = (n: Node): boolean => overflow(n) === "auto" || overflow(n) === "scroll" || n.type === "Scroll" || n.type === "LiveView";
 
 describe("the window's pages", () => {
   it("no page hides what is longer than the window with nothing in it that scrolls", async () => {
@@ -47,6 +48,6 @@ describe("the window's pages", () => {
     expect(pages).toBeGreaterThan(150);
     expect([...stuck]).toEqual([]);
     // The pages that do stay put, each scrolling in a box of its own: with none here, the line above would say nothing.
-    expect([...fixed].sort()).toEqual(["bots.code.job", "bots.spaces"]);
+    expect([...fixed].sort()).toEqual(["bots.cinema.edit", "bots.code.job", "bots.spaces"]);
   }, 60_000);
 });

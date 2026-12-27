@@ -114,9 +114,15 @@ export function readPick(raw: unknown, seconds: number): Marked | null {
   return Object.keys(p).length ? p : null;
 }
 
+const WHOLE_SONG: ReadonlySet<EditOp["do"]> = new Set<EditOp["do"]>(["song", "layer", "cover", "band"]);
 /** An edit kept to what they marked: what they said was about that. */
 export function onThePick(op: EditOp, p: Marked | null | undefined, timed: boolean): EditOp {
   if (!p) return op;
+  // A song's edits that are for all of it, said about one part: that part is made again, and the rest is not touched.
+  if (p.from !== undefined && p.to !== undefined && WHOLE_SONG.has(op.do)) {
+    const text = op.do === "layer" ? `add ${op.pick!.replace(/_/g, " ")}${op.text ? `: ${op.text}` : ""}` : op.text ?? (op.do === "band" ? "with a full band: drums, bass and harmony" : undefined);
+    return { do: "section", from: p.from, to: p.to, ...(text ? { text } : {}), ...(op.lyrics ? { lyrics: op.lyrics } : {}) };
+  }
   const out: EditOp = { ...op };
   if (p.area && ON_AN_AREA.has(op.do)) { out.area = p.area; if (p.shape && op.do !== "crop") out.shape = p.shape; else delete out.shape; if (op.do === "crop") delete out.pick; }
   if (p.area && (op.do === "text" || op.do === "place")) out.spot = { x: p.area.x + p.area.w / 2, y: p.area.y + p.area.h / 2 };

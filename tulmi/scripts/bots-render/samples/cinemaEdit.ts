@@ -17,6 +17,17 @@ export const CINEMA_EDITS = { studio: true, edits: [
   e("e3", "sound", "A birthday song for Riya", [v(1, 0, "The song", "a birthday song, acoustic", { ...S, seconds: 121, length: "2:01" }), v(2, 1, "Made a part again 0:30 to 0:45: brass", "", { ...S, seconds: 121, length: "2:01" })], { from: "song", error: "The music studio couldn't make that. Try saying it another way." }),
   e("e4", "video", "Walk through the market", [v(1, 0, "The original", "", { ...V, width: 1080, height: 1920, seconds: 12, length: "0:12" })], { from: "upload", state: "working", doing: "Making the change (2 of 3)", asked: "cut the start, make it snow and add wind" }),
 ] };
+
+/** The same three as a build that runs a page (LiveView) is given them, from each one's own door: to touch (screens/bots/editByHand.ts). */
+const at = (n: number, aspect: string): string => `https://api.local/v1/cinema/media/still-${n}-${encodeURIComponent(aspect)}.svg`;
+const wave = Array.from({ length: 240 }, (_, i) => Math.round(Math.min(35, 6 + 26 * Math.abs(Math.sin(i * 0.9)) * (i % 80 > 40 ? 1 : 0.5))).toString(36)).join("");
+const one = (id: string, url: string, o: Partial<EditView>): EditView => { const e = CINEMA_EDITS.edits.find((x) => x.id === id)!; return { ...e, ...o, versions: e.versions.map((x) => ({ ...x, url })) }; };
+export const EDITS_BY_HAND: Record<string, EditView> = {
+  e1: one("e1", at(1, "16:9"), { reply: "", layers: [{ n: 2, on: true, what: "Changed: a warm sunset sky" }], found: null }),
+  e2: one("e2", at(2, "16:9"), { layers: [{ n: 2, on: true, what: "Added music: soft piano" }], see: { peaks: wave, parts: [], cuts: [7.5, 16], strip: { url: at(2, "16:9"), n: 24, cols: 6 } } }),
+  e3: one("e3", at(1, "1:1"), { error: "", layers: [{ n: 2, on: true, what: "Made a part again 0:30 to 0:45: brass" }], see: { peaks: wave, cuts: [], strip: null, parts: [["Intro", 0, 12], ["Verse", 12, 45], ["Chorus", 45, 75], ["Verse", 75, 95], ["Chorus", 95, 121]].map(([name, from, to]) => ({ name: name as string, from: from as number, to: to as number })) } }),
+};
+
 export const EDIT_ID = { picture: "e1", video: "e2", song: "e3", working: "e4" } as const;
 
 /** THE TALK, making and changing things (screens/bots/makeCard.ts): the one question, a video being filmed, a storyboard to say yes to, a picture changed twice, a song. */

@@ -83,7 +83,7 @@ function marks(p: Marked, kind: EditKind): string {
   const said: string[] = [];
   if (p.area) said.push(kind === "image" ? "They marked one part of the picture with a finger, outlined in pink (the outline is not in the picture)" : `They marked one part of the frame: x ${p.area.x} to ${(p.area.x + p.area.w).toFixed(2)}, y ${p.area.y} to ${(p.area.y + p.area.h).toFixed(2)}, from its top left`);
   if (p.from !== undefined) said.push(`${said.length ? "and" : "They marked"} the stretch from ${p.from.toFixed(1)}s to ${p.to!.toFixed(1)}s`);
-  return `${said.join(" ")}. What they say is about what they marked, so name the thing that is there in the instruction. Where the edit goes is worked out for you: leave out area, from and to.`;
+  return `${said.join(" ")}. What they say is about what they marked, so name the thing that is there in the instruction. Where the edit goes is worked out for you: leave out area, from and to.${kind === "sound" ? "" : ` Lighter, darker, warmer or blurred there is "adjust" and nothing else.`} In "say", name the thing, never the marking.`;
 }
 
 /** "Tez" is fast, but said of a voice it is loud. Told only to who says it: words of another language in every ask turn the answers to it. */

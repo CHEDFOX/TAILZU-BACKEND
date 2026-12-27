@@ -1,13 +1,17 @@
 # Being built right now (read before you start)
 
-## 25 Dec: EDIT ANYTHING THE CINEMA BOT MADE, SERVER ONLY (no app update)
+## 25 Dec: EDIT ANYTHING THE CINEMA BOT MADE, BY SAYING IT OR BY HAND
 
 Videos and songs are made, and any picture, video or song changed, by saying it to Xobe; every version is kept (`tulmi/src/cinema/edit/`,
 `cinema/make.ts`, docs/edit.md, docs/talk-door.md section 3c). The old forms, tool tabs and version list are gone. Songs too, on Lyria 4
 (`edit/songs.ts`); changing one waits for `scripts/song-check.ts` to be run on the server. Migration 0146. Not yet tried with real models or a real
 music studio.
 
-Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, `makeCard.ts`, `botsBots/makeAsk.ts`, tests edit-*, make-*. Remove this item
+By hand (27 Dec): the thing itself can be touched (`edit/hands/`, `screens/bots/editByHand.ts`, docs/edit.md "By hand"). It works on the builds that
+are out, which have LiveView. One thing waits for the next app build: a video playing inside the page on an iPhone (`LiveViewInline`, in
+TAILZU-FRONTEND). Not tried yet on a real phone.
+
+Holds: `tulmi/src/cinema/edit/`, `routes/bots/cinemaEdit.ts`, `experience/bots/screens/bots/cinemaEdit.ts`, `editByHand.ts`, `editView.ts`, `makeCard.ts`, `botsBots/makeAsk.ts`, tests edit-*, make-*. Remove this item
 when it lands.
 
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)

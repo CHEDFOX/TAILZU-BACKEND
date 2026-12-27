@@ -302,10 +302,20 @@ export function tellOp(op: EditOp): string {
   const when = op.from !== undefined || op.to !== undefined ? ` ${clockOf(op.from ?? 0)}${op.to !== undefined ? ` to ${clockOf(op.to)}` : " on"}` : "";
   const word = (x: string | undefined): string => (x ?? "").replace(/_/g, " ").replace(/^black-white$/, "black and white");
   const quote = (x: string | undefined): string => (x ? `: ${x.length > 60 ? `${x.slice(0, 57).trimEnd()}...` : x}` : "");
+  const there = op.area && op.do !== "crop" ? " in one part" : "";
+  // The first sentence says what; what comes after it is for the model.
+  const what = op.text?.split(/(?<=[.!?])\s/)[0]?.replace(/\.$/, "");
   switch (op.do) {
+    case "adjust": {
+      const k = (["brightness", "contrast", "saturation", "warmth", "sharpness", "blur"] as const).filter((x) => op[x]);
+      const up = k.length === 1 && op[k[0]!]! > 0;
+      const one = { brightness: up ? "Brighter" : "Darker", contrast: up ? "More contrast" : "Less contrast", saturation: up ? "More colour" : "Less colour", warmth: up ? "Warmer" : "Cooler", sharpness: up ? "Sharper" : "Softer", blur: "Blurred" };
+      return `${k.length === 1 ? one[k[0]!] : "Light and colour"}${there}${when}`;
+    }
+    case "change": return `${op.pick ? { angle: "New angle", light: "New light", place: "New place", camera: "Camera" }[op.pick] ?? s.did : s.did}${there}${when}${quote(what)}`;
     case "crop": return op.pick ? `Cropped to ${op.pick}` : "Cropped";
     case "expand": return `Extended to ${op.pick}`;
-    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look${when}`;
+    case "look": return `${word(op.pick).replace(/^./, (c) => c.toUpperCase())} look${there}${when}`;
     case "speed": return `${op.amount}x speed${when}`;
     case "pitch": return `Pitch ${op.amount! > 0 ? "+" : ""}${op.amount}${when}`;
     case "enlarge": return `Enlarged ${op.amount}x`;
@@ -316,7 +326,7 @@ export function tellOp(op: EditOp): string {
     case "tone": return `Tone: ${word(op.pick)}${when}`;
     case "space": return `Added ${op.pick === "echo" ? "an echo" : `a ${op.pick}`}${when}`;
     case "extend": return `Made ${op.amount} seconds longer`;
-    case "change": case "erase": case "text": case "voice": case "effect": case "music": case "cover": case "section": case "band": return `${s.did}${when}${quote(op.text)}`;
+    case "erase": case "text": case "voice": case "effect": case "music": case "cover": case "section": case "band": return `${s.did}${when}${quote(op.text)}`;
     default: return `${s.did}${when}`;
   }
 }

@@ -29,7 +29,7 @@ import {
   ON_API, PERSON_ASK_API, PERSON_SHARE_API, REFUSED_API, SHARE_ASKED_FREE, SHARE_ASKED_OWNER, SHARE_EMPTY, SHARE_FREE,
   SHARE_ASKED_NEWEST, SHARE_ASKED_NEWEST_FREE, SHARE_OWNER, SHARE_WAITING, person, share,
 } from "./planShare.js";
-import { CINEMA_EDITS, EDIT_ID, TALK_MAKES } from "./cinemaEdit.js";
+import { CINEMA_EDITS, EDITS_BY_HAND, EDIT_ID, TALK_MAKES } from "./cinemaEdit.js";
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
 import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_SITES_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
@@ -63,6 +63,8 @@ export interface Sample {
   state?: Record<string, unknown>;
   /** Names the build does not declare: drawn for an older build (render.ts --without). */
   without?: string[];
+  /** Names it declares beyond the check's own lists (render.ts --with). */
+  with?: string[];
 }
 
 /** Xode's project and jobs in code.json. */
@@ -240,7 +242,12 @@ export const SAMPLES: Sample[] = [
   { id: S.cinemaFilm, area: "bots", variant: "cuts", params: { f: "f1" }, api: { "GET /v1/cinema/films/f1": CINEMA_FILMS.cuts() }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   // screens/bots/cinemaEdit.ts: a picture, a video and a song opened to change, one being changed, and nothing open.
   ...(["picture", "video", "song", "working"] as const).map((variant) => ({
-    id: S.cinemaEdit, area: "bots" as const, variant, params: { id: EDIT_ID[variant] }, api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
+    id: S.cinemaEdit, area: "bots" as const, variant, without: ["LiveView"], params: { id: EDIT_ID[variant] }, api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
+  })),
+  // The same, on a build that runs a page: the thing itself, to touch (screens/bots/editByHand.ts).
+  ...(["picture", "video", "song"] as const).map((k) => ({
+    id: S.cinemaEdit, area: "bots" as const, variant: `hands-${k}`, params: { id: EDIT_ID[k] }, with: ["LiveView"],
+    api: { "GET /v1/cinema/edits": CINEMA_EDITS, [`GET /v1/cinema/edits/${EDIT_ID[k]}`]: EDITS_BY_HAND[EDIT_ID[k]] }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
   })),
   { id: S.cinemaEdit, area: "bots" as const, variant: "none", api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   // screens/bots/makeCard.ts: things made and changed in the talk.

@@ -52,6 +52,11 @@ describe("what is marked by hand", () => {
     expect(one).toMatchObject({ from: 2, to: 5, area: { x: 0.5, y: 0.5 } });
     // A reader's own guess at a place in a moving frame is not used.
     expect(readPlan({ ops: [{ do: "change", text: "red hat", area: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 } }] }, { ...VID, files: [] }).ops[0]!.area).toBeUndefined();
+    // Said of the chorus, brass is for the chorus: not all through the song.
+    expect(onThePick({ do: "layer", pick: "brass", text: "bold" }, { from: 14, to: 24 }, true)).toEqual({ do: "section", from: 14, to: 24, text: "add brass: bold" });
+    expect(onThePick({ do: "song", text: "bigger" }, { from: 14, to: 24 }, true)).toMatchObject({ do: "section", from: 14, text: "bigger" });
+    expect(onThePick({ do: "layer", pick: "brass" }, { from: 14, to: 24 }, false).do).toBe("section");
+    expect(onThePick({ do: "layer", pick: "brass" }, null, true).do).toBe("layer");
     expect(onThePick({ do: "text", text: "Hi" }, { area: { x: 0.2, y: 0.2, w: 0.2, h: 0.4 } }, false).spot!.y).toBeCloseTo(0.4);
     expect(whereIs({ x: 0.7, y: 0, w: 0.2, h: 0.2 })).toBe("in the upper right of the frame");
     expect(readPick({ from: 5, to: 5 }, 10)).toBeNull();
