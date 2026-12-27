@@ -1124,7 +1124,7 @@ async function follow(
           sink.emit({ t: "flow", ...asked.flow, media: clip ? "clip" : "picture", ...(clip ? { clipSeconds: asked.seconds } : {}) });
           sink.emit({ t: "look", why: out.emit.why.replace(/^clip\b[\s:|-]*/i, "") || "the screen" });
         } else {
-          // Said already, before this call: a planner asked again starts from the top now and then.
+          // Said already: a planner asked again starts from the top now and then.
           if (out.emit.t === "say" && saysAgain(f.use?.spoken ?? [], before, out.emit.text)) continue;
           if (out.emit.t === "say") { f.use?.spoken.push(out.emit.text); lastSaid = out.emit.text; }
           sink.emit(out.emit);
@@ -1273,13 +1273,14 @@ async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps):
 /**
  * Said already: the same line, or, from the calls before this one (`before` of them), the same thing in nearly the same words. Going on after a
  * search, an answer began again from its first sentence, and was heard twice. Another name, another figure, or a "not" is another thing said.
- * Within one call a line may come round again (a song's, a poem's): its answer cut off and carried on is kept from repeating where it is read.
+ * Within one call only a short line may come round again (a song's, a poem's).
  */
 export function saysAgain(spoken: string[], before: number, text: string): boolean {
-  if (spoken.slice(0, before).includes(text)) return true;
   const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{M}\p{N}'’]+/gu) ?? [];
   const own = words(text);
+  if (spoken.slice(0, before).includes(text)) return true;
   if (own.length < 6) return false;
+  if (spoken.includes(text)) return true;
   const names = (text.slice(1).match(/(?<=[^.!?।]\s)\p{Lu}[\p{L}\p{N}'’]*/gu) ?? []).map((w) => w.toLowerCase());
   return spoken.slice(0, before).some((t) => {
     const theirs = new Set(words(t));
