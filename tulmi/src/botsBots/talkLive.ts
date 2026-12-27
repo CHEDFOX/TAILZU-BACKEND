@@ -29,6 +29,7 @@
  */
 import { voiceFor } from "../experience/ttsVoices.js";
 import type { AuthedUser } from "../auth/supabase.js";
+import { callKeep, type CallBeat, type CallHeard } from "./callKeep.js";
 import type { BotChat, ChatTurn, TurnBy } from "./chat.js";
 import { getConfig } from "../config.js";
 import { getPersonality } from "../personality/store.js";
@@ -58,6 +59,8 @@ const TALK_SLUG = "talk";
 const HANGUP_MAX_MS = 8_000;
 /** A reply the model gave before the person's words came back from the transcription waits this long for them. */
 const PAIR_WAIT_MS = 4_000;
+/** A server that is closing waits this long for its video calls to be kept. */
+const KEEP_WAIT_MS = 5_000;
 /** How long the last ending is remembered for the phone's read of the view. */
 const VIEW_KEEP_MS = 10 * 60_000;
 
@@ -85,6 +88,8 @@ export interface TalkView {
   guide?: Guide;
   /** The mood of what the bot is saying now (talk/speak.ts moodOfSaid), which Blip acts out on the video call; absent, plain talk. */
   mood?: Mood;
+  /** The video call is over and is kept (callKeep.ts): its id, for the way to its page on Activities. */
+  kept?: string;
   /**
    * THE LAST TRY TO START A LIVE CALL, the last two minutes: `ok` the server started it (so a call that still fell back could not
    * connect from the phone), else `why`, the server's own refusal. No `tried` at all: the phone never reached the server.
@@ -119,6 +124,14 @@ interface Live {
   frames: number;
   /** The camera's latest view, taken by itself every few seconds (a build with CameraEvery): kept, not sent, until the model looks. */
   seen: { jpeg: Buffer; at: number } | null;
+  /**
+   * What is kept of a video call once it is over (callKeep.ts): what was said, the steps shown, and the pictures the model really looked at. Empty on
+   * Talk's own voice, which the chat keeps by itself. `saidAt`: when each stretch of speech whose words are still to come back began.
+   */
+  beats: CallBeat[];
+  pics: CallHeard["pics"];
+  saidAt: number[];
+  speakingAt: number | null;
   /** What the person said with the wake phrase ("hey Xo, what's on today?" → "what's on today?"), answered once the call is up. */
   wakeSaid: string;
   /** The mood of the reply being said (video call: Blip acts it out). */
@@ -174,6 +187,8 @@ export interface TalkLiveDeps {
   now?: () => number;
   /** Talk's live topics, told when a pair is kept here (live/writes.ts livePublish). Tests listen; nothing else sets it. */
   publish?: (userId: string, topics: string[]) => void;
+  /** Keeps a video call that is over; its id, or null when there was nothing to keep. */
+  keepCall?: (userId: string, call: CallHeard) => Promise<string | null>;
   /** The idle end, in ms (TALK_RT_IDLE_SEC). Tests shorten it; nothing else sets it. */
   idleMs?: number;
   askMs?: number;
@@ -211,6 +226,7 @@ export class TalkLive {
   private readonly person: (user: AuthedUser) => Promise<PersonRead>;
   private readonly now: () => number;
   private readonly publish: (userId: string, topics: string[]) => void;
+  private readonly keepCall: (userId: string, call: CallHeard) => Promise<string | null>;
   private readonly idleMsSet: number | undefined;
   private readonly askMs: number;
   private readonly stillMs: number;
@@ -224,8 +240,8 @@ export class TalkLive {
    * session is hung up the moment it exists, instead of waiting out the ready timer with nobody there.
    */
   private readonly parkAsked = new Set<string>();
-  /** Each person's conversation: the live seconds used so far, for a resume, and when it last did anything. */
-  private readonly convs = new Map<string, { usedSec: number; at: number }>();
+  /** Each person's conversation: the live seconds used so far, for a resume, when it last did anything, and the video call kept of it so far. */
+  private readonly convs = new Map<string, { usedSec: number; at: number; call?: Promise<string | null> }>();
   /** How each person's last live part ended, for the phone's read after the media closed. */
   private readonly views = new Map<string, { view: TalkView; at: number }>();
 
@@ -236,6 +252,7 @@ export class TalkLive {
     this.person = d.person ?? readPerson;
     this.now = d.now ?? (() => Date.now());
     this.publish = d.publish ?? livePublish;
+    this.keepCall = d.keepCall ?? (async (userId, call) => (await callKeep().keep(userId, call))?.id ?? null);
     this.idleMsSet = d.idleMs;
     this.askMs = d.askMs ?? ASK_MS;
     this.stillMs = d.stillMs ?? STILL_MS;
@@ -330,7 +347,7 @@ export class TalkLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, auth, bot: o.bot, tz: o.tz, callId, link, locked: talkLockedOf(i), resume: o.resume === true,
-        video: o.video === true, wants: "", guide: null, frames: 0, seen: null, wakeSaid: this.takeWake(user.id), mood: "talk",
+        video: o.video === true, wants: "", guide: null, frames: 0, seen: null, beats: [], pics: [], saidAt: [], speakingAt: null, wakeSaid: this.takeWake(user.id), mood: "talk",
         startedAt: this.now(), readyMs: null, firstAudioMs: null, usedSec, maxSec, cost: 0, responses: 0, asks: 0, failedAsks: 0,
         inARow: 0, asking: 0, opened: false, answerAfterOpening: false, activeResponse: false, queued: [], ending: false,
         goodbyeWhy: null, speechStartMs: null, speechSec: 0, lastText: "", updatesAsked: 0, unasked: 0,
@@ -339,7 +356,7 @@ export class TalkLive {
         awaiting: 0, pendingSaid: "", dropSaid: 0, pendingBot: "", pairTimer: null, kept: 0,
       };
       this.live.set(user.id, l);
-      this.convs.set(user.id, { usedSec, at: this.now() });
+      this.convs.set(user.id, { usedSec, at: this.now(), ...(conv?.call ? { call: conv.call } : {}) });
       this.views.set(user.id, { view: { state: "live", ...(o.video ? { video: true } : {}) }, at: this.now() });
       link.onEvent((e) => { void this.onEvent(l, e).catch(() => undefined); });
       link.onClosed(() => { if (!l.ending) void this.close(l, "dropped", "dropped").catch(() => undefined); });
@@ -460,6 +477,7 @@ export class TalkLive {
         l.inARow = 0;
         this.idleOff(l);
         l.speechStartMs = Number(e.audio_start_ms) || 0;
+        l.speakingAt = this.now();
         return;
       }
       case "input_audio_buffer.speech_stopped": {
@@ -469,6 +487,8 @@ export class TalkLive {
       }
       case "input_audio_buffer.committed": {
         l.awaiting += 1;
+        if (l.video) l.saidAt.push(l.speakingAt ?? this.now());
+        l.speakingAt = null;
         // The sideband is a socket the fetch guard does not see: the permission is asked again on every turn.
         if (!(await this.consent(l.user.id).catch(() => true))) {
           l.link.send({ type: "response.cancel" });
@@ -527,6 +547,9 @@ export class TalkLive {
     const usage = (r.usage ?? null) as RealtimeUsage | null;
     this.price(l, usage);
 
+    // What it said, for the page of the call afterwards: its answers, not its hello, its "one moment" or its goodbye.
+    if (!funcs.length && kind !== "opening" && kind !== "goodbye" && kind !== "still") this.beat(l, { who: "x0", text });
+
     if (funcs.length) {
       // The person's words that led to this went to the door inside the request, and the door keeps the exchange: they are never
       // kept here as well. Those still on their way back from the transcription are dropped as they arrive.
@@ -546,6 +569,7 @@ export class TalkLive {
         const said = l.wakeSaid;
         l.wakeSaid = "";
         l.pendingSaid = said;
+        this.beat(l, { who: "me", text: said });
         l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text: said }] } });
         l.answerAfterOpening = false;
         this.say(l, "", { kind: "reply" });
@@ -592,6 +616,39 @@ export class TalkLive {
 
   // ------------------------------------------------------------------ the video call
 
+  /** One thing that happened on a video call, for its page afterwards. `when`: it began before now (words come back after they were said). */
+  private beat(l: Live, b: { who: "me" | "x0"; text: string } | { pic: number } | { guide: Guide }, when?: number): void {
+    if (!l.video || ("text" in b && !b.text)) return;
+    l.beats.push({ at: Math.max(0, ((when ?? this.now()) - (l.readyMs ?? l.startedAt)) / 1000), ...b });
+  }
+
+  /** A picture the model was really given: one that is worth keeping. */
+  private picked(l: Live, p: { jpeg: Buffer; shown: boolean; asked: string }): void {
+    if (!l.video) return;
+    l.pics.push({ jpeg: p.jpeg, shown: p.shown, at: Math.max(0, (this.now() - (l.readyMs ?? l.startedAt)) / 1000), ...(p.asked.trim() ? { asked: p.asked } : {}) });
+    this.beat(l, { pic: l.pics.length - 1 });
+  }
+
+  /**
+   * THE CALL IS OVER: what it was goes to Activities (callKeep.ts), in the background: the hang-up waits for none of it, and none of it can break the
+   * hang-up. Carried on after a pause it is still the one call, so each part waits for the one before it to be kept. The call's screen is told once it is.
+   */
+  private leaveKept(l: Live, seconds: number): void {
+    const conv = this.convs.get(l.user.id);
+    if (!l.video || !conv) return;
+    const { beats, pics } = l;
+    const before = conv.call ?? Promise.resolve(null);
+    const kept = before.then((id) => this.keepCall(l.user.id, { ...(id ? { id } : {}), startedAt: l.readyMs ?? l.startedAt, seconds, beats, pics }).then((now) => now ?? id))
+      .catch((err: unknown) => { this.log.warn({ err: (err as Error)?.name }, "[talk] a video call could not be kept"); return null; });
+    l.beats = []; l.pics = [];
+    conv.call = kept;
+    void kept.then((id) => {
+      const v = this.views.get(l.user.id);
+      if (!id || !v || v.view.state === "live") return;
+      this.views.set(l.user.id, { ...v, view: { ...v.view, kept: id } });
+      this.toldScreen(l);
+    });
+  }
 
   /**
    * The model asked to see something. The camera's own view from the last few seconds, when there is one (it takes a picture every
@@ -602,6 +659,7 @@ export class TalkLive {
       l.frames += 1;
       const jpeg = l.seen.jpeg;
       l.seen = null;
+      this.picked(l, { jpeg, shown: false, asked: what });
       l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [
         { type: "input_text", text: "(What my camera sees right now.)" },
         { type: "input_image", image_url: `data:image/jpeg;base64,${jpeg.toString("base64")}` },
@@ -617,6 +675,7 @@ export class TalkLive {
   private showGuide(l: Live, g: Guide | null): string {
     if (!g) return "Nothing was shown: give a title and a few short steps.";
     l.guide = g;
+    this.beat(l, { guide: g });
     this.toldScreen(l);
     return "It is on their screen now. Say the gist out loud, briefly.";
   }
@@ -648,6 +707,7 @@ export class TalkLive {
     if (o.auto) { l.seen = { jpeg, at: this.now() }; return { ok: true }; }
     if (l.frames >= FRAMES_MAX) return { status: 429, code: "too_many", message: "That's a lot of pictures for one call." };
     l.frames += 1;
+    this.picked(l, { jpeg, shown: true, asked: l.wants });
     l.wants = "";
     l.link.send({ type: "conversation.item.create", item: { type: "message", role: "user", content: [
       { type: "input_text", text: "(This is what my camera sees now.)" },
@@ -706,6 +766,9 @@ export class TalkLive {
   private heard(l: Live, transcript: string): void {
     l.awaiting = Math.max(0, l.awaiting - 1);
     const said = transcript.replace(/\s+/g, " ").trim();
+    // Kept of a video call whichever way it was answered; `dropSaid` is only the chat's, which has them from the door already.
+    const began = l.saidAt.shift();
+    this.beat(l, { who: "me", text: said }, began);
     if (l.dropSaid > 0) { l.dropSaid -= 1; return; }
     if (said) l.pendingSaid = l.pendingSaid ? `${l.pendingSaid} ${said}` : said;
     // A reply the model gave before these words came back is kept with them now.
@@ -827,9 +890,11 @@ export class TalkLive {
     await hangup(l.callId).catch(() => false);
     l.link.close();
     const sec = this.elapsed(l);
-    this.convs.set(l.user.id, { usedSec: l.usedSec + sec, at: this.now() });
+    const call = this.convs.get(l.user.id)?.call;
+    this.convs.set(l.user.id, { usedSec: l.usedSec + sec, at: this.now(), ...(call ? { call } : {}) });
     this.views.set(l.user.id, { view: { state }, at: this.now() });
     await this.flush(l);
+    this.leaveKept(l, sec);
     // Counts only: never a key, an SDP or a word. `paise` is for reading, not for charging.
     const paise = Math.ceil(l.cost * getConfig().CODE_USD_INR * 100);
     this.log.info({
@@ -861,6 +926,9 @@ export class TalkLive {
   /** Every live conversation of this process, hung up (the server is closing). */
   async closeAll(): Promise<void> {
     await Promise.all([...this.live.values()].map((l) => this.close(l, "dropped", "dropped").catch(() => undefined)));
+    // A video call that was on is kept before the server goes.
+    const kept = Promise.all([...this.convs.values()].map((c) => c.call));
+    await Promise.race([kept, new Promise((ok) => { setTimeout(ok, KEEP_WAIT_MS).unref?.(); })]);
   }
 
   // ------------------------------------------------------------------ small things

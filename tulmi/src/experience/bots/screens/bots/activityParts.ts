@@ -494,7 +494,7 @@ export function planRow(a: At, p: PlanItem, o: { when?: Phrase | null } = {}): N
 const SIGNS: Readonly<Record<WorkKind, IconName>> = {
   job: "code", task: "link", pay: "rupee", need: "link", run: "swap", routine: "swap", computer: "computer", site: "search",
   film: "video", picture: "camera", scene: "spark", subs: "video", dub: "video", watch: "video", page: "notes", bot: "spark",
-  meeting: "video", note: "mic", room: "people", rcall: "video", mail: "mail", maild: "mail",
+  meeting: "video", note: "mic", room: "people", rcall: "video", vcall: "video", mail: "mail", maild: "mail",
   ask: "people", share: "people", todo: "check", capture: "clip", follow: "people", call: "phone", order: "bag", due: "rupee", late: "check",
 };
 

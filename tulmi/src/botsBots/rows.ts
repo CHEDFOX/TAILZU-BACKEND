@@ -114,6 +114,8 @@ export class SupabaseTable<R extends Row> implements Table<R> {
 const AREA_TABLES = [
   // migration 0142: a meeting in the room (src/room)
   "room_meetings",
+  // migration 0146: what is kept of a video call (callKeep.ts)
+  "video_calls",
   "bot_chat_turns", "bot_drafts", "bot_listings", "bot_listing_adds", "bot_key_usage",
   "spaces", "space_members", "space_bots", "space_invites", "plan_skips", "trips",
   // migration 0052: where Nudj's day starts, and the travel its moves saved

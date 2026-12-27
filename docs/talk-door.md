@@ -793,6 +793,20 @@ to `…/video/frame?auto=1`; the server keeps only the latest and says nothing o
 old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, and the Show button is not needed.
 There, Show takes its picture with that same camera and the call stays in front. Older builds: Show opens the phone's own.
 
+**After the call** (botsBots/callKeep.ts, 27 Dec). A call that is over is a row on Activities, and its page (`bots.activities.item?id=vcall:<id>`,
+screens/bots/callAfter.ts) has a few lines on what came of it, what is left to do, **each picture X0 looked at with what it said to it**, the steps it put on
+the screen, and everything that was said, a tap away. Copy, Share, Call X0 again, Delete (the pictures go too). The call screen, once it has ended, has "See what came of it".
+
+- **The pictures that matter are the ones X0 looked at**: shown by the person, or the camera's own when X0 called `look`. The rest of the camera's pictures are
+  never kept. The same view twice is one picture (`alike`); at most 24 a call. They are private files under the person's own folder, opened by signed links
+  (`/v1/botsapp/talk/calls/pic/…`).
+- **What was said** is noted as it happens (TalkLive `beat`, `picked`) and handed over in one place, when the call ends for any reason (`leaveKept`), in the
+  background: nothing of it can hold up or break the hang-up. A call carried on after a pause is still one call. One where nobody said or showed anything leaves nothing.
+- **The write-up** (role `call_read`, the cheap tier, on the person's meter) comes some seconds later; until then the row says "Writing it up". With no AI permission or no
+  model, the pictures and the words stand by themselves, and the row goes by the steps' name, or "Video call with X0".
+- **Kept 30 days**, as long as Activities shows it (`sweep`, once a day); gone at once with Delete, Delete my data and the account. Table `video_calls`, migration
+  0146; without it a call leaves nothing, and everything else works as before. Pictures need the R2 bucket; without one they are gone at a restart.
+
 **A meeting in the room** is the head's people button: docs/room.md.
 
 ### 6i. "Hey Xo" (16 Dec)

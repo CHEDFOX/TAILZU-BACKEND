@@ -100,7 +100,7 @@ press on a row that is not a question. An arrow means "opens here". This keeps a
 size a phone takes (`shared/sdui/kernel.cjs` LIMITS), and one with buttons under every row was not.
 
 **Work with no page of its own** has `bots.activities.item?id=`: a routine's answer, a change in an app (its exact words), a task on
-the computer, a picture, a page being watched, and Xode's standing work.
+the computer, a picture, a page being watched, a video call with X0, and Xode's standing work.
 
 **Taking a row off** is Edit on the whole list, or "Hide from Activities" on the item. The thing itself is untouched, and what still
 needs an answer cannot be hidden.
@@ -119,6 +119,7 @@ needs an answer cannot be hidden.
 | films, pictures, 3D, subtitles, dubs, video checks | `src/cinema` |
 | a page or a bot that was made | `src/artifacts`, `src/bots` |
 | a bill paid with UPI, as they said they did | the receipts (`src/shell/events.ts`) |
+| a video call with X0: by what it was about (its write-up's name for it, as a meeting in the room has), with its first picture, how many there are and how long it was | `botsBots/callKeep.ts` |
 | a call the bot was in, a recording, a room, a call of their own | `src/meet`, `src/notes`, `src/rooms`, `src/room` |
 | replies that wait (one only they can answer by itself, drafts together), replies timed to send, how many it answered in the last day. One the person answered (in any mail app), deleted or marked as spam is gone; one that could not be sent is here | `GET /v1/mail/overview` |
 | to-dos, bills, waits, events, trips, what Nudj asks, what somebody else was to do, missed calls, a circular brought in | `src/calendar`, `botsBots/plan*.ts` |

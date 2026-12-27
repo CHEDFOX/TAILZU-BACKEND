@@ -48,7 +48,7 @@ export type WorkState = "needs" | "working" | "held" | "done" | "failed" | "stop
 export type WorkKind =
   | "job" | "task" | "pay" | "need" | "run" | "routine" | "computer" | "site"
   | "film" | "picture" | "scene" | "subs" | "dub" | "watch" | "page" | "bot"
-  | "meeting" | "note" | "room" | "rcall" | "mail" | "maild"
+  | "meeting" | "note" | "room" | "rcall" | "vcall" | "mail" | "maild"
   | "ask" | "share" | "todo" | "capture" | "follow" | "call" | "order"
   // Theirs to do, and it cannot wait (activityBoard.ts makes these two from the plan).
   | "due" | "late";
@@ -216,6 +216,8 @@ export interface WorkNote {
 }
 /** A meeting in the room (src/room): what it was about, and what was agreed. */
 export interface WorkRoom { id: string; about: string; state: string; seconds: number; at: number; headline?: string; agreed?: number; open?: number; updatedAt?: number }
+/** A video call with X0 (callKeep.ts). `guide`: the first steps it put on the screen, by their name. */
+export interface WorkVideoCall { id: string; state: "writing" | "ready"; seconds: number; at: number; pics: number; thumb?: string; headline?: string; guide?: string }
 /** A call of their own (src/rooms). `minutes`: its last one, where the same link is used every morning. `noteId`: the bot sat in, and wrote it up. */
 export interface WorkRoomCall { id: string; title: string; status: string; minutes: number; lastAt: number; business: string | null; noteId?: string }
 
@@ -271,6 +273,7 @@ export interface WorkInput {
   notes?: readonly WorkNote[];
   rooms?: readonly WorkRoom[];
   calls?: readonly WorkRoomCall[];
+  videoCalls?: readonly WorkVideoCall[];
   mail?: WorkMail | null;
   orders?: readonly WorkOrder[];
   todos?: readonly WorkTodo[];
@@ -839,6 +842,16 @@ function roomRow(r: WorkRoom, c: Ctx): Row {
   return { ...base, at: ended, state: "done", line: [...(got.length ? got : [w("Read back")]), ...lasted(r.seconds * 1000)] };
 }
 
+/** It goes by what it was about, as a meeting in the room does; a name with an amount in it is not one for a list. */
+function videoCallRow(r: WorkVideoCall, c: Ctx): Row {
+  const name = [r.headline, r.guide].find((x) => x?.trim() && !MONEY.test(x));
+  const base = {
+    id: `vcall:${r.id}`, kind: "vcall" as const, ref: r.id, group: "meet" as const, bot: c.bot("tailzu"), at: r.at + r.seconds * 1000, ...nameOr(name, "Video call with X0"), ...(r.thumb ? { thumb: r.thumb } : {}),
+  };
+  if (r.state === "writing") return { ...base, state: "working", line: [w("Writing it up")] };
+  return { ...base, state: "done", line: [...(name ? [w("Video call")] : []), ...(r.pics ? [count(r.pics, "{n} picture", "{n} pictures")] : []), ...(lasted(r.seconds * 1000).length ? lasted(r.seconds * 1000) : [w("Under a minute")])] };
+}
+
 function callRow(r: WorkRoomCall, note: WorkNote | undefined, c: Ctx): Row {
   if (r.status !== "live" && r.minutes < 1) return null;
   const base = {
@@ -986,7 +999,7 @@ export function workFrom(input: WorkInput): WorkItem[] {
     ...rowsOf(input.subs, (x) => videoRow("subs", x, c), c), ...rowsOf(input.dubs, (x) => videoRow("dub", x, c), c), ...rowsOf(input.watches, (x) => videoRow("watch", x, c), c),
     ...rowsOf(input.pages, pageRow, c), ...rowsOf(input.made, madeRow, c),
     ...rowsOf(input.meetings, (m) => meetingRow(m, m.noteId ? notes.get(m.noteId) : undefined, c), c), ...rowsOf((input.notes ?? []).filter((n) => !spoken.has(n.id)), noteRow, c),
-    ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.calls, (r) => callRow(r, r.noteId ? notes.get(r.noteId) : undefined, c), c), ...(input.mail ? mailRows(input.mail, c) : []),
+    ...rowsOf(input.rooms, roomRow, c), ...rowsOf(input.videoCalls, videoCallRow, c), ...rowsOf(input.calls, (r) => callRow(r, r.noteId ? notes.get(r.noteId) : undefined, c), c), ...(input.mail ? mailRows(input.mail, c) : []),
     ...rowsOf(todos, todoRow, c), ...rowsOf(input.captures, captureRow, c), ...rowsOf(input.added, addedRow, c), ...rowsOf(input.standing, standingRow, c),
     ...rowsOf(input.cards, cardRow, c), ...rowsOf(input.shares, shareRow, c), ...follows, ...rowsOf(input.missed, missedRow, c),
   ];

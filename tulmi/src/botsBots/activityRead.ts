@@ -5,7 +5,7 @@
  *   mailWritten(userId)                                 ->  their mail changed: what was kept of it is let go
  *
  * EVERY PART'S OWN RECORDS, SIDE BY SIDE, once each: Xode's jobs, the connected apps' tasks, payments, Talk's latest turns, routines, the computer's tasks,
- * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, calls, mail, the calendar, what Nudj asks, and who asks
+ * watched pages, films, pictures and 3D, the videos worked on, pages, bots made, meetings, notes, rooms, video calls, calls, mail, the calendar, what Nudj asks, and who asks
  * for a share of their plan. Nothing is stored for this tab, so there is no second copy of the truth to fall behind the first.
  *
  * A PART THAT IS OFF IS NONE OF IT. A PART THAT COULD NOT BE READ IS SAID (`missing`): a list with a hole in it that says nothing about the hole
@@ -43,6 +43,8 @@ import { meetService } from "../meet/service.js";
 import type { MeetingView } from "../meet/types.js";
 import { listNotes, NotesNeedAccount } from "../notes/store.js";
 import { room } from "../room/service.js";
+import { workVideoCall } from "./activityOne.js";
+import { callKeep } from "./callKeep.js";
 import { mailBusinesses, mailHandlers } from "../mail/access.js";
 import { roomsOn } from "../rooms/service.js";
 import { type Room, roomStore } from "../rooms/store.js";
@@ -278,7 +280,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   const full = (key: string): string => `${publicOrigin()}${signMedia(key, { now })}`;
 
   const [
-    bots, projects, jobs, went, tasks, events, turns, elsewhere, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, calls, mail,
+    bots, projects, jobs, went, tasks, events, turns, elsewhere, routines, computer, sites, placed, films, pictures, scenes, subs, dubs, watches, pages, meet, notes, rooms, talked, calls, mail,
     open, week, done, captures, added, cards, shares, follows, held, missed, trips, code, settings,
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
@@ -305,6 +307,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     // Notes need an account: without one there are none, which is not a fault.
     from("meetings", [], () => listNotes(user, 30).catch((err: unknown) => { if (err instanceof NotesNeedAccount) return []; throw err; })),
     from("meetings", [], () => (config.ROOM ? room().list(me, 10) : null)),
+    from("meetings", [], () => callKeep().list(me, 20)),
     // By when the link was made, and the one of every morning was made long ago; which ones were used lately is the rule's to say.
     from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 100 }) : null)),
     readMail(me, o),
@@ -366,6 +369,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
       id: r.id, about: r.situation, state: r.state, seconds: r.seconds, at: r.at, updatedAt: r.updatedAt,
       ...(r.reading ? { headline: r.reading.headline, agreed: r.reading.agreed.length, open: r.reading.open.length } : {}),
     })),
+    videoCalls: talked.map(workVideoCall),
     calls: calls.map((r) => ({ id: r.id, title: r.title, status: r.status, minutes: lastCall(r, now), lastAt: r.sessions.at(-1)?.end ?? r.endedAt ?? r.updatedAt, business: r.businessId, ...(r.noteId ? { noteId: r.noteId } : {}) })),
     mail: mail.mail ? workMail(mail.mail) : null,
     todos: notImported(done).map((t) => ({ id: t.id, title: t.title, kind: t.kind, doneAt: t.doneAt ?? 0, ...(t.payee ? { payee: t.payee } : {}), ...(t.who ? { who: t.who } : {}) })),

@@ -16,7 +16,7 @@ import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../s
 import { CAMERA_EVERY_CAPABILITY, SEND_FILE_CAPABILITY } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, back, box, canRealtimeCall, col, icon, labelled, page, primaryButton, row, seq, text,
-  voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock,
+  voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock, open, SCREENS,
 } from "../../kit.js";
 import { pickCall, type CallLoop, type CallPicture } from "../../callXobe.js";
 import { setState, toast } from "./parts.js";
@@ -283,6 +283,10 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
               meta("The call needs the microphone. Allow it in Settings.", { size: 13 }),
               row([primaryButton("Open Settings", { kind: "openSettings", target: "app" } as ActionSpec, { size: "md" })]),
             ])),
+            // Over, and kept (botsBots/callKeep.ts): the way to its page on Activities.
+            ...(v.kept ? [when({ not: ON }, row([row([text("See what came of it", { size: 15, weight: 600, lineHeight: 20 }), icon("chevron", { size: 14, weight: 2 })], {
+              gap: 6, minHeight: 48, paddingHorizontal: 20, borderRadius: 24, alignItems: "center", backgroundColor: "rgba(255,255,255,0.88)",
+            }, open(SCREENS.activityOne, { id: `vcall:${v.kept}` }))], { justifyContent: "center" }))] : []),
             when({ not: ON }, row([grow(), primaryButton("Start the call", "cStart"), grow()], { paddingTop: 6 })),
             when(ON, row([
               wants

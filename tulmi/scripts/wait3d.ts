@@ -86,7 +86,7 @@ for (const name of names) {
   await mkdir(work, { recursive: true });
   const frames = loops.flatMap(([, f]) => f).filter((f) => !existsSync(path.join(work, `x-${f.id}.png`))).filter((_, i) => !process.env.EVERY || i % Number(process.env.EVERY) === 0);
   if (frames.length) {
-    await writeFile(path.join(work, "job.json"), JSON.stringify({ here: scene, out: work, threads, nice: 10, ...SIZE, colours: CALL_COLOURS[name], frames }));
+    await writeFile(path.join(work, "job.json"), JSON.stringify({ here: scene, out: work, threads, nice: 10, eyes: 2, ...SIZE, colours: CALL_COLOURS[name], frames }));
     await blender(["--background", "--factory-startup", "--disable-autoexec", "--python", path.join(scene, "waiting.py"), "--", path.join(work, "job.json")]);
   }
   if (process.env.EVERY) continue;

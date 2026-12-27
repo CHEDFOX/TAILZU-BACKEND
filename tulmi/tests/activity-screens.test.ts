@@ -20,7 +20,7 @@ vi.hoisted(() => {
 
 import type { ActionRef, Node } from "../shared/types/sdui.js";
 import { boardOf, COMING_MAX, EARLIER_MAX, TAB, tabOf } from "../src/botsBots/activityBoard.js";
-import { codeOne, computerOne, pictureOne, runOne, siteOne, taskOne, type WorkOne } from "../src/botsBots/activityOne.js";
+import { codeOne, computerOne, pictureOne, runOne, siteOne, taskOne, videoCallOne, type WorkOne } from "../src/botsBots/activityOne.js";
 import { planFrom, type PlanEvent, type PlanInput, type PlanItem, type PlanTodo } from "../src/botsBots/activityPlan.js";
 import { MONEY, workFrom, type WorkInput, type WorkItem } from "../src/botsBots/activityWork.js";
 import type { NeedsCard } from "../src/botsBots/planNeeds.js";
@@ -441,6 +441,32 @@ describe("one piece of work", () => {
     clean(desk, "desktop");
     expect([play(desk).has("Open in browser"), play(desk).has("Copy link"), play(desk).has("Share")]).toEqual([true, true, false]);
     clean(await item(one, "phone", scenes([])), "phone");
+  });
+
+  it("a video call: what came of it, each picture with what X0 said to it, the steps, all that was said a tap away, call again and delete", async () => {
+    const call = {
+      id: "4f3c1b7e-0000-4000-8000-000000000001", state: "ready" as const, seconds: 240, at: N - H, updatedAt: N - H, notes: { headline: "Fixing the tap", summary: "The washer is worn.", next: ["Buy a washer"] },
+      pics: [{ url: "https://api.local/p0.jpg", at: 21, shown: true, asked: "The tap", w: 768, h: 1024 }],
+      beats: [{ at: 21, pic: 0 }, { at: 25, who: "x0" as const, text: "Turn the water off." }, { at: 60, guide: { title: "Stop the drip", steps: ["Handle off"] } }, { at: 90, who: "me" as const, text: "Thanks!" }],
+    };
+    const one = videoCallOne(call, o)!;
+    for (const client of CLIENTS) {
+      const s = await item(one, client);
+      clean(s, client);
+      expect(says(s)).toEqual(expect.arrayContaining(["Fixing the tap", "The washer is worn.", "Left to do", "Buy a washer", "What X0 saw", "0:21 into the call", "The tap", "Turn the water off.", "Stop the drip", "Handle off", "Everything that was said"]));
+      expect(play(s).has("Call X0 again")).toBe(client === "phone");
+    }
+    const p = play(await item(one));
+    await p.tap("Everything that was said");
+    expect(p.says()).toContain("Thanks!");
+    await p.tap("Delete");
+    expect(p.says()).toContain("Delete this call and its pictures?");
+    await p.tap("Delete");
+    expect([p.calls[0]!.method, p.calls[0]!.path, p.toasts, p.went.map((x) => x.kind)]).toEqual(["DELETE", `/v1/botsapp/talk/calls/${call.id}`, ["Deleted"], ["navigateBack"]]);
+    // Still being written up, with nothing shown: what was said is there to read at once.
+    const early = says(await item(videoCallOne({ ...call, state: "writing", notes: null, pics: [], beats: call.beats.filter((b) => "text" in b) }, o)!));
+    expect(early).toEqual(expect.arrayContaining(["X0 is writing it up", "What was said", "Turn the water off.", "Thanks!", "The call goes after 30 days."]));
+    expect(early).not.toContain("What X0 saw");
   });
 
   it("a watched page says what it said last, and stops being watched after a question", async () => {

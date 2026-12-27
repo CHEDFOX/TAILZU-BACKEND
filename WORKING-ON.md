@@ -6,10 +6,11 @@ Every bot on the Wall is shown as a small living creature (fur, wool, feathers, 
 sunlit room on its page. The house's pictures are shipped (`tulmi/faces/wall`); anyone else's bot is photographed by the server, quietly, the first time it is seen,
 and drawn as before until then. `WALL_3D=false` turns it off. The video call is Xobe filling the screen, in one of eight colours drawn at
 random each call, in front of a room that suits it (`tulmi/faces/backdrops`, any bot with any room); now and then it is the person's own Wall
-bot. Captions, with a key to turn them off. Show takes its picture without leaving the call. docs/wall3d.md. No migration. Not yet tried on a real
+bot. Captions, with a key to turn them off. Show takes its picture without leaving the call. docs/wall3d.md. After a call, what came of it, the pictures X0 looked at
+and what it said to each are a row on Activities with its own page (docs/talk-door.md "After the call"). Migration 0146 (runs on deploy). Not yet tried on a real
 phone, nor the making on the real server.
 
-Holds: `wall/{portrait,portraitMoves,backdrops,studio}.ts`, `experience/bots/callXobe.ts`, `screens/bots/{videoCall,wallParts,wallPages}.ts`, `shared/bots/wall3d/`,
+Holds: `wall/{portrait,portraitMoves,backdrops,studio}.ts`, `experience/bots/callXobe.ts`, `botsBots/{callKeep,talkLive}.ts`, `screens/bots/{callAfter,videoCall,wallParts,wallPages}.ts`, `shared/bots/wall3d/`,
 `scripts/{wall3d,call3d,backdrops}.ts`, tests wall-portrait / wall / talk-live. Remove this item when it lands.
 
 ## 23 Dec: ACTIVITIES IS THE WORK, NOT THE TALK, SERVER ONLY (no app update)

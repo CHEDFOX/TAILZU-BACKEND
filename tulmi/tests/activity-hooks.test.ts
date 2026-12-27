@@ -46,7 +46,7 @@ describe("taking a row off", () => {
     expect(rows.length).toBeGreaterThan(20);
     for (const id of [...rows.map((x) => x.id), ...Object.values(ACTIVITY_ONE).filter((x) => Object.keys(x.api).length && !x.params.id.startsWith("code:")).map((x) => x.params.id)]) expect(cleared(id), id).toEqual([id]);
     // Every kind that can have been finished, by the name its row goes by.
-    for (const k of ["job", "task", "pay", "run", "computer", "site", "order", "film", "picture", "scene", "subs", "dub", "watch", "page", "bot", "meeting", "note", "room", "rcall", "maild", "todo", "capture", "follow", "call"]) expect(cleared(`${k}:x1`), k).toEqual([`${k}:x1`]);
+    for (const k of ["job", "task", "pay", "run", "computer", "site", "order", "film", "picture", "scene", "subs", "dub", "watch", "page", "bot", "meeting", "note", "room", "rcall", "vcall", "maild", "todo", "capture", "follow", "call"]) expect(cleared(`${k}:x1`), k).toEqual([`${k}:x1`]);
   });
 
   it("takes nothing else for a row: what waits for an answer, a fold of several, a strange word", () => {

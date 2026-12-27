@@ -2,11 +2,11 @@
  * ACTIVITIES: ONE PIECE OF WORK, WHOLE (its page is experience/bots/screens/bots/activityPage.ts).
  *
  *   readOne(deps, chat, user, id, { now, tz, look })  ->  WorkOne | null
- *   taskOne / runOne / computerOne / pictureOne / siteOne / codeOne   the same from one record, for the reader and the tests
+ *   taskOne / runOne / computerOne / pictureOne / siteOne / codeOne / videoCallOne   the same from one record, for the reader and the tests
  *
  * Most work has a page of its own (a job, a film, a meeting's notes) and its row opens that. These have none anywhere in the app, so what came of them could be
  * seen nowhere: a routine's answer (its own page shows four lines of it), a change made in a connected app, a task done on the computer, a picture, a page being
- * watched; and Xode's standing work, which could be stopped nowhere. The row on the list is the same one: it is built by the same rule (activityWork.ts,
+ * watched, a video call with X0; and Xode's standing work, which could be stopped nowhere. The row on the list is the same one: it is built by the same rule (activityWork.ts,
  * activityPlan.ts) from the same record.
  *
  * WHAT CAME OF IT, NEVER HOW IT WENT. No list of steps with their times, no words of the chat that asked for it: the answer, the picture, the exact change.
@@ -27,7 +27,8 @@ import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteStore, type SiteWatch } from "../sites/store.js";
 import { planFrom, type PlanCodeSchedule } from "./activityPlan.js";
 import type { ActivityOptions } from "./activityRead.js";
-import { changeWords, MONEY, named, saidIn, trim, workFrom, type WorkInput, type WorkItem } from "./activityWork.js";
+import { callKeep, type CallView } from "./callKeep.js";
+import { changeWords, MONEY, named, saidIn, trim, workFrom, type WorkInput, type WorkItem, type WorkVideoCall } from "./activityWork.js";
 import type { BotChat } from "./chat.js";
 import { readProjects } from "../shell/read.js";
 
@@ -48,12 +49,14 @@ export interface WorkOne {
   job?: string;
   /** The app a change was made in, for its own page (what X0 may do there). */
   app?: string;
+  /** A video call: its pictures, what was said, the steps shown, and the write-up. */
+  call?: CallView;
   /** It came to nothing, and can be asked for again: the words to ask with. */
   again?: string;
 }
 
 /** The kinds that open here. */
-export const ONE_KINDS = ["run", "task", "computer", "picture", "site", "code"] as const;
+export const ONE_KINDS = ["run", "task", "computer", "picture", "site", "code", "vcall"] as const;
 export type OneKind = (typeof ONE_KINDS)[number];
 const ONE_ID = new RegExp(`^(${ONE_KINDS.join("|")}):([A-Za-z0-9_-]{1,80})(?::\\d{1,16})?$`);
 /** "run:<routine>:<when>", "task:<id>": the kind, and the record's id. */
@@ -118,6 +121,20 @@ export function siteOne(s: SiteWatch, o: OneContext): WorkOne | null {
   return { item, ...(detail && !MONEY.test(detail) ? { text: detail } : {}), ...(stages.length ? { stages } : {}), ...(/^https:\/\//.test(s.url) ? { link: s.url } : {}) };
 }
 
+/** A video call as the row's rule reads it. */
+export function workVideoCall(c: CallView): WorkVideoCall {
+  const steps = c.beats.find((b) => "guide" in b);
+  return {
+    id: c.id, state: c.state, seconds: c.seconds, at: c.at, pics: c.pics.length, ...(c.pics[0] ? { thumb: c.pics[0].url } : {}),
+    ...(c.notes?.headline ? { headline: c.notes.headline } : {}), ...(steps && "guide" in steps ? { guide: steps.guide.title } : {}),
+  };
+}
+
+export function videoCallOne(c: CallView, o: OneContext): WorkOne | null {
+  const item = rowOf(o, { videoCalls: [workVideoCall(c)] }, `vcall:${c.id}`);
+  return item && { item, call: c };
+}
+
 /** Xode's standing work on a project: when it runs, whether it is on (and why not, where it stopped by itself), and the job it made last. */
 export function codeOne(s: PlanCodeSchedule, o: OneContext, project = ""): WorkOne | null {
   const [p] = planFrom({ now: o.now, tz: o.tz, look: o.look, codeSchedules: [s], routines: [], todos: [], events: [], meetings: [], mail: [] });
@@ -154,6 +171,7 @@ export async function readOne(deps: BotsAreaDeps, chat: BotChat | null, user: Au
     }
     case "computer": { const t = await computerTaskStore().get(me, at.ref); return t ? computerOne(t, o) : null; }
     case "picture": { const p = await cinemaStore().getPicture(me, at.ref); return p ? pictureOne(p, o) : null; }
+    case "vcall": { const c = await callKeep().get(me, at.ref); return c ? videoCallOne(c, o) : null; }
     case "site": {
       const s = mayUseCloudBrowser(me) ? (await siteStore().watchesOf(me, ["open", "done", "lost"])).find((x) => x.id === at.ref) : undefined;
       return s ? siteOne(s, o) : null;

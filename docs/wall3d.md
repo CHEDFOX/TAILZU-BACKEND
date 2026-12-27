@@ -123,6 +123,8 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
 | `<colour>-laugh.webp`, `-sorry`, `-surprised` | he talks, and what he is saying has that mood (`MOOD_LOOP` in `videoCall.ts`) |
 | `<colour>-rest.webp` | the call has ended |
 
+* **He has one eye**, as every bot on the Wall has (`EX, EY, ER` in `xobe.py`; a job that says `eyes: 2` has two, which only the small ones in the chat do). It shuts for
+  a blink and for nothing else: laughing, it stays open, or there would be nothing on his face.
 * **He moves as something with weight does.** `call3d.ts` has the poses he passes through; between them every number is drawn as by a spring, he breathes,
   his eyes are never quite still, and his antennae trail. Ten pictures a second, about 180 for a colour.
 * **He is on nothing**, 512 × 1024, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with

@@ -4,7 +4,7 @@ creature of another kind in each of eight colours, in a knitted jumper, on nothi
 Made ahead by tulmi/scripts/call3d.ts and shipped (tulmi/faces/call), never made by the server.
 
   JOB: {"here": dir, "out": dir, "width": 720, "height": 1440, "samples": 16, "threads": 4,
-        "colours": {"kind", "skin", "knob", "shirt", "dots"},
+        "colours": {"kind", "skin", "knob", "shirt", "dots"}, "eyes": 1,
         "frames": [{"id": "talk-03", ...a pose}]}      -> x-<id>.png, the frame's lower PART
 """
 import os
@@ -22,7 +22,10 @@ PART = .88                     # he is photographed in this much of the frame, f
 TALLX = 8.2                    # the whole frame's height, in heads' radii
 SX, SY, SZ = 1.32, 1.16, 1.14  # his head
 C = JOB_X["colours"]             # and "kind": which creature he is in this colour (alive.py KINDS)
-EX, EY, ER = .49, .08, .39     # his eyes: how far out, how high, how large
+ONE = JOB_X.get("eyes", 1) == 1  # one eye in the middle, as every Wall bot has; two is Xobe while you wait (waiting.py)
+EX, EY, ER = (0, .20, .53) if ONE else (.49, .08, .39)  # how far out, how high, how large
+SIDES = (0,) if ONE else (-1, 1)
+NOSE, LIPS = (-.42, -.21) if ONE else (-.17, 0)         # how high his nose is; how much lower his mouth
 LIFT = 0                       # how far off his skin on_head() is: his mouth is drawn clear of his coat
 
 
@@ -85,19 +88,19 @@ class Xobe:
         c, kind, way, K = C["skin"], s.kind, s.way, KINDS[s.kind]
         v, f = ball(1, 100 if way == "bare" else 60)[:2]
         k = v * [SX, SY, SZ]
-        inn = (k[:, 2] > 0) & (np.minimum(*[np.hypot((k[:, 0] - q * EX) / ER, (k[:, 1] - EY) / ER) for q in (-1, 1)]) < .80)
+        inn = (k[:, 2] > 0) & (np.min([np.hypot((k[:, 0] - q * EX) / ER, (k[:, 1] - EY) / ER) for q in SIDES], axis=0) < .80)
         f = np.asarray(f)[~inn[np.asarray(f)].all(1)]
         h = obj((k, f, np.zeros((f.size, 2)), None), s.skin, s.H)
 
         def near(p):
             if p.z < 0:
                 return 9, 9
-            return (min(math.hypot((p.x - q * EX) / ER, (p.y - EY) / (ER * 1.03)) for q in (-1, 1)), math.hypot(p.x / .36, (p.y + .45) / .19))
+            return (min(math.hypot((p.x - q * EX) / ER, (p.y - EY) / (ER * 1.03)) for q in SIDES), math.hypot(p.x / .36, (p.y + .45 - LIPS) / .19))
 
         def keep(p):
             a, b = near(p)
             if way == "wool":   # a lamb's face is bare
-                return float(p.z < .25 or p.y > .52 + .1 * math.cos(p.x * 3) or math.hypot(p.x / .98, (p.y + .12) / .74) > 1)
+                return float(p.z < .25 or p.y > (.74 if ONE else .52) + .1 * math.cos(p.x * 3) or math.hypot(p.x / .98, (p.y + (.03 if ONE else .12)) / (.88 if ONE else .74)) > 1)
             return float(a > (.92 if way == "fur" else 1.02) and b > .80)
 
         def tall(p):
@@ -138,7 +141,7 @@ class Xobe:
                     grow(b, painted_hair(light=1.05), .035, 3000, .002, kids=8)
         # a nose, or a beak
         if kind in ("fox", "tiger", "lamb"):
-            m = lay(0, -.17, .065 if kind != "lamb" else .0)
+            m = lay(0, NOSE, .065 if kind != "lamb" else .0)
             nose = material({"fox": "#1a0f10", "tiger": "#d9707a", "lamb": "#e58f8c"}[kind], rough=.30, coat=.7, coat_rough=.12, sss=.2, grain=.010, grain_scale=60)
             v_, f_ = ball(1, 24)[:2]
             v_ = v_ * [.125, .080, .085]
@@ -152,10 +155,10 @@ class Xobe:
             t_ = np.clip(v_[:, 2] / .20, 0, 1)
             v_[:, 0] *= 1 - .62 * t_ ** 1.5
             v_[:, 1] = v_[:, 1] * (1 - .5 * t_) - .05 * t_ ** 2
-            obj((v_, f_, None, None), material("#f28a1e", rough=.34, coat=.3, coat_rough=.2, sss=.25, grain=.004, grain_scale=40), s.H, lay(0, -.20, .03))
+            obj((v_, f_, None, None), material("#f28a1e", rough=.34, coat=.3, coat_rough=.2, sss=.25, grain=.004, grain_scale=40), s.H, lay(0, NOSE - .03, .03))
         elif kind in ("frog", "chameleon", "axolotl"):
             for q in (-1, 1):
-                obj(ball(1, 12), material(lin(c) * .08, rough=.5), s.H, lay(q * .085, -.17, .002 if way == "bare" else .03) @ xf(None, (0, 0, q * .6), (.026, .014, .008)))
+                obj(ball(1, 12), material(lin(c) * .08, rough=.5), s.H, lay(q * .085, NOSE, .002 if way == "bare" else .03) @ xf(None, (0, 0, q * .6), (.026, .014, .008)))
         if kind == "chameleon":    # a crest of soft spines over the top of it
             for i, a_ in enumerate(np.linspace(-.62, .75, 9)):
                 p_ = Vector((0, math.cos(a_) * SY, -math.sin(a_) * SZ))
@@ -183,7 +186,7 @@ class Xobe:
             s.ants.append((a, xf(p)))
         s.lash = material(lin(c) * .05, rough=.5)
         s.eyes = []
-        for q in (-1, 1):
+        for q in SIDES:
             m = lay(q * EX, EY, -.16 if way != "scales" else -.10) @ Matrix.Rotation(-q * .12, 4, "Y")
             e, pu, up = living_eye(s.H, m, ER, ER * 1.04, .33, s.skin, K["eye"], 7, s.lash if way in ("fur", "feathers") else None, shape=K["pupil"], coat_=lin(c) * .95 if soft and way != "wool" else None)
             s.eyes.append((e, pu, up))
@@ -248,7 +251,7 @@ class Xobe:
         global LIFT
         LIFT = {"fur": .044, "feathers": .050, "scales": .030}.get(s.way, .004)
         try:
-            s.lips(smile, o, min(1.35, w * 1.12 + .12), y - .03)
+            s.lips(smile, o, min(1.35, w * 1.12 + .12), y - .03 + LIPS)
         finally:
             LIFT = 0
 
@@ -284,12 +287,17 @@ class Xobe:
         s.B.matrix_basis = xf((0, 0, 0), (0, turn * .16, 0), (1 + .012 * hop + .012 * breath, 1 + .02 * hop + .006 * breath, 1 + .022 * breath))
         s.H.matrix_basis = xf((turn * .06 - tilt * .05, 1.16 + .022 * breath, .10 + max(0, nod) * .06), (nod * .20, turn * .36, tilt * .13))
         for i, (e, pu, up) in enumerate(s.eyes):
-            q = -1 if i == 0 else 1
+            q = SIDES[i]
             pu.matrix_basis = xf(None, (-look[1] * .30, look[0] * .42 - q * .05, 0))
-            lid_turn(up, max(blink, happy))
+            # One eye shut for a whole laugh is a face with nothing on it: it stays open and bright, and only a blink shuts it.
+            lid_turn(up, max(blink, happy * .20 if ONE else happy))
             if s.way in ("fur", "wool"):
                 u, v = brow
-                o = s.line([(q * (EX + .02) + t * .17, EY + .53 + u * .07 + (1 - t * t) * .05 - q * t * v * .06) for t in np.linspace(-1, 1, 9)], .020, s.ink, .02)
+                if ONE:   # one brow over it: up with surprise, its middle up and its ends down with worry
+                    P_ = [(t * .27, min(.86, EY + ER + .09 + u * .04) - t * t * (.05 + v * .05)) for t in np.linspace(-1, 1, 11)]
+                else:
+                    P_ = [(q * (EX + .02) + t * .17, EY + .53 + u * .07 + (1 - t * t) * .05 - q * t * v * .06) for t in np.linspace(-1, 1, 9)]
+                o = s.line(P_, .020, s.ink, .02)
                 grow(o, s.brow, .034, 700, .0030, comb=(q * .9, .25, 0), kids=6, stand=.4)
         s.mouth(*mouth)
         for i, (a, m) in enumerate(s.ants):

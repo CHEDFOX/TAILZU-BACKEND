@@ -142,16 +142,18 @@ const fakeChat = {
   noteTurn: async (_u: string, slug: string, role: string, text: string) => { singles.push({ slug, role, text }); },
 };
 
-function makeLive(o: { askMs?: number; stillMs?: number } = {}) {
+type Keep = (user: string, call: Any) => Promise<string | null>;
+function makeLive(o: { askMs?: number; stillMs?: number; keepCall?: Keep } = {}) {
   return new TalkLive({
     chat: () => fakeChat as never, now: () => clock, idleMs: IDLE_TEST_MS, log: quiet,
     publish: (user: string, topics: string[]) => { published.push({ user, topics }); },
     person: async () => ({ name: "Aanya", language: "hinglish", ttsVoice: "onyx", speed: 1 }),
+    keepCall: async () => null,
     ...o,
   });
 }
 
-async function makeApp(o: { bots?: unknown; askMs?: number; stillMs?: number } = {}) {
+async function makeApp(o: { bots?: unknown; askMs?: number; stillMs?: number; keepCall?: Keep } = {}) {
   live = makeLive(o);
   setTalkLive(live);
   app = Fastify();
@@ -955,6 +957,88 @@ describe("the video call", () => {
     expect(item!.item.content[1].image_url).toMatch(/^data:image\/jpeg;base64,/);
     await waitFor(() => expect(sent.some((e) => e.type === "response.create")).toBe(true));
     expect((await get(U, LIVE)).json().wants).toBeUndefined();
+  });
+
+  // Speech, its words back, as the voice service sends them.
+  const heard = async (words: string) => {
+    say({ type: "input_audio_buffer.speech_started", audio_start_ms: 0 }); await pause(10);
+    say({ type: "input_audio_buffer.committed" }); await pause(10);
+    clock += 1000;
+    say({ type: "conversation.item.input_audio_transcription.completed", transcript: words, usage: { seconds: 1 } }); await pause(10);
+  };
+  const says = async (words: string, kind = "") => {
+    say({ type: "response.created" }); say({ type: "response.output_audio_transcript.done", transcript: words });
+    done(kind ? { metadata: { kind } } : {}); await pause(20);
+  };
+
+  it("once it is over it is kept: what was said, the steps, and the pictures it really looked at, never the camera's others", async () => {
+    const kept: Array<{ user: string; call: Any }> = [];
+    await app.close();
+    await makeApp({ keepCall: async (user, call) => { kept.push({ user, call }); return "11111111-0000-4000-8000-000000000001"; } });
+    await talking(VIDEO);
+    clock += 5_000;
+    await heard("My tap drips");
+    await says("Show me, boss.");
+    live.frame(U, Buffer.from("one the camera took by itself"), { auto: true });
+    live.frame(U, Buffer.from("the latest it took"), { auto: true });
+    clock += 1_000;
+    done({ output: [{ type: "function_call", name: "look", call_id: "c1", arguments: JSON.stringify({ what: "The tap" }) }] });
+    await waitFor(() => expect(sent.some((e) => e.item?.content?.[1]?.type === "input_image")).toBe(true));
+    await says("The washer is worn.", "answer");
+    live.frame(U, Buffer.from("one they showed"));
+    await says("That's the one.");
+    done({ output: [{ type: "function_call", name: "show", call_id: "c2", arguments: JSON.stringify({ title: "Stop the drip", steps: ["Water off"] }) }] });
+    await pause(20);
+    // What went through Talk's door is in the chat from there, and is in the call all the same.
+    await heard("Remind me to buy one");
+    askCall("Remind me to buy a washer");
+    await waitFor(() => expect(doorAsks).toHaveLength(1));
+    await says("One moment.", "still");
+    await says("Done, tomorrow at ten.", "answer");
+    published = [];
+    await post(U, `${VIDEO}/stop`);
+    await waitFor(() => expect(kept).toHaveLength(1));
+    const { user, call } = kept[0]!;
+    expect(user).toBe(U);
+    expect(call.id).toBeUndefined();
+    expect(call.pics.map((p: Any) => [p.jpeg.toString(), p.shown, p.asked])).toEqual([["the latest it took", false, "The tap"], ["one they showed", true, undefined]]);
+    expect(call.beats.map((b: Any) => b.text ?? b.guide?.title ?? `picture ${b.pic}`)).toEqual([
+      "My tap drips", "Show me, boss.", "picture 0", "The washer is worn.", "picture 1", "That's the one.", "Stop the drip", "Remind me to buy one", "Done, tomorrow at ten.",
+    ]);
+    // Their words are where they began, not where they came back.
+    expect(call.beats[0]).toEqual({ at: 5, who: "me", text: "My tap drips" });
+    // The call's own screen hears of it, and has the way to its page.
+    await waitFor(async () => expect((await get(U, LIVE)).json()).toMatchObject({ state: "stopped", kept: "11111111-0000-4000-8000-000000000001" }));
+    expect(published.some((p) => p.topics.includes("bot:talk"))).toBe(true);
+    // Carried on, it is the same call.
+    await goLive(VIDEO, { resume: true });
+    await post(U, `${VIDEO}/ready`);
+    expect((await get(U, LIVE)).json().kept).toBeUndefined();
+    await post(U, `${VIDEO}/stop`);
+    await waitFor(() => expect(kept).toHaveLength(2));
+    expect(kept[1]!.call.id).toBe("11111111-0000-4000-8000-000000000001");
+    // A new one is a new one.
+    await goLive(VIDEO);
+    await post(U, `${VIDEO}/stop`);
+    await waitFor(() => expect(kept).toHaveLength(3));
+    expect(kept[2]!.call.id).toBeUndefined();
+  });
+
+  it("Talk's own voice leaves none, and one that cannot be kept still hangs up", async () => {
+    let asked = 0;
+    await app.close();
+    await makeApp({ keepCall: async () => { asked += 1; throw new Error("no table"); } });
+    await talking(XOBE);
+    await heard("Hello");
+    await post(U, `${XOBE}/stop`);
+    expect(asked).toBe(0);
+    await talking(VIDEO);
+    expect((await post(U, `${VIDEO}/stop`)).json()).toEqual({ ok: true });
+    await waitFor(() => expect(asked).toBe(1));
+    expect(hangups).toHaveLength(2);
+    await waitFor(() => expect(warns).toContain("[talk] a video call could not be kept"));
+    expect((await get(U, LIVE)).json()).toMatchObject({ state: "stopped" });
+    expect((await get(U, LIVE)).json().kept).toBeUndefined();
   });
 
   it("a picture with no video call on is refused; so is one on Talk's own voice", async () => {
