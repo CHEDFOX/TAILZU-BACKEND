@@ -33,7 +33,7 @@ const WRITING: Condition = { all: [{ not: SEARCHING }, { any: ["Writing", "Makin
 const READ_IT: Condition = { any: [{ falsy: STEP }, ends("Reading…")] };
 const THINKING: Condition = ends("Thinking…");
 
-/** When he is where, while the ask is out (`busy`). Exactly one holds (tests/ask-wait.test.ts goes through every step there is). */
+/** When he is where, while the ask is out (`busy`). Exactly one holds, whatever the step. */
 export function waitAt(busy: string): Record<WaitLoop, Condition> {
   const before = (...c: Condition[]): Condition => ({ all: [{ truthy: busy }, { falsy: `${REPLY}.text` }, ...c] });
   return {

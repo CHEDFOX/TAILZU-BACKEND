@@ -28,18 +28,22 @@ question ──► planSearch ──► { intent, queries ≤3, sources, site?, 
              search():   1. cache      the same normalised plan in the last 6 h (24 h for a package)
                          2. our index  ≤ 5 chunks of documentation we already hold
                          3. direct     the plan's sources, all at once (Promise.allSettled)
-                         4. discovery  SearXNG → DuckDuckGo → Brave, only if 1-3 left it thin
+                         4. discovery  SearXNG → DuckDuckGo → Brave, only if 1-3 left it thin;
+                                       at once, beside Wikipedia, for a question about the world
                 │
                 ▼
              rank: merge by canonical address / package / repo, score, top `limit`
 ```
 
-`search(question, { ctx, depth, limit = 8, ask, fetchFn, now })` returns `{ plan, results, via, cached, notes? }`. Each result is `{ title, url, snippet, source, published?, meta?, score, reasons[] }`. `via` lists the sources that found something, in the order they were asked; `notes` says what stood aside or failed, as `source:code` (`ddg:blocked`, `github:rate_limited`, `npm:timeout`, `discovery:daily_cap`), never a query.
+`search(question, { ctx, depth, limit = 8, ask, fetchFn, now })` returns `{ plan, results, via, cached, unreached?, notes? }`. Each result is `{ title, url, snippet, source, published?, meta?, score, reasons[] }`. `via` lists the sources that found something, in the order they were asked; `notes` says what stood aside or failed, as `source:code` (`ddg:blocked`, `github:rate_limited`, `npm:timeout`, `discovery:daily_cap`), never a query.
 
 * **`depth: "quick"`** searches with the plan's first query; `"standard"` with all of them (two per source, one for GitHub, two for discovery).
 * **Off-topic results are dropped.** A direct source searches its own pages and answers even when none is about the question (Stack Overflow's "Time complexity for searching a record?" for "Delhi metro timings"). A result from a direct source that shares no word with the question (stemmed: "timings" meets "timing") is dropped, with a `source:off_topic` note. Not for `error_fix` and `package_lookup`, found by exact text or name, nor from the registries, whose packages are named for what they do.
 * **Discovery runs** when the question is `general` or `how_to`, or when there are fewer than `limit` *strong* results (score 0.8 or more). An engine is tried only if it has something to use (a SearXNG address, a Brave key), and the next only when one **fails, is blocked, or finds nothing**. The first query of a plan with a `site` is asked as `query (site:react.dev OR site:...)`.
 * **The cache** key is the sha256 of intent, sorted lower-cased queries, sorted sources, sorted site and freshness. A search that found nothing is not kept (it may only have been unlucky). A search made **with a GitHub token is never written** (a token can see private repositories, and the cache is shared); it may read.
+* **A question about the world** (`isEveryday`: `general`, Wikipedia alone) does not ask our index of coding docs, takes the person's country (`region`, part of the cache key) and is kept half an hour, not six.
+* **`unreached`**: the general web was wanted and no engine could be asked (blocked, busy, or the day's number used up). It is said to the caller, which never calls it "nothing found", and is not cached.
+* **Ask's own search** (`agent/webLookup.ts`) also reads the best three pages for up to 4 s, side by side, and gives the planner the parts of each that are about the question.
 * A search never throws for a source: it is a note.
 
 ## 2. The planner

@@ -1261,6 +1261,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.agent.thread": true,
   "desktop.agent.threadIdleMaxMs": 600000,
   "desktop.agent.threadIdleMs": 120000,
+  "desktop.agent.threadRecentMs": 300000,
   "desktop.agent.threadResumePollMs": 250,
   "desktop.agent.threadTurnsMax": 12,
   "desktop.agent.trustCommands": true,

@@ -14,8 +14,8 @@
  * A slot is in the map only when a step names it, and in the order slots.ts lists them. A step can name only slots that exist: its
  * list is typed by them (pipelines.ts MapStep).
  *
- * SHIPPED_MONEY repeats config.ts's defaults for the numbers read here, the way slots.ts does for the models;
- * tests/insights-map.test.ts holds both to the config.
+ * SHIPPED_MONEY repeats config.ts's defaults for the numbers read here, the way slots.ts does for the models:
+ * change both with the config.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";

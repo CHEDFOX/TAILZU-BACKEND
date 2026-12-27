@@ -44,6 +44,7 @@ import { cacheKey, isCacheable, normalizeUrl } from "../cache.js";
 import type { Heading } from "../extract.js";
 import { isIndexableHost } from "./catalog.js";
 import type { Ranked, SearchPlan } from "./types.js";
+import { isEveryday } from "./plan.js";
 
 /** Characters a chunk aims for; no chunk is over TARGET_CHARS + a paragraph, and none over HARD_CHARS. */
 export const TARGET_CHARS = 1_500;
@@ -114,14 +115,15 @@ export interface SearchStore {
 
 // ------------------------------------------------------------------ the cache key
 
-/** The key a search is cached under: its intent, its queries (lower case, sorted), sources, site and freshness. */
-export function searchCacheKey(plan: SearchPlan, queries: string[] = plan.queries): string {
+/** The key a search is cached under: its intent, its queries (lower case, sorted), sources, site and freshness, and the country it was asked for, when one was. */
+export function searchCacheKey(plan: SearchPlan, queries: string[] = plan.queries, region = ""): string {
   const norm = (xs: readonly string[]) => [...xs].map((x) => x.toLowerCase().replace(/\s+/g, " ").trim()).sort();
-  return createHash("sha256").update(JSON.stringify([plan.intent, norm(queries), norm(plan.sources), norm(plan.site ?? []), plan.freshness])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([plan.intent, norm(queries), norm(plan.sources), norm(plan.site ?? []), plan.freshness, ...(region ? [region] : [])])).digest("hex");
 }
 
-/** How long a finished search is served: a day for a package, else six hours. */
+/** How long a finished search is served: a day for a package, half an hour for a question about the world (a price, a score, a flight), else six hours. */
 export function searchTtlMs(plan: SearchPlan): number {
+  if (isEveryday(plan)) return 30 * 60 * 1000;
   return (plan.intent === "package_lookup" ? 24 : 6) * 60 * 60 * 1000;
 }
 

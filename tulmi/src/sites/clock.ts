@@ -6,6 +6,9 @@
  * people who are looking at a screen right now. A background sweep that filled all three would make the app feel broken
  * to somebody waiting on a page, to find out a minute sooner where a parcel is.
  *
+ * WHAT IS SOMEBODY'S PHONE'S TO READ IS PASSED BY (service.ts dueHere). It stays due until the phone reads it, so it stands first in the queue for as long as that
+ * takes: it takes none of a pass's places, or a few phones in drawers would stop every other page from being read.
+ *
  * SMALL BITES. At most `most` in a pass, so a thousand open things become a steady trickle rather than a stampede at
  * every restart — and the floor each watch keeps for itself (`CLOUD_BROWSER_EVERY_MIN`) means nothing is looked at
  * sooner for having waited.
@@ -19,6 +22,8 @@ import type { Sites } from "./service.js";
 const TICK_MS = 15_000;
 /** How many things one pass will look at. */
 const MOST_A_PASS = 5;
+/** How many due ones a pass goes through to find them: one that is a phone's costs a look at its sign-in and nothing more. */
+const LOOK_THROUGH = 50;
 
 export interface ClockOpts {
   sites: Sites;
@@ -31,9 +36,10 @@ export interface ClockOpts {
 export async function sitesPass(o: ClockOpts): Promise<number> {
   if (!cloudBrowserOn()) return 0;
   const most = o.most ?? MOST_A_PASS;
-  const due = await o.sites.dueNow(most).catch(() => []);
+  const due = await o.sites.dueHere(Math.max(most, LOOK_THROUGH)).catch(() => []);
   let done = 0;
   for (const w of due) {
+    if (done >= most) break;
     try {
       const { outcome } = await o.sites.checkOne(w);
       if (outcome !== "skipped") done += 1;

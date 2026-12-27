@@ -11,10 +11,12 @@
  */
 import { siteAllowed } from "../gate.js";
 import { safeImage } from "./pictures.js";
-import type { OrderItem, OrderOption } from "./types.js";
+import { SHUTS, type OrderItem, type OrderOption } from "./types.js";
 import type { TurnDid } from "../../botsBots/chat.js";
 
 export const ORDER_TOKEN_MAX = 3000;
+/** The words an order was planned from: an order and one short reply to it. */
+export const ORDER_ASK_MAX = 400;
 const OPTIONS_KEPT = 3, ITEMS_KEPT = 8;
 
 const clip = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
@@ -27,7 +29,7 @@ export function orderToken(options: readonly OrderOption[]): string {
     ...(o.fresh || o.best ? { said: (o.said ?? "").slice(0, 240), host: (o.host ?? "").slice(0, 60) } : {}),
     ...(o.price ? { price: o.price } : {}), ...(o.rating ? { rating: o.rating } : {}), ...(o.ratings ? { ratings: o.ratings } : {}),
     ...(o.best ? { best: true } : {}), ...(o.caveat ? { caveat: o.caveat.slice(0, 160) } : {}), ...(o.looked ? { looked: o.looked.slice(0, 80) } : {}),
-    ...(o.image ? { image: o.image } : {}), ...(o.credit ? { credit: o.credit.slice(0, 120) } : {}),
+    ...(o.closed ? { closed: o.closed } : {}), ...(o.image ? { image: o.image } : {}), ...(o.credit ? { credit: o.credit.slice(0, 120) } : {}),
   }));
   // Fewer options rather than a cut in the middle of one, which would be no JSON at all.
   for (let n = kept.length; n > 0; n--) {
@@ -37,10 +39,12 @@ export function orderToken(options: readonly OrderOption[]): string {
   return "";
 }
 
-export function orderDid(p: { options: readonly OrderOption[]; wait?: { site: string; words: string }; research?: string }): Pick<TurnDid, "order" | "orderWait" | "research"> {
-  if (p.research) return { research: p.research };
-  if (p.wait) return { orderWait: `${p.wait.site}|${p.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}` };
-  return { order: orderToken(p.options) };
+/** `ask`: the words it was planned from, when they are not simply what the person said: a bot opened the card, or a reply was read onto an order. */
+export function orderDid(p: { options: readonly OrderOption[]; wait?: { site: string; words: string }; research?: string; ask?: string }): Pick<TurnDid, "order" | "orderWait" | "research" | "orderAsk"> {
+  const ask = p.ask ? { orderAsk: p.ask.replace(/\s+/g, " ").trim().slice(0, ORDER_ASK_MAX) } : {};
+  if (p.research) return { research: p.research, ...ask };
+  if (p.wait) return { orderWait: `${p.wait.site}|${p.wait.words.replace(/[|\n]+/g, " ").slice(0, 300)}`, ...ask };
+  return { order: orderToken(p.options), ...ask };
 }
 
 /** A site's host and the address are one site: the address is on it or one of its subdomains. */
@@ -78,7 +82,7 @@ export function readOrderToken(raw: unknown, max = OPTIONS_KEPT, maxChars = ORDE
     const price = typeof o.price === "number" && o.price > 0 && o.price < 10_000_000 ? o.price : undefined;
     const rating = typeof o.rating === "number" && o.rating > 0 && o.rating <= 5 ? o.rating : undefined;
     const ratings = typeof o.ratings === "number" && Number.isInteger(o.ratings) && o.ratings > 0 && o.ratings < 100_000_000 ? o.ratings : undefined;
-    const caveat = clip(o.caveat, 160), looked = clip(o.looked, 80);
+    const caveat = clip(o.caveat, 160), looked = clip(o.looked, 80), shut = SHUTS.find((s) => s === o.closed);
     // A picture is shown only from the site's own image servers or Commons (pictures.ts), checked again here.
     const image = safeImage(o.image, site), credit = image ? clip(o.credit, 120) : "";
     out.push({
@@ -87,7 +91,7 @@ export function readOrderToken(raw: unknown, max = OPTIONS_KEPT, maxChars = ORDE
       ...(said ? { said } : {}), ...(host ? { host } : {}),
       ...(price ? { price } : {}), ...(rating ? { rating } : {}), ...(ratings ? { ratings } : {}),
       ...(best ? { best: true as const } : {}), ...(caveat ? { caveat } : {}), ...(looked ? { looked } : {}),
-      ...(image ? { image } : {}), ...(credit ? { credit } : {}),
+      ...(shut ? { closed: shut } : {}), ...(image ? { image } : {}), ...(credit ? { credit } : {}),
     });
   }
   return out;

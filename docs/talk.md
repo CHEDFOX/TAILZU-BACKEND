@@ -47,7 +47,7 @@ The role's stable block, then one message: today's date and time, `<context>`, `
 ## The page (`page.ts`)
 The desktop sends the whole page or document already reduced (`text` at most 20,000 characters; more is cut, not refused). A model is shown, under `PAGE_MAX_CHARS` (4,000): the outline (a quarter at most), the part around `where`, and the parts whose words match what was said, best first, in page order; with nothing matched and nothing around them, the start of the page. A page that fits is shown whole. With the setup card's `read` not on, the page and the selection are not used.
 
-Ask uses the same: `POST /v1/agent` takes a top-level `page` at a run's first step only (not with a picture), reduced the same way, in `<page>` after a line saying it is data (`agent/prompt.ts`).
+Ask uses the same: `POST /v1/agent` takes a top-level `page` at a run's first step only (beside a picture too, not a clip), reduced the same way, in `<page>` after a line saying it is data (`agent/prompt.ts`).
 
 ## The talk (`session.ts`)
 In memory, per person and `talkId`, gone after 30 minutes idle: the last 8 turns whole (said, answer, kind, found), older ones folded by code into a summary of at most 600 characters. A turn sent again with the same number replaces the first. Clearing the person's context (`DELETE /v1/context`, `/turns`, Settings › Privacy) clears their talks too.

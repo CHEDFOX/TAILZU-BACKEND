@@ -44,6 +44,9 @@ export interface BotReply {
   bot: { slug: string; name: string };
   opens?: Array<{ label: string; url: string }>;
   show?: unknown;
+  /** The card it opened under its words (bots/types.ts BotAnswer): an order, or something to do on a schedule. */
+  order?: Pick<TurnDid, "order" | "orderWait" | "research" | "orderAsk">;
+  routine?: { token: string };
   paise: number;
 }
 
@@ -116,7 +119,8 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
     if (!d.askBot) throw new Error("bots off");
     const a = await d.askBot(userId, slug, said);
     return {
-      text: a.text.trim(), by: { slug: a.bot.slug, name: a.bot.name, color: botLook(a.bot.slug).color }, did: {},
+      text: a.text.trim(), by: { slug: a.bot.slug, name: a.bot.name, color: botLook(a.bot.slug).color },
+      did: { ...(a.order ?? {}), ...(a.routine ? { routine: a.routine.token } : {}) },
       ...(a.opens?.length ? { opens: a.opens } : {}), ...(a.show ? { show: a.show } : {}), paise: a.paise,
     };
   };

@@ -101,6 +101,8 @@ export interface SourceOpts {
   now?: () => number;
   intent?: Intent;
   freshness?: Freshness;
+  /** Their country ("IN"), for a question about the world: what a thing costs and who sells it are answers of a place. Two letters, never more of where they are. */
+  region?: string;
   env?: SearchEnv;
   /** Waits. Tests only. */
   sleep?: (ms: number) => Promise<void>;

@@ -14,7 +14,7 @@
  * hear a recording from the meter's own reading of them (usage/cost.ts fileEngines), cinema's lists from its craft tables. Ask's three
  * ladders, the writer's, Nudj's and the live engine are built here the way agent/llm.ts, pipeline/writing/model.ts,
  * botsBots/planCapture.ts and routes/writing/live-engines.ts build them, because those read the config for themselves and cannot be
- * handed the shipped one: tests/insights-map.test.ts holds each to its original.
+ * handed the shipped one: keep each the same as its original.
  *
  * SHIPPED_MODELS repeats config.ts's defaults for the settings read here, which is what "changed from the default" is measured
  * against. A default changed in config.ts and not here fails the same test, by name.

@@ -15,6 +15,8 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
 import { talkSessions } from "../../talk/session.js";
+import { forgetRecent } from "../../agent/recent.js";
+import { forgetDid } from "../../shell/events.js";
 
 export interface ContextRoutesDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -53,10 +55,13 @@ export function registerContextRoutes(app: FastifyInstance, deps: ContextRoutesD
     } catch (err) { return fail(req, reply, err); }
   });
 
+  // What was just asked and answered (Talk's own, Ask's) goes with it, and the copy of their asks on Activities: they are the same words.
+  const forgetWords = async (userId: string): Promise<void> => { talkSessions().forget(userId); forgetRecent(userId); await forgetDid(userId); };
+
   app.delete("/v1/context", RL, async (req, reply) => {
     const w = await who(req, reply);
     if (!w) return reply;
-    try { await w.c.forgetAll(w.user.id); talkSessions().forget(w.user.id); return reply.code(204).send(); } catch (err) { return fail(req, reply, err); }
+    try { await w.c.forgetAll(w.user.id); await forgetWords(w.user.id); return reply.code(204).send(); } catch (err) { return fail(req, reply, err); }
   });
 
   app.delete("/v1/context/people/:name", RL, async (req, reply) => {
@@ -73,6 +78,6 @@ export function registerContextRoutes(app: FastifyInstance, deps: ContextRoutesD
   app.delete("/v1/context/turns", RL, async (req, reply) => {
     const w = await who(req, reply);
     if (!w) return reply;
-    try { await w.c.forgetTurns(w.user.id); talkSessions().forget(w.user.id); return reply.code(204).send(); } catch (err) { return fail(req, reply, err); }
+    try { await w.c.forgetTurns(w.user.id); await forgetWords(w.user.id); return reply.code(204).send(); } catch (err) { return fail(req, reply, err); }
   });
 }

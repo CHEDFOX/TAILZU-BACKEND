@@ -12,15 +12,16 @@
  * Go makes it "starting"; the next Ask run on that computer (step 0, within START_MS) is bound to it (onStep), and when that run
  * ends the phone is told how it went: done, waiting for a yes on the computer, or not done and why. The task's own state is the
  * truth throughout, so two computers, or a press on each, start it once (store.move).
+ *
+ * A task that waited a week, or a run whose end was never told, is over (tasks.ts overOf): it is ended here before anything is counted or shown.
  */
 import { randomUUID } from "node:crypto";
 import type { Relay } from "../agent/relay.js";
-import { OPEN_STATES, type ComputerTask, type ComputerTaskStore } from "./tasks.js";
+import { OPEN_STATES, settleTasks, START_MS, type ComputerTask, type ComputerTaskState, type ComputerTaskStore } from "./tasks.js";
 
 /** Asked while the computer was on: the card counts down and starts it unless stopped. Older than this: it asks first. */
 export const FRESH_MS = 2 * 60_000;
-/** A Go is bound to the next Ask run within this long; after it, the task goes back to waiting. */
-export const START_MS = 2 * 60_000;
+export { START_MS };
 /** At most this many tasks waiting at once, a person. */
 const OPEN_MAX = 20;
 
@@ -35,11 +36,14 @@ export function makeComputerTasks(deps: { store: ComputerTaskStore; relay: Relay
   const tell = (userId: string, kind: ComputerPushKind, t: ComputerTask, line: string) =>
     deps.notify?.(userId, { kind, key: `${t.id}:${kind}`, vars: { task: t.goal.slice(0, 80), line: line.slice(0, 160) }, data: { taskId: t.id } })
       .catch(() => undefined);
+  /** The ones that are really in these states, oldest first: what has stood still too long is ended on the way. */
+  const still = async (userId: string, states: readonly ComputerTaskState[]): Promise<ComputerTask[]> =>
+    (await settleTasks(deps.store, await deps.store.list(userId, OPEN_STATES), now())).filter((t) => states.includes(t.state));
 
   return {
     /** A task from the phone. `online`: the computer's tasks surface is running right now, so it is shown there at once. */
     async create(userId: string, goal: string, source: ComputerTask["source"] = "phone"): Promise<{ task: ComputerTask; online: boolean } | { full: true }> {
-      const open = await deps.store.list(userId, OPEN_STATES, OPEN_MAX + 1);
+      const open = await still(userId, OPEN_STATES);
       if (open.length >= OPEN_MAX) return { full: true };
       const t: ComputerTask = {
         id: randomUUID(), userId, goal: goal.slice(0, 500), source, state: "waiting", runId: null, result: "", why: "",
@@ -53,12 +57,7 @@ export function makeComputerTasks(deps: { store: ComputerTaskStore; relay: Relay
 
     /** What the computer's card has to show: every task still waiting, oldest first. */
     async pending(userId: string): Promise<ComputerTaskView[]> {
-      const now0 = now();
-      // A Go that no Ask run took up in time (the window was private, the machine locked) is waiting again.
-      for (const t of await deps.store.list(userId, ["starting"])) {
-        if (t.startedAt !== null && now0 - t.startedAt > START_MS) await deps.store.move(userId, t.id, ["starting"], { state: "waiting", startedAt: null, why: "it did not start" }, now0);
-      }
-      return (await deps.store.list(userId, ["waiting"])).map(view);
+      return (await still(userId, ["waiting"])).map(view);
     },
 
     /** Go, on the computer: the next Ask run there is this task's. False when it was taken already (another computer). */
@@ -85,7 +84,7 @@ export function makeComputerTasks(deps: { store: ComputerTaskStore; relay: Relay
         if (starting) await deps.store.move(userId, starting.id, ["starting"], { state: "running", runId }, now());
       }
       // It looked, asked, wanted a yes or handed something over: that ends a STEP (agent/protocol.ts), and the same run goes on when it is answered there. One
-      // that nobody answers stays "running", which a list stops believing after three hours (botsBots/activityWork.ts).
+      // that nobody answers stays "running" until nothing could be (tasks.ts RUN_MS).
       if (!ending || /^(?:action|device|look|ask|approve|handover)\b/.test(ending)) return;
       const t = (await deps.store.list(userId, ["running"])).find((x) => x.runId === runId);
       if (!t) return;

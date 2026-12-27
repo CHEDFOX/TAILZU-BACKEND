@@ -24,8 +24,10 @@ const MARKS: ReadonlyArray<[string, RegExp]> = [
 
 /** A few everyday words that say which Latin-script language it is, when nothing else does. */
 const LATIN: ReadonlyArray<[string, Set<string>]> = [
-  ["en", new Set("the and you what is are how why when where who can could would please tell me my it this that of to in for with send remind".split(" "))],
-  ["es", new Set("el la los las que qué es está por para cómo como dónde cuándo un una de del y mi tu me eso esto mañana recuérdame dime".split(" "))],
+  ["en", new Set(("the and you what is are how why when where who can could would please tell my it this that of to in for with send remind "
+    + "does did were been have had shall may might must we they she him her his their them our your its these those there here "
+    + "or not if but at by from about any some all which than then get got need want make buy like good much many more").split(" "))],
+  ["es", new Set("el la los las que qué es está por para cómo como dónde cuándo un una de del y mi tu me eso esto mañana recuérdame dime no".split(" "))],
   ["fr", new Set("le la les est que qui quoi comment pourquoi où quand un une des et mon ma je tu vous ce cette moi fais dis demain".split(" "))],
   ["de", new Set("der die das ist und wie warum wo wann ein eine einem ich du mein nicht was mich morgen um an den dem mir bitte".split(" "))],
   ["pt", new Set("o os as que é está por para como onde quando um uma do da e meu você me pro uma conta manda amanhã".split(" "))],
@@ -37,7 +39,12 @@ const LATIN: ReadonlyArray<[string, Set<string>]> = [
   ["pl", new Set("i w nie na że jest się co jak dlaczego gdzie kiedy mój ja ty jutro".split(" "))],
 ];
 
-/** The language of these words: a tag for TTS to pick a voice by. Hinglish is hi-Latn; Latin words of no known language are und-Latn. */
+/** The rest of an English question ("should I buy these or not" was Polish by its "i", "do I need a visa" Portuguese by its "do"). Every one is a word
+ *  of some other language too ("no me gusta", "so was will ich"), so they count for English only beside a word that is nobody else's. */
+const ENGLISH_BESIDE = new Set("i a an do was am be has should will no so as on us he me".split(" "));
+const ENGLISH_OWN = new Set([...LATIN[0]![1]].filter((w) => !"in is it to of for the my that this".split(" ").includes(w) && LATIN.slice(1).every(([, set]) => !set.has(w))));
+
+/** The language of these words, one letter alone ("i", "o", "e") saying nothing: a tag for TTS to pick a voice by. Hinglish is hi-Latn; Latin words of no known language are und-Latn. */
 export function langOf(words: string): string {
   const script = detectScript(words);
   const known = SCRIPT_LANG[script];
@@ -50,11 +57,13 @@ export function langOf(words: string): string {
   const ws = words.toLowerCase().match(/[\p{L}]+/gu) ?? [];
   const score = new Map<string, number>();
   for (const [lang, re] of MARKS) score.set(lang, (words.match(re)?.length ?? 0) * 2);
-  for (const [lang, set] of LATIN) score.set(lang, (score.get(lang) ?? 0) + ws.filter((w) => set.has(w)).length);
+  for (const [lang, set] of LATIN) score.set(lang, (score.get(lang) ?? 0) + ((hits) => (hits.some((w) => w.length > 1) ? hits.length : 0))(ws.filter((w) => set.has(w))));
+  if (ws.some((w) => ENGLISH_OWN.has(w) || w === "should")) score.set("en", score.get("en")! + ws.filter((w) => ENGLISH_BESIDE.has(w)).length);
   let best = "und-Latn";
   let most = 0;
   for (const [lang, n] of score) if (n > most) { best = lang; most = n; }
-  return best;
+  // As many of one language's words as of another's says neither: unsaid, the model reads the words itself. Named wrongly, it answered in the wrong one.
+  return [...score.values()].filter((n) => n === most).length > 1 ? "und-Latn" : best;
 }
 
 /** A tag's language by name, for a model told which language to answer in; empty when the tag says only the script. */

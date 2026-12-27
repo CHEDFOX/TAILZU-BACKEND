@@ -17,8 +17,11 @@
  * ONE THING, ONE ROW. A missed call about a bill that is still to be paid is said on the bill ("X0 called 5:02 pm"), and is no row of its own. So is
  * "Dad can't do it" about a to-do that is still open. What somebody is asked about in `needs` is not also in `coming`.
  *
- * SMALL THINGS ARE ONE ROW A DAY (foldDays): to-dos ticked from two, pictures and changes in one app from three. A bill paid, something somebody else
+ * SMALL THINGS ARE ONE ROW A DAY (foldDays): to-dos ticked from two; pictures, changes in one app, what Talk found and what Ask did from three. A bill paid, something somebody else
  * did, and anything that did not finish are never folded away: those are what people come to check.
+ *
+ * WHAT IS ONLY WORTH A GLANCE TAKES NO PLACE FROM WHAT WAS DONE (`quiet`: a day's plain answers, a page nobody reads any more). It is not counted as a thing finished, and it is
+ * given only the places the rest leaves (roomFor), on the tab and on the whole list.
  *
  * NOTHING NAGS FOR EVER. What runs out has an end of its own (activityWork.ts). What does not (a film waiting for a go, a routine that stopped, a to-do whose day
  * has gone) is asked for a week. After that a film is a row in `earlier`, with the same words and the same page; a to-do is on the whole list, under Late.
@@ -74,7 +77,7 @@ const LATE_MIN = 20;
 // ===================================================================== what needs them
 
 /** What is asked for has an end within a day: the sooner the end, the sooner it is said. The rest follow, each by what is lost by waiting. */
-const AFTER: Partial<Record<WorkItem["kind"], number>> = { ask: 0, share: 0, due: 1, job: 2, film: 3, capture: 4, late: 5, routine: 6, mail: 7 };
+const AFTER: Partial<Record<WorkItem["kind"], number>> = { ask: 0, share: 0, due: 1, job: 2, film: 3, capture: 4, errand: 4, late: 5, routine: 6, mail: 7 };
 /** Nothing ends these but an answer. */
 const WAITS: ReadonlySet<WorkItem["kind"]> = new Set(["mail", "job", "share"]);
 
@@ -123,6 +126,8 @@ function foldOf(x: WorkItem): { key: string; from: number; words: string } | nul
   if (x.kind === "todo" && x.group === "plan") return { key: "todo", from: 2, words: "{n} to-dos done" };
   if (x.kind === "picture") return { key: "picture", from: 3, words: "{n} pictures made" };
   if (x.kind === "task" && x.app) return { key: `task:${x.app}`, from: 3, words: "{n} changes made" };
+  if (x.kind === "found") return { key: "found", from: 3, words: "{n} things from Talk" };
+  if (x.kind === "did") return { key: "did", from: 3, words: "{n} things done on your computer" };
   return null;
 }
 
@@ -150,6 +155,13 @@ export function foldDays(rows: readonly WorkItem[], tz: number): WorkRow[] {
     });
   }
   return out;
+}
+
+/** The first `most` of a list, the latest first: what was done, and of the quiet ones as many as there is room left for beside it. */
+export function roomFor<T extends WorkItem>(rows: readonly T[], most: number): T[] {
+  let left = most - rows.filter((x) => !x.quiet).length;
+  if (left >= 0) return rows.filter((x) => !x.quiet || left-- > 0).slice(0, most);
+  return rows.filter((x) => !x.quiet).slice(0, most);
 }
 
 // ===================================================================== the board
@@ -223,7 +235,7 @@ export function boardOf(all: readonly WorkItem[], days: readonly PlanItem[], o: 
   const rest = open.filter((p) => !pressing(p, now, today));
 
   const needs = [...answers, ...bills, ...(late ? [late] : [])].sort((a, b) => needsOrder(a, b, now));
-  return { needs, doing, coming: fit(rest.filter((p) => p.state === "late"), rest.filter((p) => p.state !== "late")), earlier: earlier.slice(0, EARLIER_MAX), late: behind.length > HELD_MAX ? behind : [] };
+  return { needs, doing, coming: fit(rest.filter((p) => p.state === "late"), rest.filter((p) => p.state !== "late")), earlier: roomFor(earlier, EARLIER_MAX), late: behind.length > HELD_MAX ? behind : [] };
 }
 
 /**
@@ -239,7 +251,7 @@ export function comingFirst(coming: readonly PlanItem[], now: number, tz: number
 /** What was finished today, counted as things (never as rows): the daily push says it, and it is the number of what is under Earlier (`cleared`: what they took off it). */
 export function doneToday(work: readonly WorkItem[], now: number, tz: number, cleared?: ReadonlySet<string>): number {
   const today = dayKey(now, tz);
-  return work.filter((x) => x.state === "done" && dayKey(x.at, tz) === today && !cleared?.has(x.id)).length;
+  return work.filter((x) => x.state === "done" && !x.quiet && dayKey(x.at, tz) === today && !cleared?.has(x.id)).length;
 }
 
 // ===================================================================== what the tab is given
@@ -264,6 +276,6 @@ export const tabOf = (b: Board, o: { now: number; tz: number }): Tab => ({
   // Over a week late is on the whole list, under Late; it is asked about there and not again here.
   coming: comingFirst(b.coming.filter((p) => p.state !== "late"), o.now, o.tz).slice(0, TAB.coming),
   // What they said no to or stopped is no news to them.
-  earlier: foldDays(b.earlier.filter((x) => x.state !== "stopped"), o.tz).slice(0, TAB.earlier),
+  earlier: roomFor(foldDays(b.earlier.filter((x) => x.state !== "stopped"), o.tz), TAB.earlier),
   counts: { needs: b.needs.length, doing: b.doing.length, coming: b.coming.length, earlier: b.earlier.length },
 });

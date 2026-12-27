@@ -70,12 +70,11 @@ it twice gives the same file.
 
 1. **Give its purpose a step** in `insights/pipelines.ts`: on the step it belongs to, or a new step, or a new pipeline. Name the slot
    it goes to (the tier, or the setting's slot).
-2. **The drift test fails otherwise.** `tests/insights-map.test.ts` reads the source for every purpose a model call is made with and
-   fails, naming the purpose and the file, when one is on no step. It also fails for a purpose on the map that no call is made with
-   any more, so a call you remove comes off its step.
+2. **Nothing checks it for you.** A purpose on no step is missing from the dashboard, and one no call is made with any more stays on it:
+   a call you remove comes off its step.
 3. **A new setting that names a model gets a slot** in `insights/slots.ts`: its id in `SLOT_IDS`, the setting in `ModelSettings`,
-   `SHIPPED_MODELS` and `modelSettings()`, and its line in `resolveSlots()`. The same test holds the defaults repeated there to
-   `config.ts`, and each ladder to the code that builds it.
+   `SHIPPED_MODELS` and `modelSettings()`, and its line in `resolveSlots()`. The defaults repeated there are
+   `config.ts`'s, and each ladder is the code's that builds it: change both.
 4. **Write the dashboard's copy again** (the command above).
 
 A row has to stay readable by someone who never saw the code: step names of two or three plain words, one sentence each, no

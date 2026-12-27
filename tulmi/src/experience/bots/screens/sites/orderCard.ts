@@ -16,7 +16,7 @@ import { itemWords, money } from "../../../../sites/history/portrait.js";
 import { mayPlaceCod } from "../../../../sites/gate.js";
 import { orderToken, readOrderToken } from "../../../../sites/history/token.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
-import type { OrderOption } from "../../../../sites/history/types.js";
+import type { OrderOption, Shut } from "../../../../sites/history/types.js";
 import { type BotsCtx, C, box, button, canSiteView, card, col, divider, grow, icon, listCard, listRow, meta, open, row, SCREENS, text } from "../../kit.js";
 import { botLook } from "../../palette.js";
 
@@ -38,6 +38,9 @@ export function ratingLine(o: Pick<OrderOption, "rating" | "ratings">): string {
   if (r === undefined && n === undefined) return "";
   return [r !== undefined ? r.toFixed(1) : "", n !== undefined ? `${n.toLocaleString("en-IN")} ${n === 1 ? "rating" : "ratings"}` : ""].filter(Boolean).join(" · ");
 }
+
+/** The page's own mark, in two or three words: "closed now", "sold out". */
+const shutWords = (s: Shut): string => (s === "sold out" ? s : `${s} now`);
 
 /** What the site asks, as "₹1,299"; nothing for a price that is not a number. */
 const priceWords = (n: number | undefined): string => (typeof n === "number" && Number.isFinite(n) && n > 0 ? money(n) : "");
@@ -177,7 +180,7 @@ export function freshCard(o: OrderOption, o2: { primary?: boolean; ctx?: BotsCtx
 export function othersCard(options: readonly OrderOption[], title = "Or"): Node {
   return listCard(options.map((o) => {
     // What the site asked and how it was rated says more of an alternative than why it came up.
-    const facts = [priceWords(o.price), ratingLine(o)].filter(Boolean).join(" · ");
+    const facts = [o.closed ? shutWords(o.closed) : "", priceWords(o.price), ratingLine(o)].filter(Boolean).join(" · ");
     return listRow({
       left: thumb(o.image, o.site, 52),
       label: o.search ? (o.place === siteName(o.site) ? `Open ${o.place}` : `Search ${siteName(o.site)} for “${o.place}”`) : kindOf(o.site).kind === "food" ? o.place : itemWords(o.items),
@@ -202,7 +205,7 @@ export function bestCard(o: OrderOption, o2: { ctx?: BotsCtx } = {}): Node {
     row([
       box([icon("spark", { size: 16, color: C.paper })], { width: 32, height: 32, borderRadius: 16, backgroundColor: spark, alignItems: "center", justifyContent: "center" }),
       col([
-        text("BEST PICK", { size: 11, weight: 600, color: spark, tracking: 0.6, lineHeight: 14 }),
+        text(o.closed ? shutWords(o.closed).toUpperCase() : "BEST PICK", { size: 11, weight: 600, color: spark, tracking: 0.6, lineHeight: 14 }),
         text(food ? o.place : itemWords(o.items), { size: 18, weight: 600, lineHeight: 23, lines: 2 }),
         ...(food ? [meta(itemWords(o.items), { size: 13, lines: 2 })] : [meta(o.place, { size: 13 })]),
       ], { gap: 1, flexShrink: 1, minWidth: 0 }),
@@ -211,6 +214,8 @@ export function bestCard(o: OrderOption, o2: { ctx?: BotsCtx } = {}): Node {
       ...(asked ? [text(asked, { size: 20, weight: 700, lineHeight: 25 })] : []),
       ...(rated ? [meta(rated, { size: 13 })] : []),
     ], { gap: 2 })] : []),
+    // The site's own word that it can't be had this minute, in a line of its own: every other result was the same (rank.ts).
+    ...(o.closed ? [text(`${name} shows it as ${o.closed} right now.`, { size: 14, weight: 600, lineHeight: 20 })] : []),
     text(o.why, { size: 14, color: C.grey70, lineHeight: 20, lines: 4 }),
     ...(o.said ? [row([
       box([], { width: 3, borderRadius: 2, backgroundColor: C.line, alignSelf: "stretch" }),

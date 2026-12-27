@@ -75,7 +75,7 @@ const STOP = new Set((
 
 /** The words of a question that carry meaning: lower case, no stop words, in order, repeats dropped. */
 export function significantWords(q: string, max = 8): string[] {
-  const words = q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_.#+-]*/gu) ?? [];
+  const words = q.toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}_.#+-]*/gu) ?? [];
   const out: string[] = [];
   for (const w of words) {
     const t = w.replace(/^[.-]+|[.-]+$/g, "");

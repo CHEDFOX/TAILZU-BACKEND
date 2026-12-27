@@ -8,7 +8,7 @@
  *
  * Media is decided by readable word rules, ported from the desktop (resolver.js isVisualQuestion, run/video.js
  * wantsClip): a question about something MOVING in a player, or naming a video, is a clip; one about something DRAWN
- * (an equation, a chart, "what's this?") is a picture. wantsSight is wider than those two: "look at my screen", how a
+ * (this equation, the chart, "what's this?") is a picture. A video or a chart is one only when it is pointed at: "best films of 2025" is about none here. wantsSight is wider than those two: "look at my screen", how a
  * thing looks, a thing that flickers, "and the other one?" after a picture. Anything else, and every order, goes to the
  * planner with the words, which is told it has seen nothing yet and may still ask to look (prompt.ts sightNote).
  * The window's title never comes here, so a player is known by the app's label ("VLC", "Chrome: YouTube").
@@ -70,7 +70,24 @@ const VISUAL_NOUNS = [
 ];
 /** …unless the noun only names a control: "the image button", "chart settings". */
 const UI_AFTER = "(?:button|tab|menu|link|options?|settings?|field|box|toggle|switch|panel|tools?|toolbar|view|mode|type|format|editor|icon|bar|picker|size|file|folder|layer|style|filter)";
-const VISUAL_NOUN = new RegExp(`\\b(?:${VISUAL_NOUNS.join("|")})\\b(?!\\s+${UI_AFTER}\\b)`);
+/**
+ * …and a noun is no picture until it is pointed at: "what is the graph of y = x squared", "best action movies", "how do maps work" are asked
+ * of the world, and a look at their screen answers nothing. `noun` is a list of nouns, as a pattern. Pointed at is: this, that, these before it
+ * (a word or three between); "the" or "my" before it where the question ends on it or goes on to what it shows or does; it is on the screen or here.
+ */
+const pointedAt = (noun: string, goesOn = ""): RegExp => new RegExp([
+  `\\b(?:this|that|these|those|ye|yeh)(?: [\\w'-]+){0,3}? (?:${noun})\\b(?!\\s+${UI_AFTER}\\b)`,
+  `\\b(?:is|iss|us|uss|in|inn) (?:${noun}) (?:ko|ka|ki|ke|me|mein|main|pe|par|se)\\b`,
+  `\\b(?:the|my|our|his|her)(?! (?:new|newest|latest|upcoming|best|top|greatest|most)\\b)(?: [\\w'-]+){0,3}? (?:${noun})\\b(?!\\s+${UI_AFTER}\\b)(?=$| (?:show|shows|showing|say|says|saying|mean|means|meaning|look|looks|about|do|does|doing|is|are|has|have|here|above|below|behind|on (?:my|the|this) (?:screen|page|left|right|slide)|in front|again|now|please|kya|ka|ki|ko|me|mein${goesOn})\\b)`,
+  `\\b(?:${noun})\\b(?!\\s+${UI_AFTER}\\b).*\\b(?:here|on (?:my|the|this) (?:screen|page|slide)|in front of me|(?:is|are) (?:this|that|these|those|it))\\b`,
+  `^(?:what|which|whose) (?:[\\w'-]+ ){0,2}?(?:${noun}) (?:is|are) (?:this|that|these|those|it)\\b`,
+  `^(?:describe|read|interpret|analy[sz]e|transcribe|identify|caption|explain|translate|summari[sz]e) (?:the |my )?(?:[\\w'-]+ ){0,2}?(?:${noun})(?=$| (?:for|to|in) )`,
+].join("|"));
+/** What a picture in front of them is asked about besides ("is the photo real", "why is the graph going down"): not "of", which is of the world. */
+const SEEN_SO = "|\\w+ing|real|fake|edited|photoshopped|any|good|bad|ok|okay|nice|right|wrong|correct|clear|blurry|too|so|not|supposed|made|from|in|and|or|actually|really|work|works";
+const VISUAL_POINTED = new RegExp(`${pointedAt(VISUAL_NOUNS.join("|"), SEEN_SO).source}|^(?:${VISUAL_NOUNS.join("|")}) (?:me|mein|main|ko|ka|ki|samjhao|samjha do|dekho)\\b`);
+/** Two numbers, a power, a variable squared: the sum itself, in words. */
+const HAS_NUMBERS = /\d.*\d|\b(?:x|y|z) ?(?:\^|squared|cubed)|\b(?:square|cube) root of \d/;
 const ABOUT_A_PICTURE = /^(?:describe|read|interpret|analy[sz]e|summari[sz]e|break down|walk me through|go through|transcribe|identify|translate|caption)\b|\b(?:samjhao|samjhaiye|samjha do|batao|bataiye)\b/;
 const SOLVE = /\b(?:solve|integrate|differentiate|factori[sz]e|evaluate|calculate|compute|work (?:this|that|it) out|what(?:'s| is) the (?:answer|solution|value of|derivative|integral)|find (?:x|y|z|the (?:value|derivative|integral|area|slope|roots?|answer|solution)))\b/;
 const JUST_THIS = /^(?:(?:what(?:'s| is| are)|whats) (?:this|that|these|those|it|here|on (?:my|the) screen|in (?:this|the) (?:picture|image|photo))|what am i (?:looking at|seeing)|(?:what(?:'s| is)|whats) (?:going on|happening) (?:here|on (?:my|the) screen)|who(?:'s| is| are) (?:this|that|these|those)|what do you see|describe (?:this|that|it|what you see|the screen)|look at (?:this|that)|can you see (?:this|that)|yeh? (?:kya|kaun) (?:hai|he|h))$/;
@@ -86,17 +103,22 @@ export function isVisualQuestion(said: string, names: string[] = []): boolean {
   if (!clean) return false;
   if (FIND_OR_ACT.test(clean) && !FIND_THE_ANSWER.test(clean)) return false;
   if (PUT_IT.test(clean) && modeOf(said, names) === "do") return false;
-  if (JUST_THIS.test(clean) || SOLVE.test(clean)) return true;
+  // A sum said out loud ("what's the answer to 12 times 9") has its numbers in it already.
+  if (JUST_THIS.test(clean) || (SOLVE.test(clean) && !HAS_NUMBERS.test(clean))) return true;
   if (HOW_TO_DO.test(clean)) return false;
-  if (!VISUAL_NOUN.test(clean)) return false;
+  if (!VISUAL_POINTED.test(clean)) return false;
   return modeOf(said, names) === "show" || ABOUT_A_PICTURE.test(clean);
 }
 
 // ---- a question about something moving (desktop run/video.js wantsClip) --------------------------------------------
 
-const VIDEO_NOUN = /\b(?:videos?|clips?|movies?|films?|footage|trailers?|reels?|livestreams?|live ?streams?|gifs?|animations?|cartoons?|episodes?|vlogs?)\b/;
+const VIDEO_NOUN = "videos?|clips?|movies?|films?|footage|trailers?|reels?|livestreams?|live ?streams?|gifs?|animations?|cartoons?|episodes?|vlogs?";
+const VIDEO_NAMED = new RegExp(`\\b(?:${VIDEO_NOUN})\\b`);
+const VIDEO_POINTED = pointedAt(VIDEO_NOUN);
 /** What goes on over time; only in a player (in a chat, "what's happening?" is about words). */
 const MOTION = /\b(?:what(?:'s| is| was|s) (?:happening|going on|playing)|what (?:just )?happened|what(?:'s| is) (?:he|she|it|they) doing|what are (?:they|these|those|people) doing|watch (?:this|that|it)|who(?:'s| is| are) (?:speaking|talking|singing|playing)|what (?:are|is|did) (?:they|he|she) (?:saying|say|singing)|what (?:song|music|language) is (?:this|that|playing))\b/;
+/** Films and videos in general, asked for in front of a player too: "best movies of 2025", "recommend a film". */
+const OF_THE_WORLD = /\b(?:best|top|good|great|similar|recommend|suggest|popular|latest|new|upcoming|other|more|any|some|which|list|names?)\b/;
 const ABOUT = /^(?:describe|explain|summari[sz]e|analy[sz]e|interpret|break down|walk me through|go through|transcribe|translate|identify|tell me about)\b/;
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -113,8 +135,10 @@ export function wantsClip(said: string, app: string, names: string[] = [], playe
   if (!clean) return false;
   if (modeOf(said, names) !== "show" && !ABOUT.test(clean)) return false;
   if (FIND_OR_ACT.test(clean) || HOW_TO_DO.test(clean)) return false;
-  if (VIDEO_NOUN.test(clean)) return true;
+  // The one playing, not films in general: "what's a good movie for tonight" started a recording of their screen.
+  if (VIDEO_POINTED.test(clean)) return true;
   if (!isPlayer(app, players)) return false;
+  if (VIDEO_NAMED.test(clean) && !OF_THE_WORLD.test(clean)) return true;
   return MOTION.test(clean) || isVisualQuestion(said, names);
 }
 
@@ -202,7 +226,7 @@ export function wantsSight(said: string, app: string, names: string[] = [], play
   }
   if (WHO_OR_WHAT.test(clean)) return "picture";
   // (A noun a Hinglish question names: "ye photo kaisi hai"; or one not named first: "this icon what is it".)
-  if (asks && VISUAL_NOUN.test(clean) || (TELLS.test(clean) && /\b(?:what|why|who|which)\b/.test(clean) && VISUAL_NOUN.test(clean))) return "picture";
+  if ((asks || (TELLS.test(clean) && /\b(?:what|why|who|which)\b/.test(clean))) && VISUAL_POINTED.test(clean)) return "picture";
   if (before && clean.split(/\s+/).length <= 9 && GOES_ON.test(clean) && wantsSight(before, app, names, players)) return "picture";
   return "";
 }

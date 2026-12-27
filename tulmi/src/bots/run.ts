@@ -42,6 +42,7 @@ import { Meter } from "./meter.js";
 import type { BotPorts } from "./ports.js";
 import { botUserMessage, cutTo, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
 import { scopeMessage } from "./scope.js";
+import { REPLY_TOKENS } from "../front/path.js";
 import type { BotStore } from "./store.js";
 import { aboutLine, buildTools, CALLS_PER_STEP, newRecord } from "./tools.js";
 import { BotError, type BotAnswer, type BotDef, type BotEvent } from "./types.js";
@@ -67,6 +68,10 @@ import { namesSite, placesTold } from "../sites/map.js";
 import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
 import type { Background } from "../connectors/background.js";
 import { Seen } from "../show/links.js";
+import { REASONING_ALLOWANCE } from "../agent/reasoning.js";
+import { tierTable, type ModelTier } from "../code/brain/tiers.js";
+import { computerTasks } from "../computer/index.js";
+import type { TalkCards } from "./talkTools.js";
 
 export interface RunDeps {
   store: BotStore;
@@ -82,6 +87,9 @@ export interface RunDeps {
   mail?: { worker?: MailWorker | null };
   /** Where the moment is read from (moment.ts): the server's own calendar and computers when not given. */
   moment?: MomentDeps;
+  /** What Talk can open, for the bot answering in its thread (talkTools.ts): the planner behind its order card, and routines. */
+  orders?: TalkCards["orders"];
+  routines?: TalkCards["routines"];
 }
 
 export interface RunRequest {
@@ -118,12 +126,14 @@ export interface RunRequest {
    * a change asks the person first.
    */
   everyApp?: boolean;
+  /** Answered in Talk's own thread, which keeps and draws what a bot opens: the bot is given Talk's own cards to open (talkTools.ts). */
+  cards?: boolean;
   /**
    * A STEP OF A BACKGROUND JOB (src/errands): nobody is watching, so what it may do is held to connectors/background.ts, it runs under the
    * job's own run id, and what it is told to do (words X0 wrote) is not remembered as something the person said.
    */
   work?: { runId: string; background: Background };
-  /** Needs careful thought (Xobe's router said so): the reasoning tier, at the same prices, never the tiny one. */
+  /** Needs careful thought (Xobe's router said so): the code tier, which thinks before it writes and is given room to. */
   deep?: boolean;
 }
 
@@ -141,6 +151,13 @@ const ASKS_ABOUT = /^\s*(?:how(?:'s| is| are| did)|what(?:'s| is| are| did| have
 const ROWS_CHANGED: ReadonlySet<string> = new Set(["rows_add", "rows_update", "rows_delete", "bot_change"]);
 /** What they call the chat they are in. "Talk" is the bot's name inside, and a bot asked who it is said a name the screen never shows. */
 const XOBE = "Xobe";
+/**
+ * TWO BOTS THAT LOSE ANSWERS FOR WANT OF A LOOK. Their own pages need no web, but in Talk the picker sends Nudj "plan Saturday around
+ * the new film" and Keylessbord "write a post about the new limits": a plan that cannot check and a post from memory. There they get
+ * the search and the page reader, and nothing else the web skill brings. Sribbu, Babbl and Kutt stay without: one reads other
+ * people's mail beside its tools, and the other two leave the web out on purpose (builtin.ts).
+ */
+const LOOKS_UP: ReadonlySet<string> = new Set(["plan", "keybot"]);
 
 /**
  * An answer that ran into its cap ends at its last whole sentence (or line), never mid-word: what is said stands, and it says
@@ -259,9 +276,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     : Promise.resolve([] as string[]);
   // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in Talk always, elsewhere when that is what they ask.
   const wantsAbilities = talkOwn && !r.work && (r.everyApp === true || asksAbilities(r.message));
-  const aboutX0 = wantsAbilities
-    ? Promise.all([computerLinked(r.userId, d.moment), d.store.listBots(r.userId).catch(() => [])])
-    : null;
+  const inTalk = r.cards === true && r.everyApp === true && !r.work && r.surface !== "api" && r.surface !== "test";
+  const linkedRead = wantsAbilities || (talkOwn && inTalk) ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
+  const aboutX0 = wantsAbilities ? d.store.listBots(r.userId).catch(() => []) : null;
   // What the owner told any of their bots (shared.ts), the few that matter here: only in their own chat, never to an API caller.
   const [mem, shared] = remember
     ? await Promise.all([memoryFor(d.store, r.userId, bot.id).catch(() => ({ facts: [], thread: null })), sharedFacts(r.userId, r.message, { store: d.store, ...d.shared })])
@@ -326,7 +343,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // The sites in full (what each is, their orders, where things are, watches) only for Talk's own bot, whose job they are, or
   // when the words name one; any other bot is told only which sites they are signed in to.
   const reachWords = `${r.message} ${[...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? ""}`;
-  const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn }).catch(() => null) : null;
+  const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn, order: inTalk && !!d.orders }).catch(() => null) : null;
   // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
   const made = bot.blueprint ? blueprintWords(bot.blueprint) : "";
   const knowledge = [made, voice, know?.text, ...work, trip, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
@@ -341,11 +358,24 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
   const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
   const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
+  // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card for whichever bot answers, the computer and
+  // the schedule for Talk's own. A file sent along stays here, so a job about it is not the computer's.
+  const tz = r.tzOffsetMinutes ?? 330;
+  const linked = await linkedRead;
+  const cards: TalkCards | null = inTalk ? {
+    phone: ctx.device !== "desktop", tz, now: t0, words: [r.message, ...[...ctx.recent].reverse().slice(0, 2).flatMap((t) => [t.said, t.answer ?? ""])],
+    own: [r.message, ...[...ctx.recent].reverse().slice(0, 2).map((t) => t.said)],
+    orders: d.orders ?? null,
+    // Their computer only for a message just sent, which always says from what. An ask picked up by itself once something was connected
+    // (botsBots/talkResume.ts) says nothing: the first time may have handed that very job over already.
+    ...(talkOwn ? { routines: d.routines ?? null, computer: linked && !!ctx.device && ctx.device !== "desktop" && !ctx.attachments.length ? computerTasks() : null } : {}),
+  } : null;
   const sentMedia = ctx.attachments.filter((a) => /^(?:image|video|audio)\//.test(a.mime)).map((a) => ({ id: a.id, name: a.name, mime: a.mime }));
   const kit = await buildTools({
     // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
     bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
-    ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}),
+    ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
+    ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
     ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
     // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
     // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
@@ -370,7 +400,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const moment = await momentRead;
   let abilities: { text: string; asked: boolean } | null = null;
   if (aboutX0) {
-    const [linked, own] = await aboutX0;
+    const own = await aboutX0;
     const has = (tool: string) => kit.defs.some((t) => t.name === tool);
     // From the phone a job goes to the computer (computer/intent.ts); in a window on it, Ask is a key press away and does it there.
     const computer = linked && ctx.device !== "desktop";
@@ -385,7 +415,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     });
     abilities = {
       asked: asksAbilities(r.message),
-      text: `${text}${computer ? '\n- A job is sent to their computer by asking here with it named ("open Spotify on my laptop"). You do not do it yourself: never say one was done or sent.' : ""}`,
+      text: `${text}${!computer ? "" : has("computer_task") ? "\n- A job for their computer: hand it over with computer_task, and say only what that answers." : "\n- A job for their computer is not yours to hand over in this answer: never say one was done or sent."}`,
     };
   }
   const user = botUserMessage({
@@ -393,25 +423,34 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
-    ...(scope.intent !== "design" ? { length: scope.length } : {}),
+    // Judged to need careful thought: a few lines cannot hold it (a "which" or a "should I" reads as a short question by its first word).
+    ...(scope.intent !== "design" ? { length: r.deep && scope.length === "short" ? "medium" as const : scope.length } : {}),
     message: r.message,
   });
   const messages: ChatMessage[] = compose("bot_run", [{ role: "user" as const, content: user }]);
   // Never the tiny tier with tools in front of it: it picks a near miss among them. A tool turn gets room for the tool's own
   // arguments (an email's body, a picture's words), which the answer's length is no measure of; a cut call does not parse.
   const plainTier = kit.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
-  // The reasoning tier's thinking is room on top of the answer's: a bot whose budget for one ask cannot hold it writes on its
-  // own tier instead (below), never an error over a question that could have been answered.
-  let tier = r.deep && scope.tier !== "code" ? "code" as const : plainTier;
-  const turnTokens = (last: boolean): number => (kit.defs.length && !last ? Math.max(scope.maxTokens, TOOL_TURN_TOKENS) : scope.maxTokens);
+  // A TIER THAT THINKS GETS ROOM TO, ON TOP OF THE ANSWER'S. Its thinking is written into the same limit, and nothing adds to it for a
+  // caller that sized its own (code/brain/gateway.ts tokensFor): with the answer's limit alone, the thinking took it all and the
+  // answer came back cut or empty. A bot whose budget for one ask cannot hold that writes on its own tier instead (below), never an
+  // error over a question that could have been answered.
+  let tier: ModelTier = r.deep && scope.tier !== "code" ? "code" : plainTier;
+  const thinks = (t: ModelTier): number => { const e = (d.gateway?.tiers ?? tierTable())[t].reasoning; return e === "none" ? 0 : REASONING_ALLOWANCE[e]; };
+  // Given up when one ask's budget cannot hold it on a tier that is the ask's own (a page, research): the answer comes first.
+  let room = true;
+  const answerTokens = Math.max(scope.maxTokens, r.deep ? REPLY_TOKENS.medium : 0);
+  const turnTokens = (last: boolean): number => (kit.defs.length && !last ? Math.max(answerTokens, TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
   /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
   const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {
     const left = meter.left();
     if (left < 2) return "";
     const squeezed = msgs.map((m) => (m.role === "tool" && typeof m.content === "string" && m.content.length > SQUEEZED_RESULT
       ? { ...m, content: `${m.content.slice(0, SQUEEZED_RESULT)}\n(…cut short)` } : m));
+    // On a tier that does not think, whatever wrote so far: what is left would go on thinking, and the answer from what was found
+    // would never come.
     const res = await call({
-      tier, messages: squeezed, maxTokens: scope.maxTokens, purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, left) },
+      tier: thinks(plainTier) ? "cheap" : plainTier, messages: squeezed, maxTokens: answerTokens, purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, left) },
       ...(kit.defs.length ? { tools: kit.defs, toolChoice: "none" as const } : {}), ...(r.signal ? { signal: r.signal } : {}),
     }, d.gateway);
     return res.truncated ? endedClean(res.text) : res.text.trim();
@@ -439,6 +478,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
         if (isAbort(err)) throw err;
         const over = err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded";
         if (turn === 0 && over && tier !== plainTier) { tier = plainTier; turn -= 1; continue; }
+        if (turn === 0 && over && room && thinks(tier)) { room = false; turn -= 1; continue; }
         if (turn === 0) {
           throw over
             ? new BotError("budget", "That would cost more than this bot may spend on one request. Ask for less, or raise the bot's budget.", 402)
@@ -471,7 +511,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   }
 
   if (!text) {
-    text = waiting ? "I've put that in front of you to approve. Nothing has happened yet." : "I couldn't put an answer together. Try asking it a little differently.";
+    // What a tool opened stands on its own: its own line goes over it, rather than "I couldn't" over a card that is there.
+    text = waiting ? "I've put that in front of you to approve. Nothing has happened yet."
+      : record.order?.line ?? record.routine?.line ?? "I couldn't put an answer together. Try asking it a little differently.";
   }
   const clean = scrub(text);
   if (clean.cleaned) { notes.push("Part of the reply was left out: it looked like it held a secret."); words?.onReset(); }
@@ -480,9 +522,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   emit({ t: "text", text });
 
   // What to draw under the words, where they are drawn (`draw`): never for an API caller, never over a yes the person is being asked
-  // (its own card is that), never for words that were cut for a secret. Its call is charged to the request as it goes (meter.wrap).
+  // (its own card is that) or over a card the bot opened (it would show the same things twice), never for words that were cut for a secret. Its call is charged to the request as it goes (meter.wrap).
   read.add(knowledge);
-  const draws = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !clean.cleaned && showOn(r.userId)
+  const draws = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !record.order && !record.routine && !clean.cleaned && showOn(r.userId)
     && worthDrawing(text, { links: found.list(1).length });
   const drawing = draws
     ? drawFor({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, leftPaise: meter.left(), ...(r.signal ? { signal: r.signal } : {}) },
@@ -523,6 +565,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   if (finds) answer.finds = finds;
   if (record.images.length) answer.images = record.images;
   if (record.make) answer.make = record.make;
+  // What the bot opened in Talk (talkTools.ts): kept on the turn and drawn as the same card a typed order or schedule gets.
+  if (record.order) answer.order = record.order.did;
+  if (record.routine) answer.routine = { token: record.routine.token };
   emit({ t: "result", result: answer });
   return answer;
 }
@@ -537,7 +582,7 @@ const ORDERS_SHOWN = 5;
 /** How many sites the bot is told about, each with a capped line. */
 const ABOUT_SITES = 8;
 
-async function reachOf(d: RunDeps, userId: string, connected: readonly string[], words = "", o: { full?: boolean } = {}): Promise<string | null> {
+async function reachOf(d: RunDeps, userId: string, connected: readonly string[], words = "", o: { full?: boolean; order?: boolean } = {}): Promise<string | null> {
   const lines: string[] = [];
   if (connected.length && d.ports.connectors) {
     const names = (await d.ports.connectors.catalog(userId).catch(() => [])).filter((a) => connected.includes(a.id)).map((a) => a.name);
@@ -558,7 +603,9 @@ async function reachOf(d: RunDeps, userId: string, connected: readonly string[],
     if (snap?.logins.length) {
       lines.push(`Sites they are signed in to. X0 reads their orders there and can work the site for them. ${[
         "Anything to do on one of these sites is done with site_do, never only by telling them where to press.",
-        "To buy a thing, X0 compares what a site offers with what buyers say and shows its best pick as a card, from which X0 fills the cart and, on cash on delivery, orders. The card comes here, in Talk, when their own words start with order or buy: once they settle on a thing, ask once whether to order it and give them those words.",
+        "To buy a thing, X0 compares what a site offers with what buyers say and shows its best pick as a card, from which X0 fills the cart and, on cash on delivery, orders.",
+        o.order ? "Open that card yourself, with order_options, as soon as they want something from a site or ask what they could get; never give them words to say for it."
+          : "That card is in Xobe's chat, not in this answer: say so plainly when they want something ordered.",
         "X0 never pays online or types a card number, a UPI PIN or a code.",
         "Never say that you ordered or paid for anything yourself, that something is done on a site before the site says so, nor that your access is read-only.",
         "site_about tells you more about a site, and site_watch follows a page.",

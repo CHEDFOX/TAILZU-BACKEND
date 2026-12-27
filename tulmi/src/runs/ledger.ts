@@ -80,6 +80,8 @@ export interface StepWatch {
   waitForAnswer(turns: AgentTurn[]): void;
   /** The receipt the step sent, if it sent one; after end(), made final with what the step returned. */
   readonly receipt: RunReceipt | undefined;
+  /** Whether the run has changed anything so far, this step included: a control worked, or an app of theirs. */
+  readonly changed: boolean;
   /** After the stream has closed. Writes the step; resolves when the row is written; never throws. */
   end(result: StepResult | undefined, o?: { hungUp?: boolean }): Promise<void>;
 }
@@ -276,6 +278,7 @@ class Step implements StepWatch {
   };
 
   get receipt(): RunReceipt | undefined { return this.last; }
+  get changed(): boolean { return this.d.earlier() + this.tally.effects > 0; }
 
   call(c: CallRecord): void {
     const row = callRowOf(c, { runId: this.s.runId, step: this.s.step, surface: this.s.surface, at: this.d.now() });

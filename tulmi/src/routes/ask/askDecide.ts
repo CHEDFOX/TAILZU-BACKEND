@@ -23,6 +23,7 @@ import { ASK_DOS, GRANTS, decideAsk, type AskTurn, type DecideInput, type GrantS
 import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
 import { keepDecision } from "../../askDecide/kept.js";
+import { otherReading } from "../../pipeline/stt/otherReading.js";
 
 export interface AskDecideRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -98,14 +99,15 @@ export function registerAskDecideRoutes(app: FastifyInstance, deps: AskDecideRou
     const context = ctx?.text ? { context: { text: ctx.text, turns: ctx.turns } } : {};
     // The computer says "no box" for one it could not read as well: dictation there is still dictation.
     const unsure = input.field === null ? { boxUnsure: true } : {};
-    const d = await decideAsk({ ...input, ...unsure, ...context, ...(bots.length ? { bots } : {}) }, user.id, {
+    const other = safeOnly ? null : otherReading(user.id, input.words);
+    const d = await decideAsk({ ...input, ...(other ? { other } : {}), ...unsure, ...context, ...(bots.length ? { bots } : {}) }, user.id, {
       leftPaise: daily.leftPaise(user.id), byMs: Math.max(300, ANSWER_MS - (Date.now() - began)),
     });
     if (d.paise) daily.add(user.id, d.paise);
     if (deps.context) void deps.context.keepAsk(user.id, input, d).catch((err) => req.log.warn({ err: (err as Error)?.message }, "context: ask not kept"));
     // Ask is asked next, in the same words: it is told what they were read as (askDecide/kept.ts). Not words that are typed, nor a guess
     // no model made, nor anything of a private window.
-    if (!input.privateWindow && d.do !== "write" && (d.by === "model" || d.by === "cache")) keepDecision(user.id, { words: input.words, goal: d.goal, do: d.do, screen: d.screen });
+    if (!input.privateWindow && d.do !== "write" && (d.by === "model" || d.by === "cache")) keepDecision(user.id, { words: input.words, goal: d.goal, do: d.do, screen: d.screen, depth: d.depth, web: d.web, ...(other ? { other } : {}) });
     // NO MODEL ANSWERED: the app's own word lists know more than "typed, or Ask" (its name said first, take notes, a bot, a question),
     // and it uses them when `do` is not a word. `by` and `reasons` say why.
     return reply.send(d.by === "fallback" ? { ...d, do: null } : d);

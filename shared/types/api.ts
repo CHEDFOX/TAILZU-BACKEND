@@ -907,6 +907,9 @@ export interface AgentStepRequest {
   history?: AgentTurn[];
   /** The conversation's earlier questions and their answers (AgentThreadTurn), oldest first: data, as history is. */
   thread?: AgentThreadTurn[];
+  /** The thread is what was asked and answered a little earlier, its card gone, not a conversation still open: "make it bigger" is
+   *  then about the app in front, not about Ask's own words. */
+  threadKept?: boolean;
   /** A LONG JOB's ledger (docs/long-jobs.md): the goal, the plan the planner wrote (STEPS), which of its steps are finished
    *  (PROGRESS), and the few facts worth keeping (a booking number, a total). The device keeps it and sends it every step, so a
    *  job of many steps never forgets its start when the oldest history turns fall off. Present once a do-run has a plan; with
@@ -919,7 +922,7 @@ export interface AgentStepRequest {
   /** Only with a `video` part: how long the clip is, and whether the computer's own sound is in it. */
   video?: AgentVideo;
   /** The whole page or document, at a run's first step only (later steps ignore it): the planner is shown it reduced, in
-   *  <page>, so it understands more than what is on screen. Not with a picture or a clip. */
+   *  <page>, so it understands more than what is on screen. Beside a picture too, never a clip. */
   page?: PageText;
   /** The FLOW INSTRUCTIONS this device obeys (AgentFlow, the `flow` event): sent on every step by a desktop that reads
    *  them. Absent, the server sends no `flow` event and the device runs the step's flow itself, as every desktop did before. */

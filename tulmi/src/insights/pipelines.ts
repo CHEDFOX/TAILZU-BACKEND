@@ -8,8 +8,8 @@
  *
  * TWO RULES KEEP IT WORTH READING.
  *
- *   COMPLETE   every call to a model in the product is on some step. tests/insights-map.test.ts reads the source for the purposes calls
- *              are made with and fails, naming the purpose and the file, when one is on no step. A new call needs its step here.
+ *   COMPLETE   every call to a model in the product is on some step. A new call needs its step here, and a call taken away comes off its step.
+ *              Nothing checks it.
  *   SIMPLE     somebody who has never seen the code can read a row: two to seven steps, names of two or three plain words, one sentence
  *              each. No addresses, no file names, no model names (those come from the slots). A step with no model is "rules" and has no
  *              slots; there are few, kept only where the row would not read without them.

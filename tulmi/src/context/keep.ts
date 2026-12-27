@@ -45,6 +45,9 @@ export function secretish(text: string): boolean {
   return /\b(?:password|passwd|passcode|otp|one[-\s]?time\s+(?:code|password)|cvv|pin\s*(?:is|code|number)?\s*[:=]?\s*\d{4,})\b/i.test(text);
 }
 
+/** May anything they say be kept, and used again? For what is kept elsewhere under the same promise (agent/recent.ts). */
+export const keepsOn = (userId: string): Promise<boolean> => switchOn(userId, {});
+
 async function switchOn(userId: string, d: KeepDeps): Promise<boolean> {
   if (d.on) return d.on(userId);
   return (await youStore().getSettings(userId)).privacy.personalise !== false;

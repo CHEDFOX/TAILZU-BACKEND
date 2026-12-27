@@ -243,7 +243,7 @@ export function noteIfFails<P extends PromiseLike<unknown>>(work: P, note: NoteS
 
 /**
  * What cinema's making is filed under: a picture, a take or a sound from `model`. Said here and not in cinema/openrouter.ts, where a
- * purpose written out would read as a model being asked in words (tests/principles-sweep.test.ts looks for those).
+ * purpose written out would read as a model being asked in words.
  */
 export const mediaNote = (what: "image" | "video" | "sound", model: string): NoteStart => ({ door: "media", purpose: `cinema.${what}`, model });
 

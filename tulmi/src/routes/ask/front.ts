@@ -304,7 +304,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // A BARE PROJECT NAME RIGHT AFTER "WHICH PROJECT IS THIS FOR?" is that question answered: no bot is picked for it, or the job would
           // never start (front/index.ts `awaits`).
           const project = (input.bot === "any" || input.bot === "auto") && !!front?.awaits(user.id, input.message, ctx);
-          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true } : {});
+          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true, ...(front ? {} : { noRoads: true }) } : {});
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
@@ -357,6 +357,8 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               // Xobe judged it needs careful thought: the bot writes it on the reasoning tier.
               ...(target.kind === "bot" && target.deep ? { deep: true as const } : {}),
               ...(input.everyApp === true ? { everyApp: true as const } : {}),
+              // Talk's own thread, which draws what a bot puts under its words: it may open the cards Talk has (bots/run.ts cards).
+              ...(input.draw === true && input.everyApp === true ? { cards: true as const } : {}),
             });
             if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));
             daily?.add(user.id, target.paise + answer.paise);
@@ -371,9 +373,11 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts). Xobe gave it to
           // Xode: it is about their code, which the front door goes on when no project is named (or GitHub is not connected).
           // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
-          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree.
+          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree. The same reading said a page
+          // was asked for ("model:page"): one is made, whether or not the front door's own words for it match. Never with a project in
+          // hand: "make the settings page blue" there is a change to its code.
           const notCode = target.by === "none" && target.reasons.includes("model:none") && !ctx.projectId;
-          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}) };
+          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}), ...(target.reasons.includes("model:page") && !ctx.projectId ? { page: true as const } : {}) };
           const r = await front.ask(target.message, onCtx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
           own = target.paise + (r.result?.paise ?? 0);
           const left = tapsOf(r.decision, r.result, input.everyApp === true);
