@@ -66,7 +66,6 @@ export interface PlanTravel {
 /** Likely out in the open: rain and heat matter. */
 const OUTDOOR = /\b(park|garden|trek|hike|hiking|run|running|jog|marathon|cycl\w*|ride|match|cricket|football|tennis|golf|beach|picnic|walk|zoo|fort|lake|stadium|ground|outdoors?|festival|mela|fair|rooftop|terrace|swim\w*|pool|market|bazaar|sightseeing)\b/i;
 
-export { placeText } from "./plan.js";
 
 const clean = (s: unknown, max: number) => (typeof s === "string" ? s.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const same = (a: LatLon, b: LatLon) => distanceKm(a, b) < 0.15;

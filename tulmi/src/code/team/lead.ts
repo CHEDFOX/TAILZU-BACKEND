@@ -25,6 +25,7 @@ import type { Run } from "../agent/run.js";
 import { BudgetStop, EndJob, LostClaim, Park, TeamWait } from "../agent/run.js";
 import { topUpFor, type AgentState } from "../agent/types.js";
 import { ownProject, repoRef } from "../projects.js";
+import { briefFor } from "../safety/fix.js";
 import { cut } from "../work/model.js";
 import type { ChangePlan } from "../work/plan.js";
 import { adjustSpend, affordable, parallelCap, reserveOf, sliceBudgets } from "./budget.js";
@@ -126,16 +127,27 @@ export async function splitPhase(r: Run): Promise<void> {
     await r.save();
     return;
   }
-  const parts = res.parts.map(toPart);
+  await leadWith(r, { parts: res.parts, goal: s.task, reason: decision.reason, notes: res.notes, why: decision.why ?? "asked", repos: repos.map((x) => x.projectId), splitRounds: res.rounds });
+}
+
+/**
+ * Starts the team on parts that are settled: by the split above, or by code that knows what belongs together (code/safety/fix.ts). `goal` is read by every helper and
+ * copied into its task, so it says only what all of them may know.
+ */
+export async function leadWith(r: Run, o: { parts: PartSpec[]; goal: string; reason: string; notes?: string[]; why?: TeamState["why"]; repos?: string[]; splitRounds?: number }): Promise<void> {
+  const s = r.state;
+  const job = await r.job();
+  const rounds = o.splitRounds ?? 1;
+  const parts = o.parts.map(toPart);
   const contracts = parts.find((p) => p.id === 0);
   const cap = parallelCap({ configured: getConfig().CODE_TEAM_PARALLEL, ...(r.deps.jobs.capacity ? { capacity: await r.deps.jobs.capacity(job).catch(() => undefined) } : {}) });
   const t: TeamState = {
-    stage: contracts ? "contracts" : "run", why: decision.why ?? "asked", reason: decision.reason, goal: s.task, parts, parallel: cap.cap, reservePaise: reserveOf(job.budgetPaise), poolPaise: 0,
-    repos: repos.map((x) => x.projectId), splitRounds: res.rounds, handled: [], links: [],
-    notes: [...res.notes, ...(cap.cap < getConfig().CODE_TEAM_PARALLEL && cap.why ? [`Helpers work ${cap.cap} at a time: ${cap.why}.`] : [])].slice(0, 8), startedAt: r.now(),
+    stage: contracts ? "contracts" : "run", why: o.why ?? "asked", reason: o.reason, goal: o.goal, parts, parallel: cap.cap, reservePaise: reserveOf(job.budgetPaise), poolPaise: 0,
+    repos: o.repos ?? [], splitRounds: rounds, handled: [], links: [],
+    notes: [...(o.notes ?? []), ...(cap.cap < getConfig().CODE_TEAM_PARALLEL && cap.why ? [`Helpers work ${cap.cap} at a time: ${cap.why}.`] : [])].slice(0, 8), startedAt: r.now(),
   };
   s.team = t;
-  await r.log.decision(`Split into ${parts.length} part${parts.length === 1 ? "" : "s"}${res.rounds > 1 ? ` (asked ${res.rounds} times: the first answers overlapped)` : ""}: ${cut(partsLine(parts), 600)}.`);
+  await r.log.decision(`Split into ${parts.length} part${parts.length === 1 ? "" : "s"}${rounds > 1 ? ` (asked ${rounds} times: the first answers overlapped)` : ""}: ${cut(partsLine(parts), 600)}.`);
   for (const p of parts) await r.log.step(`${p.id === 0 ? "Part 0, the contracts" : `Part ${p.id}`}: ${p.title}`, p.ownedPaths.slice(0, 6));
   if (contracts) {
     s.task = contractsTask(t, contracts);
@@ -151,7 +163,7 @@ export async function splitPhase(r: Run): Promise<void> {
 // ---------------------------------------------------------------- contracts
 
 /** What a job's work state is when a new piece of work starts on it (the contracts are done and the helpers' parts follow; the full check's fixes come last). */
-function resetWork(s: AgentState): void {
+export function resetWork(s: AgentState): void {
   const w = s.work;
   w.exchanges = []; w.digests = []; w.summary = ""; w.turns = 0; w.badTurns = 0; w.fixRounds = 0; w.runs = 0; w.finished = false; w.nudged = false;
   w.doneSummary = undefined; w.feedback = undefined; w.designFeedback = undefined; w.excerpts = undefined; w.roundStartPaise = undefined; w.roundStartedAt = undefined;
@@ -363,7 +375,7 @@ async function reviewNext(r: Run, t: TeamState): Promise<boolean> {
   const changes = await fileDiffOf(r, p);
   const job = await r.job();
   const rev = await reviewDiff(r.model(), {
-    part: p, changes, ...(p.checks ? { checks: p.checks } : {}), ...(r.state.classification ? { classification: r.state.classification } : {}),
+    part: p, changes, ...(r.state.safety ? { brief: await briefFor(r, r.state.safety.parts?.[p.id] ?? []) } : {}), ...(p.checks ? { checks: p.checks } : {}), ...(r.state.classification ? { classification: r.state.classification } : {}),
     remainingPaise: Math.max(0, job.budgetPaise - job.spentPaise),
   }, p.fixRounds, r.now());
   if (rev.aborted) throw new LostClaim();
@@ -584,6 +596,10 @@ export function teamClean(t: TeamState): boolean {
     && !t.parts.some((p) => p.reviews.at(-1)?.verdict === "fix")
     && !t.notes.some((n) => n.includes("merged with problems"));
 }
+/** Whether what did get in was found good. For a fix of /safety: a part that got nowhere is done by the lead afterwards, and the re-check says whether it was. */
+export function mergedClean(t: TeamState): boolean {
+  return !t.parts.some((p) => p.status === "merged" && p.reviews.at(-1)?.verdict === "fix") && !t.notes.some((n) => n.includes("merged with problems"));
+}
 
 function finalTask(t: TeamState): string {
   const left = unfinished(t);
@@ -607,7 +623,8 @@ export function teamSummary(t: TeamState): string {
 async function finish(r: Run, t: TeamState): Promise<void> {
   const s = r.state;
   const merged = t.parts.filter((p) => p.id !== 0 && p.status === "merged" && !p.noChange);
-  if (!merged.length) {
+  // A fix of /safety whose helpers got nowhere still has what code put right before they started: that is checked, and goes to its pull request.
+  if (!merged.length && !(s.safety && s.commits.length)) {
     const why = t.parts.filter((p) => p.id !== 0).map((p) => `part ${p.id} (${p.title}): ${p.status}${p.reason ? `, ${cut(p.reason, 120)}` : ""}`).join("; ");
     throw new EndJob("failed", `None of the parts could be merged, so there is nothing to put in a pull request. ${cut(why, 400)}${s.commits.length ? " The shared contracts are on the branch." : " Nothing was changed."}`);
   }

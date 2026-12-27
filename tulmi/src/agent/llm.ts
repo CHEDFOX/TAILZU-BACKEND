@@ -7,8 +7,9 @@
  * passing in silence (to the first character and then from chunk to chunk, so
  * a steady long answer is not cut in the middle), or an answer that ends with nothing in it. Once a model has written a line, that line may already
  * be on the user's screen, and a second model starting over would contradict
- * it; so from then on the step belongs to that model, and a failure or the
- * timeout just ends its answer where it is.
+ * it; so this call never starts over: it ends with a chunk that says it was
+ * cut (PlanChunk.cut), and the reader, who knows what was said, asks for the
+ * rest of it (run.ts follow).
  *
  * Each call is bounded by this module, not the SDK: the client's own timeout
  * stops at the response headers, and a stream that then stalls would hold the
@@ -68,22 +69,29 @@ import { openrouter } from "../pipeline/openrouter.js";
 import { addCostUsd, openRouterUsd } from "../usage/cost.js";
 import { allowedEffort, EFFORTS, isReasoningRequiredError, learnReasoningRequired, lowestEffort, maxTokensWithReasoning, reasoningRequired, type Effort } from "./reasoning.js";
 
-/** Room for a chat-sized answer (twelve SAY lines), not only a where-question's one line. Spent only when the answer needs it. */
-export const AGENT_MAX_TOKENS = 800;
-/** About 90 words of answer, a line each, with room for its points. */
-const VISION_MAX_TOKENS = 450;
-/** About 250 words, a step a line, in maths that tokenizes densely. */
-const VISION_DEEP_MAX_TOKENS = 1000;
-/** One vision call, however steadily it writes. The device gives a whole run
- *  a minute, and an answer this long has long since been read. */
-const VISION_CALL_MAX_MS = 45_000;
-/** One text call, however steadily it writes, past the time it had to its first character: a step is a line or a short answer,
- *  and one still dripping after this would use up the run's minute. */
-const TEXT_CALL_MORE_MS = 24_000;
+/**
+ * Room for an answer to end by itself, in any language: a script like Devanagari takes several times the tokens English does for the
+ * same words, and one that runs out of room stops in the middle of a sentence. Spent only when the answer needs it; how long an
+ * answer should be is the prompt's to say.
+ */
+export const AGENT_MAX_TOKENS = 2_000;
+const VISION_MAX_TOKENS = 1_200;
+/** A worked answer, a step a line, in maths that tokenizes densely. */
+const VISION_DEEP_MAX_TOKENS = 2_400;
+/** One vision call, however steadily it writes: well inside what the device gives a whole run (desktop.agent.deadlineMs). */
+const VISION_CALL_MAX_MS = 75_000;
+/** One text call, however steadily it writes, past the time it had to its first character. Long enough for the longest answer
+ *  there is room for; one still dripping after this is a model that does not stop. */
+const TEXT_CALL_MORE_MS = 60_000;
 
 export interface PlanChunk {
   model: string;
   delta: string;
+  /**
+   * The last chunk of an answer that was cut off: the model had begun to write, and then its connection dropped, it went silent, or
+   * it ran out of room. Its last line may be half a line. The reader may ask for the rest (run.ts follow).
+   */
+  cut?: true;
 }
 
 /** The system prompt for a call: a role's stable block (principles/roles.ts),
@@ -368,7 +376,8 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
     let timer = setTimeout(expire, timeoutMs);
     // An answer's clock starts again with every chunk it writes; this is the
     // bound on the whole of it.
-    const ceiling = setTimeout(expire, picture ? Math.max(timeoutMs, VISION_CALL_MAX_MS) : timeoutMs + TEXT_CALL_MORE_MS);
+    let overlong = false;
+    const ceiling = setTimeout(() => { overlong = true; expire(); }, picture ? Math.max(timeoutMs, VISION_CALL_MAX_MS) : timeoutMs + TEXT_CALL_MORE_MS);
     const t0 = Date.now();
     const call: CallRecord = { model, outcome: "stopped", ms: 0 };
     if (picture) call.picture = true;
@@ -413,13 +422,15 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
         if (typeof delta === "string" && delta) {
           if (!wrote) call.firstMs = Date.now() - t0;
           wrote = true;
+          // The reader may take its time over a line (WRITE asks the writer): that is not the model's silence.
           clearTimeout(timer);
-          timer = setTimeout(expire, timeoutMs);
           yield { model, delta };
+          timer = setTimeout(expire, timeoutMs);
         }
       }
       if (wrote) {
         call.outcome = "ok";
+        if (ranOut) yield { model, delta: "", cut: true };
         return;
       }
       // An answer that ended cleanly with nothing in it (a content filter's
@@ -438,8 +449,12 @@ export async function* planStream(system: SystemPrompt, user: UserPrompt, opts: 
       call.outcome = timedOut ? "timeout" : "failed";
       const status = (err as { status?: unknown })?.status;
       if (typeof status === "number") call.status = status;
-      // Written to, or cancelled by the device: there is nothing to fall back for.
-      if (wrote || opts.signal?.aborted) return;
+      if (opts.signal?.aborted) return;
+      // Written to: never started over here. The reader is told it was cut off, unless it was cut for never stopping.
+      if (wrote) {
+        if (!overlong) yield { model, delta: "", cut: true };
+        return;
+      }
       lastError = err;
     } finally {
       clearTimeout(timer);

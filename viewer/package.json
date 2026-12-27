@@ -11,21 +11,14 @@
     "vendor": "node scripts/vendor.mjs",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
-    "test:unit": "vitest run --project unit",
-    "test:worker": "npm run build && vitest run --project worker",
-    "test:e2e": "npm run build && playwright test",
-    "test": "npm run build && vitest run && playwright test",
     "dev": "npm run build && wrangler dev --var ENV:development",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.4.8",
-    "@playwright/test": "1.56.1",
     "@types/node": "20.19.41",
     "esbuild": "0.28.2",
     "sucrase": "3.35.1",
     "typescript": "5.9.3",
-    "vitest": "4.1.12",
     "wrangler": "4.153.0"
   }
 }

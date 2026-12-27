@@ -300,18 +300,7 @@ export const readingOf = (t: Taste, level: Level): Reading => {
 /** Whether a plan can get on without asking about this. */
 export const weKnow = (t: Taste, level: Level): boolean => readingOf(t, level).sure >= KNOWN_AT;
 
-/** Somebody answered a question we could not answer ourselves. Folded like any other evidence, and heavily. */
-export const ANSWER_WEIGHT = 8;
 
-export function told(t: Taste, level: Level, of: number, at: string): Taste {
-  const had = t.scales?.[level] ?? EMPTY_SCALE;
-  return {
-    ...t,
-    scales: { ...t.scales, [level]: { sum: had.sum + of * ANSWER_WEIGHT, weight: had.weight + ANSWER_WEIGHT, at } },
-    at,
-    version: t.version + 1,
-  };
-}
 
 // ===================================================================== using it
 

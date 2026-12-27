@@ -174,7 +174,13 @@ interface Product {
   jobs?: readonly Job[];
   /** A channel the person talks on, not a place they keep things, though reached through a hub (Slack). */
   channelApp?: boolean;
+  /** Read only where people can connect their servers (nameServers): anywhere else "my server" is just words. */
+  servers?: boolean;
 }
+
+/** Whether "my server", nginx and the like name an app here. Set by createConnectors, from the catalog it made. */
+let serversNamed = false;
+export function nameServers(on: boolean): void { serversNamed = on; }
 
 const BEFORE = "(?:in|on|into|onto|to|from|via|using|use|through|with|my|our|mere|meri|mera)";
 const AFTER = "(?:pe|par|pr|mein|me|se)";
@@ -203,6 +209,8 @@ const PRODUCTS: readonly Product[] = [
   { label: "Notion", re: framed("notion", "pages?|docs?|database|workspace|wiki|notes?"), ids: ["notion"] },
   { label: "Linear", re: framed("linear", "issues?|tickets?|projects?|cycles?|teams?|boards?"), ids: ["linear"] },
   { label: "GitHub", re: /\bgit ?hub\b/, ids: ["github"] },
+  // Their own machines (src/servers). "the server" alone may be the waiter or a game's: it takes "my", or words only a server has.
+  { label: "My servers", re: /\b(?:my|our) (?:own |web |linux |live |main |prod(?:uction)? |staging |home |cloud )?servers?\b(?! (?:on|in) (?:discord|minecraft))|\b(?:on|to|from) the (?:web |linux |live |main |prod(?:uction)? |staging |cloud )?server\b|\bvps\b|\bnginx\b|\bsystemd\b|\bsystemctl\b|\bjournalctl\b|\bssh into\b|\bdocker containers?\b/, ids: ["my-servers"], servers: true },
   { label: "Jira", re: /\bjira\b/, ids: ["atlassian"] },
   { label: "Confluence", re: /\bconfluence\b/, ids: ["atlassian"] },
   { label: "Atlassian", re: /\batlassian\b/, ids: ["atlassian"] },
@@ -298,7 +306,7 @@ function findNamed(t: string, from = 0, until = t.length, own: readonly OwnApp[]
   // The person's own apps first: "Slack Bot" is theirs before it is Slack.
   const all: Array<Product & { own?: boolean }> = [
     ...own.flatMap((a) => a.names.map(ownName).filter((re): re is RegExp => !!re).map((re) => ({ label: a.names[0]!, re, ids: [a.id], own: true }))),
-    ...PRODUCTS,
+    ...PRODUCTS.filter((p) => !p.servers || serversNamed),
   ];
   for (const p of all) {
     const m = new RegExp(p.re.source, "g");
@@ -632,6 +640,11 @@ function namedFor(t: string, read: Read | null, kind: "wrap" | "command" | "abou
 function readLine(line: string, own: readonly OwnApp[] = []): Intent & { weak?: boolean } {
   const t = normalize(line);
   const h = head(t);
+  // "why is nginx down", "my server is slow": about their own machine, which can be looked at, so neither the world's question nor small talk.
+  if (serversNamed && (/^(?:why|how come)\b/.test(h) || STATEMENT.test(h))) {
+    const theirs = findNamed(t, 0, t.length, own).filter((n) => n.ids.includes("my-servers"));
+    if (theirs.length) return { job: null, verb: null, named: theirs, guarded: false };
+  }
   if (GENERAL.test(h) || SORT.test(h)) return { job: null, verb: null, named: [], guarded: true };
   // A statement is no request, unless it says a thing is done ("the dentist task is done"); after a
   // request it may be the answer to a question ("her email is priya@acme.com"), so it is weak.

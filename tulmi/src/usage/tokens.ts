@@ -138,8 +138,6 @@ export function tokenStore(): TokenStore {
   if (!shared) { const db = supabase(); shared = db ? new SupabaseTokenStore(db) : new MemoryTokenStore(); }
   return shared;
 }
-/** Tests: a store of their own. */
-export function setTokenStoreForTests(s: TokenStore | null): void { shared = s; }
 
 // ===================================================================== recording
 
@@ -159,7 +157,6 @@ export interface CallTokens {
 interface Pending { row: Omit<TokenUse, "user_id">; userId?: string; tally: { readonly userId?: string } | null; queued: number }
 let queue: Pending[] = [];
 let timer: NodeJS.Timeout | null = null;
-let now: () => number = Date.now;
 
 /** One model call's tokens, onto the log. Never throws and never waits. */
 export function recordTokens(c: CallTokens): void {
@@ -167,7 +164,7 @@ export function recordTokens(c: CallTokens): void {
     const tin = count(c.tokensIn), tout = count(c.tokensOut);
     if (!tin && !tout) return;
     const tally = c.job ? null : currentTally();
-    const at = now();
+    const at = Date.now();
     const task = taskOf(c.purpose, c.job);
     const request = c.job ? `job:${c.job.id}:${c.job.step ?? 0}` : tally ? `r:${tally.rid}` : `bg:${task.key}:${Math.floor(at / 60_000)}`;
     queue.push({
@@ -183,7 +180,7 @@ export function recordTokens(c: CallTokens): void {
 
 /** Writes what is ready: rows whose person is known. Rows still waiting for theirs stay, up to two minutes. */
 export async function flushTokens(store: TokenStore = tokenStore()): Promise<number> {
-  const t = now();
+  const t = Date.now();
   const ready: TokenUse[] = [];
   const keep: Pending[] = [];
   for (const p of queue) {
@@ -203,14 +200,12 @@ export function startTokenLog(o: { store?: TokenStore; log?: { warn: (o: object,
   timer = setInterval(() => { void flushTokens(store); }, FLUSH_MS);
   timer.unref?.();
   const sweep = setInterval(() => {
-    void store.sweep(now() - KEEP_DAYS * 86_400_000).catch((err) => o.log?.warn({ err: (err as Error)?.message }, "tokens: sweep failed"));
+    void store.sweep(Date.now() - KEEP_DAYS * 86_400_000).catch((err) => o.log?.warn({ err: (err as Error)?.message }, "tokens: sweep failed"));
   }, 24 * 3_600_000);
   sweep.unref?.();
   return () => { if (timer) clearInterval(timer); clearInterval(sweep); setTokenListener(null); void flushTokens(store); };
 }
 
-/** Tests: the clock, and the queue emptied. */
-export function resetTokensForTests(clock: () => number = Date.now): void { now = clock; queue = []; }
 
 // ===================================================================== reading
 
@@ -235,7 +230,7 @@ export function windowsOf(at: number, tzMinutes: number): { day: number; month: 
 
 /** Today, this month, and the month's tasks, the biggest first. */
 export async function tokenSummary(userId: string, tzMinutes: number, store: TokenStore = tokenStore()): Promise<{ today: Totals; month: Totals; tasks: TaskSum[]; capped: boolean }> {
-  const w = windowsOf(now(), tzMinutes);
+  const w = windowsOf(Date.now(), tzMinutes);
   const rows = await store.since(userId, w.month);
   const by = new Map<string, TokenUse[]>();
   for (const r of rows) (by.get(r.task_key) ?? by.set(r.task_key, []).get(r.task_key)!).push(r);
@@ -247,7 +242,7 @@ export async function tokenSummary(userId: string, tzMinutes: number, store: Tok
 
 /** One task this month: its totals and its requests, the newest first. */
 export async function tokenTask(userId: string, key: string, tzMinutes: number, store: TokenStore = tokenStore()): Promise<{ key: string; label: string; total: Totals; requests: RequestSum[] } | null> {
-  const rows = await store.since(userId, windowsOf(now(), tzMinutes).month, { task: key });
+  const rows = await store.since(userId, windowsOf(Date.now(), tzMinutes).month, { task: key });
   if (!rows.length) return null;
   const by = new Map<string, TokenUse[]>();
   for (const r of rows) (by.get(r.request_id) ?? by.set(r.request_id, []).get(r.request_id)!).push(r);
@@ -260,7 +255,7 @@ export async function tokenTask(userId: string, key: string, tzMinutes: number, 
 
 /** One request: its calls in the order they were made. Up to 90 days back. */
 export async function tokenRequest(userId: string, id: string, store: TokenStore = tokenStore()): Promise<{ id: string; taskKey: string; taskLabel: string; total: Totals; calls: CallLine[] } | null> {
-  const rows = await store.since(userId, now() - KEEP_DAYS * 86_400_000, { request: id });
+  const rows = await store.since(userId, Date.now() - KEEP_DAYS * 86_400_000, { request: id });
   if (!rows.length) return null;
   const calls = [...rows].sort((a, b) => a.at_ms - b.at_ms).map((r) => ({
     atMs: r.at_ms, what: stepWords(r.purpose), model: r.model, tokensIn: r.tokens_in, tokensOut: r.tokens_out, cached: r.tokens_cached, reasoning: r.tokens_reasoning,

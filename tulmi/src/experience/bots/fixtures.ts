@@ -1,6 +1,6 @@
 /**
  * FAKES FOR THE BOTS APP: deps with the design's own sample day (Aanya, the cart rounding question, Xode
- * working), for tests and the render check (scripts/bots-render.ts). Nothing here is used by the server.
+ * working), for tests and the render check (scripts/bots-render/render.ts). Nothing here is used by the server.
  *
  *   fakeDeps()                       the boards' day: Xode asks about rounding, 4 things done, a third of the month used
  *   fakeDeps({ jobs: [], tasks: [] }) a quiet day

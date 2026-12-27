@@ -80,10 +80,4 @@ export function searchUrlOf(site: string): string | undefined {
   return catalogFor(site)?.search ?? knownSite(site)?.searchUrl;
 }
 
-export function knownSites(): KnownSite[] {
-  return [...known.values()].map((k) => ({ ...k }));
-}
 
-export function resetKnownForTests(): void {
-  known.clear();
-}

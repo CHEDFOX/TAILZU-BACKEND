@@ -46,6 +46,7 @@ export function lookLines(i: LookInput): string[] {
   if (live.length) out.push(`weather, money, flights and stays: ${live.join(", ")}, never from memory`);
   if (t.has("book_find")) out.push("money between them and others, things lent, dates, promises, where things are, what they said about someone: their book (book_find), exact, never from memory or the talk");
   if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
+  if (t.has("make_media")) out.push("a video, a song, or a change to the picture, video or song in this talk: make_media");
   if (t.has("code_ask")) out.push("their project's code: code_ask");
   const web = any("web_search", "read_page", "research");
   if (web.length) out.push(`anything that changes or that you are not sure of: ${web.join(", then ")}`);

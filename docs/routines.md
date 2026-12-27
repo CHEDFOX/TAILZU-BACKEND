@@ -71,7 +71,3 @@ A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, mo
 * **Events.** "When an invoice email arrives, file it" needs the connected apps to tell us when something new happens (webhooks or polling per app). Xode's PR care already works this way for GitHub (`docs/pr-care.md`).
 * **Daylight saving.** The offset is the one they had when they set it up; a routine moves by an hour when their clocks change, until they edit it.
 * **Editing on the list.** Change the time or bot by saying it again in Ask and deleting the old one.
-
-## 6. Tests
-
-`tests/routines-words.test.ts` (reading the words, the next run) and `tests/routines.test.ts` (drafts, saving, the tick, failures, pausing, the routes, Ask's card, the screens on both clients).

@@ -26,5 +26,3 @@ Two reads go beside `do`, for the voice chat (docs/talk.md) and anything else th
 
 ## Permissions
 The setup card is answered once (read text, see the screen, send pictures). The computer sends its state as `grants`; the answer's `needs` is what this ask will use and `missing` what the card has not allowed. The computer asks for that one permission at the turn that needs it, and never for one already given.
-
-Evals: `tulmi/evals/ask_decide.jsonl` (English, Hinglish, Hindi, Spanish, a follow-up, a bot, a planted instruction, chat, a think).

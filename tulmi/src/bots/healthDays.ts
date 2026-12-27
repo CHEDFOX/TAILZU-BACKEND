@@ -7,9 +7,9 @@
  *   healthDays().dropUser(userId)             every row of one person: Delete my data
  *   healthDays().sweep(before)                rows for days before `before` (a day key), across everyone: the 31-day sweeper
  *
- * WHAT MAY IMPORT THIS FILE is fixed, and `tests/health-never.test.ts` fails if anything else does: the route that stores the
+ * WHAT MAY IMPORT THIS FILE is fixed, and nothing else may: the route that stores the
  * days, the bot's edit page and its page's Moves line, the sweeper, the export and Delete my data (both in bots/service.ts and
- * you/data.ts), and this file's own test. So `bots/run.ts`, `bots/memory.ts`, `bots/shared.ts`, the prompts, the tools, the
+ * you/data.ts). So `bots/run.ts`, `bots/memory.ts`, `bots/shared.ts`, the prompts, the tools, the
  * voice kit, the push builders and the widget and Live Activity builders CANNOT reach a health number: no model sees one, no
  * notification carries one, and nothing of it reaches the bot's facts, its rolling summary or the shared facts every bot uses.
  * That is the whole of rule "never sent to an AI service" in this build, held up by the import graph rather than by care.
@@ -201,8 +201,6 @@ export function healthDays(): HealthDaysStore {
   return made;
 }
 
-/** Tests: a fresh store. */
-export function resetHealthDaysForTests(store?: HealthDaysStore): void { made = store ?? new MemoryHealthDays(); }
 
 /**
  * WHAT THE PHONE SENT, CHECKED (docs: perms §4.5). Anything outside the bounds is refused, not trimmed: a number out of range

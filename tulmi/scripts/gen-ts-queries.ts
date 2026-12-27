@@ -2,8 +2,8 @@
  * Embeds the tree-sitter queries (src/code/project/treesitter/queries/<language>/<kind>.scm) in a TypeScript module, queries.gen.ts.
  *
  * The queries are written as .scm files, the way tree-sitter tooling reads them, but the project is compiled with tsc and the jobs Worker is bundled by
- * esbuild, and neither carries a loose text file along. So the files are the source and the module is their copy; tests/code-project-treesitter-queries.test.ts
- * fails when the two differ. After editing a .scm file: `npm run gen:queries`.
+ * esbuild, and neither carries a loose text file along. So the files are the source and the module is their copy.
+ * After editing a .scm file: `npm run gen:queries`.
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";

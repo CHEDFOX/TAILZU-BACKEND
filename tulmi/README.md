@@ -21,17 +21,6 @@ npm install
 `DEV_SKIP_AUTH=true` (the default in `.env.example`) lets you run with only the
 Groq + OpenRouter keys — no Supabase needed (personality falls back to memory).
 
-## Prove the pipeline (no server)
-
-Drop an audio file in `test-assets/` and run:
-
-```bash
-npm run test:pipeline -- ./test-assets/sample.m4a --app WhatsApp --lang auto
-```
-
-Prints the raw transcript, cleaned text, timing, and usage. Try a Hinglish clip
-with `--lang auto` to see the code-switching handling.
-
 ## Run the server
 
 ```bash

@@ -2,7 +2,7 @@
 
 A bot writes words. Some answers are clearer drawn: a **selector** when the bot asks the person to pick, a **box for the one thing they must not miss**, the **steps** of a plan, a **table** or a **chart** of the numbers, a few **next questions** to tap, a small **form** when it needs several details, a **drawing** of a shape. No list of components could cover every answer, and none is kept. The pipeline decides, answer by answer, what helps, and draws it from a few building blocks that fit together, the way a page is made of a handful of tags. Whatever it draws wears **one look**: monochrome, minimal dot art whose dots spring in, with Blip beside it now and then (sections 5 to 7), all of it from the server, with nothing new in the apps.
 
-Code: `tulmi/src/show/` (the blocks, the checker, the designer, picks back into words, every picture as dots), `tulmi/src/experience/bots/show.ts` (the drawing), `tulmi/src/experience/bots/screens/bots/parts.ts` (the chat), `tulmi/src/botsBots/chat.ts` and `routes/bots/botsBots.ts` (kept, answered). The role is `bot_show` in `tulmi/src/principles/roles.ts`, its evals `tulmi/evals/bot_show.jsonl`.
+Code: `tulmi/src/show/` (the blocks, the checker, the designer, picks back into words, every picture as dots), `tulmi/src/experience/bots/show.ts` (the drawing), `tulmi/src/experience/bots/screens/bots/parts.ts` (the chat), `tulmi/src/botsBots/chat.ts` and `routes/bots/botsBots.ts` (kept, answered). The role is `bot_show` in `tulmi/src/principles/roles.ts`.
 
 * [1. The building blocks](#1-the-building-blocks)
 * [2. Who decides, and when](#2-who-decides-and-when)
@@ -15,7 +15,7 @@ Code: `tulmi/src/show/` (the blocks, the checker, the designer, picks back into 
 * [9. Money](#9-money)
 * [10. Adding a block](#10-adding-a-block)
 * [11. Settings](#11-settings)
-* [12. Tests, and what needs a live check](#12-tests-and-what-needs-a-live-check)
+* [12. What needs a live check](#12-what-needs-a-live-check)
 
 ## 1. The building blocks
 
@@ -129,7 +129,7 @@ The call goes through the request's meter, so it comes off the bot's own request
 
 ## 10. Adding a block
 
-Rarely needed: try it as a composition, or as `draw`, first. When one is worth it: its shape in `show/types.ts`, its check in `show/check.ts`, its drawing in `experience/bots/show.ts` from the kit's parts in the look of section 5 (a picture as dots through `show/dots.ts` and `dotsNode`, with a `SPRING` that suits it), one line in the `bot_show` contract, a case in `tests/show-blocks.test.ts`, `tests/show-dots.test.ts` and `tests/bots-show.test.ts`, and the role's size in `tests/principles.test.ts`.
+Rarely needed: try it as a composition, or as `draw`, first. When one is worth it: its shape in `show/types.ts`, its check in `show/check.ts`, its drawing in `experience/bots/show.ts` from the kit's parts in the look of section 5 (a picture as dots through `show/dots.ts` and `dotsNode`, with a `SPRING` that suits it), and one line in the `bot_show` contract.
 
 ## 11. Settings
 
@@ -139,8 +139,6 @@ Off by default: `BOT_SHOW=true` turns it on. `BOT_SHOW_USERS` (comma-separated a
 ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh BOT_SHOW=true BOT_SHOW_USERS=<your account id> && ./deploy/ship.sh'
 ```
 
-## 12. Tests, and what needs a live check
+## 12. What needs a live check
 
-`tests/show-blocks.test.ts` (the blocks, the caps, the links rule, secrets, the keys, Blip's acts, picks back into words), `tests/show-dots.test.ts` (every picture as dots: shares, tones, the path grammar, fills, the budget), `tests/show-design.test.ts` (whether to ask, what the model reads, the call and its cap, a model that fails), `tests/bots-show.test.ts` (in the run, in the chat and its route, on the screen on both clients: the kit's parts, one monochrome look, the pieces and their springs by kind, fresh and older answers, a tap's three faces, Blip, the actions, live and still). The role is in `tests/principles.test.ts` and `tests/principles-evals.test.ts`.
-
-The render check draws it with the apps' real renderers: a chat whose turns carry `show` (`npx tsx scripts/bots-render/render.ts bots.chat --params '{"slug":"travel"}' --api '...'`; `--motion` lets the springs run). What needs a real model: how often the role draws, and how well, on `evals/bot_show.jsonl` (`cd tulmi && npm run eval:prompts -- bot_show`, costs money).
+The render check draws it with the apps' real renderers: a chat whose turns carry `show` (`npx tsx scripts/bots-render/render.ts bots.chat --params '{"slug":"travel"}' --api '...'`; `--motion` lets the springs run). What needs a real model: how often the role draws, and how well.

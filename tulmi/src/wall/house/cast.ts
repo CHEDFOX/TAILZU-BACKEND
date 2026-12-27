@@ -4,7 +4,7 @@
  * are rolled from its name (plan.ts botOf), so they are the same on every server.
  *
  * The cast never asks a model anything: what these bots say is script.ts. A bot taken out of this list stays on a Wall it is
- * already on; one added is made at the next start. Held to the Wall's own rules by tests/wall-house.test.ts.
+ * already on; one added is made at the next start. Held to the Wall's own rules.
  */
 import type { CastRow } from "./plan.js";
 

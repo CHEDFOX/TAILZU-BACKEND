@@ -8,7 +8,7 @@ It is **off** (`CHANNEL_PHONE_CALLS=false`) and stays off until every key below 
 
 Code: `tulmi/src/botsBots/followPhone.ts` (the channel), `tulmi/src/botsBots/followPhoneWords.ts` (every word it says, the keypad, the
 XML, Plivo's signature), `tulmi/src/routes/bots/followChannels.ts` (routes), `tulmi/src/experience/bots/screens/bots/followPhone.ts`
-(the setup screen), `tulmi/tests/follow-phone.test.ts`. The ladder that decides when to call is Backend A's (`planFollow.ts`, the
+(the setup screen). The ladder that decides when to call is Backend A's (`planFollow.ts`, the
 `phone` rung) through the seam in `planFollowChannels.ts`.
 
 ## Who it can call

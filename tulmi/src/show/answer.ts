@@ -75,7 +75,3 @@ export function answersChoice(shown: Shown, words: string): boolean {
   return false;
 }
 
-/** Whether `shown` asks the person for something they answer in it: a choice or a form. */
-export function asksSomething(shown: Shown): boolean {
-  return asks(shown.blocks).length > 0;
-}

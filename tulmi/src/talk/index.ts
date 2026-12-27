@@ -49,13 +49,10 @@ import { decideLines, foundIn, talkSessions, type TalkSessions } from "./session
 import { langOf } from "../pipeline/lang.js";
 import { Speaker, sorryWords } from "./speak.js";
 
-export { ROADS, TALK_KINDS, kindOf, roadOf, climb, capPaise, trustedOf, TALK_SURE, TALK_INPUT_CHARS, type TalkKind, type Road, type HandoffTo } from "./road.js";
-export { TalkSessions, talkSessions, resetTalkSessionsForTests, flight, stopTalk, foldTurn, foundIn, talkLines, TALK_ID, TALK_TURNS, TALK_IDLE_MS, type TalkSession, type TalkTurn, type Flight } from "./session.js";
-export { readPage, reducePage, termsOf, PAGE_MAX_CHARS, PAGE_TEXT_MAX, type PageText, type ReducedPage } from "./page.js";
-export { MOODS, readMood, moodOf, Speaker, sorryWords, type Mood } from "./speak.js";
-export { langOf } from "../pipeline/lang.js";
-export { lookFirst, lookPorts, LOOK_CALLS, LOOK_CHARS_MAX, type LookPorts } from "./look.js";
-export { talkUser } from "./prompt.js";
+export { type TalkKind } from "./road.js";
+export { TalkSessions, talkSessions, flight, stopTalk, TALK_ID } from "./session.js";
+export { readPage, type PageText } from "./page.js";
+export { lookPorts, type LookPorts } from "./look.js";
 
 /** Words with a letter in them: a lone name is one. Chinese and Japanese put no spaces between words: there, every two characters
  *  count as a word ("给王经理发微信说报告明天上午交" is many words, "田中" is one). */

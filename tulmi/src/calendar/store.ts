@@ -241,5 +241,3 @@ export function calendarRows(): CalendarRows {
 /** Two fresh memory tables (tests). */
 export function memoryCalendarRows(): CalendarRows { return { events: new MemoryEvents(), tasks: new MemoryTasks() }; }
 
-/** Tests: forget the tables. */
-export function resetCalendarRowsForTests(): void { made = null; }

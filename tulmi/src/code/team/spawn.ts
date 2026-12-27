@@ -23,6 +23,7 @@ import type { LocateTarget } from "../work/locate.js";
 import { cut } from "../work/model.js";
 import { isChildOf } from "./children.js";
 import { owns } from "./globs.js";
+import { partSafety } from "../safety/fix.js";
 import { REVIEW_FIX_ROUNDS_MAX, type PartContext, type TeamPart, type TeamState } from "./types.js";
 import { randomBytes } from "node:crypto";
 
@@ -117,6 +118,11 @@ export async function spawnHelper(r: Run, t: TeamState, p: TeamPart, o: { round:
   state.phase = "work";
   state.teamMode = "off";
   state.part = { parentId: r.jobId, id: p.id, title: p.title, goal: p.goal, ownedPaths: p.ownedPaths, reads: p.reads, acceptance: p.acceptance, round: o.round, attempt: p.attempts ?? 0, refused: [] } satisfies PartContext;
+  if (r.state.safety) {
+    state.safety = partSafety(r.state.safety, p);
+    // Its orders name nothing, so there is nothing to look up in the index by them: the list says where.
+    state.work.hints = "";
+  }
   if (r.state.classification) state.classification = structuredClone(r.state.classification);
   if (r.state.baseline) state.baseline = structuredClone(r.state.baseline);
   state.repoEmpty = false;

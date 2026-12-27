@@ -3,7 +3,7 @@
 import React, { useMemo } from "react";
 import { AppRegistry, View } from "react-native";
 import { ScreenTree } from "@app/sdui/blocks/ScreenTree";
-import { ThemeContext } from "@app/sdui/components";
+import { ThemeContext } from "@app/sdui/theme/ThemeContext";
 import { Store } from "@app/sdui/state";
 
 const screen = window.__SCREEN__;

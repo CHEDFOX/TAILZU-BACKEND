@@ -80,13 +80,6 @@ export function githubMinutesLeft(freeMinutes: number, usedMinutes: number, head
   return Math.max(0, Math.floor(free * (1 - headroom)) - used);
 }
 
-/** Paise as rupees, for our own logs (never a person's sentence): 1250 is "₹12.50", 200 is "₹2". */
-export function rupees(paise: number): string {
-  const p = Math.max(0, Math.round(paise));
-  const whole = Math.floor(p / 100);
-  const part = p % 100;
-  return part === 0 ? `₹${whole}` : `₹${whole}.${String(part).padStart(2, "0")}`;
-}
 
 export function choosePlacement(ctx: PlacementCtx): PlacementChoice {
   const minutes = Math.max(1, Math.ceil(Number.isFinite(ctx.estimateMinutes) ? ctx.estimateMinutes : 1));

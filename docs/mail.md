@@ -12,7 +12,7 @@ for any business (`mail-worker/`, where it came from and what changed: `mail-wor
 * [5. What the worker answers](#5-what-the-worker-answers)
 * [6. Privacy](#6-privacy)
 * [7. Configuration and deploy](#7-configuration-and-deploy)
-* [8. Tests](#8-tests)
+* [8. Still to check](#8-still-to-check)
 * [9. The bot in X0 Bot](#9-the-bot-in-x0-bot)
 * [10. Still to come](#10-still-to-come)
 
@@ -178,43 +178,7 @@ The backend's `mail_owners` table is migration 0080, which the deploy runs by it
 Deploy steps are in DEPLOY.md ("Mail"): `./deploy/mail-up.sh && ./deploy/ship.sh`. After that `ship.sh` rebuilds and restarts the worker with
 the backend and checks that it answers set up.
 
-## 8. Tests
-
-* `mail-worker/test/unit.test.ts`: Xooteq Mail's own: filing and auto-replies, rules, DKIM and SPF, what is never answered, message text, the
-  JSON answers, the webhook signature, the prompt's fence.
-* `mail-worker/test/api.test.ts`: against a stand-in mail server: the signature (the shared vector), no replay, one account each, a business
-  made with its domain and mailbox and every address in Draft, a domain already on the mail server refused, a mode and the allowance, the brief,
-  the webhook kept to the worker's own domains, a business and an account deleted with their mailboxes.
-* `mail-worker/test/inbox.test.ts`: the mailbox against the stand-in mail server: its folders (All mail, the main address's own and each
-  alias's once there are aliases, the system folders), a folder's conversations newest first with the AI's tag, an alias's own mail and the
-  main address's without it, one conversation read (and marked read), archive, delete, spam and back, mail sent from an address (a reply
-  with Re: and its references, a forward with the original), the AI writing a new email, and the rules as sentences, turned off and removed.
-* `mail-worker/test/engine.test.ts`: the engine end to end against a stand-in mail server (`test/fakeStalwart.ts`) and a stand-in model: a
-  message sorted, drafted and waiting in the overview with its cost; the urgent one and the escalation told to X0 Bot (signed, without the
-  mail's words), the newsletter not; the activity without the mail server's ids, the model or the cost; the facts narrowed; the honesty
-  rule; a person's change kept and shown to the next reply; a draft written again as asked, then sent once; a newsletter filed without a
-  model call; the brief drafted from a site's own pages, and the addresses never read.
-* `mail-worker/test/settle.test.ts`: what waits stops waiting: answered in X0 Bot or in a mail app, deleted, marked as spam; what came later,
-  a forward and an archived one still wait; a timed reply never goes after a person's; a reply refused by the mail server waits and is told;
-  one whose answer was lost is not offered again; "answered" counted by when it went.
-* `tulmi/tests/mail-routes.test.ts`: the bot listed only where it is set up, its slug reserved; every page's call passed inside the person's
-  account with only the fields it takes (never the allowance), the mailbox's folder and page only when they are its own, an address's
-  auto-reply put together from the form's flat fields, a bad id, conversation, action or rule refused before the worker hears of it, the
-  worker's refusals in its words; the client's signature and its errors; the notice pushed to the right person once (a replay, an old or
-  unsigned one refused).
-* `tulmi/tests/mail-page.test.ts`: the set-up cards only when asked, never over the page by themselves ("Finish setting up" on the page
-  instead), and (the business, then the records with Copy, then the company personality read from the
-  website as the records are kept and shown as read, Keep or Change it, its own page going on to the last step, then how it answers; not
-  read again when set up again unless asked), the plain card
-  for an older build, the page (the search, the folder chips with what is unread, the line of what waits, the mail under its day and today
-  by the part of the day, a chip per domain only when there are several, a handler's list from their first address), a reply (Send with the changes first, Keep, Throw away, written again, Stop), the settings' rows, the records and the
-  company personality; every tree through the app's linter.
-* `tulmi/tests/mail-inbox.test.ts`: the mailbox (a chip per folder and per domain, its conversations, a page at a time, an unknown folder
-  read as All mail, a search kept across pages and when nothing has the words), one conversation (oldest first, attachments, Archive, Delete, Spam or Back to inbox, the AI's draft), writing (from any
-  address, a reply from the address it came to, a forward, the AI writing it), a domain's addresses (an alias added with its folder; one
-  address's folder, name, AI mode and auto-reply; removed on a second yes, never the main one) and its rules.
-* `tulmi/tests/mail-chat.test.ts`: the chat's digest (the day, what needs a person, the latest, a stranger's subject fenced), the mail bot's
-  turn with it as knowledge in one call; found by its own phrases, never by "write an email"; its pushes and the person's switches.
+## 8. Still to check
 
 **Needs a live check**: the worker on the VPS beside the real mail server; a business made, its records added, a message received and
 answered.

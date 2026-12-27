@@ -38,10 +38,10 @@ import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf } from "../../bots/thread.js";
 import { GAP_MS } from "../../botsBots/sessions.js";
-import { isPictureAsk } from "../../botsBots/pictureAsk.js";
+import { isNewPicture, isPictureAsk } from "../../botsBots/pictureAsk.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
-import { readTalk, slashBots, talkName, TALK_COMMANDS } from "../../botsBots/talkWords.js";
+import { readTalk, slashBots, TALK_COMMANDS } from "../../botsBots/talkWords.js";
 import { moreOf, shownOf, spokenOf } from "../../botsBots/talkSpoken.js";
 import { talkLive } from "../../botsBots/talkLive.js";
 import { talkWindows, WINDOW_MOST } from "../../botsBots/talkWindow.js";
@@ -58,6 +58,13 @@ import type { Book } from "../../book/index.js";
 import type { OrderOption } from "../../sites/history/types.js";
 import { orderDid } from "../../sites/history/token.js";
 import { readOrderAsk } from "../../sites/history/ask.js";
+import { goLink } from "../../bots/cards.js";
+import { MAIL_SLUG, meetOn } from "../../bots/builtin.js";
+import { joinAsk } from "../../meet/ask.js";
+import { LAST_ANSWER_CHARS, MESSAGE_MAX } from "../ask/front.js";
+import { answered, makeTarget, readMake, readRef } from "../../botsBots/makeAsk.js";
+import type { TalkMakes } from "../../cinema/make.js";
+import { editView } from "./cinemaEdit.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
 /**
@@ -71,7 +78,6 @@ export const TALK_SLUG = "talk";
 const TURNS = 40;
 /** The most chats Talk's GET lists for the head's card (shell/modeHead.ts SESSIONS_SHOWN). */
 const CHATS_LISTED = 30;
-const MESSAGE_MAX = 2000;
 
 export interface TalkRoutesParts {
   chat: BotChat | null;
@@ -94,9 +100,27 @@ export interface TalkRoutesParts {
    * road for money, and every such message goes through the door, where a built-in bot has the book's tools only when the book is on.
    */
   book?: () => Book | null;
+  /**
+   * MAKING AND CHANGING THINGS (src/cinema/make.ts, docs/talk-door.md section 3c): videos, songs, a picture brought to life, and any of
+   * them changed by saying it. Asked for at each message, like the pictures. Null, or absent: such words go through the door.
+   */
+  makes?: () => TalkMakes | null;
   /** THE JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md). Null, or absent: a message of several parts goes through the door like any other. */
   errands?: () => Errands | null;
+  /** BABBL'S LESSONS AND "HOW DO YOU SAY" (src/lingo/road.ts). Null, or absent (LINGO off): such a message goes through the door like any other. */
+  lingo?: () => TalkLingo | null;
 }
+
+/** Who goes into a call: Sribbu, whose slug is the mail bot's. */
+const MEET_BY: TurnBy = { slug: MAIL_SLUG, name: "Sribbu", color: botLook(MAIL_SLUG).color };
+const JOINING = "I'm going in now. If the call has a waiting room, let me in. The notes are written up when it ends.";
+const WHICH_MEETING = "Which meeting? Send me its link and I'll go in.";
+
+/** What Talk needs of Babbl: the answer and its card for a message that is wholly one of its two asks, else null. */
+export interface TalkLingo { answer(userId: string, words: string): Promise<{ text: string; opens: Array<{ label: string; url: string }> } | null> }
+
+/** Who answers with a lesson or a word: Babbl, as itself. */
+const LINGO_BY: TurnBy = { slug: "lingo", name: "Babbl", color: botLook("lingo").color };
 
 /**
  * What Talk needs to answer "order my usual": the orders X0 would place, best first, and the line it says over them. Null
@@ -141,7 +165,7 @@ const BOT_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
  * keep it: it was told the person's words and never who had answered them. And the bot that answers reads these as
  * the conversation so far, so "and Saturday?" has its subject even when another bot spoke last.
  */
-export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
+export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; did?: string; by?: string; answer?: string }> {
   return everyExchange(before).slice(-RECENT_EXCHANGES);
 }
 
@@ -149,8 +173,9 @@ export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; by
 export const RECENT_EXCHANGES = 3;
 
 /** Every exchange of the turns given, oldest first: what they said, who answered, and the answer cut short. */
-export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string; by?: string; answer?: string }> {
-  const out: Array<{ said: string; by?: string; answer?: string }> = [];
+export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string; did?: string; by?: string; answer?: string }> {
+  const out: Array<{ said: string; did?: string; by?: string; answer?: string }> = [];
+  let last = "";
   before.forEach((me, i) => {
     if (me.role !== "me" || !me.text.trim()) return;
     // The newest thing a bot said before they spoke again: a job they gave first says "On it", and its answer comes later.
@@ -158,8 +183,13 @@ export function everyExchange(before: readonly ChatTurn[]): Array<{ said: string
     for (let k = i + 1; before[k]?.role === "bot"; k += 1) if (before[k]!.text.trim() || !bot) bot = before[k];
     const by = bot?.by?.slug && BOT_SLUG.test(bot.by.slug) && bot.by.slug.length <= 40 ? bot.by.slug : "";
     const answer = bot?.text.replace(/\s+/g, " ").trim().slice(0, TOLD_CHARS) ?? "";
-    out.push({ said: me.text.slice(0, TOLD_CHARS), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
+    const did = by === "code" ? bot?.did?.intent : undefined;
+    out.push({ said: me.text.slice(0, TOLD_CHARS), ...(did ? { did } : {}), ...(by ? { by } : {}), ...(answer ? { answer } : {}) });
+    last = bot?.text.trim() ?? "";
   });
+  // The newest answer whole, its lines kept: "make it shorter" and "change the second line" are about all of it.
+  const newest = out.at(-1);
+  if (newest?.answer && last) newest.answer = last.slice(0, LAST_ANSWER_CHARS);
   return out;
 }
 
@@ -265,7 +295,10 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
       const jobs = turns.slice(-TURNS).flatMap((t) => (t.did?.errand ? [t.did.errand] : [])).slice(-8);
       const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
-      return reply.send({ ...(errands ? { errands } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+      const refs = turns.flatMap((t) => (t.did?.make ? [t.did.make] : []));
+      const seen = refs.length ? await parts.makes?.()?.views(s.user.id, refs).catch(() => undefined) : undefined;
+      const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v])) : undefined;
+      return reply.send({ ...(errands ? { errands } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -381,6 +414,24 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         return reply.send(answer({ turns, shell: { bot: OWN_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
+      // A CALL TO GO INTO ("join this <link>", "take notes of my meeting"): Sribbu goes in, as from its page (meet/ask.ts, POST /v1/meet/now).
+      // Without a link it is the meeting on their calendar now, else the link is asked for, and the next message with it is the answer.
+      const call = meetOn() && !files.length && !asker && !read.forName && !read.command && (read.by === "any" || read.bot === MAIL_SLUG)
+        ? joinAsk(read.message || said, { asked: [...before].reverse().find((t) => t.role === "bot")?.text === WHICH_MEETING }) : null;
+      if (call) {
+        const r = await app.inject({ method: "POST", url: "/v1/meet/now", payload: call.url ? { url: call.url } : {}, headers });
+        let got: { meeting?: { id?: unknown }; code?: unknown; message?: unknown } = {};
+        try { got = JSON.parse(r.body) as typeof got; } catch { /* said as a failure below */ }
+        const id = typeof got.meeting?.id === "string" ? got.meeting.id : "";
+        // Its refusals are written for a person (a consent, a plan's limit): said as the answer. A failure of ours is one like any other.
+        const text = id ? JOINING : got.code === "meet_which" ? WHICH_MEETING : r.statusCode < 500 && typeof got.message === "string" ? got.message : "";
+        if (!text) return reply.code(502).send({ code: "ask_failed", message: "Couldn't join that just now. Try again." });
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
+          said, text, by: MEET_BY, ...(id ? { opens: [goLink("meeting", "Open this meeting", { ref: id, line: "Leave it, or read the notes so far" })] } : {}), ...(session ? { session } : {}),
+        });
+        return reply.send(answer({ turns, shell: { bot: MEET_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+      }
+
       // A JOB OF SEVERAL PARTS ("find a dentist near me, book Friday and add it to my calendar"): planned, done in the background, and
       // told about once (src/errands). Kept before "On it" is said; anything it does not take is answered below as it always was.
       const errands = !files.length && !asker && !read.forName && !read.command && read.by === "any" ? parts.errands?.() ?? null : null;
@@ -393,6 +444,33 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
         return reply.send(answer({ turns, shell: { bot: OWN_BY, text: TAKEN }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
+      // SOMETHING TO MAKE OR CHANGE: a video, a song, a picture brought to life, or "make it warmer" about the thing just made or sent.
+      // Read off the words alone (botsBots/makeAsk.ts) and started at once, with nothing to fill in; the thread draws it as it goes.
+      const makes = parts.makes?.() ?? null;
+      const target = makes && !asker && !read.forName && (read.by === "any" || read.by === PICTURE_BY.slug) ? makeTarget(files, before) : null;
+      // The one question a video or a song may have asked (its shape, what it is about), answered by a tap, typed or said.
+      const last = before.at(-1);
+      const asked = makes && !files.length && !asker && !read.forName && last?.role === "bot" ? readRef(last.did?.make) : null;
+      const ask = (asked && "ask" in asked ? answered(asked, read.message || said) : null)
+        ?? (makes && !asker && !read.forName && (read.by === "any" || read.by === PICTURE_BY.slug) ? readMake(read.message || said, target) : null);
+      const several = files.filter((f) => f.mime.startsWith("image/")).length > 1 && !files.some((f) => /^(?:video|audio)\//.test(f.mime));
+      // A new picture is the picture engine's, below, and so is one made out of several photos.
+      if (makes && ask && makes.can(ask.do === "film" ? "film" : "edit") && !(ask.do === "change" && (several || isNewPicture(read.message || said)))) {
+        let text: string, did: TurnDid | undefined;
+        try {
+          const made = await makes.make(s.user.id, ask, target, files.map((f) => f.id).filter((id) => id !== target?.id));
+          text = made.say;
+          did = { make: made.ref };
+        } catch (err) {
+          // Its refusals are written for a person: said as the answer. Anything else is a failure like any other.
+          const e = err as { status?: number; message?: string } | null;
+          if (!e || typeof e.status !== "number" || e.status >= 500 || !e.message) return fail(req, reply, err);
+          text = e.message;
+        }
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text, by: PICTURE_BY, ...(did ? { did } : {}), ...(session ? { session } : {}), ...(files.length ? { files } : {}) });
+        return reply.send(answer({ turns, shell: { bot: PICTURE_BY, text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
+      }
+
       // A PICTURE, ASKED FOR: made by the picture engine and kept as the cinema bot's answer, with the picture on its turn.
       // Read off the words alone (botsBots/pictureAsk.ts, no model), and narrowly, because a picture costs money.
       const engine = parts.pictures?.() ?? null;
@@ -400,13 +478,13 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const sentPhotos = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
       const photoIds = sentPhotos.length ? sentPhotos : threadPhotos(before);
       // Only when nobody else was named (or the cinema bot was): "@mail fix this" is the mail bot's, never a picture.
-      const pictureMine = read.by === "any" || read.by === PICTURE_BY.slug;
+      const pictureMine = read.by === "any" || read.bot === PICTURE_BY.slug;
       if (engine && !asker && pictureMine && isPictureAsk(read.message || said, { photos: photoIds.length, earlier: !sentPhotos.length })) {
         let text: string, images: Array<{ id: string; type: string }> = [];
         try {
           const made = await engine.make(s.user.id, { words: read.message || said, photoIds });
           images = [{ id: made.id, type: made.type }];
-          text = made.note ? `Here it is. ${made.note}` : "Here it is.";
+          text = ["Here it is.", made.note, makes?.can("edit") ? "Tell me what to change." : ""].filter(Boolean).join(" ");
         } catch (err) {
           // Its own refusals are written for a person (no AI permission yet, today's pictures used up): said as the answer,
           // so the thread says why there is no picture. Anything else is a failure like any other.
@@ -437,6 +515,15 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           });
           return reply.send({ turns, shell: { bot: BOOK_BY, text: q.text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) });
         }
+      }
+
+      // A LESSON, OR HOW SOMETHING IS SAID ("teach me Spanish", "my next lesson", "how do you say thank you in Tamil"): Babbl's own flow,
+      // as its card (lingo/road.ts). Only when that is the whole of the message; a talk about a language goes to Babbl through the door.
+      const lingo = !files.length && !asker && !read.forName && !read.command && (read.by === "any" || read.bot === LINGO_BY.slug) ? parts.lingo?.() ?? null : null;
+      const taught = lingo ? await lingo.answer(s.user.id, read.message || said).catch(() => null) : null;
+      if (taught) {
+        const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, { said, text: taught.text, by: LINGO_BY, opens: taught.opens, ...(session ? { session } : {}) });
+        return reply.send(answer({ turns, shell: { bot: LINGO_BY, text: taught.text }, ...(turns[0]?.session ? { session: turns[0].session } : {}) }));
       }
 
       // AN ORDER, ASKED FOR: what they usually have, from their own orders on a food site, as a card to tap (src/sites/history).
@@ -521,8 +608,8 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 /** What the shell's door answers, as much of it as Talk reads (routes/bots/botsShell.ts). */
 interface DoorReply {
   result?: { text?: string } | undefined;
-  decision?: { connect?: unknown } | undefined;
-  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown } | undefined;
+  decision?: { connect?: unknown; intent?: unknown } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown; make?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
@@ -536,6 +623,7 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
     ? { slug: shell.bot.slug, name: String(shell.bot.name ?? shell.bot.slug), color: String(shell.bot.color ?? botLook(shell.bot.slug).color) }
     : null;
   const did: TurnDid = {
+    ...(by?.slug === "code" && typeof j.decision?.intent === "string" ? { intent: j.decision.intent } : {}),
     ...(typeof shell.job === "string" && shell.job ? { job: shell.job } : {}),
     ...(typeof shell.upi === "string" && shell.upi ? { upi: shell.upi } : {}),
     ...(typeof shell.finds === "string" && shell.finds ? { finds: shell.finds } : {}),
@@ -545,6 +633,8 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
     ...(keptRoutine(shell.routine) ? { routine: keptRoutine(shell.routine) } : {}),
     // A bot made from Talk: its card (questions to tap, or the bot opened), kept on the turn so it is drawn again.
     ...(keptMade(shell.made) ? { made: keptMade(shell.made) } : {}),
+    // A video, a song or a change the bot started with its make_media tool: drawn on this turn as it is made.
+    ...(readRef(j.answer?.make) ? { make: String(j.answer?.make) } : {}),
   };
   // WHAT THE ANSWER LEFT TO DO IN PLACE, as a bot's own chat keeps it: the changes waiting for a yes (their buttons are
   // drawn under the words, not a tab away) and the links to finish in another app. A payment link is the pay card's.
@@ -566,7 +656,7 @@ function doorTurn(j: DoorReply): Omit<Parameters<BotChat["keepDoor"]>[2], "said"
   };
 }
 
-export { talkName, OWN_BY };
+export { OWN_BY };
 
 /** What the bot is told when a photo or a file came with no words: the file is the question. */
 export function filesLine(files: readonly TurnFile[]): string {

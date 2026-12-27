@@ -32,11 +32,6 @@ const NEAR: Readonly<Record<string, Mood>> = {
   neutral: "talk", calm: "talk",
 };
 
-/** A tag's word, as a mood: one of MOODS, a near word, else talk. */
-export function moodOf(tag: string): Mood {
-  const t = tag.trim().toLowerCase();
-  return (MOODS as readonly string[]).includes(t) ? (t as Mood) : NEAR[t] ?? "talk";
-}
 
 /**
  * THE MOOD IN THE VOICE: how a sentence of that mood is said, as a style steer for the voice model (pipeline/tts.ts `instructions`).

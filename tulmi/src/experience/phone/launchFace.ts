@@ -162,11 +162,6 @@ export function dropPushedFace(): void {
   pushedFace = null;
 }
 
-export function resetFaceForTests(): void {
-  fileFace = undefined;
-  pushedFace = undefined;
-  rigCache = undefined;
-}
 
 // ---------------------------------------------------------------- the art's geometry, and the header's face drawn to it
 

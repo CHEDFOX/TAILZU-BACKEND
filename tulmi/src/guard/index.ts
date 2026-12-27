@@ -144,4 +144,3 @@ export function defaultGuard(): Guard {
   return current;
 }
 
-export function resetGuardForTests(): void { current = null; }

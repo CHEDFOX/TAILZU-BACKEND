@@ -416,14 +416,4 @@ function placeOfError(err: ViewerError, content: string): { line: number; col: n
   return m ? ok(Number(m[1]), Number(m[2])) : null;
 }
 
-/**
- * What a model is sent to rewrite a whole artifact for the same instruction: the usual way, as the numbers in the docs and the tests
- * compare against. System, the whole artifact, the instruction.
- */
-export function fullRewriteMessages(artifact: { type: string; title: string; content: string }, instruction: string): Array<{ role: "system" | "user"; content: string }> {
-  return [
-    { role: "system", content: `You change an interactive ${artifact.type} artifact as asked. Answer with the complete new artifact and nothing else.` },
-    { role: "user", content: `<artifact type="${artifact.type}" title="${artifact.title}">\n${artifact.content}\n</artifact>\n\nChange: ${instruction}` },
-  ];
-}
 

@@ -59,7 +59,3 @@ export function hangUrl(): string {
   return `${origin()}/blip/bots/x0-hang.png?v=${ART_V}`;
 }
 
-/** Blip's whole body in a pose, as a still. */
-export function blipUrl(pose: BlipPose): string {
-  return `${origin()}/blip/bots/${pose}.png?v=${ART_V}`;
-}

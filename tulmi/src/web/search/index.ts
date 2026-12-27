@@ -483,7 +483,6 @@ export function searchStore(): SearchStore {
   return current;
 }
 
-export function resetSearchStoreForTests(): void { current = null; }
 
 // ------------------------------------------------------------------- indexPage
 
@@ -550,7 +549,3 @@ export async function indexPage(page: IndexablePage, opts: IndexOptions = {}): P
   return { indexed: true, chunks: chunks.length };
 }
 
-/** The best chunks for a question: convenience over the shared store. */
-export function searchIndex(q: string, limit = 5, store: SearchStore = searchStore()): Promise<IndexHit[]> {
-  return store.searchIndex(q, Math.max(1, Math.min(limit, 20)));
-}

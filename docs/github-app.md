@@ -429,7 +429,7 @@ thrown away when it is judged: it is not kept, not logged, not in any error. It 
 a net, not a guarantee. Turn on GitHub's own secret scanning and push protection on
 the repo as well.
 
-**Measured** (`npm run bench:secrets`; `tests/code-secrets-gitleaks.test.ts`):
+**Measured**:
 
 | | First rules only | With Gitleaks' rules |
 | --- | --- | --- |

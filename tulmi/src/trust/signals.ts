@@ -18,10 +18,7 @@
 import { netKey, type NetClass } from "./netKey.js";
 import { netClassOf } from "./netClass.js";
 import { trustStore, type TrustStore } from "./store.js";
-import { TRUST_KEEP_DAYS } from "./defaults.js";
 
-/** Only these request fields may ever be read here (docs/trust.md rule 7; tests/trust-scan.test.ts holds the list). */
-export const READABLE_FIELDS = ["ip", "userAgent", "platform", "bundle", "appVersion", "capabilities", "x-app-", "x-tz-tls-"] as const;
 
 /** A user agent that is a script, not a phone. OkHttp claiming iOS is in here too: Android's client, on the wrong platform. */
 const SCRIPT_UA = /(python-requests|curl\/|go-http-client|axios\/|node-fetch|libwww|wget|scrapy|httpie|postman)/i;
@@ -108,36 +105,11 @@ export function needsWriting(id: string, now: number, everyMs = 86_400_000): boo
   return true;
 }
 
-/** Tests. */
-export function forgetSeenForTests(): void { seen.clear(); }
 
 // ------------------------------------------------------------------ a session that moved
 
-/** How long a session's networks are remembered, and how many sessions at once. */
-const SESSION_MS = 3600_000;
-const SESSION_MAX = 20_000;
-const sessions = new Map<string, { at: number; asns: Set<number>; kinds: Set<NetClass> }>();
 
-/**
- * One sign-in, seen from several networks within the hour. A stolen token shows up as one session used from a data centre and
- * from a home or mobile line at the same time, or from four or more operators in an hour. Memory only.
- */
-export function sessionMoved(sessionId: string, seenNet: { asn: number | null; netClass: NetClass }, now: number): boolean {
-  if (!sessionId) return false;
-  let row = sessions.get(sessionId);
-  if (!row || now - row.at > SESSION_MS) {
-    if (sessions.size >= SESSION_MAX) sessions.clear();
-    row = { at: now, asns: new Set(), kinds: new Set() };
-    sessions.set(sessionId, row);
-  }
-  if (seenNet.asn !== null) row.asns.add(seenNet.asn);
-  row.kinds.add(seenNet.netClass);
-  const mixed = row.kinds.has("hosting") && (row.kinds.has("home") || row.kinds.has("mobile"));
-  return mixed || row.asns.size >= 4;
-}
 
-/** Tests. */
-export function forgetSessionsForTests(): void { sessions.clear(); }
 
 // ------------------------------------------------------------------ the collection
 
@@ -193,5 +165,3 @@ export async function collect(o: {
   return { netClass: seenNet.netClass, asn: seenNet.asn, accountsOnNet, wrote };
 }
 
-/** What the sweeper drops: anything older than the 30 days the policy promises. */
-export const keepDays = (): number => TRUST_KEEP_DAYS;

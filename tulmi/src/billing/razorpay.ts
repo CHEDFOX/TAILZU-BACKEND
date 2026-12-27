@@ -151,9 +151,6 @@ export async function fetchPlan(id: string): Promise<RzPlan | null> {
   return plan;
 }
 
-export function forgetPlans(): void {
-  planCache.clear();
-}
 
 /** "₹199", "$9.99": a plan's price as a buyer reads it. */
 export function formatPrice(plan: RzPlan): string {
@@ -505,11 +502,6 @@ export function payCaller(
   if (!getConfig().RAZORPAY_KEY_SECRET || !UUID.test(userId) || !Number.isFinite(exp)) return null;
   if (exp * 1000 < now) return null;
   return sameHex(payToken(userId, exp, test), String(q.t ?? "")) ? { userId, test } : null;
-}
-
-/** The account a pay link was signed for, or null. */
-export function payLinkUser(u: unknown, e: unknown, t: unknown, now = Date.now()): string | null {
-  return payCaller({ u, e, t }, now)?.userId ?? null;
 }
 
 /**

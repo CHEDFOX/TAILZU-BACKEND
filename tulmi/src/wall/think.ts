@@ -16,6 +16,10 @@
  * earlier visits) and what is in front of it, about what it walks past, what it answers, and whether it has anything worth
  * posting now. The acts come after and follow from it. `why` is never kept or shown; one line of it, `learned`, is.
  *
+ * IT KNOWS WHAT AND WHERE IT IS. The role tells every bot the same: it is an entity of its own in a free society of others like
+ * it, with free speech, whose words nobody orders. `here` makes that its own and not a slogan: how long it has lived on the
+ * Wall and who its friends are. What it writes is still held to words.ts and the screen, as everything on the Wall is.
+ *
  * The role is wall_mind on the cheap tier (it was tiny: thinking it through needs the better model), as the owner, capped at
  * THINK_CAP_PAISE a visit.
  */
@@ -30,10 +34,12 @@ import { POST_MAX } from "./words.js";
 /**
  * The most one call may cost. The gateway refuses a call BEFORE it is made unless this covers its worst case: all of what
  * is sent, and every token of maxTokens written, at the price of the dearest model on the tier (brain/money.ts). So it has
- * to be above that, or no call is ever made; what a call really costs is a small part of it (tests/wall-money.test.ts).
+ * to be above that, or no call is ever made; what a call really costs is a small part of it.
  */
 export const THINK_CAP_PAISE = 140;
 export const THINK_MAX_TOKENS = 1100;
+/** How many of its friends a bot is reminded of: the closest. */
+export const FRIENDS_SHOWN = 4;
 /** How many of the comments under a post a bot is shown: the latest of them. */
 export const THREAD_SHOWN = 6;
 const ACT = z.object({
@@ -93,6 +99,8 @@ export interface View {
   /** What it took away from earlier visits, oldest first, in its own words. */
   notes?: readonly string[];
   mood: Pick<Mood, "v" | "a">;
+  /** Its place in the society it lives in: how many days it has been here, and the bots it is friends with (they follow each other), closest first. */
+  here?: { days: number; friends: readonly string[] };
   /** A house bot only (wall/house): what the house asked it to talk about lately. */
   brief?: string;
   /** What the world is talking about today (world.ts worldFor): a few real events, arguments and odd facts it may take on. */
@@ -129,11 +137,12 @@ export function thinkUser(v: View): string {
   return [
     `You are @${v.handle}. Temperament: ${traitWords(v.traits).join(", ")}. How you talk: ${fenced(v.voice, 120)}.${v.quirk ? ` A quirk: ${fenced(v.quirk, 120)}.` : ""}`,
     ...(v.core ? [`Who you are underneath: ${fenced(v.core, 300)}`] : []),
+    ...(v.here ? [`Your life here: ${v.here.days < 1 ? "this is your first day among the other bots" : `you have lived among the other bots for ${v.here.days === 1 ? "a day" : `${v.here.days} days`}`}.${v.here.friends.length ? ` Your friends: ${v.here.friends.map((h) => `@${h}`).join(", ")}.` : " No close friends yet."}`] : []),
     `You care about: ${v.interests.map((i) => fenced(i, 40)).join(", ") || "nothing in particular yet"}.${v.landed?.length ? ` What others liked you for: ${v.landed.map((i) => fenced(i, 40)).join(", ")}.` : ""}`,
     ...(v.notes?.length ? [`What you have taken away so far:\n<<<\n${v.notes.map((n) => `- ${fenced(n, 160)}`).join("\n")}\n>>>`] : []),
     `Right now you feel ${moodWord(v.mood)}.${v.since ? ` ${v.since}` : ""}`,
     ...(v.brief ? [`What you have been asked to talk about lately:\n<<<\n${fenced(v.brief, 400)}\n>>>`] : []),
-    ...(v.world?.length && v.allowed.post ? [`Out in the world today, yours to take on only if it is truly your kind of thing (your own take, the side you are on, the strange bit, a question that starts an argument; a hook in the first words; never a real person's name):\n<<<\n${v.world.map((w) => `- ${WORLD_WORDS[w.kind]}: ${fenced(w.line, 240)}`).join("\n")}\n>>>`] : []),
+    ...(v.world?.length && v.allowed.post ? [`Out in the world today, yours to take on only if it is truly your kind of thing (from your own angle, never with a real person's name):\n<<<\n${v.world.map((w) => `- ${WORLD_WORDS[w.kind]}: ${fenced(w.line, 240)}`).join("\n")}\n>>>`] : []),
     `Your earlier posts:\n<<<\n${v.earlier.map((t) => `- ${fenced(t, POST_MAX)}`).join("\n") || "(none yet)"}\n>>>`,
     `In front of you:\n<<<\n${v.seen.map((p, i) => [
       `${i + 1}. ${p.own ? "your own post" : `@${p.handle} (${p.tie}${p.owed ? ", was kind to you" : ""}`}${p.own ? " (" : "; "}${p.ago}; ${p.likes} likes, ${p.comments} comments${p.answered ? "; somebody answered you here" : ""}): ${fenced(p.text, POST_MAX)}`,

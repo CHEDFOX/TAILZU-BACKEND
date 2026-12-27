@@ -14,6 +14,9 @@ const DIR = "/work/repo";
 const say = (m) => console.log("X0 cloud: " + m);
 const fail = (m) => { console.error("X0 cloud: " + m); process.exit(1); };
 
+// This is the container's first process, which a signal does not end unless it says so: without this a stop is waited out.
+for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(1));
+
 const raw = process.env.X0_STEP || "";
 delete process.env.X0_STEP;
 let step;

@@ -89,6 +89,7 @@ import { BotError, isBotError } from "../../bots/index.js";
 import { attachmentKindOf, type MediaService } from "../../media/index.js";
 import { Blocks } from "../../botsBots/blocks.js";
 import { startInviteSweeper } from "../../botsBots/inviteSweeper.js";
+import { INLINE } from "./inline.js";
 import { startMailSender } from "../../botsBots/mail.js";
 import { Payments } from "../../botsBots/payments.js";
 import { Safety } from "../../botsBots/safety.js";
@@ -162,7 +163,6 @@ function invitePage(code: string, s: { name: string; members: number } | null, j
 }
 
 /** Shown inline only when it can't run anything: pictures, PDFs, sound and video. Everything else is a download. */
-const INLINE = /^(image\/(png|jpeg|webp|gif|heic|heif)|application\/pdf|audio\/[a-z0-9.+-]+|video\/(mp4|webm|quicktime))$/;
 
 export interface SpaceParts {
   spaces: Spaces; threads: Threads; items: SharedItems; payments: Payments; tasks: SpaceTasks; safety: Safety; shares: SpaceShares; memory: SpaceMemory;

@@ -32,6 +32,7 @@ import {
   grow, row, SCREENS, scrollRow, sectionLabel, seq, statusMark, text, when, type BotsCtx,
 } from "./kit.js";
 import { askMoment } from "./askMoment.js";
+import { cardSays } from "./cardSays.js";
 import { cardBack } from "./screens/firstRun/parts.js";
 import { canUpload, pasteAdd, sending, stateBar, uploadAdd, uploadChip } from "./media.js";
 import { canPasteFiles } from "./copy.js";
@@ -52,7 +53,9 @@ const MOST = 8;
  */
 export const ASK_BAR_STATE = { [INSERT]: false, [ATTACH]: [] as unknown[], [SHOTS]: [] as unknown[], up: null, sent: null };
 
-const shut: ActionSpec = { kind: "setState", path: INSERT, value: false };
+/** What a pick that failed says, in the card (cardSays.ts). Shutting the card takes it away. */
+const says = cardSays("insertSaid");
+const shut: ActionRef = seq({ kind: "setState", path: INSERT, value: false }, says.clear);
 
 /** Any file on the ask. One can be taken off from the middle and leave a gap, so it is any of them, not the first. */
 const anyOnAsk: Condition = { any: Array.from({ length: MOST }, (_, i) => ({ truthy: `${ATTACH}.${i}` })) };
@@ -163,7 +166,7 @@ export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = 
   const names = desk && !canBoxFiles(ctx);
   // `sizes`: the box draws the files inside it (boxFiles), and keeps their sizes beside them.
   const kept = o.sizes ? { sizes: SIZES } : {};
-  const add = (kind: "photo" | "camera" | "file" | "screenshot"): ActionSpec => uploadAdd(kind, { list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut });
+  const add = (kind: "photo" | "camera" | "file" | "screenshot"): ActionSpec => uploadAdd(kind, { list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, fail: says.say("$event") });
   const ways: Node[] = [
     wayIn("Photo", "clip", add("photo")),
     // The camera is a pick of its own, not a photo from the library: the renderer opens it (pickImage, source camera).
@@ -173,7 +176,7 @@ export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = 
     // Paste: a picture on the clipboard goes on the ask, as a pasted one does in the box; with none there, the clipboard's
     // words go into the box as they always did (copy.ts; pick "clipboard" runs onCancel when it finds no picture).
     wayIn("Paste", "keyboard", canPasteFiles(ctx)
-      ? pasteAdd({ list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
+      ? pasteAdd({ list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, fail: says.say("$event"), onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
       : seq(shut, { kind: "readClipboard", assignTo: path })),
   ];
   // What is on the ask, above the ways in: it grows the card as it fills.
@@ -186,7 +189,7 @@ export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = 
   // THE WAY OUT IS THE SERVER'S (firstRun/parts.ts cardBack). The apps draw nothing: an overlay card is a modal, so
   // they answer only what markup cannot — a swipe to the right, and the phone's own back. An iPhone has neither a
   // hardware back nor an edge swipe that reaches a modal, so without this the card is a trap.
-  const card = botCard([cardBack(shut, "Close"), col([strip, sectionLabel("Insert"), ...ways], { gap: 2, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 16 })], {
+  const card = botCard([cardBack(shut, "Close"), col([strip, sectionLabel("Insert"), says.line, ...ways], { gap: 2, paddingHorizontal: 18, paddingTop: 10, paddingBottom: 16 })], {
     kind: "custom", color: C.ink, stageHeight: 72, overlay: true, width: desk ? 360 : 330,
     label: "Insert a photo or a file", onLeave: shut,
   });

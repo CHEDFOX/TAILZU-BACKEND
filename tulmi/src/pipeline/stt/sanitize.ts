@@ -2,8 +2,6 @@
  * A transcript cleaned of what recognisers make up: boilerplate, phrases heard in silence, repetitions.
  */
 
-import type { AudioFormat } from "../../../../shared/types/api.js";
-import { measureSpeech } from "../speechPresence.js";
 
 /**
  * Flat-text sanitizer for a transcript. Strips known silence-hallucination
@@ -58,25 +56,7 @@ const AMBIGUOUS_SILENCE_PATTERNS: RegExp[] = [
   /^\s*(okay|ok)[!.\s]*$/i,
 ];
 
-/** True when the whole transcript is one of the phrases above. */
-export function isAmbiguousPhrase(text: string): boolean {
-  const t = (text ?? "").trim();
-  return !!t && AMBIGUOUS_SILENCE_PATTERNS.some((p) => p.test(t));
-}
 
-/**
- * Seconds of VOICE in the clip (speechPresence.measureSpeech: louder than the
- * room and pitched). -1 when it cannot be measured (no ffmpeg for a
- * compressed clip, a clip it cannot read, a format it is not given), which
- * callers treat as "unknown", never as silent.
- *
- * It used to count everything louder than -38 dB, so a breath or a knock
- * right at the mic measured as speech. Voicing is what separates the two.
- */
-export async function speechSeconds(audio: Buffer, format: AudioFormat): Promise<number> {
-  const m = await measureSpeech(audio, format);
-  return m ? m.voicedSeconds : -1;
-}
 
 function stripHallucinationPhrases(text: string, trustSpeech: boolean): string {
   const t = text.trim();

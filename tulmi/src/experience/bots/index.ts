@@ -40,8 +40,8 @@ import { isSpacesScreen, spacesOn } from "../../botsBots/spacesSwitch.js";
 import { wallOn } from "../../wall/switch.js";
 import { filesOn } from "../../botsBots/mediaSwitch.js";
 
-export { isBotsScreen, screen, type BotsScreen } from "./registry.js";
-export { botsDepsFor, emptyDeps, type BotsServices } from "./deps.js";
+export { isBotsScreen, type BotsScreen } from "./registry.js";
+export { botsDepsFor, emptyDeps } from "./deps.js";
 export { botsFonts } from "./kit.js";
 
 const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...journeyScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];
@@ -126,7 +126,7 @@ const STILL: Record<string, TabGlyph> = {
  * Bots home, its empty state and the old Activity ledger are reached by nothing any more, but an old link, a notification already
  * on a phone, a widget or a build from before can still ask for one. The screen route (routes/app/appScreens.ts) answers such a
  * request with the screen that replaced it, under the id that was asked for (so a build that matches answers to requests by id
- * draws it), and no button in the app may lead to one (tests/nav-audit.test.ts). The builders stay for their own tests.
+ * draws it), and no button in the app may lead to one. The builders stay for their own tests.
  */
 export const RETIRED_SCREENS: Readonly<Record<string, string>> = {
   "bots.home": "bots.talk",

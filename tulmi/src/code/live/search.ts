@@ -20,7 +20,7 @@
  * When any of them cuts the search short the answer says `partial: true` and why.
  */
 import {
-  GLOB_MAX, GREP_CONTEXT_MAX, GREP_FILE_CHARS, GREP_FILE_MS, GREP_LINE_MATCH_CHARS, GREP_OUT_CHARS, GREP_OUT_MAX, GREP_PATTERN_MAX,
+  GLOB_MAX, GREP_CONTEXT_MAX, GREP_FILE_CHARS, GREP_FILE_MS, GREP_LINE_MATCH_CHARS, GREP_LINE_MATCH_CHARS_LOOSE, GREP_OUT_CHARS, GREP_OUT_MAX, GREP_PATTERN_MAX,
   GREP_RESULTS_DEFAULT, GREP_RESULTS_MAX, GREP_TOTAL_CHARS, GREP_TOTAL_MS, LIST_MAX, READ_CHARS_MAX, READ_LINES_DEFAULT, READ_LINES_MAX, READ_LINE_CHARS,
 } from "./limits.js";
 
@@ -64,36 +64,52 @@ export function readLines(content: string, offset?: number, limit?: number): Rea
 
 // ------------------------------------------------------------------- glob
 
-/** Characters that mean something in a regular expression. */
-const SPECIAL = /[.+^$()|\\{}[\]*?]/g;
-const escapeRe = (s: string): string => s.replace(SPECIAL, "\\$&");
 export const GLOB_MAX_CHARS = 200;
 
+/** A glob made ready: whether a path is one it means. */
+export interface GlobMatcher { test(path: string): boolean }
+
 /**
- * A glob as a regular expression over a repo path (`/` separated, no leading slash). `*` is anything but `/`, `**` anything including
- * `/` (`**` + `/` also matches nothing, so `**` + `/x` matches `x`), `?` one character, `[abc]` / `[!abc]` a class, `{a,b}` either. A pattern
- * with no `/` in it matches the file's NAME at any depth (like ripgrep's `-g`); one with a `/` is read from the root of the repo.
- * Returns null for a pattern that is empty, too long, or not well formed.
+ * A glob over a repo path (`/` separated, no leading slash). `*` is anything but `/`, `**` anything including `/` (`**` + `/` also
+ * matches nothing, so `**` + `/x` matches `x`), `?` one character, `[abc]` / `[!abc]` a class, `{a,b}` either. A pattern with no `/` in it
+ * matches the file's NAME at any depth (like ripgrep's `-g`); one with a `/` is read from the root of the repo. Null for a pattern that is
+ * empty, too long, or not well formed.
+ *
+ * It walks the path once, holding every place in the pattern it could be at. As a regular expression, five stars and a long name that
+ * almost fits took most of a minute, and both are somebody's to write.
  */
-export function globToRegExp(pattern: string): RegExp | null {
+export function globMatcher(pattern: string): GlobMatcher | null {
   let g = pattern.trim().replace(/^\.\//, "");
   if (!g || g.length > GLOB_MAX_CHARS) return null;
   const anchored = g.startsWith("/");
   g = g.replace(/^\/+/, "");
   if (!g) return null;
   const nameOnly = !g.includes("/") && !anchored;
-  let re = "";
-  let braces = 0;
+
+  // From each place: the characters that lead on from it, and the places it is at as well without reading one.
+  type Fits = (c: string) => boolean;
+  const on: { fits: Fits; to: number }[][] = [[]];
+  const also: number[][] = [[]];
+  const place = (): number => { on.push([]); also.push([]); return on.length - 1; };
+  const step = (from: number, fits: Fits): number => { const to = place(); on[from]!.push({ fits, to }); return to; };
+  const any: Fits = () => true;
+  const inPart: Fits = (c) => c !== "/";
+
+  const braces: { from: number; to: number }[] = [];
+  let at = 0;
   for (let i = 0; i < g.length; i += 1) {
     const c = g[i]!;
     if (c === "*") {
-      if (g[i + 1] === "*") {
-        let j = i + 2;
-        while (g[j] === "*") j += 1;
-        // "**/" is any number of folders, including none; a trailing "**" is anything below.
-        if (g[j] === "/" && (i === 0 || g[i - 1] === "/")) { re += "(?:.*/)?"; i = j; } else { re += ".*"; i = j - 1; }
-      } else re += "[^/]*";
-    } else if (c === "?") re += "[^/]";
+      let j = i + 1;
+      while (g[j] === "*") j += 1;
+      const deep = j - i > 1;
+      // "**/" is any number of folders, including none; a trailing "**" is anything below.
+      const folders = deep && g[j] === "/" && (i === 0 || g[i - 1] === "/");
+      const run = place();
+      also[at]!.push(run);
+      on[run]!.push({ fits: deep ? any : inPart, to: run });
+      if (folders) { const end = step(run, (x) => x === "/"); also[at]!.push(end); at = end; i = j; } else { at = run; i = j - 1; }
+    } else if (c === "?") at = step(at, inPart);
     else if (c === "[") {
       const end = g.indexOf("]", i + 2);
       if (end < 0) return null;
@@ -101,19 +117,33 @@ export function globToRegExp(pattern: string): RegExp | null {
       const negate = body.startsWith("!") || body.startsWith("^");
       if (negate) body = body.slice(1);
       if (!body) return null;
-      re += `[${negate ? "^" : ""}${body.replace(/[\\\]^]/g, "\\$&")}]`;
+      let one: RegExp;
+      try { one = new RegExp(`^[${negate ? "^" : ""}${body.replace(/[\\\]^]/g, "\\$&")}]$`); } catch { return null; }
+      at = step(at, (x) => one.test(x));
       i = end;
-    } else if (c === "{") { braces += 1; re += "(?:"; }
-    else if (c === "}" && braces > 0) { braces -= 1; re += ")"; }
-    else if (c === "," && braces > 0) re += "|";
-    else re += escapeRe(c);
+    } else if (c === "{") { const from = place(); also[at]!.push(from); braces.push({ from, to: place() }); at = from; }
+    else if (c === "}" && braces.length) { const b = braces.pop()!; also[at]!.push(b.to); at = b.to; }
+    else if (c === "," && braces.length) { const b = braces[braces.length - 1]!; also[at]!.push(b.to); at = place(); also[b.from]!.push(at); }
+    else at = step(at, (x) => x === c);
   }
-  if (braces !== 0) return null;
-  try {
-    return new RegExp(nameOnly ? `(?:^|/)${re}$` : `^${re}$`);
-  } catch {
-    return null;
-  }
+  if (braces.length) return null;
+  const end = at;
+  const widen = (set: Set<number>): Set<number> => { for (const p of set) for (const q of also[p]!) set.add(q); return set; };
+
+  return {
+    test(path) {
+      let now = widen(new Set([0]));
+      for (let i = 0; i < path.length; i += 1) {
+        const c = path[i]!;
+        const next = new Set<number>();
+        for (const p of now) for (const e of on[p]!) if (e.fits(c)) next.add(e.to);
+        if (nameOnly && c === "/") next.add(0);
+        now = widen(next);
+        if (!now.size && !nameOnly) return false;
+      }
+      return now.has(end);
+    },
+  };
 }
 
 export interface GlobOut {
@@ -129,7 +159,7 @@ export interface GlobOut {
  * have one), then by name. At most GLOB_MAX are returned; `total` says how many matched.
  */
 export function globPaths(paths: Iterable<string>, pattern: string, recent?: ReadonlyMap<string, number>, max = GLOB_MAX): GlobOut | { ok: false; error: string } {
-  const re = globToRegExp(pattern);
+  const re = globMatcher(pattern);
   if (!re) return { ok: false, error: "That is not a glob I can read. Use things like src/**/*.ts, *.md, tests/{a,b}/*.js." };
   const hits: string[] = [];
   for (const p of paths) if (re.test(p)) hits.push(p);
@@ -224,7 +254,7 @@ export function patternProblem(pattern: string): string | null {
     i += q.len - 1;
     lastClosed = null;
   }
-  if (unbounded > 5) return "That has too many open-ended repeats (* and +) to run safely on long lines. Search for a simpler piece of it.";
+  if (unbounded > 3) return "That has too many open-ended repeats (* and +) to run safely on long lines. Search for a simpler piece of it.";
   return null;
 }
 
@@ -325,15 +355,17 @@ export function grepFiles(files: Iterable<GrepFile>, pattern: string, o: GrepOpt
   const compiled = compilePattern(pattern, o.ignoreCase === true);
   if (!compiled.ok) return compiled;
   const re = compiled.re;
-  let globRe: RegExp | null = null;
+  let globRe: GlobMatcher | null = null;
   if (o.glob) {
-    globRe = globToRegExp(o.glob);
+    globRe = globMatcher(o.glob);
     if (!globRe) return { ok: false, error: "That glob is not one I can read. Use things like *.ts or src/**/*.tsx." };
   }
   const b = defaultBudget(budget);
   const max = Math.max(1, Math.min(GREP_RESULTS_MAX, Math.floor(o.maxResults ?? GREP_RESULTS_DEFAULT)));
   const context = Math.max(0, Math.min(GREP_CONTEXT_MAX, Math.floor(o.context ?? 0)));
   const started = b.now();
+  // Three open-ended repeats try every way to split a line between them: such a pattern reads less of each line.
+  const reach = (pattern.replace(/\\./g, "").match(/[*+]|\{\d*,\}/g)?.length ?? 0) > 2 ? GREP_LINE_MATCH_CHARS_LOOSE : GREP_LINE_MATCH_CHARS;
 
   const out: string[] = [];
   let outChars = 0;
@@ -361,7 +393,7 @@ export function grepFiles(files: Iterable<GrepFile>, pattern: string, o: GrepOpt
     const room = max - matches;
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i]!;
-      const len = Math.min(line.length, GREP_LINE_MATCH_CHARS);
+      const len = Math.min(line.length, reach);
       fileChars += len;
       chars += len;
       if (fileChars > b.fileChars || chars > b.totalChars) { stop("work"); break; }

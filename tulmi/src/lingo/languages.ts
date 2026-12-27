@@ -149,6 +149,21 @@ export function suggested(from: string, limit = 8): Language[] {
   return out;
 }
 
+/**
+ * WHAT IT COULD BE TAUGHT IN, likeliest first: `likely` are the tags anything says it might be (the language they wrote in, the ones their
+ * other courses are taught in, their phone's), then English and Hindi, then the ones most people know. Only an order: they are always asked.
+ */
+export function taughtIn(likely: ReadonlyArray<string | null | undefined>, not: readonly string[], limit = 8): Language[] {
+  const out: Language[] = [];
+  for (const tag of [...likely, "en", "hi", ...POPULAR]) {
+    // A phone says "en-IN": its language, where the list has no row for the place.
+    const l = tag ? languageOf(tag) ?? languageOf(tag.split("-")[0]!) : null;
+    if (l && !not.includes(l.tag) && !out.includes(l)) out.push(l);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** Every language the picker can offer, by English name, minus the one they already speak. */
 export function all(from = ""): Language[] {
   const mine = from.trim().toLowerCase();
@@ -185,4 +200,17 @@ export function search(q: string, o: { from?: string; limit?: number } = {}): La
   }
   scored.sort((a, b) => a.rank - b.rank || a.l.en.localeCompare(b.l.en, "en"));
   return scored.slice(0, limit).map((s) => s.l);
+}
+
+/**
+ * THE LANGUAGE A WORD NAMES, exactly or not at all: "spanish", "Español", "hindi". Nobody is picking from a list here (Xobe reads it
+ * out of a sentence), so a near match is no match and a tag is none either ("it", "my" and "no" are words first), and where one name covers two languages the one most people come for
+ * is meant ("chinese" is Mandarin, "portuguese" is Brazil's).
+ */
+export function languageNamed(q: string): Language | null {
+  const needle = fold(q);
+  if (!needle) return null;
+  const hits = LANGUAGES.filter((l) => [l.name, l.en, ...(l.alt ?? [])].some((n) => fold(n) === needle));
+  if (hits.length < 2) return hits[0] ?? null;
+  return POPULAR.map((t) => hits.find((l) => l.tag === t)).find((l) => !!l) ?? hits[0]!;
 }

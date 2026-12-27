@@ -22,11 +22,8 @@ import type { YouSettings } from "../you/settings.js";
 import { youStore } from "../you/store.js";
 import { lookOf, looksIn, selfLook, type PersonLook } from "./personLook.js";
 import type { PlanCapture } from "./planCapture.js";
-import { planCapture } from "./planCapture.js";
 import type { PlanEase } from "./planEase.js";
-import { planEase } from "./planEase.js";
 import type { FollowPeople } from "./planFollowPeople.js";
-import { planFollows } from "./planFollow.js";
 import { firstName, idOfKey, isUuid } from "./planFollowWords.js";
 import {
   AI_WORDS_MAX, DRAFTS_MAX, PICK_MAX, ROWS_MAX, WORDS_MAX, addedWhen, aiPromptNow, aiUser, applyFix, cardOf, changeOf, checkAi, checksOf,
@@ -491,16 +488,3 @@ export class PlanMake {
     return { ok: true, removed };
   }
 }
-
-// ------------------------------------------------------------------ the one the server uses
-
-let shared: PlanMake | null = null;
-
-/** The server's: over Nudj's calendar, follow-through's people and capture's reader (each read when used). */
-export function planMake(): PlanMake {
-  return (shared ??= new PlanMake({
-    ease: planEase, calendar: () => planEase().calendar, people: () => (followOn() ? planFollows().people : null), capture: planCapture,
-    looks: (u) => (followOn() ? planFollows().looksOf(u) : Promise.resolve(new Map())),
-  }));
-}
-export function setPlanMake(p: PlanMake | null): void { shared = p; }

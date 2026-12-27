@@ -57,7 +57,7 @@ export const SCREENS = {
   sites: "bots.sites",               // Things being watched on sites they are signed in to (screens/sites.ts; CLOUD_BROWSER, off)
   sitePanel: "bots.site.signin",     // Their own browser, drawn: the one place a site is signed in (screens/sites.ts; CLOUD_BROWSER, off)
   sitePortrait: "bots.site.portrait", // For you on one site: what is ready, and what X0 did there (screens/sites/forYou.ts; params: site; CLOUD_BROWSER, off)
-  siteAct: "bots.site.act",          // Steps a made bot got ready on a site, done on their phone when they tap Start (screens/sites/act.ts; params: t)
+  siteAct: "bots.site.act",          // X0 doing a thing on a site while they watch (screens/sites/act.ts; params: t, r)
   siteOrder: "bots.site.order",      // An order X0 made for them, filled into the site's cart on their phone (screens/sites/order.ts; params: o)
   plans: "bots.plans",               // Plans / DPlans
   link: "bots.link",                 // Link a computer: approve a computer's sign-in from the phone (params: l token or c code; screens/link.ts)
@@ -125,6 +125,7 @@ export const SCREENS = {
   cinemaFilm: "bots.cinema.film",    // one film: what it waits for, the script or the storyboard grid, the finished film (params: f)
   cinemaShot: "bots.cinema.shot",    // one shot: its still, its card in full, the takes and what the checker said, change this shot (params: f, n)
   cinemaWatch: "bots.cinema.watch",  // the watch check: a video picked, where a viewer's attention goes through it, what to change, earlier checks (params: c; screens/bots/cinemaWatch.ts)
+  cinemaEdit: "bots.cinema.edit", // the edit desk: a picture, a film, a video or a sound changed by saying it or with taps, every version kept; a song from words (params: id, or from and of, or new; screens/bots/cinemaEdit.ts)
   cinemaSubs: "bots.cinema.subtitles", // subtitles: a recording or a video subtitled in any language, timed to the words; the files, how to use them, the cues (params: s, new; screens/bots/cinemaSubs.ts)
   cinemaDub: "bots.cinema.dub",      // dubbing: a video or a recording into another language in the same voices, the lips re-synced; its steps, the lines in both languages, earlier dubs (params: d, new; screens/bots/cinemaDub.ts)
   cinemaScene: "bots.cinema.scene",  // one 3D creation: the idea's picture beside the 3D, its sides, how it is coming on, another version (params: s; screens/bots/cinema3d.ts)
@@ -183,6 +184,9 @@ export const SCREENS = {
   preview: "bots.code.preview",      // Preview / DPreview
   design: "bots.code.design",        // Design / DeskDesign
   team: "bots.code.team",            // TeamBoard / DTeamBoard
+  codeSafety: "bots.code.safety",            // the safety check of a project (params: project, again)
+  codeSafetyOne: "bots.code.safety.one",     // one thing it found (params: run, no)
+  codeSafetyCover: "bots.code.safety.cover", // what it read and what it did not (params: run, page)
   codeStart: "bots.code.start",      // Enter1-4 / DEnter1-4 (params: step)
   // screens/bots/lingoPage.ts: Babbl, the language bot (docs/lingo.md)
   lingo: "bots.lingo",               // the territory: a card per language, Continue on each, Add a language

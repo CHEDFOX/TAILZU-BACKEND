@@ -516,6 +516,13 @@ export async function renderClient(browser: any, o: RenderOptions): Promise<Rend
 
 // ------------------------------------------------------------------ the command
 
+const { lintTree } = await import("../../src/experience/bots/lint.js");
+
+/** What the screen breaks of the kit's rules (lint.ts): nothing, for a screen that can ship. */
+function rules(screen: any): string[] {
+  return screen?.root ? lintTree(screen.root, { needs: screen.needs }) : [];
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const flag = (name: string): string | undefined => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -556,6 +563,7 @@ async function main(): Promise<void> {
     for (const client of clients) {
       const r = await renderClient(browser, { ...data, screenId, client, params, out, board: boards[client], motion: has("motion"), design: flag("design") ?? DEFAULT_DESIGN });
       for (const sp of r.spills) console.log(`  ${client}: spill: ${sp}`);
+      for (const fault of rules(r.screen)) console.log(`  ${client}: rule: ${fault}`);
       for (const e of r.errors) { failed = true; console.error(`  ${client}: page error: ${e}`); }
       console.log(`${r.errors.length ? "ERRORS " : "OK     "} ${client}: ${path.relative(process.cwd(), r.compare!)}`);
     }

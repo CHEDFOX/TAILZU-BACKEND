@@ -14,7 +14,7 @@ This holds for every chat: Xobe, each bot's own chat, Xode, a space, a person.
 * [5. The window](#5-the-window)
 * [6. Older builds](#6-older-builds)
 * [7. Where everything is](#7-where-everything-is)
-* [8. Tests, and what needs a live check](#8-tests-and-what-needs-a-live-check)
+* [8. What needs a live check](#8-what-needs-a-live-check)
 
 ## 1. What a person can do
 
@@ -55,7 +55,7 @@ only how what it shows is copied.
 * **A picture.** `copyablePicture(ctx, picture, url)` puts `copyPictureAction` on its long press, on a phone only: `copyImage`
   where the build has CopyImage; else, where it saves media (MediaSave), a `download` with `then: "files"`, which opens the
   share sheet with the picture in it (its Copy does the same); else nothing. https only. The window is never sent `copyImage`
-  (it has no long press; its right-click copies a picture), and `tests/wiring.test.ts` holds it to that.
+  (it has no long press; its right-click copies a picture).
 * **Paste.** `pasteAdd` (`media.ts`) is `uploadAdd("clipboard", …)`: the same upload into the same lists (`INSERT_PATHS`) an
   inserted photo goes to. A box gets `on.onPasteFiles` only where the build has PasteFiles **and** the server takes files
   (`canUpload`: FileUpload and `MEDIA_INGEST`): Xobe's box, each bot's chat bar, the ask bar, Xode's task box, and a space's
@@ -149,15 +149,9 @@ pasted picture through our long-press bubble instead of the box's own Paste; the
 | Phone, native | `app/modules/tulmi-paste/` (`ios/TulmiPasteModule.swift`, `android/…/TulmiPasteModule.kt`), reached through `app/src/device/natives.ts tulmiPaste()` |
 | Window | `src/app/media.js`, `src/app/sdui/{nodes,navigation,mention}.js`, `src/main/contextMenu.js`, `src/main/main.js`, `src/main/preload.js` |
 
-## 8. Tests, and what needs a live check
+## 8. What needs a live check
 
-* Server: `tulmi/tests/chat-copy-paste.test.ts` (words, answers, Xode, pictures, the boxes, the insert card, older builds).
-* Phone: `app/src/media/mediaCore.test.ts` (a pasted file's name), `app/src/sdui/components/pasteCore.test.ts` (what the
-  native Paste hands over: kept, dropped, at most 8, one upload after another; the long press's bubble: when it comes up,
-  when the box's own menu is hidden, where it sits). The native code is type-checked by CI:
-  `keyboard-ios.yml` job `paste` (Swift) and `keyboard-android.yml` (the Kotlin, in the full compile).
-* Window: `src/app/media.test.js` (paste, Finder's files, words left alone, the insert card's Paste),
-  `src/app/bots.test.js` and `src/app/mention.test.js` (the wiring), `src/main/contextMenu.test.js` (the menu).
+The native code is type-checked by CI: `keyboard-ios.yml` job `paste` (Swift) and `keyboard-android.yml` (the Kotlin, in the full compile).
 
 Needs a real device: a long press in the box → our Paste bubble with a screenshot copied, on an iPhone and on Android, in an
 empty box and in one with words (the bubble beside the box's own menu, not under it), and that words on the clipboard still

@@ -21,7 +21,6 @@ import { SearchSkip, type Result, type Source, type SourceOpts } from "../types.
 import { clip, compact, decodeEntities, stripTags } from "./util.js";
 
 let standAsideUntil = 0;
-export function resetStackOverflowForTests(): void { standAsideUntil = 0; }
 
 const QUOTA_WAIT_MS = 60 * 60 * 1000;
 

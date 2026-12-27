@@ -69,7 +69,7 @@ export type SignalId = "path" | "text" | "symbol" | "file" | "feature" | "map" |
 /** What locate asks of a brain. `repoMap` is optional: a brain without it (a test's stand-in) simply has no sixth signal. */
 export type LocateBrain = Pick<BrainHandle, "findFiles" | "findSymbols" | "findTexts" | "neighbors" | "testsFor" | "feature" | "features" | "file"> & Partial<Pick<BrainHandle, "repoMap">>;
 
-/** How the repo map takes part. The defaults are what ships; the benchmark (evals/locate) turns the pieces on and off. */
+/** How the repo map takes part. The defaults are what ships; a benchmark turns the pieces on and off. */
 export interface MapSettings {
   /** false: no repo map at all (the five signals only). */
   on?: boolean;

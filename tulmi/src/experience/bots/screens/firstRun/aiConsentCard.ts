@@ -19,7 +19,8 @@
 import type { ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, botCard, box, canMove, canScroll, call, col, C, icon, labelled, row, scrollBox, seq, text, when } from "../../kit.js";
 import { type LegalPage, legalPage } from "../../legalText.js";
-import { CARD_BOT, line, permitStep, setState, toast } from "./parts.js";
+import { cardSays } from "../../cardSays.js";
+import { CARD_BOT, line, permitStep, setState } from "./parts.js";
 
 export const AI_CONSENT_PATH = "/v1/you/ai-consent";
 /** What Home reads: whether they agreed, and whether they answered this wording (Agree, Not now or off). */
@@ -46,9 +47,11 @@ export const aiConsentDue = (c: AiConsent | undefined): boolean => !!c && c.agre
 export function aiConsentCard(ctx: BotsCtx, c: AiConsent | undefined): Node[] {
   if (!aiConsentDue(c)) return [];
   const desk = ctx.client === "desktop";
+  // Over Home, so what went wrong is a line in the card (cardSays.ts).
+  const says = cardSays("aiSaid");
   const agree = call("PUT", AI_CONSENT_PATH, { agree: true }, {
     ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(AGREED, true)),
-    fail: toast("Couldn't save that. Try again."),
+    fail: says.say("Couldn't save that. Try again."),
   });
   // Not now: the card goes at once, and the answer is kept (a failed save only means it is asked once more next visit). Only an answer:
   // the switch's off is what takes a yes back.
@@ -91,8 +94,8 @@ export function aiConsentCard(ctx: BotsCtx, c: AiConsent | undefined): Node[] {
     when: { falsy: AGREED },
     title: full ? "Terms and privacy" : "Your data, your choice",
     lines: full ? [] : [line("X0 Bot works with leading AI partners to answer you. They see only what you choose to share.")],
-    extra: full ? terms : [promises, policy],
-    cta: { label: "Agree", onPress: agree },
+    extra: [...(full ? terms : [promises, policy]), says.line],
+    cta: { label: "Agree", onPress: says.fresh(agree) },
     quiet: { label: "Not now", onPress: later },
   });
   const thanks = when({ truthy: AGREED }, row([text("You're all set.", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], {

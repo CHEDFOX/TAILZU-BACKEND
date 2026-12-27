@@ -12,7 +12,8 @@ Code: `src/room` (read.ts, service.ts), `routes/bots/room.ts`, the hook in `rout
 No app update was needed. The app's own recorder (`recordVoice`) takes at most ten minutes and sends what it took to
 `POST /v1/transcribe-clean` with the language it is given. The meeting screen gives it `room:<id>`: the server keeps that part for the
 meeting (R2 when there is a bucket, else memory) and answers at once without transcribing, and the recorder's `onDone` starts the next
-part. So a meeting is part after part with only the moment of sending between them, at most twelve parts (two hours).
+part. So a meeting is part after part with only the moment of sending between them, at most nine parts (an hour and a half,
+`room/limits.ts`); after the ninth the screen says so and the meeting ends.
 
 Stop sets `r.stop` and taps the recorder: the part being taken is sent, and `onDone`, seeing the stop, posts `/v1/room/<id>/end`. The
 phone has to stay on the meeting screen while it records: leaving the screen ends the recording (the recorder belongs to it). On a build
@@ -21,7 +22,7 @@ person to let everyone in the room know they are recording.
 
 ## Reading it (once it ends, in the background)
 
-1. The parts are joined into one small file (ffmpeg: mono, 16 kHz, 32 kbit/s mp3; an hour is about 14 MB, under OpenAI's 25 MB).
+1. The parts are joined into one small file (ffmpeg: mono, 16 kHz, 32 kbit/s mp3; an hour and a half is about 21 MB, under OpenAI's 25 MB).
 2. Who said what, over the whole meeting at once, so a voice keeps one label throughout: OpenAI's diarizing model first
    (`NOTES_DIARIZE_OPENAI_MODEL`, chosen by the person), the server's other speech services after it (notes/speakers.ts).
    Speakers are "Person 1, 2…" in the order they first speak.

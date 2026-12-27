@@ -123,4 +123,3 @@ export function contextStore(): ContextStore {
   return current;
 }
 
-export function resetContextStoreForTests(): void { current = null; }

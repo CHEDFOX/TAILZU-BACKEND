@@ -17,10 +17,10 @@ filling a cart are the same code for a restaurant and a shop. What differs by ki
 
 Code: `tulmi/src/sites/history/` (and `taste/`), routes `tulmi/src/routes/bots/botsSiteHistory.ts`, screens
 `tulmi/src/experience/bots/screens/sites/` (`forYou.ts`, `orderCard.ts`, `order.ts`, `data.ts`), the order branch in
-`routes/bots/botsTalk.ts`, migrations **0114**, **0115**, **0116**, tests `tulmi/tests/site-portrait.test.ts`, render
+`routes/bots/botsTalk.ts`, migrations **0114**, **0115**, **0116**, render
 sample `scripts/bots-render/samples/sitePortrait.ts`. The checkout is `sites/history/checkout.ts` with the switch in
 `sites/gate.ts` (`mayPlaceCod`, `codMaxRupees`), `POST /sites/placed` in `botsSiteHistory.ts`, `notePlaced` in
-`history/service.ts`, tests `tests/site-checkout.test.ts` and `sites-order-screens.test.ts`. What is known of the site,
+`history/service.ts`. What is known of the site,
 shown beside this on a site's page, is docs/sites.md "Knowing the site"; what Talk does for a thing they have never
 ordered is docs/site-research.md. Behind `CLOUD_BROWSER`, like everything in sites: off, nothing runs.
 
@@ -331,12 +331,12 @@ DEPLOY.md, "A browser that belongs to the person").
 ## 6. What needs a live check
 
 The step has been run in a real Chromium against pages built like a restaurant menu and a shop's search and product
-page (`tests/site-portrait.test.ts`), not yet on Swiggy or Amazon themselves with a signed-in account. The first live order should be watched: whether the restaurant is
+page, not yet on Swiggy or Amazon themselves with a signed-in account. The first live order should be watched: whether the restaurant is
 found from the search, whether each "Add" is found, and how a "Customise" sheet or "Replace cart?" prompt is left for
 the person.
 
 The checkout has been run the same way, in a real Chromium on small pages made like a cart, an address step, a payment page and
-a confirmation (`tests/site-checkout.test.ts`), and not on a real shop. Before `SITE_COD_PLACE` is turned on for anybody, watch
+a confirmation, and not on a real shop. Before `SITE_COD_PLACE` is turned on for anybody, watch
 it on pay online and then on cash on delivery with it off, on each shop in turn: which button the cart and the address
 step use, whether cash on delivery is found and reads as chosen, whether the total is read, and what the banner says when it
 stops. Turn it on for one account first (`CLOUD_BROWSER_USERS`), with a low `SITE_COD_MAX_RUPEES`.

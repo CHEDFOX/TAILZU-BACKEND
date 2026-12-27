@@ -28,7 +28,7 @@
  *
  * Nothing here reaches a network, a clock or a store.
  */
-import { deflateSync, inflateSync } from "node:zlib";
+import { inflateSync } from "node:zlib";
 
 export class PngError extends Error {
   constructor(message: string) {
@@ -196,75 +196,8 @@ export function decodePng(bytes: Uint8Array, o: { maxPixels?: number } = {}): Ra
 
 // -------------------------------------------------------------------- writer
 
-/** A PNG of a raster: RGBA (or RGB, dropping alpha), 8 bits, every row filtered with `filter` (0 to 4, or "mixed": a different one each row). For tests and fixtures. */
-export function encodePng(r: Raster, o: { rgb?: boolean; filter?: 0 | 1 | 2 | 3 | 4 | "mixed" } = {}): Uint8Array {
-  const channels = o.rgb ? 3 : 4;
-  const rowBytes = r.width * channels;
-  const rows: Uint8Array[] = [];
-  const paeth = (a: number, b: number, c: number): number => {
-    const p = a + b - c;
-    const pa = Math.abs(p - a);
-    const pb = Math.abs(p - b);
-    const pc = Math.abs(p - c);
-    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
-  };
-  let prev = new Uint8Array(rowBytes);
-  for (let y = 0; y < r.height; y += 1) {
-    const line = new Uint8Array(rowBytes);
-    for (let x = 0; x < r.width; x += 1) for (let c = 0; c < channels; c += 1) line[x * channels + c] = r.data[(y * r.width + x) * 4 + c]!;
-    const filter = o.filter === "mixed" ? y % 5 : o.filter ?? 0;
-    const f = new Uint8Array(rowBytes + 1);
-    f[0] = filter;
-    for (let i = 0; i < rowBytes; i += 1) {
-      const a = i >= channels ? line[i - channels]! : 0;
-      const b = prev[i]!;
-      const c = i >= channels ? prev[i - channels]! : 0;
-      const x = line[i]!;
-      f[i + 1] = (filter === 0 ? x : filter === 1 ? x - a : filter === 2 ? x - b : filter === 3 ? x - ((a + b) >> 1) : x - paeth(a, b, c)) & 255;
-    }
-    rows.push(f);
-    prev = line;
-  }
-  const raw = new Uint8Array(rows.length * (rowBytes + 1));
-  rows.forEach((f, i) => raw.set(f, i * (rowBytes + 1)));
-  const chunk = (type: string, data: Uint8Array): Uint8Array => {
-    const out = new Uint8Array(12 + data.length);
-    const dv = new DataView(out.buffer);
-    dv.setUint32(0, data.length);
-    for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
-    out.set(data, 8);
-    dv.setUint32(8 + data.length, crc32(out, 4, 8 + data.length));
-    return out;
-  };
-  const ihdr = new Uint8Array(13);
-  const dv = new DataView(ihdr.buffer);
-  dv.setUint32(0, r.width);
-  dv.setUint32(4, r.height);
-  ihdr[8] = 8;
-  ihdr[9] = o.rgb ? 2 : 6;
-  const parts = [SIGNATURE, chunk("IHDR", ihdr), chunk("IDAT", new Uint8Array(deflateSync(raw))), chunk("IEND", new Uint8Array(0))];
-  const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const p of parts) { all.set(p, at); at += p.length; }
-  return all;
-}
 
-/** A solid-colour raster. */
-export function solid(width: number, height: number, [r, g, b, a = 255]: [number, number, number, number?]): Raster {
-  const data = new Uint8Array(width * height * 4);
-  for (let i = 0; i < width * height; i += 1) { data[i * 4] = r; data[i * 4 + 1] = g; data[i * 4 + 2] = b; data[i * 4 + 3] = a; }
-  return { width, height, data };
-}
 
-/** Paints a rectangle on a raster, in place. */
-export function fillRect(r: Raster, x: number, y: number, w: number, h: number, [cr, cg, cb, ca = 255]: [number, number, number, number?]): void {
-  for (let yy = Math.max(0, y); yy < Math.min(r.height, y + h); yy += 1) {
-    for (let xx = Math.max(0, x); xx < Math.min(r.width, x + w); xx += 1) {
-      const o = (yy * r.width + xx) * 4;
-      r.data[o] = cr; r.data[o + 1] = cg; r.data[o + 2] = cb; r.data[o + 3] = ca;
-    }
-  }
-}
 
 // ------------------------------------------------------------------ the gate
 

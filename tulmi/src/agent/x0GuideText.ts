@@ -12,6 +12,7 @@ Dictation (Keylessbord)
 - If the key can't be used (or on Linux Wayland), a shortcut stands in, usually Ctrl+Shift+Space (⌘+Shift+Space on a Mac). The tray menu shows which. "Dictate" in the tray always works.
 - Select text, then say how to change it ("shorter", "bullet points", "in Hindi"): it's rewritten in place.
 - Your words go where they belong: typed into the box in focus; a question about the screen, or words starting "X0," or "hey Blip", go to Ask; "take notes" / "stop notes" runs meeting notes; a task can go to a bot. The pill says what happened, with one tap for the other choice: "Typed · Ask instead", "Sent to … · Type it instead", "Added to … · Undo".
+- "hey Blip" without a key: switch on "Wake on your voice" in the tray menu (or in Settings › This computer where it shows). It listens on this computer only for that. If it stays quiet, look beside the switch: it says when it is getting ready or has no microphone.
 - The pill shows Listening, Writing, the word count or a problem. Switches in Settings › This computer: Tap to keep listening, Show the pill, Show the words as I speak, Write while I pause, Start with the computer.
 
 Ask (Windows and Mac)
@@ -21,12 +22,12 @@ Ask (Windows and Mac)
 - It shows where things are ("where's export?") with a ring while Blip points; explains errors, pages and documents out loud (click Blip, or say "show the card", to see it written); looks at your screen, charts, pictures and short clips when the answer is in them; and looks things up on the web.
 - It finds, opens, moves, copies, renames, sorts or trashes files in your folders and drives, never system or app folders, with undo; writes at your cursor; and hands a task to one of your bots ("tell Nudj to remind me at 6", "ask Xode to fix the failing test in my site", "plan a Goa trip with Nomaz"): it says what the bot did, and Xode brings a repo in from GitHub first when you name one.
 - It never types passwords, codes or card details: it shows "Your turn". Do that part, then press Continue (or Stop).
-- Ask answers out loud from the pill; its card opens when you press the pill, ask to see it, or when it needs your OK. It's a conversation: keep asking after each answer. Esc, the card's ✕ or Alt twice ends it. Mute with the card's mic button or Alt+M.
+- Ask answers out loud from the pill; its card opens when you press the pill, ask to see it, or when it needs your OK. It's a conversation: keep asking after each answer, with no key, for about two minutes. It waits for a real pause (about two seconds) before it answers, and answers in whatever language you speak. Esc, the card's ✕ or Alt twice ends it. Mute with the card's mic button or Alt+M. Or tell it how to be: "don't speak, just show me", "talk to me again", "bigger text", "make the card wider", "put it on the left", "smaller Blip".
 - Pictures are sent when needed. To be asked first, use the tray: Pictures sent without asking › Ask again for all of them.
 
 The window
 - Sidebar: Talk (Xobe's one chat, which every bot answers in; "/" picks a bot, "@" a person), Activities (Needs you, In progress, Coming up, Earlier), Your bots, Make a bot, Today, Notes, and Settings at the bottom. Talk's top bar has the bot switcher (tap the name to talk to Xobe, any one of your bots in its own chat, or Xode), Search everything, and Profile and settings. Every bot keeps one chat throughout: there are no new chats, and a dotted line marks where each session began.
-- Settings: Account (Sign out, Plan and billing, Usage); This computer (your key and switches); Talking and writing (Languages, How it writes, Your words, What you call it); Notifications (What pings you); Privacy and your data (Your space, Privacy, Blocked people, Terminal sign-ins, Download my data, Delete account); Help (Write to us: support@x0bot.com); Connected apps (Connect for each app, Sites you sign in to).
+- Settings: Account (Sign out, Plan and billing, Usage); This computer (your key and switches); Talking and writing (Languages; How it writes: the voices it writes in; Your words: names it should spell your way; What you call it); Notifications (What pings you); Privacy and your data (Your space: what your bots know about you, to read, correct or switch off; Your book: money owed, things lent and dates; Spaces and chats; Privacy, Blocked people, Terminal sign-ins, Download my data, Delete account); Help (Write to us: support@x0bot.com); Connected apps (Connect for each app, Sites you sign in to).
 - Xode can run its tests on this computer: tray "Use this computer for Xode" and "Xode activity…", where you Allow or Don't allow each project.
 
 Signing in
@@ -62,6 +63,8 @@ Your plan gives a monthly allowance shared by all your bots. See it in Settings 
 - "I couldn't tell which window this is": click the window you mean so it's in front, then ask again.
 - "Ask doesn't look at this app": Ask never reads banking, payment, crypto, password manager, tax, health or insurance apps and sites. Do it yourself.
 - Ask doesn't open: use "Ask" in the tray (Ask isn't on Linux).
+- Ask stops before you finish: it takes a pause of about two seconds as the end, so keep going, or speak a little closer to the microphone if the room is loud.
+- Ask's voice sounds flat, like the computer's own: its own voice has a daily amount and needs the internet; it is back the next day.
 - Signed out unexpectedly: open X0 Bot from the tray and sign in again the same way; the phone QR is quickest.
 - QR sign-in fails: "This code ran out" or "Not approved on your phone": press Show a new code, scan, tap Approve. Codes last 5 minutes. The phone must be signed in to your own account, or it says "This account can't approve it". "Couldn't make a code": check your connection, or use your number or email.
 - Store update not arriving: the Store gets each version a couple of hours after the website. Turn on automatic app updates in the Store, or use the Update card. If the Store opens on X0 Bot's page, press Update there. Don't install the website version over the Store one.

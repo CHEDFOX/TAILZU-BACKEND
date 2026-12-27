@@ -107,7 +107,7 @@ export function topicsForWrite(method: string, route: string, params: Record<str
   else if (p.startsWith("/v1/code/runner/") || p === "/v1/code/github/webhook") return [];
   else if (p.startsWith("/v1/code/")) add(code);
   else if (p.startsWith("/v1/tasks/")) add(tasks, activity, home);
-  else if (p.startsWith("/v1/connectors")) add(you);
+  else if (p.startsWith("/v1/connectors") || p.startsWith("/v1/servers")) add(you);
   else if (p.startsWith("/v1/keybot/") || p === "/v1/words" || p === "/v1/snippets" || p.startsWith("/v1/train/")) add(keybot);
   else if (p === "/v1/you/data/delete") add(you, keybot, activity, home);
   else if (p.startsWith("/v1/you/") || p === "/v1/profile" || p.startsWith("/v1/pay/") || p.startsWith("/v1/billing/")) add(you);
@@ -137,7 +137,8 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     case "bots.home": case "bots.empty-home": return [home, bots];
     // TALK, the one screen (docs/talk-door.md): its own thread, and every bot — an answer can come from any of them,
     // and a turn can land from somewhere else entirely (a routine's answer, a job finishing, another device).
-    case "bots.talk": return [botTopic("talk"), bots, activity];
+    // A video or a song being made in it says how far it has got as the cinema bot's news.
+    case "bots.talk": return [botTopic("talk"), bots, activity, botTopic("cinema")];
     case "bots.activity": return [activity];
     // ACTIVITIES, and one part of it whole: every bot's work, so whatever a bot's own records are published under. A Xode job says `activity` for each of its
     // steps, held back to one in three seconds (writes.ts), so `code` would only be the same news again. Not `notes`: a recording says it every few seconds.

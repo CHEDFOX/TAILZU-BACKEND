@@ -94,10 +94,6 @@ export function enginesHere(): Array<{ name: string; format: number }> {
   return loadEngines().map((e) => ({ name: e.name, format: e.format }));
 }
 
-/** Tests: load them again (a regenerated engine during a run). */
-export function resetEnginesForTests(): void {
-  engines = null;
-}
 
 /**
  * A drawing context that draws nothing and counts what it was asked for, with every format-2 member present. The

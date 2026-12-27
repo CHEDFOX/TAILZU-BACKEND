@@ -36,9 +36,6 @@ export interface Command { name: string; template: string; createdAt: number; up
 export interface Fact { id: string; text: string; createdAt: number }
 export interface Thread { summary: string; buffer: string[]; turns: number; updatedAt: number }
 
-/** The tables a person's account owns, for deleting an account and for the export. */
-export const BOT_TABLES = ["bots", "bot_keys", "bot_commands", "bot_facts", "bot_threads"] as const;
-export const BOT_USER_TABLES = BOT_TABLES;
 
 export class SlugTaken extends Error {
   constructor() { super("slug taken"); this.name = "SlugTaken"; }

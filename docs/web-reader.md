@@ -66,10 +66,6 @@ WEB_CACHE_TTL_MIN=360    # needs migration 0026 for Supabase; memory without it
 
 `getRenderer()` returns the server's engine when `WEB_BROWSER=local` and a Chrome is found, else `null`. One Chrome starts on first use, takes at most three pages at once (more wait; a very long queue answers busy), shuts itself down after 60 seconds idle, and is started again if it dies.
 
-### Tests
-
-`tests/web-extract`, `web-reader` and `web-cache` need nothing. `tests/web-guard` talks to the guard proxy with raw sockets and a local server. `tests/web-browser` runs a real headless Chrome against a local page server and a local "secret" server, and is skipped where `findChrome()` finds none; it checks that the page's script ran (`via: "browser"`), that hidden text is gone, that the secret server got no request, and that no Chrome process or `tailzu-chrome-*` profile folder is left behind.
-
 ## 4. What's next
 
 * **Layer 3** (search tools, `docs/web-search.md`) is the first caller, and is built: `code/webTools.ts` passes `render: getRenderer() ?? undefined`, `web/research.ts` uses `section` to keep reads cheap, and `scripts/seed-web-index.ts` uses `purpose: "index"` because it gathers pages itself. The Code bot's `read_page` and research read as `purpose: "user"`: a person's agent opening a page is a browser, not a crawler.

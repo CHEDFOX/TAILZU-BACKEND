@@ -15,7 +15,6 @@ import { z } from "zod";
 import { cleanSchedule, type Schedule } from "../../routines/words.js";
 
 export const FIELD_TYPES = ["text", "number", "money", "date", "choice", "yesno"] as const;
-export type FieldType = (typeof FIELD_TYPES)[number];
 
 export const BLUEPRINT_LIMITS = { tables: 4, fields: 12, jobs: 6, metrics: 4, connections: 8, options: 12, records: 2000 } as const;
 

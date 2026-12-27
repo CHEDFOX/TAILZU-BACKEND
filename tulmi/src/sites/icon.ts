@@ -71,16 +71,12 @@ const looking = new Map<string, Promise<void>>();
 let running = 0;
 const queue: Array<() => void> = [];
 
-/** The fetch: the guarded one, or a stand-in (tests). Null: nothing is fetched at all (no guard in this process). */
+/** The guarded fetch. Null: nothing is fetched at all (no guard in this process). */
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-let fetchOverride: Fetch | null = null;
-export function setSiteIconFetchForTests(f: Fetch | null): void { fetchOverride = f; }
-export function resetSiteIconsForTests(): void { held.clear(); looking.clear(); }
 
-/** Under test, nothing reaches the network unless the test hands in its own fetch: a screen's test never dials a real site. */
-const mayDial = (): boolean => isSafeFetchInstalled() && process.env.NODE_ENV !== "test";
-const pageFetch = (): Fetch | null => fetchOverride ?? (mayDial() ? (safeFetchWith({ timeoutMs: TIMEOUT_MS, maxBytes: PAGE_CAP }) as Fetch) : null);
-const iconFetch = (): Fetch | null => fetchOverride ?? (mayDial() ? (safeFetchWith({ timeoutMs: TIMEOUT_MS, maxBytes: ICON_CAP }) as Fetch) : null);
+const mayDial = (): boolean => isSafeFetchInstalled();
+const pageFetch = (): Fetch | null => mayDial() ? (safeFetchWith({ timeoutMs: TIMEOUT_MS, maxBytes: PAGE_CAP }) as Fetch) : null;
+const iconFetch = (): Fetch | null => mayDial() ? (safeFetchWith({ timeoutMs: TIMEOUT_MS, maxBytes: ICON_CAP }) as Fetch) : null;
 
 // ------------------------------------------------------------------ links
 

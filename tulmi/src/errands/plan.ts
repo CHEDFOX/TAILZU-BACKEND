@@ -30,7 +30,7 @@ export const ErrandPlanReply = z.object({
 });
 export type ErrandPlanReply = z.output<typeof ErrandPlanReply>;
 
-/** At least the call's worst case on its tier (tests/call-ceilings.test.ts). */
+/** At least the call's worst case on its tier. */
 export const PLAN_CAP_PAISE = 120;
 export const PLAN_MAX_TOKENS = 1200;
 /** Bots a step is never given to: Xode has its own jobs, and a reading is not work. */

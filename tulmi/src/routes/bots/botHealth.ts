@@ -11,8 +11,7 @@
  *
  * These two live here, away from `routes/bots/bots.ts`, for the same reason `bots/healthService.ts` lives away from
  * `bots/service.ts`: that file hosts `POST /v1/bots/:slug/ask`, which sends a turn to an AI service, and nothing in it may
- * be able to reach a step count. `tests/health-never.test.ts` names it on its NEVER list, and this file on the short list of
- * those that may.
+ * be able to reach a step count. This file is on the short list of those that may.
  *
  * The 31-day sweeper is started here too: the days are kept by the clock, not by anyone opening the app.
  */

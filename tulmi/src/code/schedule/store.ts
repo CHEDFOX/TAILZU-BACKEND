@@ -247,4 +247,3 @@ export function codeScheduleStore(): CodeScheduleStore {
   return current;
 }
 
-export function resetCodeScheduleStoreForTests(): void { current = null; }

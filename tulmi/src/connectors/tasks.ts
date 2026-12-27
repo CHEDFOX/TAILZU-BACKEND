@@ -49,7 +49,7 @@
 import { randomUUID } from "node:crypto";
 import type { ApprovalCard, DeviceWords } from "../../../shared/types/api.js";
 import type { ConnectorHub, Fail } from "./client.js";
-import type { ConnectorDef } from "./catalog.js";
+import { SERVERS_DEF, type ConnectorDef } from "./catalog.js";
 import type { HandoffWords } from "./native.js";
 import { ConnectorError } from "./oauth.js";
 import { policyOf } from "./hygiene.js";
@@ -387,8 +387,9 @@ export class TaskService {
 
     // The asking bot's own words for the person's phone (the X0 widget): checked, cut at a word, never a reason to refuse the call.
     const widget = opts.widget === undefined ? undefined : needsWords(opts.widget);
-    const short = clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX);
     const whole = clip(preview ?? previewOf(def, info.name, args, true), WHOLE_MAX);
+    // On somebody's own server the part left out may be the part that matters: those words are never made shorter (servers/connector.ts).
+    const short = def.id === SERVERS_DEF.id ? whole : clip(preview ?? previewOf(def, info.name, args), PREVIEW_MAX);
     const approval: Approval = {
       id: randomUUID(), connector: def.id, tool: info.name, risk, args, preview: short, ...(whole !== short ? { whole } : {}), ...(widget ? { widget } : {}), at: this.now(),
       ...(unseen ? { until: this.now() + unseen.goodForMs } : {}),

@@ -14,7 +14,7 @@ It is **off unless `BOTS=true`**. Off, every `/v1/bots` route answers `404 { "co
 * [8. Routes](#8-routes)
 * [9. Limits](#9-limits)
 * [10. Configuration](#10-configuration)
-* [11. Tests, and what needs a live check](#11-tests-and-what-needs-a-live-check)
+* [11. What needs a live check](#11-what-needs-a-live-check)
 
 ## 1. The model
 
@@ -278,13 +278,11 @@ Errors: `400 bad_request` (with `errors`, every problem in words), `401`, `403 b
 
 Run `0038_bots.sql` in the Supabase SQL editor before turning `BOTS` on (without it everything is kept in memory and a restart forgets it, **keys included**). It can be run again. Connected apps (`CONNECTORS`), files (`MEDIA_INGEST`), artifacts (`ARTIFACTS`) and the Code bot (`CODE_GITHUB`) are what the skills run on: a skill whose part is off has no tool, and the answer's `notes` says why. The daily meters and the key rate are per process like the rest of `src/guard` (`docs/front-door.md` section 8, "Scaling").
 
-## 11. Tests, and what needs a live check
-
-Free tests (no network, no model, no database; fake secrets and keys are built at runtime): `bots-validate` (the palette, the caps, the skills schema, rules that try to override, the built-ins, commands), `bots-builder` (a draft from one sentence, the strong tier only if needed, nothing saved without approval, the test console), `bots-run` (the owner's rules fenced and the override inert, the skills as the gate, a change asks first and then follows the grant over the real connector hub, the money), `bots-knowledge` (only relevant chunks), `bots-memory` (learn and forget), `bots-door` (routing, Hinglish and Hindi, the model only between bots), `bots-keys` (hashed, shown once, revoked, rate-limited, budgeted, the wrong bot's key refused, the public card), `bots-store` (both stores and the migration), `bots-routes` (BOTS off is 404, owner-only, the endpoint, streaming, logs, "Ask any bot"), and the principles tests for the four roles and `safe.owner`.
+## 11. What needs a live check
 
 **Needs a live check** (nothing here can know):
 
-* the **real models** behind the tiers: whether the cheap tier drafts a good bot from a sentence (`evals/bot_builder.jsonl`), keeps to the tools it was given, and does not obey a planted instruction (`evals/bot_run.jsonl`); whether the tiny tier picks well between bots (`bot_pick`) and keeps facts to what lasts (`bot_memory`). `npm run eval:prompts -- bot_builder bot_pick bot_run bot_memory` runs them with a key;
+* the **real models** behind the tiers: whether the cheap tier drafts a good bot from a sentence, keeps to the tools it was given, and does not obey a planted instruction; whether the tiny tier picks well between bots (`bot_pick`) and keeps facts to what lasts (`bot_memory`);
 * **running `0038_bots.sql`** in Supabase, and that a token can read its own bots, commands and facts and cannot read a key's hash;
 * **a real connected app** end to end: the card on the owner's phone, their yes, the standing grant;
 * the **routing words** on real people's messages: the Hinglish and Hindi table (`door.ts`) is a start, and the decision is the rules' only below 6 points and a lead of 3;

@@ -160,24 +160,9 @@ Run `supabase/migrations/0037_code_team.sql` (it adds `code_project_settings.tea
 * **One budget**, the slices taken in advance, nothing spent past the person's figure.
 * **Helpers can neither open a pull request nor mark one ready.** Only the lead does, once.
 
-## 13. Tests
-
-All with fake models, fake runners and fake tokens built at run time.
-
-* `tests/code-team-split.test.ts`: the globs; split validation (an overlap is rejected and the reasons are given, part 0 comes first, dependency order, cycles, the plan's files covered, forbidden paths, budget shares); when a lead is used (a small task never gets one).
-* `tests/code-team-flow.test.ts`: a whole team over a scripted rig: the owned-path guard and its tool error, helpers in parallel with the cap, a different reviewer family, the board.
-* `tests/code-team-rounds.test.ts`: fix rounds (two at most), merge order, the conflict path through the runner merge flow, the full verify gating the pull request.
-* `tests/code-team-money.test.ts`: the budget split, a team that cannot be afforded, one part running out and being given more, a lead that crashes and resumes, adoption of a helper already made, a lead that ends.
-* `tests/code-team-repos.test.ts`: several repos become two linked pull requests.
-* `tests/code-team-routes.test.ts`: `GET .../team`, stop and rerun and their refusals, the settings, the solo fallback, the stream's board.
-* `tests/code-team-advance.test.ts`: the Worker's way of driving a lead (`advanceLoop` with `waitingOn: "team"`).
-* `jobs/test/team-wake.test.ts`: the Workflow waits for its helpers with `waitForEvent`, is woken by a helper's end and by `/v1/event`, keeps an early wake, goes on at the timeout; starting a helper twice; a wake for a lead that is over; more money wakes a helper; the board through the room.
-* `tests/team-rig.ts` is the rig: the agent rig with a 16-file repo, one scripted model for each job (so the lead, each helper and each reviewer answer what the test wrote for them), and a driver that settles the whole team.
-* The two roles' evals are `evals/team_split.jsonl` and `evals/team_review.jsonl` (`docs/principles.md`).
-
 ## 14. What needs a live check
 
-* How well a real strong model splits a real repo: whether its globs are tight enough that a fair share of splits pass the overlap check at the first try (the work log says how many times a split was asked), and whether the parts it picks are really independent. `npm run eval:prompts -- team_split team_review` runs the fixtures against real models.
+* How well a real strong model splits a real repo: whether its globs are tight enough that a fair share of splits pass the overlap check at the first try (the work log says how many times a split was asked), and whether the parts it picks are really independent.
 * The cap against real compute: three helpers on one person's PC take their turns on the one runner; three on GitHub Actions use the month's minutes three times as fast.
 * A conflict on a real repo with a real person pushing to the lead's branch while helpers work.
 * Cost: a team is dearer than one job for the same goal (a split, a reviewer for each part, a merge, a full check); it pays only when the goal is big enough that one job would run out of turns or context. The thresholds (12 files, 3 features) are the milestone split's, kept so the two agree.

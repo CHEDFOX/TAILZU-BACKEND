@@ -72,6 +72,8 @@ export interface TeamPrSections {
 /** The team's sections of the pull request, and the combined work log it carries in place of the lead's alone. */
 export async function teamPrSections(r: Run): Promise<{ sections: TeamPrSections; worklog: string }> {
   const t = r.state.team!;
+  // A fix of /safety: what the helpers and the reviewers wrote says what was wrong, and a pull request is read before the fix is live (code/safety/quiet.ts).
+  if (r.state.safety) return { worklog: "", sections: { reason: t.reason, table: partsTable(t), review: [], notes: [], links: linkLines(t) } };
   const parts = t.parts.filter((p) => p.jobIds.length && p.kind !== "repo");
   const lead = await worklogMarkdown(r.jobId, { ...(r.deps.worklog ? { store: r.deps.worklog } : {}), maxChars: 9000 });
   const share = Math.max(1200, Math.min(4000, Math.floor(30_000 / Math.max(1, parts.length))));

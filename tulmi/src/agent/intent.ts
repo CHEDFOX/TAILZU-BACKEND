@@ -25,8 +25,8 @@ import { HOW_TO_DO, wantsSight } from "./flow.js";
 export type Intent = "look" | "act" | "either";
 
 /** X0 Bot's own line on the steps of an `either` run. */
-export const EITHER_NOTE = "They asked something; they did not order it. If the screen, <context>, <thread> or what you know plainly holds the answer, SAY it, then DONE. "
-  + "If getting it takes going somewhere (their mail, calendar, files, settings, an app, a site, a search), go and get it, then SAY what you found. "
+export const EITHER_NOTE = "They asked something; they did not order it. When what you have plainly holds the answer, SAY it, then DONE. "
+  + "When it does not, go where it is, then SAY what you found. "
   + "Do only what finding the answer needs: send, change, buy or delete nothing.";
 /** The same once they have said more in the run: what they said then may be an order ("yes, reply to him"), or only an answer. */
 export const EITHER_SINCE_NOTE = EITHER_NOTE.replace("send, change, buy or delete nothing.", "send, change, buy or delete nothing they have not since told you to.");

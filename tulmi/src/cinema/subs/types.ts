@@ -60,4 +60,3 @@ export interface SubRow {
   done_ms: number;
 }
 
-export const SUBS_TOPIC = "cinema.subs";

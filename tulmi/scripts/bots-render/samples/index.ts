@@ -3,15 +3,15 @@
  * (Aanya, Tuesday 28 October, Xode asking about the cart's rounding). showcase.ts renders them all; one screen's answers also work for
  * render.ts: `--api "$(npx tsx -e 'import("./scripts/bots-render/samples/index.ts").then(async (m) => console.log(JSON.stringify(await m.apiFor(m.sample("bots.plan")))))')"`.
  *
- * Each area keeps its own day (they were made by the area's own render checks): tests/bots-bots-data.ts and tests/bots-codework-data.ts
+ * Each area keeps its own day (they were made by the area's own render checks): data/bots-bots-data.ts and data/bots-codework-data.ts
  * (shared with their tests), and here shell.ts, you.ts, keybot.json (the views in src/keybot/views.ts, as served), firstrun.json and
  * code.json (Xode's projects, jobs and PRs; `variants` are the few answers a step changes). A screen gets every area's answers, its
  * own area's last, since two areas answer some of the same routes differently (/v1/files, /v1/code/jobs).
  */
-import { sampleApi as botsApi } from "../../../tests/bots-bots-data.js";
-import { CODEWORK_API, PROJECT, JOB_ASK, JOB_LEAD, JOB_DONE, JOB_FAILED, JOB_ANSWER, ART } from "../../../tests/bots-codework-data.js";
-import { keybotApi } from "../../../tests/bots-keybot-data.js";
-import { FEED_ROHAN, FULL_CREATE, FULL_FIRST, FULL_MADE } from "../../../tests/spaces-data.js";
+import { sampleApi as botsApi } from "../data/bots-bots-data.js";
+import { CODEWORK_API, PROJECT, JOB_ASK, JOB_LEAD, JOB_DONE, JOB_FAILED, JOB_ANSWER, ART } from "../data/bots-codework-data.js";
+import { keybotApi } from "../data/bots-keybot-data.js";
+import { FEED_ROHAN, FULL_CREATE, FULL_FIRST, FULL_MADE } from "../data/spaces-data.js";
 import { FIXED_NOW, SAMPLE_BOTS } from "../../../src/experience/bots/fixtures.js";
 import type { FakeOpts } from "../../../src/experience/bots/fixtures.js";
 import { SCREENS } from "../../../src/experience/bots/ids.js";
@@ -29,6 +29,7 @@ import {
   ON_API, PERSON_ASK_API, PERSON_SHARE_API, REFUSED_API, SHARE_ASKED_FREE, SHARE_ASKED_OWNER, SHARE_EMPTY, SHARE_FREE,
   SHARE_ASKED_NEWEST, SHARE_ASKED_NEWEST_FREE, SHARE_OWNER, SHARE_WAITING, person, share,
 } from "./planShare.js";
+import { CINEMA_EDITS, EDIT_ID, TALK_MAKES } from "./cinemaEdit.js";
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
 import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_SITES_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
@@ -180,7 +181,7 @@ export const SAMPLES: Sample[] = [
   { id: S.person, area: "you", variant: "share", params: { id: "i" }, api: PERSON_SHARE_API },
   { id: S.person, area: "you", variant: "ask", params: { id: "d" }, api: PERSON_ASK_API },
   { id: S.person, area: "you", variant: "asked", params: { id: "d" }, api: { ...person("d", "Dev", ["Studio"]), ...share(SHARE_WAITING) } },
-  // screens/you/space.ts (tests/space-data.ts): no boards of their own
+  // screens/you/space.ts (data/space-data.ts): no boards of their own
   { id: S.youSpace, area: "you" },
   ...["about", "day", "people", "money", "timeline"].map((id) => ({ id: S.youSpaceSection, area: "you" as const, variant: id, params: { id } })),
   { id: S.notify, area: "you", board: "Notify", deskBoard: "DNotify" },
@@ -231,12 +232,19 @@ export const SAMPLES: Sample[] = [
     id: S.bot, area: "bots" as const, variant, params: { slug: "meet" }, api: MEET_PAGE_API(overview),
     fake: { bots: [...SAMPLE_BOTS, MEET_FAKE] }, ...(state ? { state } : {}),
   })),
-  { id: S.bot, area: "bots", variant: "cinema", params: { slug: "cinema" }, api: CINEMA_PAGE_API(CINEMA_OVERVIEW), fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  { id: S.bot, area: "bots", variant: "cinema", params: { slug: "cinema" }, api: { ...CINEMA_PAGE_API(CINEMA_OVERVIEW), "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   { id: S.bot, area: "bots", variant: "cinema-empty", params: { slug: "cinema" }, api: CINEMA_PAGE_API({ ...CINEMA_OVERVIEW, films: [], pictures: [], cast: [], spentToday: 0 }), fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   ...(Object.keys(CINEMA_FILMS) as (keyof typeof CINEMA_FILMS)[]).map((step) => ({
     id: S.cinemaFilm, area: "bots" as const, variant: step, params: { f: "f1" }, api: { "GET /v1/cinema/films/f1": CINEMA_FILMS[step]() }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
   })),
   { id: S.cinemaFilm, area: "bots", variant: "cuts", params: { f: "f1" }, api: { "GET /v1/cinema/films/f1": CINEMA_FILMS.cuts() }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  // screens/bots/cinemaEdit.ts: a picture, a video and a song opened to change, one being changed, and nothing open.
+  ...(["picture", "video", "song", "working"] as const).map((variant) => ({
+    id: S.cinemaEdit, area: "bots" as const, variant, params: { id: EDIT_ID[variant] }, api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
+  })),
+  { id: S.cinemaEdit, area: "bots" as const, variant: "none", api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  // screens/bots/makeCard.ts: things made and changed in the talk.
+  ...(Object.keys(TALK_MAKES) as (keyof typeof TALK_MAKES)[]).map((variant) => ({ id: S.talk, area: "bots" as const, variant, api: TALK_MAKES[variant] })),
   // screens/bots/cinemaSession.ts: one conversation, picked up twice, with a film being made in it and the card the bot proposed.
   { id: S.session, area: "bots" as const, params: { s: "s1" }, api: { "GET /v1/botsapp/bots/session/s1": CINEMA_SESSION }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   // The making, as it shows in the talk: the script to say go to, the storyboard, filming, and the film itself.
@@ -299,7 +307,7 @@ export const SAMPLES: Sample[] = [
   { id: S.spaces, area: "bots", variant: "create", api: { "GET /v1/botsapp/bots/spaces?full=1": FULL_CREATE } },
   { id: S.spaces, area: "bots", variant: "made", params: { made: "s1" }, api: { "GET /v1/botsapp/bots/spaces?full=1": FULL_MADE } },
   { id: S.spaces, area: "bots", variant: "thought", params: { thought: "1" } },
-  // screens/spaces.ts (tests/spaces-data.ts, in the bots area's answers): no boards of their own, drawn in Spaces' look. Inside Home: the
+  // screens/spaces.ts (data/spaces-data.ts, in the bots area's answers): no boards of their own, drawn in Spaces' look. Inside Home: the
   // feed (screens/spaces/feed.ts), and as Rohan before he tapped OK on the admin's line.
   { id: S.spaces, area: "bots", variant: "home", params: { id: "s1" } },
   { id: S.spaces, area: "bots", variant: "consent", params: { id: "s1" }, api: { "GET /v1/botsapp/bots/spaces/s1/feed": { ...FEED_ROHAN, space: { ...FEED_ROHAN.space, consented: false } } } },
@@ -389,7 +397,7 @@ export function areaApis(): Promise<Record<Area, Record<string, unknown>>> {
 
 /**
  * Keylessbord's answers: keybot.json (the views as served), with the home, the numbers, the words' spellings, shortcuts
- * and use, and the personality made from the last 30 days in tests/bots-keybot-data.ts.
+ * and use, and the personality made from the last 30 days in data/bots-keybot-data.ts.
  */
 function keybotAnswers(): Record<string, unknown> {
   const json = KEYBOT_API as Record<string, unknown>;

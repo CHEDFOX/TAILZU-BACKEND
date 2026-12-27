@@ -1,50 +1,86 @@
 /**
- * STEPS A MADE BOT GOT READY ON A SITE (bots/blueprint/siteAct.ts), DONE ON THE PERSON'S PHONE WHEN THEY TAP START.
+ * X0 DOING A THING ON A SITE WHILE THEY WATCH (src/sites/act, docs/site-act.md). Opened by one tap from a bot's answer (params: t, the
+ * sealed task; r, which try this is), and it starts by itself: the tap was the yes to begin.
  *
- * The token is the server's own seal, opened here for its owner only and only within the hour. The page says, step by step,
- * what will happen and on which site; nothing runs until Start. Then the site's own page, signed in as them, does the steps
- * while they watch (the SiteView holds it to the site's hosts), and Back stops it. Paying is never a step: the seal refuses
- * one, and the runner refuses to press one whatever it was told.
+ *   actPanel(ctx, o)   what is wanted, what X0 is doing, what it needs from them, and the site's own page under it. The order screen
+ *                      (screens/sites/order.ts) draws it too
+ *   siteActScreens     bots.site.act
+ *
+ * What the panel says is the server's `view` (sites/act/service.ts ActView), handed over by the SiteView after each step. An app that
+ * cannot do it yet (SITE_VIEW_ACT) is told how to get it; the window says it runs on the phone.
  */
-import type { ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { RADIUS, back, C, canSiteView, card, col, emptyState, meta, page, primaryButton, row, SCREENS, siteView, text, when } from "../../kit.js";
-import { setState } from "../bots/parts.js";
+import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
+import { RADIUS, back, button, C, canSiteAct, canSiteSocial, card, col, emptyState, meta, open, page, row, SCREENS, seq, siteView, text, up, when, call, type BotsCtx } from "../../kit.js";
+import { sendField, setState, toast } from "../bots/parts.js";
 import { screen, type BotsScreen } from "../../registry.js";
-import { openSiteAct, siteActStep, stepWords, type SiteAct } from "../../../../bots/blueprint/siteAct.js";
-import { ORDER_SHAPE } from "../../../../sites/history/phone.js";
-import { READ_PAGE } from "../../../../sites/phone.js";
+import { SITES_API } from "../../sites.js";
+import { catalogFor, FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS } from "../../../../sites/catalog.js";
+import { homeOf } from "../../../../sites/ordersPage.js";
+import { siteAllowed } from "../../../../sites/gate.js";
+import { openTask, type SiteTask } from "../../../../sites/act/token.js";
+import { LOOK } from "../../../../sites/act/page.js";
+import { SiteActs, type ActView } from "../../../../sites/act/service.js";
 
-function steps(a: SiteAct) {
-  return col(a.steps.map((s, i) => row([
-    text(`${i + 1}`, { size: 13, weight: 600, color: C.meta, style: { width: 18 } }),
-    text(stepWords([s]), { size: 14, lineHeight: 20, style: { flexShrink: 1 } }),
-  ], { gap: 10, alignItems: "flex-start" })), { gap: 8 });
+const START: ActView = { line: "Opening the site", did: "", wants: "", question: "", over: "" };
+/** The state the panel reads. Goes in the page's `state`. */
+export const actState = (): Record<string, unknown> => ({ act: { ...START }, reply: "" });
+
+export const siteName = (site: string): string => catalogFor(site)?.name ?? site;
+
+export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title?: string; again: ActionRef; tryNo: number; onComplete?: ActionRef }): Node[] {
+  const { task, token } = o;
+  const name = siteName(task.site);
+  const say = (body: Record<string, unknown>, line: string): ActionRef => seq(
+    setState("act.wants", ""), setState("act.line", line),
+    call("POST", `${SITES_API}/act/answer`, { t: token, ...body }, { assignTo: "said", stay: true, ok: setState("act", "$state.said.view"), fail: toast("That didn't go through. Try once more.", true) }),
+  );
+  const question = text("", { bind: "act.question", size: 15, weight: 500, lineHeight: 21 });
+  const wants = (w: ActView["wants"], kids: Node[]): Node => when({ all: [{ eq: ["act.wants", w] }, { falsy: "act.over" }] }, col([question, ...kids], { gap: 10 }));
+  return [
+    card([
+      text(`X0 on ${name}`, { size: 11, weight: 600, color: C.meta, tracking: 0.4, lineHeight: 14 }),
+      text(o.title ?? task.task, { size: 16, weight: 600, lineHeight: 21, lines: 3 }),
+      when({ truthy: "act.did" }, text("", { bind: "act.did", size: 13, color: C.meta, lineHeight: 19 })),
+      text("", { bind: "act.line", size: 14, lineHeight: 20 }),
+      wants("yes", [row([button("Yes, do it", say({ yes: true }, "Doing it"), { size: "md" }), button("No", say({ yes: false }, "Leaving it"), { kind: "secondary", size: "md" })], { gap: 8 })]),
+      wants("words", [sendField("reply", "reply", "Type your answer", seq(say({ words: "$state.reply" }, "Got it"), setState("reply", "")))]),
+      wants("theirs", [button("Done, carry on", say({ go: true }, "Carrying on"), { kind: "secondary", size: "md" })]),
+      when({ all: [{ falsy: "act.wants" }, { falsy: "act.over" }] }, row([button("Stop", say({ stop: true }, "Stopping"), { kind: "quiet", size: "md" })])),
+      when({ eq: ["act.over", "stopped"] }, row([button("Try again", seq(say({ again: true }, "Starting again"), o.again), { kind: "secondary", size: "md" })])),
+    ], { gap: 10 }),
+    {
+      ...siteView({
+        mode: "act", url: SiteActs.startOf(task, homeOf(task.site)), site: task.site,
+        hosts: [task.site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])],
+        scripts: { shape: "({})", findLogin: "({clicked:null})", read: LOOK },
+        act: { at: `${SITES_API}/act/step`, body: { t: token, r: o.tryNo } },
+      }, {
+        ctx, onResult: setState("act", "$event"),
+        onError: setState("act", { ...START, line: "I lost the connection to the site. Try again in a moment.", over: "stopped" }),
+        ...(o.onComplete ? { onComplete: o.onComplete } : {}),
+        style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
+      }),
+      id: `act-${task.id}-${o.tryNo}`,
+    },
+    meta(`This is ${name}'s own page, signed in as you. Paying is always yours.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
+  ];
 }
 
-function actPage(ctx: Parameters<BotsScreen["build"]>[0]): ScreenResponse {
-  const a = ctx.user?.id ? openSiteAct(String(ctx.params.t ?? ""), ctx.user.id) : null;
-  if (!a) return page(ctx, { title: "Steps", back: back(), body: [emptyState({ title: "These steps have run out", body: "Ask the bot again and it will get them ready afresh." })] });
-  const head = card([
-    text(`${a.bot} on ${a.site}`, { size: 17, weight: 600, lineHeight: 22 }),
-    ...(a.why ? [meta(a.why, { size: 13 })] : []),
-    steps(a),
-    meta("Nothing happens until you tap Start. It never pays or places an order: that stays yours.", { size: 12, color: C.idle, lines: 3 }),
-  ], { gap: 12 });
-  if (!canSiteView(ctx) || ctx.client !== "phone") {
-    return page(ctx, { title: `On ${a.site}`, back: back(), body: [head, meta(`This runs in the X0 app on your phone, where you're signed in to ${a.site}.`, { size: 13, color: C.idle, lines: 3, align: "center" })] });
+function actPage(ctx: BotsCtx): ScreenResponse {
+  const token = String(ctx.params.t ?? "");
+  const task = ctx.user?.id ? openTask(token, ctx.user.id) : null;
+  if (!task || !siteAllowed(task.site)) return page(ctx, { title: "On a site", back: back(), body: [emptyState({ title: "This has run out", body: "Ask again and I'll get it ready afresh." })] });
+  const name = siteName(task.site);
+  if (!canSiteAct(ctx)) {
+    return page(ctx, { title: `On ${name}`, back: back(), body: [emptyState({
+      title: ctx.client === "phone" ? "One update first" : "This runs on your phone",
+      body: ctx.client === "phone" ? "Close the app fully and open it again to get the update, then tap this once more." : `Open Xobe on your phone, where you're signed in to ${name}, and tap the same button there.`,
+    })] });
   }
-  const first = a.steps.find((s) => s.do === "open")?.target ?? `https://www.${a.site}/`;
+  const tryNo = Math.max(0, Math.min(99, Number(ctx.params.r) || 0));
   return page(ctx, {
-    title: `On ${a.site}`, back: back(), keep: false, state: { started: false },
-    body: [
-      head,
-      when({ falsy: "started" }, primaryButton("Start", setState("started", true), { wide: true })),
-      when({ truthy: "started" }, col([
-        siteView({ mode: "signin", url: first, site: a.site, hosts: [a.site], scripts: { shape: ORDER_SHAPE, findLogin: siteActStep(a), read: READ_PAGE } },
-          { ctx, style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } }),
-        meta(`This is ${a.site}'s own page, signed in as you. Back stops it.`, { size: 12, color: C.idle, align: "center" }),
-      ], { gap: 8 })),
-    ],
+    title: `On ${name}`, back: back(), keep: false, state: actState(),
+    body: actPanel(ctx, { token, task, tryNo, again: up(open(SCREENS.siteAct, { t: token, r: tryNo + 1 })) }),
   });
 }
 

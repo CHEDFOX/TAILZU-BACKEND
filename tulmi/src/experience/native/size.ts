@@ -79,16 +79,3 @@ export function fitActivityBody<T extends Record<string, unknown>>(state: T, cap
   return { state: s as T, bytes: bytes(), gave };
 }
 
-/** The `vars` map clamped on its own, before anything is measured: 12 keys, a key 24 characters, a value 120. */
-export function clampVars(vars: unknown): Record<string, string> | undefined {
-  if (!vars || typeof vars !== "object" || Array.isArray(vars)) return undefined;
-  const keys = Object.keys(vars as Record<string, unknown>).sort().slice(0, NLOOK_LIMITS.vars.keys);
-  const out: Record<string, string> = {};
-  for (const k of keys) {
-    const key = k.slice(0, NLOOK_LIMITS.vars.keyChars);
-    const v = (vars as Record<string, unknown>)[k];
-    const value = v === null || v === undefined ? "" : String(v).slice(0, NLOOK_LIMITS.vars.valueChars);
-    if (key && value) out[key] = value;
-  }
-  return Object.keys(out).length ? out : undefined;
-}

@@ -56,8 +56,6 @@ export const COMMIT_STYLE_SAMPLE = 30;
 /** Files that get a model's one or two lines, and files sent to a model in one call. */
 export const SUMMARY_FILES_MAX = 150;
 export const SUMMARY_BATCH = 10;
-/** What a model sees of one file. */
-export const EXCERPT_CHARS = 2500;
 /** Registry lookups for the welcome summary. */
 export const REGISTRY_LOOKUPS_MAX = 15;
 /** The welcome summary. */

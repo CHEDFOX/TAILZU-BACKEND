@@ -642,8 +642,8 @@ export interface Workspace {
   readonly own: boolean;
   /** Every file and folder on the branch. */
   tree(): Promise<{ entries: TreeEntry[]; truncated: boolean }>;
-  /** One file's text (1 MB at most, text only). */
-  read(path: string): Promise<{ path: string; size: number; text: string }>;
+  /** One file's text (1 MB at most, 8 when `large` is asked for; text only). `ref`: at that commit, not at the branch's head. */
+  read(path: string, o?: { large?: boolean; ref?: string }): Promise<{ path: string; size: number; text: string }>;
   /** One commit on the branch (commitToBranch): done, or a question; pass the `approvalId` it gave to say yes. Throws "branch_moved" if the branch has moved on since it was read. */
   commit(files: CommitFile[], message: string, c?: { approvalId?: string }): Promise<Gated<{ sha: string; parentSha: string }>>;
   /** A merge commit with two parents (the branch's head and `mergeParent`), through the same policy as commit. Never a rebase, never a force. */
@@ -671,7 +671,7 @@ export async function workspace(d: ProjectDeps, userId: string, projectId: strin
   return {
     project, branch, own,
     tree: async () => { await assertAccess(d, userId, project); await guardRead(d.store, project, branch); return d.github.tree(repo, branch); },
-    read: async (path) => { await assertAccess(d, userId, project); await guardRead(d.store, project, branch); return d.github.readFile(repo, branch, path); },
+    read: async (path, o = {}) => { await assertAccess(d, userId, project); await guardRead(d.store, project, branch); return d.github.readFile(repo, o.ref ?? branch, path, o.large ? { large: true } : {}); },
     commit: (files, message, c = {}) => commitToBranch(d, userId, projectId, branch, files, message, { attended: o.attended, approvalId: c.approvalId }),
     mergeCommit: (files, message, mergeParent, c = {}) => mergeCommitToBranch(d, userId, projectId, branch, files, message, mergeParent, { attended: o.attended, approvalId: c.approvalId }),
     openDraftPr: (title, body) => openPr(d, userId, projectId, branch, title, body, { attended: o.attended }),

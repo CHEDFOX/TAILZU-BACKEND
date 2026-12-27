@@ -135,4 +135,3 @@ export function youStore(): YouStore {
   return current;
 }
 
-export function setYouStoreForTests(s: YouStore | null): void { current = s; }

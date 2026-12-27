@@ -259,13 +259,7 @@ export async function mergePr(
   });
 }
 
-/** Step one of a merge: nothing is merged; the question comes back (or, with a standing permission, the merge). */
-export const requestMerge = (d: ProjectDeps, userId: string, projectId: string, branch: string, o: GateOptions = {}) =>
-  mergePr(d, userId, projectId, branch, { ...o, approvalId: undefined });
 
-/** Step two of a merge: squash-merges what step one looked at, if the branch is still at that commit. The approval is used up either way. */
-export const confirmMerge = (d: ProjectDeps, userId: string, projectId: string, branch: string, approvalId: string, o: GateOptions = {}) =>
-  mergePr(d, userId, projectId, branch, { ...o, approvalId });
 
 // ------------------------------------------------------------ tidying up
 

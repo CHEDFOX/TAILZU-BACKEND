@@ -13,9 +13,9 @@ import { FIXED_NOW, IST } from "../../../src/experience/bots/fixtures.js";
 
 const A = "/v1/botsapp/bots";
 const MIN = 60_000, HOUR = 60 * MIN;
-export const SHARE_ROUTE = `GET ${A}/plan/share`;
+const SHARE_ROUTE = `GET ${A}/plan/share`;
 
-/** The people Aanya shares a space with (tests/spaces-data.ts's Home and Studio). */
+/** The people Aanya shares a space with (data/spaces-data.ts's Home and Studio). */
 const PEOPLE = {
   mom: { userId: "m", name: "Mom" },
   rohan: { userId: "r", name: "Rohan" },

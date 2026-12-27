@@ -736,10 +736,6 @@ export function lintScreen(screen: ScreenResponse, opts: LintOptions = {}): Lint
   return { errors: w.errors, warnings: w.warnings, needs: [...needs], counts: w.counts };
 }
 
-/** The blocks a screen needs, worked out from the tree. Empty means any client can draw it. */
-export function screenNeeds(screen: ScreenResponse): BlockName[] {
-  return lintScreen(screen).needs;
-}
 
 /** True when a screen says nothing of vocabulary 2: it is served exactly as it is today, to everyone. */
 export function isVocab1(screen: ScreenResponse): boolean {

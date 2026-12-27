@@ -599,6 +599,17 @@ export async function localize<T extends AnyResponse>(
   return stripMarks(await translateScreen(resp, language));
 }
 
+/** Have these lines ready in a language (phraseNow), translated once and kept: for words said rather than drawn (agent/theirLanguage.ts). */
+export async function preparePhrases(language: string, lines: readonly string[]): Promise<void> {
+  const info = langInfo(language);
+  if (info && !lines.every((l) => memory.get(info.code)?.has(l))) await ensureTranslations(info.code, info.name, [...lines]);
+}
+/** A line in that language if it is ready, now, with no waiting; null when it is not. */
+export function phraseNow(language: string, line: string): string | null {
+  const info = langInfo(language);
+  return (info && memory.get(info.code)?.get(line)?.trim()) || null;
+}
+
 /** How long a screen waits for words not yet translated before it goes out with those in English. */
 export const LOCALIZE_WAIT_MS = 700;
 

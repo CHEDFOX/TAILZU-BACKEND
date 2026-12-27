@@ -51,5 +51,3 @@ Ask uses the same: `POST /v1/agent` takes a top-level `page` at a run's first st
 
 ## The talk (`session.ts`)
 In memory, per person and `talkId`, gone after 30 minutes idle: the last 8 turns whole (said, answer, kind, found), older ones folded by code into a summary of at most 600 characters. A turn sent again with the same number replaces the first. Clearing the person's context (`DELETE /v1/context`, `/turns`, Settings › Privacy) clears their talks too.
-
-Evals: `tulmi/evals/talk_reply.jsonl`. Tests: `tulmi/tests/talk.test.ts`, `tulmi/tests/talk-turn.test.ts`.

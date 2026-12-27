@@ -6,7 +6,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AppRegistry, Linking, Text, View } from "react-native";
 import { RenderNode } from "@app/sdui/Renderer";
-import { ThemeContext, typeRole } from "@app/sdui/components";
+import { ThemeContext } from "@app/sdui/theme/ThemeContext";
+import { typeRole } from "@app/sdui/theme/typeRole";
 import { Store } from "@app/sdui/state";
 import { setKnobs, num, color } from "@app/sdui/knobs";
 import * as bus from "@app/onboard/stageBus";

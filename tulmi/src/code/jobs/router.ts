@@ -406,8 +406,13 @@ export class JobRouter {
    * (3,000 paise): a job made with no budget at all is a job that may do its work.
    * At most 20 jobs not yet over. `agent` makes it the agent loop's to drive
    * (src/code/agent).
+   *
+   * `readOnly` is a job that only reads the project (a safety check, src/code/safety): it is on the default branch, which no other job may be on, and
+   * needs no work branch. `agentState` is where such a job starts, kept with it from its first moment; the agent takes it up at `enqueue`, not before.
    */
-  async createJob(userId: string, projectId: string, branch: string, task: string, budgetPaise?: number, o: { agent?: boolean } = {}): Promise<CodeJob> {
+  async createJob(
+    userId: string, projectId: string, branch: string, task: string, budgetPaise?: number, o: { agent?: boolean; readOnly?: boolean; agentState?: Record<string, unknown> } = {},
+  ): Promise<CodeJob> {
     const text = typeof task === "string" ? task.trim() : "";
     if (!text) throw bad("Say what the task is.");
     const budget = budgetPaise === undefined ? this.defaultBudget() : budgetPaise;
@@ -416,14 +421,20 @@ export class JobRouter {
     if (await (this.o.stopped ?? isLeaving)(userId)) throw new ConnectorError("account_leaving", STOPPED_MESSAGE);
     return this.lock.run(userId, async () => {
       const project = await ownProject(this.deps, userId, projectId);
-      const rec = await recordedBranch(this.deps, project, branch);
-      if (rec.state === "deleted") throw new ConnectorError("branch_deleted", "That branch has been deleted from GitHub.");
+      if (o.readOnly && branch !== project.defaultBranch) throw bad("A job that only reads is made on the project's default branch.");
+      const rec = o.readOnly ? null : await recordedBranch(this.deps, project, branch);
+      if (rec?.state === "deleted") throw new ConnectorError("branch_deleted", "That branch has been deleted from GitHub.");
       if ((await this.store.countLive(userId)) >= LIVE_JOBS_MAX) {
         throw new ConnectorError("too_many", `You have ${LIVE_JOBS_MAX} jobs going, which is the most. Let one finish or cancel one first.`);
       }
-      return this.store.createJob({
-        userId, projectId: project.id, branch: rec.branch, task: [...text].slice(0, TASK_KEEP).join(""), budgetPaise: budget, ...(o.agent === true ? { agent: true } : {}),
+      const job = await this.store.createJob({
+        userId, projectId: project.id, branch: rec?.branch ?? branch, task: [...text].slice(0, TASK_KEEP).join(""), budgetPaise: budget, ...(o.agent === true ? { agent: true } : {}),
       });
+      if (!o.agentState) return job;
+      const seeded = await this.store.casJob(job.id, { agentEpoch: job.agentEpoch }, { checkpoint: { ...job.checkpoint, agent: o.agentState } });
+      // Without its state the job would be taken for ordinary work, on a branch it may only read: it is not left there to be picked up.
+      if (!seeded) { await this.store.casJob(job.id, {}, { state: "cancelled" }); throw new ConnectorError("busy", "The job could not be set up. Try again."); }
+      return seeded;
     });
   }
 

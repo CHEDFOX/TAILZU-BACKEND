@@ -84,10 +84,6 @@ export function publishedRelease(os: DesktopOs, now = Date.now()): { version: st
   return { version, sha512 };
 }
 
-/** Forget what was read, so a test (or a publish) is seen at once. */
-export function resetPublishedVersions(): void {
-  cache.clear();
-}
 
 export interface DesktopUpdate {
   version: string;

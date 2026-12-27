@@ -3,7 +3,7 @@
  *
  *   npx tsx scripts/write-container-runner.ts
  *
- * Run it after changing runScript.ts; tests/container-runner.test.ts fails while the two differ.
+ * Run it after changing runScript.ts, so the two stay the same.
  */
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

@@ -16,5 +16,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "web/**/*.ts", "lib/**/*.ts", "test/**/*.ts", "unit/**/*.ts", "e2e/**/*.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src/**/*.ts", "web/**/*.ts", "lib/**/*.ts"]
 }

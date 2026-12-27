@@ -9,6 +9,7 @@
 // mailboxes made elsewhere.
 import { db, json, now, tx } from "./db.ts";
 import { mailboxPassword } from "./crypto.ts";
+import { config } from "./config.ts";
 import { accounts, admin, domains, Mailbox, StalwartError, type StalwartAlias } from "./stalwart.ts";
 import { compile, deploy, type Address, type AutoReply, type Rule } from "./sieve.ts";
 
@@ -38,11 +39,14 @@ const COLORS = ["#E8A23C", "#3B82F6", "#10B981", "#EF4444", "#8B5CF6", "#F59E0B"
 export class InputError extends Error {}
 
 const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+/** Where everybody has a mailbox: nobody's business, and one named here would keep the others' mail to those people. */
+const EVERYBODYS = /^(?:gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|rocketmail|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|zohomail|yandex|rediffmail|fastmail|hey|tutanota|tuta|qq|163|126|naver|web|libero|orange|free|comcast|verizon|att|sbcglobal|btinternet)\.(?:com|net|org|me|in|co\.in|co\.uk|co\.jp|fr|de|it|es|ru|io|com\.br|com\.au|ca|at|ch|eu)$/;
 const LOCAL_RE = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$/;
 
 export function cleanDomain(d: unknown): string {
   const s = String(d ?? "").trim().toLowerCase().replace(/^@/, "");
   if (!DOMAIN_RE.test(s)) throw new InputError(`"${s}" is not a domain name (like tailzu.space)`);
+  if (EVERYBODYS.test(s) || [config.mailDomain, config.brandDomain].some((d) => s === d || d.endsWith(`.${s}`) || s.endsWith(`.${d}`))) throw new InputError(`${s} isn't a business's own domain.`);
   return s;
 }
 export function cleanLocal(l: unknown): string {
@@ -159,7 +163,14 @@ export async function createCompany(input: { owner: string; name: unknown; domai
 
   const domainId = await domains.ensure(domain);
   const aliases: StalwartAlias[] = aliasList.map((a) => ({ name: a.local, domainId, enabled: true }));
-  const accountId = await accounts.create({ name: local, domainId, password: mailboxPassword(), description: name, aliases });
+  let accountId: string;
+  try {
+    accountId = await accounts.create({ name: local, domainId, password: mailboxPassword(), description: name, aliases });
+  } catch (e) {
+    // The domain without its mailbox would say "already on the mail server" to the next try.
+    await admin.destroy("Domain", domainId).catch(() => undefined);
+    throw e;
+  }
   const dailyUsd = cleanDailyUsd(input.dailyUsd);
 
   let id = slug(name);

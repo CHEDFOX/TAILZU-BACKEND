@@ -83,6 +83,7 @@ import { cinemaScreens, loadCinema, type CinemaData } from "./bots/cinemaScreens
 import { cinema3dScreens } from "./bots/cinema3d.js";
 import { cinemaWatchScreens } from "./bots/cinemaWatch.js";
 import { cinemaDubScreens } from "./bots/cinemaDub.js";
+import { cinemaEditScreens } from "./bots/cinemaEdit.js";
 import { cinemaSubsScreens } from "./bots/cinemaSubs.js";
 import { mediaScreens } from "./media.js";
 import { sessionScreens } from "./bots/cinemaSession.js";
@@ -1000,6 +1001,7 @@ export const botsScreens: BotsScreen[] = [
   ...meetScreens,
   ...cinemaScreens,
   ...mediaScreens, // One file seen or played in the app, saved or shared (screens/media.ts)
+  ...cinemaEditScreens, // The edit desk: anything made here, or theirs, changed as they like; songs (screens/bots/cinemaEdit.ts)
   ...cinemaSubsScreens, // Subtitles: a recording or a video subtitled in any language, timed to the words (screens/bots/cinemaSubs.ts)
   ...cinemaDubScreens, // Dubbing: a video or a recording into another language, same voices, lips re-synced (screens/bots/cinemaDub.ts)
   ...cinemaWatchScreens, // The watch check: a video, where a viewer's attention goes through it (screens/bots/cinemaWatch.ts)

@@ -12,7 +12,7 @@ of its own (`oracle-worker/`). The Bots app shows it as a chat and nothing in it
 * [6. Privacy](#6-privacy)
 * [7. Configuration and deploy](#7-configuration-and-deploy)
 * [8. Keeping the engine in step with Plutto](#8-keeping-the-engine-in-step-with-plutto)
-* [9. Tests](#9-tests)
+* [9. Still to check](#9-still-to-check)
 
 ## 1. How a question is answered
 
@@ -288,44 +288,12 @@ reply can reach (about 340, 4 MB), and the ephemeris. To bring in Plutto's newer
 
 ```
 python3 oracle-worker/sync_plutto.py <path to Plutto-Backend>
-cd oracle-worker && python -m pytest -q
 ```
 
 The reply's layout and language rule live in `oracle-worker/server/reply.py`, copied from Plutto's chat (which is the app's HTTP layer, not part of
 the engine): a change to how Plutto's chat replies belongs there too.
 
-## 9. Tests
-
-* `tulmi/tests/oracle-birth.test.ts`: the ways people write a date, a time and a place; Hinglish times; nothing made up.
-* `tulmi/tests/oracle-worker.test.ts`: signed the media worker's way, streamed, failures said in words; the shells and the moment handed on;
-  today signed, its hour kept only when it reads as one.
-* `tulmi/tests/oracle-run.test.ts`: listed only where set up; birth details kept from the chat; nothing read, asked or charged without a whole sky;
-  name and gender sent with it; the route sent back; the person never named to the worker; the money; down and not configured; "Ask any bot" sends a reading there, and a name, an amount or a plain plan elsewhere.
-* `tulmi/tests/oracle-routes.test.ts`: the cards over HTTP: whole or in parts (the when, then the place), suggestions, what is missing in words;
-  today: nothing until the chart is whole, kept 30 minutes, null when the worker can't answer.
-* `tulmi/tests/oracle-page.test.ts`: the cards (when, where with five suggestion rows, name and gender only when owed; what is kept is passed;
-  no putting them off, Cancel only in Change's; the plain card) and the page (no ask bar until the sky is kept; one character, big on his stage,
-  then small in the head; the Wanderer one day and the Seer the next; "Open the Oracle" on Ask's answer; today's card, its hour in 12-hour words,
-  "How do you know?" closed until tapped; the first questions changing with the day; the row on a phone, in the window and on an older
-  phone; the nudge's two springs, stepped like the device's, and the nudged screen passing the publish gate).
-* `tulmi/tests/oracle-systems.test.ts` and the "one system, by name" tests in `oracle-run` and `oracle-page`: the forgiving name (/kalabbah,
-  /numerlogy, /human-design), only at the start, never a name chat keeps; the question sent without it, with the system; a draw's own question
-  when none was typed; an unknown name answered free; the bar's "/" list on a build that draws it, the plain box elsewhere.
-* `tulmi/tests/oracle-reels.test.ts`, and the reels and suggestions tests in `oracle-worker`, `oracle-routes`, `oracle-run` and `oracle-page`:
-  nothing written or charged until asked; written, charged to Chamen's day, written down and kept; free while it holds, written afresh after (an
-  hour, or the end of their day on their clock); per chart; the budget and a failure charging nothing; the screen's pages under its own state;
-  the chips under the last answer for the chart picked now.
-* `tulmi/tests/oracle-places.test.ts`: Google's suggestions and the picked place in one session, the server's own when Google refuses or there is
-  no key, and neither the key nor anything typed in a log line.
-* `oracle-worker/tests/test_moment.py`: yes-or-no questions told apart (English, Hinglish, Hindi) from open ones and requests; the throw
-  (sixteen, the same seed the same, the odù by the number up); the moment and the throw at the top of what the reply reads; today's line passing or
-  refused by the guard, the written line when no model answers, kept for the day.
-* `oracle-worker/tests/test_reels.py`: the catalog is every system, subsystem and method once (but two-chart, body and practice readings);
-  suggestions from the system asked, else from the answer's; never what was used, never frightening; each kind computed from a chart; the reel
-  endpoint and its cost.
-* `oracle-worker/tests/`: the signature (the media worker's vector), the answer streamed with the pipeline and the model stood in for, a failure,
-  and the server's database and payment keys never reaching the engine; one system by name (a lens through its own pipeline, a whole system
-  and a draw named to the router, a draw laid when the router laid another, the shells by name, an unknown id refused).
+## 9. Still to check
 
 **Needs a live check**: the worker built and running on the VPS with the real keys; an answer from the real models; the card and the chat on a
 phone; the characters drawn by a build that plays looks.

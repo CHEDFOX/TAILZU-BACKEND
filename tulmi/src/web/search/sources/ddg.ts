@@ -39,7 +39,6 @@ export const DDG_BLOCK_MS = 10 * 60_000;
 let nextSlot = 0;
 let blockedUntil = 0;
 
-export function resetDdgForTests(): void { nextSlot = 0; blockedUntil = 0; }
 
 /** The real address behind a result link: DuckDuckGo's redirect unwrapped, a scheme-less link given https. Null for an advertisement or anything that is not a web page. */
 export function unwrapDdgLink(href: string): string | null {

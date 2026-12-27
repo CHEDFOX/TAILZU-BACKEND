@@ -38,7 +38,7 @@ export class XodeRunner extends Container<Env> {
   /** Starts the container for one step. A container already running for this job is stopped first (its step is fenced by the epoch). */
   async begin(o: { userId: string; step: RunnerStep; paisePerMin: number }): Promise<void> {
     const prev = await this.ctx.storage.get<RunRow>("run");
-    if (prev) { await this.ctx.storage.delete("run"); await this.stop().catch(() => undefined); }
+    if (prev) { await this.ctx.storage.delete("run"); await this.destroy().catch(() => undefined); }
     const row: RunRow = { userId: o.userId, jobId: o.step.jobId, stepIdx: o.step.stepIdx, epoch: o.step.epoch, startedAt: Date.now(), paisePerMin: Math.max(0, o.paisePerMin) };
     await this.ctx.storage.put("run", row);
     await this.start({ envVars: { X0_STEP: btoa(unescape(encodeURIComponent(JSON.stringify(o.step)))), TAILZU_RUNNER_KIND: "container" } });
@@ -47,7 +47,7 @@ export class XodeRunner extends Container<Env> {
   /** The step was taken back (the router fenced it): stop, and report nothing. */
   async end(): Promise<void> {
     await this.ctx.storage.delete("run");
-    await this.stop().catch(() => undefined);
+    await this.destroy().catch(() => undefined);
   }
 
   override async onStop(p: { exitCode: number; reason: string }): Promise<void> {

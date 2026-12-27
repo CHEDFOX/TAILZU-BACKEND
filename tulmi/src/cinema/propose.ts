@@ -27,8 +27,6 @@ import { ASPECTS, type Aspect } from "./types.js";
 /** The seconds a film may be. The card offers a ladder; anything in between can be asked for in words. */
 export const SECONDS_MIN = 5;
 export const SECONDS_MAX = 180;
-/** The lengths the card offers, with whatever was proposed slotted into its place among them. */
-export const LADDER: readonly number[] = [10, 15, 20, 30, 45, 60, 90, 120];
 const CONCEPT_MAX = 400;
 
 /** Which department makes it: a film or clip, one picture, or a 3D creation (a picture of the idea first, then built in Blender). */
@@ -76,9 +74,6 @@ export function readProposal(raw: unknown): Proposal | null {
   return { kind, concept, seconds, aspect, because };
 }
 
-/** The lengths the card shows: the ladder, with what was proposed in its place among them. */
-export const lengthsFor = (seconds: number): number[] =>
-  [...new Set([...LADDER, seconds])].filter((n) => n >= SECONDS_MIN && n <= SECONDS_MAX).sort((a, b) => a - b);
 
 /** Reads the talk so far. `turns` are oldest first, as the session screen shows them. */
 export async function propose(think: Think, turns: readonly { role: "me" | "bot"; text: string }[]): Promise<{ proposal: Proposal | null; usd: number }> {

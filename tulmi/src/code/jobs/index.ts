@@ -16,7 +16,7 @@
  * real provider for GitHub's free computers (githubActions.ts), which a server
  * passes to createJobs and to the routes (the result endpoint is the
  * provider's); paid compute is not built yet, so a server passes none and the
- * router never chooses it; tests pass fakes (tests/jobs-fakes.ts).
+ * router never chooses it; tests pass fakes.
  *
  * Nothing here reaches the network or the clock unless it is asked to.
  */

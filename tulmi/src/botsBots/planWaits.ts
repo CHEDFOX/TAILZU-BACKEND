@@ -315,7 +315,6 @@ let shared: PlanWaits | null = null;
 
 /** The server's (wired at boot over the calendar's table); one over that same table until then. */
 export function planWaits(): PlanWaits { return (shared ??= new PlanWaits()); }
-export function setPlanWaits(w: PlanWaits | null): void { shared = w; }
 
 // ================================================================== THE SEAMS
 

@@ -1,14 +1,16 @@
 /**
  * The native connectors, by catalog id: Google's here (Calendar, Docs, Tasks,
  * Sheets, Forms, Classroom, each signed in as the person), YouTube's search
- * (Tailzu's own key, no sign-in: youtube.ts), and the hand-offs from
- * ../handoffs. Each is built only when its catalog entry is in the hub's
+ * (Tailzu's own key, no sign-in: youtube.ts), the person's own servers
+ * (../../servers), and the hand-offs from ../handoffs. Each is built only when its catalog entry is in the hub's
  * catalog, so a connector that is not switched on has no code listening for it.
  */
 import { CATALOG, type ConnectorDef } from "../catalog.js";
 import { handoffConnector } from "../handoffs/index.js";
 import type { NativeConnector, NativeSet } from "../native.js";
 import type { ConnectorStore } from "../store.js";
+import { serversConnector } from "../../servers/connector.js";
+import { servers } from "../../servers/service.js";
 import { googleCalendar } from "./calendar.js";
 import { googleClassroom } from "./classroom.js";
 import { googleDocs, type NotesSource } from "./docs.js";
@@ -41,6 +43,8 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
     "google-sheets": () => googleSheets({ session }),
     "google-forms": () => googleForms({ session, zone, now: o.now }),
     "google-classroom": () => googleClassroom({ session, zone, now: o.now }),
+    // Not Google's: the person's own servers (src/servers).
+    "my-servers": () => serversConnector(servers),
     // Not a Google app people connect: no session, our own key (youtube.ts).
     youtube: () => youtubeSearch({ apiKey: o.youtubeKey ?? null, fetchFn: o.fetchFn, now: o.now }),
   };

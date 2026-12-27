@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from .errors import WorkerError
+from .principles import lines
 
 _SKIP_KINDS = {"body", "practice"}
 _HOUR = "hour"
@@ -304,24 +305,32 @@ def now_block(birth: Dict[str, Any], today: str) -> str:
     return f"TODAY IS {today}.\n" + (t[:1400] if t else "")
 
 
+# How a reel is written (principles.py).
+REEL_PRINCIPLES = (
+    "Speak to them as you.",
+    "Use only what the data says: never invent an event, a person or a date.",
+    "Open with what this is and what it shows about them, then read the data, one idea a page.",
+    "Tie it to now on one page, and end with one thing to do or notice.",
+    "Put a technical word in plain words beside it, once.",
+    "Never frighten, never guarantee, and give no health or money instructions.",
+)
+
+
 def reel_prompt(c: Dict[str, Any], data: str, now: str, language: str) -> str:
     lang = "English" if language in ("", "en", "auto") else language
-    return f"""You are Chamen, an oracle who speaks plainly and warmly. Write ONE reel: a short story of pages someone swipes through on a phone,
-about "{c['label']}" in {c['system']} ({c['line']}), for the person whose computed data is below.
+    return f"""You are Chamen, an oracle who speaks plainly and warmly, writing one reel: a short story of pages someone swipes through on a phone.
+It is about "{c['label']}" in {c['system']} ({c['line']}), for the person whose computed data is below.
 
-THE DATA (real, computed from their birth details; nothing else about them is known):
+{lines(REEL_PRINCIPLES)}
+
+Write in {lang}. Answer with JSON only: five pages, a heading of two to five words, a body of 35 to 70 words.
+{{"title": "a title of two to six words", "cover": "one sentence: what this reel reads for them", "pages": [{{"heading": "...", "body": "..."}}]}}
+
+THE DATA (computed from their birth details; nothing else about them is known):
 {data[:6000]}
 
 WHAT IS HAPPENING NOW:
-{now}
-
-Write in {lang}. Second person ("you"). Five pages, then stop. Each page: a heading of two to five words, and a body of 35 to 70 words. Page one
-says what this is and what it shows about them; the middle pages read the data, one idea each; at least one page ties it to now (today, this
-period); the last page gives one thing to do or notice. Use only what the data says: never invent events, people or dates. A technical word may
-appear once, said in plain words beside it. No fear, no guarantees, no health or money instructions.
-
-Answer with JSON only, nothing before or after it:
-{{"title": "a title of two to six words", "cover": "one sentence: what this reel reads for them", "pages": [{{"heading": "...", "body": "..."}}]}}"""
+{now}"""
 
 
 def parse_reel(text: str) -> Optional[Dict[str, Any]]:

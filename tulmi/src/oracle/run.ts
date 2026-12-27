@@ -18,6 +18,7 @@
  * THE MONEY: one answer is a few rupees (the reply on Sonnet 5.5 at low thinking, and the small calls before it); the service reports it in
  * dollars and it is turned into paise here. A request whose cap cannot cover one answer is refused before anything is asked (402).
  */
+import { goLink } from "../bots/cards.js";
 import { createHash } from "node:crypto";
 import { DEFAULT_USD_INR, usdToPaise } from "../code/brain/money.js";
 import { places as defaultPlaces } from "../places/index.js";
@@ -211,9 +212,14 @@ export async function runOracle(d: RunDeps & { oracle?: OracleDeps }, r: RunRequ
     if (learned) paise += learned.paise;
   }
 
+  // In Xobe the notes are not drawn, and what was drawn, thrown or kept is part of the answer: said under it. "Go deeper" (reels.ts) is
+  // on Chamen's page under the answer; here it is the first two as cards, each opening its reel.
+  const xobe = r.everyApp === true && remember && !r.work;
+  const told = xobe && notes.length ? `${text}\n\n${[...new Set(notes)].join("\n")}` : text;
+  const deeper = xobe ? (answer.suggestions ?? []).slice(0, 2).map((i) => goLink("reel", i.label, { ref: i.id, line: `${i.system} · ${i.line}` })) : [];
   const out: BotAnswer = {
     bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null },
-    text, paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [...new Set(notes)],
+    text: told, paise, tools: [], approvals: [], artifacts: [], opens: deeper, notes: [...new Set(notes)],
     ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: now() - t0,
   };
   emit({ t: "result", result: out });

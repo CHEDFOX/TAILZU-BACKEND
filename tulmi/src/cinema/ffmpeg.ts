@@ -11,9 +11,10 @@
  * ffprobe first), `-protocol_whitelist file` so a container cannot make ffmpeg open another address, `-nostdin`, a time limit, and every
  * file in a folder of the job's own that is removed afterwards.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { availableParallelism, constants, setPriority, tmpdir } from "node:os";
 import { join } from "node:path";
 import { assOf, cutArgs, frameOf, holdWindow, PEAK_CEILING, readLoudness, readPeak, srtOf, type CutPlan, type CutShot, type Levels } from "./cut.js";
 
@@ -29,9 +30,22 @@ export class CutError extends Error {
   }
 }
 
-export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ code: number; stdout: Buffer; stderr: string }> {
+/** ffmpeg takes `-protocol_whitelist` for the next input only, so every input after the first is given it too. */
+const held = (args: string[]): string[] => {
+  let first = true;
+  return args.flatMap((a) => {
+    if (a !== "-i") return [a];
+    if (first) { first = false; if (args.includes("-protocol_whitelist")) return [a]; }
+    return ["-protocol_whitelist", "file", a];
+  });
+};
+
+type Ran = { code: number; stdout: Buffer; stderr: string };
+
+function start(cmd: string, args: string[], timeoutMs: number, low = false): Promise<Ran> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    if (low && child.pid) { try { setPriority(child.pid, constants.priority.PRIORITY_LOW); } catch { /* it has already ended */ } }
     const out: Buffer[] = [];
     let err = "";
     const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
@@ -39,6 +53,78 @@ export function run(cmd: string, args: string[], timeoutMs: number): Promise<{ c
     child.stderr.on("data", (d: Buffer) => { if (err.length < 8000) err += d.toString("utf8"); });
     child.on("error", (e) => { clearTimeout(timer); reject(new CutError(e.message.includes("ENOENT") ? `${cmd} is not installed on this server.` : `${cmd} could not start.`)); });
     child.on("close", (code) => { clearTimeout(timer); resolve({ code: code ?? -1, stdout: Buffer.concat(out), stderr: err }); });
+  });
+}
+
+/**
+ * QUIET WORK (the edit desk, edit/service.ts). What people edit is free and can take minutes, on the machine that also answers everybody's
+ * dictation. So inside `quietly` every ffmpeg waits its turn, runs at the lowest priority and is given only some of the cores. There are five
+ * lanes for the whole server, one run at a time in each, and what a run does says which is its own (`laneOf`): one picture, which somebody
+ * is often waiting for, never waits for a film. A turn is one process and starts nothing that needs another, so no work can wait for itself;
+ * it is over when the process is, however it ends. ffprobe does not wait. Films, dubs, subtitles and notes are not quiet and run as they
+ * come.
+ */
+const quiet = new AsyncLocalStorage<Worked>();
+/** How long ffmpeg has run for somebody, waiting left out. */
+export interface Worked { ms: number }
+export const quietly = <T>(worked: Worked, work: () => Promise<T>): Promise<T> => quiet.run(worked, work);
+
+/** So many at a time, the rest in the order they came. A place comes back when its work ends, however it ends. */
+export class Turns {
+  private going = 0;
+  private readonly waiting: (() => void)[] = [];
+  constructor(private readonly most: number) {}
+  async take<T>(work: () => Promise<T>): Promise<T> {
+    if (this.going < this.most) this.going += 1;
+    else await new Promise<void>((go) => this.waiting.push(go));
+    try {
+      return await work();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next(); else this.going -= 1;
+    }
+  }
+}
+class Lane extends Turns {
+  readonly threads: string;
+  constructor(share: number) { super(1); this.threads = String(Math.max(1, Math.floor(availableParallelism() * share))); }
+}
+const encodes = new Lane(1 / 2);
+/** All work on a sound, and encodes of a second or so (SHORT_MS). */
+const reads = new Lane(1 / 4);
+/** Where a video's shots change: every frame of it looked at, minutes for a long one. */
+const shots = new Lane(1 / 4);
+/** One picture: a frame, a sheet of them, a still. */
+const pictures = new Lane(1 / 4);
+/** A file copied into another container, nothing in it made again: the disk's work, over in a second or two. */
+const copies = new Lane(1 / 4);
+/** An encode given no longer than this, of a second or so of video, goes with the reads. */
+const SHORT_MS = 60_000;
+const laneOf = (args: readonly string[], timeoutMs: number): Lane => {
+  if (args.includes("libx264")) return timeoutMs > SHORT_MS ? encodes : reads;
+  if (args.includes("-frames:v")) return pictures;
+  if (args.at(-2) === "null" && args.includes("-an")) return shots;
+  return args[args.indexOf("-c") + 1] === "copy" ? copies : reads;
+};
+/** The time limits are for a run with every core. */
+const QUIET_SLOWER = 2;
+
+/** `args` (the output last, as every caller has it) held to so many threads: reading, filters and writing each have their own. */
+const threaded = (args: string[], n: string): string[] =>
+  ["-filter_threads", n, "-filter_complex_threads", n, ...args.slice(0, -1).flatMap((a) => (a === "-i" ? ["-threads", n, a] : [a])), "-threads", n, args.at(-1)!];
+
+export function run(cmd: string, args: string[], timeoutMs: number): Promise<Ran> {
+  if (cmd !== "ffmpeg") return start(cmd, args, timeoutMs);
+  const worked = quiet.getStore();
+  if (!worked) return start(cmd, held(args), timeoutMs);
+  const lane = laneOf(args, timeoutMs);
+  return lane.take(async () => {
+    const from = Date.now();
+    try {
+      return await start(cmd, threaded(held(args), lane.threads), timeoutMs * QUIET_SLOWER, true);
+    } finally {
+      worked.ms += Date.now() - from;
+    }
   });
 }
 
@@ -86,21 +172,32 @@ export async function seconds(bytes: Buffer, ext = "mp3"): Promise<number> {
 const SHEET_TILE = 512;
 const SHEET_COLS = 3;
 
+/** A second a frame, each with its own mark in the top left corner, white on black. */
+const marksAss = (marks: readonly string[]): string => [
+  "[Script Info]", "ScriptType: v4.00+", "PlayResX: 512", "PlayResY: 288", "", "[V4+ Styles]",
+  "Format: Name, Fontname, Fontsize, PrimaryColour, OutlineColour, BackColour, Bold, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV",
+  "Style: M,Sans,30,&H00FFFFFF,&H00000000,&H00000000,-1,3,5,0,7,8,8,8", "", "[Events]", "Format: Layer, Start, End, Style, Text",
+  ...marks.map((m, i) => `Dialogue: 0,0:00:${String(i).padStart(2, "0")}.00,0:00:${String(i + 1).padStart(2, "0")}.00,M,${m.replace(/[{}\\\n]/g, "")}`), "",
+].join("\n");
+
 /**
  * Several frames as one picture, in time order, left to right and top to bottom. The checker is shown this instead of a frame at a time:
  * one picture instead of five, and it can see the whole movement at once, which is what catches a shot that morphs or runs backwards.
- * Null when the frames cannot be tiled, and then the caller sends them as they are.
+ * Null when the frames cannot be tiled, and then the caller sends them as they are. With `marks`, each frame has its own written in its
+ * corner, so what is seen in it can be named by its time.
  */
-export async function contactSheet(shots: readonly Buffer[]): Promise<Buffer | null> {
+export async function contactSheet(shots: readonly Buffer[], marks?: readonly string[]): Promise<Buffer | null> {
   if (shots.length < 2) return null;
   return inFolder(async (dir) => {
     for (const [i, b] of shots.entries()) await writeFile(join(dir, `f${String(i).padStart(2, "0")}.jpg`), b);
     const cols = Math.min(SHEET_COLS, shots.length);
     const rows = Math.ceil(shots.length / cols);
     const out = join(dir, "sheet.jpg");
-    const r = await run("ffmpeg", [...COMMON, "-i", join(dir, "f%02d.jpg"),
-      "-vf", `scale=${SHEET_TILE}:-2,tile=${cols}x${rows}:margin=6:padding=4:color=#14161a`, "-frames:v", "1", "-q:v", "4", "-y", out], 60_000);
-    if (r.code !== 0) return null;
+    const tiled = (mark: string): Promise<{ code: number }> => run("ffmpeg", [...COMMON, "-framerate", "1", "-i", join(dir, "f%02d.jpg"),
+      "-vf", `scale=${SHEET_TILE}:-2,${mark}tile=${cols}x${rows}:margin=6:padding=4:color=#14161a`, "-frames:v", "1", "-q:v", "4", "-y", out], 60_000);
+    if (marks?.length) await writeFile(join(dir, "marks.ass"), marksAss(marks));
+    // Where words can't be drawn, the frames are still worth seeing.
+    if (!(marks?.length && (await tiled(`ass=${join(dir, "marks.ass")},`)).code === 0) && (await tiled("")).code !== 0) return null;
     return readFile(out).catch(() => null);
   });
 }
@@ -209,6 +306,21 @@ export async function frames(bytes: Buffer, n: number): Promise<{ frames: Buffer
     const r = await run("ffmpeg", [...COMMON, "-sseof", "-0.3", "-i", src, "-update", "1", "-frames:v", "100", "-y", lastOut], 60_000);
     if (r.code !== 0) throw new CutError("The take's last frame could not be read.");
     return { frames: shots.filter((b) => b.length > 0), last: await readFile(lastOut), seconds: info.seconds, sound: info.hasAudio };
+  });
+}
+
+/** The longest video the desk opens (edit/service.ts) runs for this long, and one slow thread reads a big picture about as fast as it plays. */
+const CUTS_MS = 10 * 60_000;
+/** Where a clip's picture changes from one shot to the next, in seconds. One that cannot be read has none. */
+export async function sceneCuts(bytes: Buffer): Promise<number[]> {
+  return inFolder(async (dir) => {
+    const src = join(dir, "take.mp4");
+    await writeFile(src, bytes);
+    // A cut between two dark shots scores low (0.15 to 0.3); what moves inside one shot stays under a tenth or so.
+    const r = await run("ffmpeg", [...COMMON, "-i", src, "-an", "-vf", "scale=320:-2,select='gt(scene,0.15)',metadata=print:file=-", "-f", "null", "-"], CUTS_MS).catch(() => null);
+    if (!r || r.code !== 0) return [];
+    const at = [...r.stdout.toString("utf8").matchAll(/\bpts_time:\s*(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]));
+    return at.filter((t, i) => t > 0.2 && (i === 0 || t - at[i - 1]! > 0.2));
   });
 }
 

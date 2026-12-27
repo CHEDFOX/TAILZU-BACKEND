@@ -13,8 +13,9 @@ Acting on a strange site works perhaps two times in three. **Reading one works n
 whole bet of this first half: there is no button to misclick, no order to place, nothing to spend. The worst a
 strange page can do is be misread, and a misread card is wrong rather than expensive.
 
-Nothing in `src/sites/` can type, and nothing pays online. The one thing that presses is an order a person tapped in
-Talk: on their phone, while they watch, it presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
+Doing things came later, and never by the reader: X0 works a site only on the person's phone, after their tap, while they watch, looking
+at the page before every step (docs/site-act.md). Nothing anywhere pays online. An order from its card fills the cart that way too; on an
+app without it, a fixed script presses "Add" by each dish and "View cart" (`src/sites/history/phone.ts`),
 and when they chose cash on delivery it goes on through the site's checkout (`src/sites/history/checkout.ts`). It
 presses the site's own "Place order" only when the owner has switched that on (`SITE_COD_PLACE`, off). Otherwise it stops
 with the order ready and that press is theirs (docs/site-portrait.md). The watching and reading below press nothing.
@@ -193,7 +194,7 @@ send visitors to another address). Three more went because no logo of theirs cou
   self-care portals, government (passports, tax, ID), insurance, health, jobs, property, cars, gaming, news, learning,
   tools and home services. 252 such entries were listed on 10 Dec and taken out; a site the person wants that is not in the
   list is still connected by typing its address.
-* **Every site wears its logo** ("Logos" below): a file in this image for every entry, checked by `tests/site-logos.test.ts`.
+* **Every site wears its logo** ("Logos" below): a file in this image for every entry.
 
 **Which country** (`src/sites/region.ts`): from what the device already sends with every screen, its language tag
 (`capabilities.device.locale`, "en-IN") and its UTC offset. The tag decides, except a stock "en-US" on a clock plainly
@@ -231,8 +232,8 @@ caught only where it does so for everybody.
 Every site in Connected apps, on the window's settings card, in the Suggested list and on the search's rows wears a face of
 its own: its company's logo, from one of four places, or else its own mark, drawn (`src/sites/icon.ts`), in this order.
 **Every site in the directory has its logo in this image** (one of the first two), so the list before anybody types and
-every directory row is drawn with real logos at once, never a letter and never a wait on a site; `tests/site-logos.test.ts`
-fails the day an entry is added without one.
+every directory row is drawn with real logos at once, never a letter and never a wait on a site.
+An entry is added with its logo.
 
 1. **A file in this image**, for the well-known sites (`src/sites/logos.ts`: Swiggy, Zomato, BigBasket, Paytm,
    PhonePe, BookMyShow, airlines, hotels, big shops, and 49 of the directory's: Tesco, DoorDash, Shopee, Grab, Zalando…). Drawn from Simple Icons by `scripts/make-app-icons.ts` like the
@@ -634,7 +635,7 @@ sign in again on a new device. That sign-in then replaces the held session, and 
 ## What is built, and what is not
 
 **Built:** the switch and its gates (`gate.ts`), the store (`store.ts`, migration **0098**), `engine.visit()`,
-the page reader, the `site_read` role, the service and its manners (`service.ts`), and `tests/sites.test.ts`. On top of
+the page reader, the `site_read` role, and the service and its manners (`service.ts`). On top of
 that: the order history and what is learned from it (docs/site-portrait.md), the map of a site, what is known of a site and
 of a person on it ("Knowing the site", migration **0130**), research before an order (docs/site-research.md, migration
 **0131**), and the checkout that takes a filled cart on to the payment page, and for cash on delivery to the last press

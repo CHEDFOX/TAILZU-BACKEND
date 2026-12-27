@@ -6,7 +6,6 @@ import Groq, { toFile as toGroqFile } from "groq-sdk";
 import { getConfig } from "../../config.js";
 import { isKnownHallucination } from "../speechGate.js";
 import { sttLanguage, sttPrompt } from "./prompt.js";
-import { sanitizePlainTranscript } from "./sanitize.js";
 import type { SttInput, SttResult } from "./types.js";
 
 let groqClient: Groq | null = null;
@@ -62,26 +61,6 @@ interface GroqVerboseResponse {
   segments?: GroqSegment[];
 }
 
-/**
- * Post-process Whisper's transcript to strip:
- *   1. Segments with no_speech_prob > threshold (silent / non-speech audio
- *      that Whisper invented words for)
- *   2. Segments with very low avg_logprob (Whisper wasn't confident enough)
- *   3. Known hallucination phrases — Whisper has a well-documented failure
- *      mode where near-silent audio produces boilerplate like "Thanks for
- *      watching!" from its YouTube training data.
- *   4. Repetition loops — e.g. "you you you you" from mic drop-outs.
- *
- * If segments come back, we rebuild the text from the survivors. Otherwise
- * we run the phrase + repetition filters on the flat text.
- */
-export function sanitizeWhisperText(res: GroqVerboseResponse): string {
-  // Strict path (exported utility): confidence-filter, then the full phrase
-  // scrub with no speech-trust. The production Groq path (transcribeGroq) does
-  // NOT use this — it defers the phrase scrub to transcribe() so it can be
-  // duration-gated — but callers wanting the aggressive one-shot keep it.
-  return sanitizePlainTranscript(filterConfidentSegments(res).text);
-}
 
 /**
  * Drop Whisper segments that read as silence/non-speech and report how

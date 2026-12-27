@@ -63,6 +63,8 @@ function failMoves(ctx: BotsCtx, d: JobData): { primary: { label: string; sub: s
   return {
     primary: live && d.job.waitingOn === "budget"
       ? { label: "Keep going", sub: "It goes on from where it stopped, and checks with you again before using more.", action: write("POST", jobPath(d.job.id, "/budget"), { addPaise: more }, "Going on", "Couldn't go on. Try again.", open(SCREENS.codeJob, { id: d.job.id })) }
+      // A safety check carries on from its own page; an ordinary job on its branch would work outside its rules.
+      : d.safety ? { label: "Open the safety check", sub: "What it found so far is there, and so is the way to carry on.", action: open(SCREENS.codeSafety, { project: d.job.projectId }) }
       : { label: "Try again with deeper thinking", sub: `It checks with you before it uses a lot of ${spanOf(ctx)}.`, action: retryDeeper(d) },
     more: askCode(ctx, c, `Why did "${d.job.task.slice(0, 200)}" not finish? Explain the error in plain words and what you would try next.`),
     stop: {

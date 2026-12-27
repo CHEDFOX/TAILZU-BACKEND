@@ -79,7 +79,6 @@ const ABANDONED_MS = 6 * 60 * 60_000;
 
 /** Background writes still running, by note. Tests await these. */
 const work = new Map<string, Promise<void>>();
-export function notesWork(id: string): Promise<void> { return work.get(id) ?? Promise.resolve(); }
 
 function fail(reply: FastifyReply, err: unknown) {
   if (err instanceof NotesNeedAccount) {
@@ -320,5 +319,3 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
   });
 }
 
-/** For tests: forget held speaker passes. */
-export function resetNotesRoutesForTests(): void { diarized.clear(); work.clear(); }

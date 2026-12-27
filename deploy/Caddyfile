@@ -57,9 +57,15 @@ app.x0bot.com, app.tailzu.space {
     import hsts
     # AASA + assetlinks — always through to the backend, no redirect (Apple
     # rejects Universal Links whose AASA response is a redirect).
-    reverse_proxy /.well-known/* backend:8080
-    reverse_proxy /apple-app-site-association backend:8080
+    reverse_proxy /.well-known/* backend:8080 {
+        import tlshints
+    }
+    reverse_proxy /apple-app-site-association backend:8080 {
+        import tlshints
+    }
     # Everything else on the app hosts also goes to the backend, so
     # /s/<screenId>, /privacy and /terms work from the link's own hostname.
-    reverse_proxy backend:8080
+    reverse_proxy backend:8080 {
+        import tlshints
+    }
 }

@@ -101,8 +101,6 @@ const KINDS: readonly WorldKind[] = ["news", "buzz", "weird", "history", "deep",
 let kept: { at: number; items: WorldItem[] } | null = null;
 let reading: Promise<WorldItem[]> | null = null;
 
-/** Tests: forget what was read. */
-export function resetWorld(): void { kept = null; reading = null; }
 
 /**
  * Today's items, read at most every WORLD_FRESH_MS and shared by every visit. A read that fails keeps what was read before

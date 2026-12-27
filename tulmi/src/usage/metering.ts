@@ -124,6 +124,9 @@ type UsageRow = { audio_seconds?: number | null; word_count?: number | null; cre
  */
 const asked = (source: string | null | undefined) => source === "agent";
 
+/** An amount a meter can show. NaN and Infinity come back from the database as text, and one of them in a sum is past no cap for ever. */
+const isAmount = (n: number | null | undefined): boolean => n == null || (Number.isFinite(n) && n >= 0);
+
 const USAGE_PAGE = 1000;
 /** A ceiling on one read, so one account cannot pull an unbounded table. */
 const USAGE_MAX_ROWS = 200_000;
@@ -138,6 +141,9 @@ const USAGE_MAX_ROWS = 200_000;
  * read for the month alone, said another. Ordered by id, which never ties,
  * so no row is read twice or skipped between pages. An error only when the
  * first page cannot be read; a later page failing keeps what was read.
+ *
+ * A row that is no amount counts as nothing: the server writes none, and the
+ * table once took rows from anyone signed in.
  */
 async function readUsageRows(
   sb: NonNullable<ReturnType<typeof dataClientFor>>,
@@ -159,7 +165,7 @@ async function readUsageRows(
     rows.push(...(data as UsageRow[]));
     if (data.length < USAGE_PAGE) break;
   }
-  return { rows };
+  return { rows: rows.filter((r) => isAmount(r.audio_seconds) && isAmount(r.word_count)) };
 }
 
 export async function usageSummary(user: AuthedUser, tzOffsetMinutes?: number): Promise<UsageSummary> {

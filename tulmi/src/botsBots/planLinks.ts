@@ -199,7 +199,6 @@ export function linkStore(): LinkStore {
     links: new SupabaseTable<LinkRow>(c, "calendar_links"), codes: new SupabaseTable<LinkCodeRow>(c, "plan_link_codes"), tries: new SupabaseTable<LinkTryRow>(c, "plan_link_tries"),
   });
 }
-export const memoryLinkStore = (): LinkStore => new MemoryLinkStore();
 
 // ------------------------------------------------------------------ sealing
 

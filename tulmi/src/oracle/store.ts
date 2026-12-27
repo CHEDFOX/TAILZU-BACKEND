@@ -70,8 +70,6 @@ export interface OracleStore {
   forget(userId: string): Promise<void>;
 }
 
-/** The tables a person's account owns, for deleting an account and their data. */
-export const ORACLE_USER_TABLES = ["oracle_people", "oracle_shares", "oracle_reels"] as const;
 /** How many people one person can add. */
 export const OTHERS_MAX = 20;
 const SHARES_MAX = 200;

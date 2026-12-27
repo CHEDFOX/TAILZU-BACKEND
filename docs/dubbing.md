@@ -145,8 +145,6 @@ their own lines in their own dub. The shot clips and their voices reach the lip-
 * Every take is heard back.
 * Every synced shot is compared with its original, pixel by pixel. Only its mouth is used.
 * The finished file is compared with the original before it is given.
-* Tests: `tests/dub-script.test.ts` (the pure script), `tests/dub-signal.test.ts` (the measurements), `tests/dub-service.test.ts`
-  (the whole run over fake ports), and the prompt fixtures `evals/dub_adapt.jsonl`, `evals/dub_spot.jsonl` and `evals/dub_listen.jsonl`.
 
 ## Not yet proven live
 

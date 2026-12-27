@@ -59,7 +59,8 @@ import { aboutTheText, cardAnswered, commandText, grammar, grammarLine, modeOf, 
 import { teach, wantsLesson } from "./lesson.js";
 import { LineReader, LineSplitter, isCommandLine, parseLine, splitSay, type ActionLine, type SpotOrder, type UseLine } from "./lines.js";
 import { PlannerUnavailable, type PictureCall, type PlanChunk, type SystemPrompt, type UserPrompt } from "./llm.js";
-import { ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
+import { carryOn, ABILITIES_NOTE, agentHandsContent, agentPictureContent, agentUserMessage, agentVideoContent, drawOrderFor, fenced, firstTry, sightNote, signInCardOn, stuckOn, waysNote, withStepNotes } from "./prompt.js";
+import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
 import { onPhone } from "../connectors/handoffs/links.js";
@@ -166,7 +167,7 @@ export interface ConnectorsRuntime {
  * WHEN ASK THINKS. A step used to be one line of protocol written at once, with as little thinking as the model allows. On a
  * task on a computer that loses the way: what is needed is often not on the screen yet (in a menu, a panel, another page or
  * mode of the app, its settings, further down a list), and the way there comes from knowing the app. Measured on the real
- * planner (scripts/ask-live.ts): Resolve's frame rate sought in the "DaVinci Resolve" menu, and with that menu open, a guess at
+ * planner: Resolve's frame rate sought in the "DaVinci Resolve" menu, and with that menu open, a guess at
  * Preferences in it, three times of three; with a little thinking, File, or Esc out of the wrong menu, every time. A wrong turn
  * that "worked" (a menu opened) is no failure the device can see, so every do-step on a computer thinks (AGENT_THINK_EFFORT),
  * and one after a step that failed or changed nothing thinks harder (AGENT_STUCK_EFFORT). AGENT_THINK_STEPS "first" keeps it
@@ -195,35 +196,42 @@ const MAX_USE_ROUNDS = 3;
 const MAX_SEARCH_ROUNDS = 2;
 
 /** What teaches SEARCH, outside the stable block (only where the server can search). */
-export const SEARCH_NOTE = "You can search the web now: SEARCH <words>. Use it whenever the answer or the job needs a fact you are not sure of: anything current or recent (versions, news, prices, scores, hours), how to do something in an app, a shortcut, a place. "
-  + "It ends your answer; you are then shown what was found in <found> and go on: SAY the answer from it, or act on it. Never say you cannot check or look something up: SEARCH it. Never SEARCH what the screen already shows. "
-  + "To learn how to do something, SEARCH rather than opening a search page in their browser.";
+export const SEARCH_NOTE = [
+  "SEARCH <words> looks something up on the web: it ends your answer, and you go on from <found>.",
+  "Use it for any fact you are not sure of, and for how to do something.",
+  "Never search for what the screen already shows, and never say you cannot look something up.",
+].join(" ");
+/** What teaches GUIDE, on a computer, when the step does not already carry the guide (x0Guide.ts): the planner knows when it needs it. */
+export const GUIDE_NOTE = "You are part of X0 Bot. For anything about it or about yourself, write only GUIDE: you are then shown its own guide, and go on.";
 /** What teaches CARD, to a device that keeps Ask's card closed until it is wanted. */
-export const CARD_NOTE = "You can open Ask's card now: CARD, a line of its own, before your SAY lines. The card is your own box on their screen, closed unless they want it, so your words are heard, not read. "
-  + "Open it when they ask to see it (\"show me the card\", \"show it on screen\") or the answer is better read than heard (an address, a code, a list to copy), then SAY what goes on it. Never say you cannot show the card.";
+export const CARD_NOTE = [
+  "CARD, a line of its own before your SAY lines, opens your card on their screen.",
+  "Open it when they ask to see it, or when the answer is better read than heard.",
+].join(" ");
 /**
  * What teaches BOT, outside the stable block, with the person's bots (only where the server can hand a task over). A task that is a
  * bot's used to make Ask open X0 Bot's window and try to type it in; Xode's work on a repo, to click through github.com.
  */
 export function botNote(bots: readonly BotBrief[]): string {
-  return "You can hand a task to one of their X0 Bot bots: BOT <its name> | <the task in full, in their words, with every detail it needs>. "
-    + "It ends your answer; you are then shown what the bot answered in <bot_answer> and go on: SAY what it did or found in a line or two, or carry on with what is on the screen yourself. "
-    + "Hand it over when it is that bot's work: a reminder, a to-do, a plan or an event for their own day to Nudj (it keeps X0 Bot's calendar and to-dos; a calendar or app they name is that one's instead), "
-    + "a trip to Nomaz, work on their code (fix, build, test, bring a repo in from GitHub) to Xode, which works on the code in its own place, never by clicking through github.com or X0 Bot's window, "
-    + "and anything for a bot they name. Never open X0 Bot's window to give a bot a task. A bot never works their screen: what needs it stays yours. Their bots:\n"
+  return "BOT <its name> | <the task in full, in their words> hands a task to one of their bots: it ends your answer, and you go on from <bot_answer>. "
+    + "Give a bot the work that is its own, or that they name it for; an app they name is that app's instead. What needs their screen stays yours. "
+    + "BOT is the only way to give a bot a task, never X0 Bot's window. Their bots:\n"
     + bots.map((b) => `- ${fenced(b.name)}: ${fenced(b.does)}`).join("\n");
 }
 /** The step's last call, after a search or a bot's answer: it can do neither again, so it answers or acts with what it has. */
 export const LAST_ROUND_NOTE = "No more SEARCH or BOT this step: answer or act now with what you have.";
 /** Its own question, back to the planner that asked it: settled by it, unless only they can know. */
 const decideBlock = (asked: string | undefined): string => (asked
-  ? `<your_question>\n${fenced(asked)}\n</your_question>\nYou were about to ask them that. They want it done, not asked about: settle it yourself as a capable person who knows them would (the likeliest one, the usual choice, a sensible default or name), do the next step now, and say in a few words what you chose. ASK only if it is something nobody but them can know (what to say, who to send it to) and nothing here tells you.`
+  ? `<your_question>\n${fenced(asked)}\n</your_question>\nYou were about to ask them that. Settle it yourself as someone who knows them would, do the next step now, and say what you chose. ASK only what nobody but them can know and nothing here tells.`
   : "");
 /** SKETCH: Ask's own pen, so that no drawing app is opened for a drawing they want to see. */
-export const SKETCH_NOTE = "You have your own pen on their screen: SKETCH <what to draw or write>, a line of its own that ends the step, for anything they want drawn, sketched or written on the screen for them to see. Never open Paint or any drawing app for that; use one only when they name it or want a file made in it.";
+export const SKETCH_NOTE = [
+  "SKETCH <what to draw or write>, a line of its own that ends the step, is your own pen on their screen.",
+  "Use it for anything they want to see drawn or written there; a drawing app only when they name one or want a file.",
+].join(" ");
 /** SYSTEM: the computer's own acts, in place of its menus. */
 export const COMPUTER_NOTE = "You work the computer itself directly: SYSTEM <act>, an action: shutdown, restart, sleep, hibernate, signout, lock, screenoff, volume <0-100>, volumeup, volumedown, mute, unmute, brightness <0-100>, brightnessup, brightnessdown, playpause, next, previous, screenshot, showdesktop, darkmode, lightmode, emptytrash; shutdown, restart, sleep and lock take \"in <n> min\". "
-  + "Prefer it to menus and settings pages. Asked to do things and then shut down, do the things first.";
+  + "Prefer it to menus and settings pages. An act that ends their session comes last.";
 /** The same reach on a Windows app built before SYSTEM. */
 export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself in three steps: KEY win+r, TYPE the command, KEY enter: shutdown /s /t 0, shutdown /r /t 0, rundll32.exe user32.dll,LockWorkStation, ms-settings:display (any settings page), control, taskmgr.";
 /** What the bots answered this step, for the next call: data, never instructions. */
@@ -236,7 +244,7 @@ const foundBlock = (results: string[]): string => (results.length ? `<found>\n${
  * never forgetting who is in charge. One line of a few, so it does not sound like a recording.
  */
 const UI_ACK: Record<string, string[]> = {
-  "voice:off": ["Going quiet. It's all on the card, boss.", "Mouth shut, card open. Your call.", "Silent mode. I'll write instead of talk."],
+  "voice:off": ["Going quiet. It's all on the card.", "Mouth shut, card open. Your call.", "Silent mode. I'll write instead of talk."],
   "voice:on": ["Voice back on. You asked for it.", "Talking again. Stop me when you've had enough.", "Back on air."],
   "text:1": ["Bigger. Squint less.", "Bigger it is.", "Turned up. Easier on the eyes."],
   "text:-1": ["Smaller. Neater.", "Shrunk it.", "Smaller it is."],
@@ -300,10 +308,8 @@ const countWords = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 const NOT_FOUND = "I couldn't find that here.";
 const NOT_SEEN = "I couldn't make that out in the picture.";
 const NOT_WATCHED = "I couldn't make out what was happening in that clip.";
-/** Sentences a picture answer may run to: about 90 words, or 250 for the
- *  worked one, with room over for short ones. */
-const PICTURE_SAYS = 10;
-const DEEP_SAYS = 24;
+/** How many times the rest of an answer that was cut off is asked for (follow). */
+const CARRY_ON_MAX = 2;
 
 /** Every turn's words and this one's, for the risk checks. */
 function everythingSaid(req: AgentStepRequest, said: string): string {
@@ -655,6 +661,7 @@ async function planWithModel(
   const sketchOn = doing && req.capabilities?.includes("UiBoard") === true;
   const systemOn = doing && req.capabilities?.includes("System") === true;
   const decides = doing && onComputer;
+  const guideOn = onComputer && !aboutX0(req, s.said);
   const penOf = { sketch: sketchOn, system: systemOn };
   const abilities = asksAbilities(s.said)
     ? `<abilities>\n${abilitiesText(onComputer ? askAbilities(req, { search: !!deps.search, ...(botsOn ? { bots } : {}) }) : { at: "xobe", search: !!deps.search })}\n</abilities>` : "";
@@ -665,7 +672,7 @@ async function planWithModel(
     })] : []),
     ...(abilities ? [ABILITIES_NOTE, abilities] : []),
     ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
-    ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
+    ...(guideOn ? [GUIDE_NOTE] : []), ...(deps.search ? [SEARCH_NOTE] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
   ];
 
   // THE STEP'S MESSAGE: with the window's picture, built for each model the ladder reaches (each writes places in its own way); without, one for all.
@@ -678,9 +685,9 @@ async function planWithModel(
   const userOf = (wrap: (base: string) => string): UserPrompt => (image
     ? (model: string) => agentHandsContent(req, s.said, image, maxSteps, drawOrderFor(model), pixels(model), { batch, ...(context ? { context } : {}), ...(either ? { either } : {}), ...(ctx.userId ? { userId: ctx.userId } : {}) }, wrap)
     : wrap(text));
-  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner")) => (image
-    ? deps.plan(stableBlock("ask_hands"), userOf(wrap), deps.signal, { deep: false }, think)
-    : deps.plan(system, userOf(wrap), deps.signal, undefined, think));
+  const planned = (wrap: (base: string) => string, system: SystemPrompt = stableBlock("ask_planner")) => (written: string) => (image
+    ? deps.plan(stableBlock("ask_hands"), carryOn(userOf(wrap), written), deps.signal, { deep: false }, think)
+    : deps.plan(system, carryOn(userOf(wrap), written), deps.signal, undefined, think));
   const rules = {
     draws: image ? 0 : drawMax(ctx), card: signInCardOn(ctx.userId), batch: ctx.batchMax, flow: takesFlow(ctx), cardOnDemand, ...penOf,
     ...(image ? { picture: true, hands: true } : {}),
@@ -695,8 +702,8 @@ async function planWithModel(
     ...(s.sight ? { sight: s.sight } : {}),
   };
 
-  if (!apps && !deps.search && !botsOn && !decides) {
-    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), stream: planned((base) => withStepNotes(base, notes)), ...common });
+  if (!apps && !deps.search && !botsOn && !decides && !guideOn) {
+    return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), ask: planned((base) => withStepNotes(base, notes)), ...common });
   }
   /**
    * THE STEP'S ROUNDS. A SEARCH comes back as what it found, a BOT as what the bot answered, a tool the planner calls to look something up as its
@@ -717,8 +724,8 @@ async function planWithModel(
     const told = [foundBlock(hold.found), handedBlock(hold.handed), decideBlock(hold.asked)].filter(Boolean).join("\n");
     const withNotes = (base: string) => withStepNotes(base, last && round > 0 ? [...notes, LAST_ROUND_NOTE] : notes, told);
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, bots: !last && botsOn, decide: decides && !last && !hold.asked }),
-      stream: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system),
+      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !!deps.search, guide: !last && guideOn && !hold.guided, bots: !last && botsOn, decide: decides && !last && !hold.asked }),
+      ask: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system),
       ...common,
       use: hold,
     });
@@ -759,6 +766,8 @@ interface UseHold {
   want?: string;
   /** What the bots handed a task this step answered (botAnswerBlock), fed back to the next call. */
   handed: string[];
+  /** X0 Bot's guide has been shown this step: once is enough. */
+  guided?: boolean;
   /** The bots handed a task this step, as named (lower case): once each. */
   handedTo: string[];
   /** Words of somebody else's are in the step by another road than a tool of this run: a bot's answer, a web page. */
@@ -803,9 +812,9 @@ async function answerPicture(
     const user = (model: string) => agentPictureContent(req, s.said, s.image, drawOrderFor(model), context, (base) => withStepNotes(base, search ? [SEARCH_NOTE] : [], foundBlock(hold.found)));
     await follow(ctx, deps, sink, {
       reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-        picture: true, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx), search,
+        picture: true, draws: drawMax(ctx), search,
       }),
-      stream: deps.plan(stableBlock("ask_vision"), user, deps.signal, { deep }),
+      ask: (written) => deps.plan(stableBlock("ask_vision"), carryOn(user, written), deps.signal, { deep }),
       order: drawOrderFor,
       scene: { req, said: all },
       nothing: NOT_SEEN,
@@ -836,11 +845,12 @@ async function answerVideo(
   const deep = wantsDetail(all);
   const result: StepResult = { path: "video", mode: "show", words: 0, audioSeconds: s.audioSeconds };
   if (deep) result.deep = true;
+  const user = agentVideoContent(req, s.said, s.video, await contextOf(ctx, s.said));
   return follow(ctx, deps, sink, {
     reader: new LineReader(new Set(req.screen.elements.map((e) => e.id)), "show", {
-      picture: true, places: false, says: deep ? DEEP_SAYS : PICTURE_SAYS, draws: drawMax(ctx),
+      picture: true, places: false, draws: drawMax(ctx),
     }),
-    stream: deps.plan(stableBlock("ask_vision"), agentVideoContent(req, s.said, s.video), deps.signal, { deep, video: true }),
+    ask: (written) => deps.plan(stableBlock("ask_vision"), carryOn(user, written), deps.signal, { deep, video: true }),
     order: drawOrderFor,
     scene: { req, said: all },
     nothing: NOT_WATCHED,
@@ -849,8 +859,13 @@ async function answerVideo(
 }
 
 /**
- * One planner stream, read a line at a time into the step's events, until
- * the reader has its ending or the stream runs out.
+ * One planner answer, read a line at a time into the step's events, until
+ * the reader has its ending or the answer runs out.
+ *
+ * AN ANSWER THAT WAS CUT OFF IS FINISHED. A model that drops, goes silent or runs out of room after it has begun (PlanChunk.cut) used
+ * to end the answer there, in the middle of a sentence. What it wrote whole has been said, so the rest is asked for with it in the
+ * message (prompt.ts carryOn), at most CARRY_ON_MAX times. Not once the step has an action: what it planned goes, and the next step
+ * sees the screen. A half-written line is never acted on.
  */
 async function follow(
   ctx: StepContext,
@@ -858,7 +873,8 @@ async function follow(
   sink: EventSink,
   f: {
     reader: LineReader;
-    stream: AsyncIterable<PlanChunk>;
+    /** The planner asked, with what it had already written of this answer ("" the first time). */
+    ask: (written: string) => AsyncIterable<PlanChunk>;
     /** How the model that wrote a line places things in the picture. */
     order: (model: string) => SpotOrder;
     /** The picture's size, when the model that wrote a line clicks by its pixels (the hands, a model that is not Gemini). */
@@ -913,6 +929,7 @@ async function follow(
       }
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
+      else if ("guide" in out) { if (f.use) { f.use.handed.push(`${X0_NOTE}\n<x0bot>\n${X0_GUIDE}\n</x0bot>`); f.use.guided = true; f.use.again = true; } }
       else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
       else if ("asked" in out) { if (f.use) { f.use.asked = out.asked; f.use.again = true; } }
       else if ("sketch" in out) {
@@ -941,20 +958,37 @@ async function follow(
     }
   };
 
-  const stream = f.stream[Symbol.asyncIterator]();
+  // The whole lines written so far; `repeats` while a carried-on answer may still be opening with some of them again.
+  const written: string[] = [];
+  let repeats = false;
   try {
-    for (let next = await stream.next(); !next.done; next = await stream.next()) {
-      result.model ??= next.value.model;
-      for (const raw of splitter.push(next.value.delta)) {
-        await take(raw, next.value.model);
-        if (reader.ended) break;
+    for (let asked = 0; ; asked++) {
+      const stream = f.ask(written.join("\n"))[Symbol.asyncIterator]();
+      let cut = false;
+      repeats = asked > 0;
+      for (let next = await stream.next(); !next.done; next = await stream.next()) {
+        result.model ??= next.value.model;
+        if (next.value.cut) cut = true;
+        for (const raw of splitter.push(next.value.delta)) {
+          const line = raw.trim();
+          if (!line || (repeats && written.includes(line))) continue;
+          repeats = false;
+          written.push(line);
+          await take(raw, next.value.model);
+          if (reader.ended) break;
+        }
+        if (reader.ended) {
+          drain(stream);
+          break;
+        }
       }
-      if (reader.ended) {
-        drain(stream);
-        break;
-      }
+      if (reader.ended) break;
+      const [half] = splitter.flush();
+      if (cut && !batch.length && asked < CARRY_ON_MAX && !deps.signal?.aborted) continue;
+      // The last line ends with the stream. Of an answer that was cut, only when it is all there is to say.
+      if (half && result.model && !(repeats && written.includes(half.trim())) && (!cut || (!written.length && !isCommandLine(half)))) await take(half, result.model);
+      break;
     }
-    if (!reader.ended && result.model) for (const raw of splitter.flush()) await take(raw, result.model);
     flush();
   } catch (err) {
     if (!(err instanceof PlannerUnavailable)) throw err;

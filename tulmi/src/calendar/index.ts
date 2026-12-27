@@ -14,10 +14,9 @@
 import type { Calendar, ReminderSend } from "./service.js";
 import { clockAt, dayName, dayOf, hhmm, minuteOf, shiftDay } from "./words.js";
 
-export { Calendar, calendar, resetCalendarForTests, type CalEvent, type CalTask, type Listed, type SpaceItem, type SpaceAnswer, type ReminderSend, type FollowCandidate, type TaskMore } from "./service.js";
+export { Calendar, calendar, type CalEvent, type CalTask, type Listed, type ReminderSend, type FollowCandidate } from "./service.js";
 export { withOwnDays } from "./bots.js";
-export { memoryCalendarRows, type Source, type EventRow, type TaskRow, type CalendarRows } from "./store.js";
-export { readLine, timeOf, dayFrom, type Repeat } from "./words.js";
+export { memoryCalendarRows } from "./store.js";
 
 const TICK_MS = 60_000;
 

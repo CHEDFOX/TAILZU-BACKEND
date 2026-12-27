@@ -11,7 +11,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
-import { calendarRows, memoryCalendarRows, type CalendarRows } from "../calendar/store.js";
+import { calendarRows, type CalendarRows } from "../calendar/store.js";
 import { dayOf, shiftDay } from "../calendar/words.js";
 import { MemoryTable, SupabaseTable, type Table } from "./rows.js";
 
@@ -163,5 +163,3 @@ export function judgementStore(): JudgementStore {
   return shared;
 }
 
-/** A fresh one in memory, reading `cal` for its upcoming items (tests). */
-export function memoryJudgementStore(cal: CalendarRows = memoryCalendarRows()): JudgementStore { return new MemoryJudgements(cal); }

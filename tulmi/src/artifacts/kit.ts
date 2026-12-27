@@ -35,7 +35,6 @@ import { baseName, isVendoredPath } from "../code/project/lang.js";
 import type { Workspace } from "../code/projects.js";
 import { locate, type LocateBrain, type Located } from "../code/work/locate.js";
 import type { CallFn } from "../code/work/model.js";
-import type { LiveFiles } from "../code/live/ports.js";
 import {
   emptyTokens, googleFontsUrl, iconLibrary, mergeTokens, readAndroidColors, readAndroidThemes, readColorset, readCompose, readCss, readFlutter, readFonts, readJsTheme, readProps, readShadcn, readTailwind, type KitTokens,
 } from "./kitparse.js";
@@ -110,23 +109,6 @@ export function workspaceFiles(ws: Pick<Workspace, "read" | "tree">): KitFiles {
   };
 }
 
-/** A job's room (code/live): reads come back numbered `12: text`, which is taken off. Its paths are the brain's, plus the few the glob finds. */
-export function liveFiles(files: Pick<LiveFiles, "read" | "glob">, brain: Pick<BrainHandle, "paths"> | null): KitFiles {
-  return {
-    async paths() {
-      const known = new Set(brain ? await brain.paths(5000).catch(() => []) : []);
-      for (const g of ["**/tailwind.config.*", "**/components.json", "**/*.colorset/Contents.json", "**/res/values*/colors.xml", "**/res/values*/themes.xml"]) {
-        const r = await files.glob(g).catch(() => null);
-        if (r?.kind === "ok") for (const p of r.out.paths) known.add(p);
-      }
-      return [...known];
-    },
-    async read(path) {
-      const r = await files.read(path, { offset: 1, limit: 600 }).catch(() => null);
-      return r?.kind === "ok" ? r.out.text.split("\n").map((l) => l.replace(/^\s*\d+: ?/, "")).join("\n") : null;
-    },
-  };
-}
 
 // ------------------------------------------------------------------ which files
 

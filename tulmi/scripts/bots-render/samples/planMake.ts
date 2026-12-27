@@ -16,7 +16,7 @@
  * planRows.ts rowOf), "Plan something"'s from PlanMake.setup, .draft and .check (botsBots/planMakeService.ts), over the boards' calendar.
  */
 import { FIXED_NOW, IST } from "../../../src/experience/bots/fixtures.js";
-import { LOOK as SPACE_LOOK } from "../../../tests/spaces-data.js";
+import { LOOK as SPACE_LOOK } from "../data/spaces-data.js";
 import { emptyCard, type CardDraft, type MakeSetup } from "../../../src/botsBots/planMake.js";
 import type { PlanDayData } from "../../../src/botsBots/planThread.js";
 import type { PlanTravel, PlanTravelling } from "../../../src/botsBots/planTravel.js";
@@ -36,7 +36,7 @@ export const MADE_KEY = "6f1d2c3b-4a5e-4f60-8a7b-9c0d1e2f3a4b";
 
 /**
  * Their space's looks (follow-through's looksOf, as threads.ts contacts give them): the same tiny bots the sample space draws them with
- * in "Notes from your space" (tests/spaces-data.ts LOOK: Mom m, Dad d, Riya r), so one person is one tiny bot on every row, card and chip.
+ * in "Notes from your space" (data/spaces-data.ts LOOK: Mom m, Dad d, Riya r), so one person is one tiny bot on every row, card and chip.
  */
 const LOOKS = new Map([[MOM, SPACE_LOOK.m], [DAD, SPACE_LOOK.d], [RIYA, SPACE_LOOK.r]].map(([id, l]) => [id as string, { ...(l as typeof SPACE_LOOK.m), seed: id as string }]));
 const spaceLooks = async () => LOOKS;

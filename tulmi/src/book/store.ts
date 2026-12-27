@@ -10,7 +10,7 @@
 import { randomInt } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
-import { LIMITS, type BookEntry, type BookKind, type BookQuery, type BookStore, type NewEntry } from "./types.js";
+import { LIMITS, type BookEntry, type BookKind, type BookQuery, type BookStore } from "./types.js";
 import { personKey, samePerson } from "./words.js";
 
 const ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -212,4 +212,3 @@ export function bookStore(): BookStore {
   return shared;
 }
 
-export type { NewEntry };
