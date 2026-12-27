@@ -16,12 +16,14 @@
  * person's bots, checked here against their own list as the door checks `in`; `tz` is the clock the screen was drawn for.
  *
  * The SDP exchange's checks run in this order, and the first that fails answers: the switch (and the server's key, and TALK_RT_ALLOW),
- * the AI permission, bots on, the bot named being theirs, one already live, the length used up (a resume only), this process's
- * capacity, the offer's size. NOTHING reaches OpenAI before the last one passes, and none of them looks at money. The phone takes any
+ * the AI permission, the plan's month (what it costs is the person's own use), bots on, the bot named being theirs, one already live, the length used up (a resume only), this process's
+ * capacity, the offer's size. NOTHING reaches OpenAI before the last one passes,. The phone takes any
  * non-200 as "carry on turn by turn", so a refusal here is never an error the person sees. Bodies and SDP are never logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
+import { chargeUsd, fileEngines, sttUsd } from "../../usage/cost.js";
+import { enforceQuota, quotaBody, quotaHeaders, usageRefusal } from "../../usage/metering.js";
 import { CALL_PIC_PATH, callKeep, TALK_CALLS } from "../../botsBots/callKeep.js";
 import type { BotChat } from "../../botsBots/chat.js";
 import { isCallPicKey, verifyMedia } from "../../cinema/media.js";
@@ -110,6 +112,8 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
     try {
       if (!talkRealtimeFor(user.id)) return reply.code(404).send(OFF);
       if (!(await aiAllowedFor(user.id))) return reply.code(403).send({ code: AI_CONSENT_CODE, message: AI_CONSENT_TEXT });
+      const quota = await enforceQuota(user);
+      if (quota) return reply.code(429).headers(quotaHeaders(quota)).send(quotaBody(quota));
       if (!deps.bots || !o.chat) return reply.code(404).send({ code: "bots_off", message: "Bots are not switched on." });
       const body = bodyOf(req.body);
       const fromBody = typeof body.in === "string" ? body.in.trim().toLowerCase() : "";
@@ -204,9 +208,10 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
       return reply.code(413).send({ code: "too_large", message: "That's longer than a call." });
     }
     if (!audio) return reply.code(400).send({ code: "bad_request", message: "Missing the audio." });
+    if (await usageRefusal(user.id)) return reply.header("cache-control", "no-store").send({ wake: false });
     const names = deps.bots ? slashBots(await deps.bots.list(user.id).catch(() => [])).map((b) => b.name) : [];
     const heard = await asPerson(user.id, () => transcribe({ audio: audio!, format, vocabulary: ["Xo", "Xobe", "X0", ...names].join(", ") }))
-      .then((r) => r.text).catch(() => "");
+      .then((r) => { chargeUsd(user.id, sttUsd(r.durationSeconds ?? 0, fileEngines()), "tailzu"); return r.text; }).catch(() => "");
     const w = wakeOf(heard, names);
     if (w.wake) live.woken(user.id, w.rest);
     return reply.header("cache-control", "no-store").send({ wake: w.wake, ...(w.wake && w.rest ? { said: w.rest } : {}) });

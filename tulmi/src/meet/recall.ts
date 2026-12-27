@@ -64,6 +64,9 @@ export function botBody(i: BotInput): Record<string, unknown> {
   };
 }
 
+/** What Recall bills an hour of a bot in a call for, in US dollars (docs/meet.md "What it costs"): the bot, its transcription, and the 4-core bot that speaks. */
+export const RECALL_USD_PER_HOUR = { bot: 0.5, fourCore: 0.6, transcription: 0.15 } as const;
+
 export interface RecallBot { id: string; join_at?: string | null; status_changes?: Array<{ code: string; sub_code?: string | null; created_at: string }> }
 
 export interface RecallClient {

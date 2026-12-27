@@ -15,8 +15,7 @@ import { layOut } from "../principles/rule.js";
  *   lockedMatches(echoed, …)   whether the session OpenAI echoed back is still the one we locked (anything else is tampering)
  *   turnsEchoed(session, …)    whether the turn taking it echoed back is one WE sent (a client's own is the tamper that matters)
  *
- * NOTHING HERE IS ABOUT MONEY. A call is never refused, shortened or stopped for cost (the owner's answer): the cost is recorded and
- * that is all. The only limits are technical: one reply's length, a tool loop, the idle end and the hard length.
+ * The cost goes on the person's usage meter (planCallLive.ts close); a call that has begun is never shortened or stopped for it. The limits are technical: one reply's length, a tool loop, the idle end and the hard length.
  */
 
 // ------------------------------------------------------------------ the numbers (code review changes them; none is a money cap)

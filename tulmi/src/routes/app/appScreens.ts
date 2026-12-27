@@ -49,6 +49,7 @@ import { markSeen } from "../../widgets/glanceStore.js";
 import { AUTH_RESUME_SCHEME_URL } from "../site/demo.js";
 import { noStoreSdui, clip, gzipLargeJson } from "../../http/helpers.js";
 import { getMediaRegistry } from "./media.js";
+import { DRAW_CAP_PAISE } from "../../drawn/draw.js";
 import { clientVocab, serveScreen } from "../../experience/sdui2/gate.js";
 
 /** The Bots app pages a desktop window lands on, where an older build is offered its update. */
@@ -625,6 +626,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
               .then((r) => ({ statusCode: r.statusCode, body: r.body })),
           }, user, String(req.headers["authorization"] ?? ""), tz)
         : emptyDeps();
+      // A screen nobody built may be drawn (SCREEN_DRAW). The model door charges it to them and holds it to their plan (code/brain/gateway.ts).
+      if (user) deps.drawn = { leftPaise: DRAW_CAP_PAISE };
       // A screen that is gone (the old Bots home, the old Activity): drawn as the one that replaced it, answered under the id asked.
       const drawn = RETIRED_SCREENS[botsId] ?? botsId;
       const timing: BotsTiming = {};

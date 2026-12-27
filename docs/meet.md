@@ -246,7 +246,8 @@ before this still shows its owner who did (`by` on the view).
 | The 4-core bot that speaks | $0.60 |
 | Its transcription | $0.15 (the first 5 hours free on Pay As You Go) |
 
-**Our AI** goes on the person's meter, as every bot's does (`usage/cost.ts`): the model for answers and the notes so far, the text-to-speech,
+**Recall's hours** go on the person's meter when the bot leaves (`recall.ts RECALL_USD_PER_HOUR`, the prices above), and no bot is sent once
+their month is used up. **Our AI** goes on it too, as every bot's does (`usage/cost.ts`): the model for answers and the notes so far, the text-to-speech,
 and the Notes pipeline that organises the transcript afterwards. The answers and the notes so far use `MEET_MODEL` through OpenRouter, Claude
 Haiku 5.5 by default, a fast one because people wait for it in the call. A model that is slow here is a long silence in a room.
 

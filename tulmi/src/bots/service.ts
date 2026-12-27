@@ -20,9 +20,8 @@
  * THE MONEY. A request is held to the smaller of the bot's per-request budget, what is left of its day (per owner and bot), and for a key what is left of
  * the key's day. The day's meters are in memory like every other limit of the server (a restart forgets a day at most).
  *
- * ONE EXCEPTION: A CALL. `AskInput.call` says this turn is part of a call X0 made (botsBots/planCall.ts). A call is never refused,
- * shortened or stopped for money (the owner's answer), so it asks no day budget and adds nothing to one; what it cost is recorded on
- * the call's own row instead. The bot's per-request budget still holds, because that ends one runaway answer, never the call.
+ * ONE EXCEPTION: A CALL. `AskInput.call` says this turn is part of a live call X0 made (botsBots/planCall.ts liveCallFor). It asks no
+ * day budget and adds nothing to one; what it cost goes on the person's usage meter with the call (bumpCost). The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
 import type { Blueprint } from "./blueprint/types.js";
 import { design, openMakeToken, sealMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
@@ -208,9 +207,9 @@ function onlyHealthOff(p: Record<string, unknown>): "health" | "healthSleep" | n
 }
 
 /**
- * What one turn OF A CALL is metered with (routes/bots/planCalls.ts `say`). A call is never refused, shortened or stopped for money
- * (the owner's answer), so the bot's own per-answer ₹ figure does not hold here: what the engine needs is a bound a spoken turn never
- * reaches, there against a runaway tool loop and nothing else. What the turn really cost is recorded on the call's row.
+ * What one turn OF A CALL is metered with (routes/bots/planCalls.ts `say`). A call that has begun is not stopped for money, so the
+ * bot's own per-answer ₹ figure does not hold here: what the engine needs is a bound a spoken turn never
+ * reaches, there against a runaway tool loop and nothing else. What the turn really cost goes on the person's usage meter.
  *
  * Why this figure cannot bind: one turn is at most MAX_TURNS (5) model calls of at most 4,000 tokens of scope, which is about ₹30 at
  * the rates Nudj's tiers are priced at, or about ₹90 on a dearer fallback model — ten to thirty times under ₹1,000. The real
@@ -757,7 +756,7 @@ export class Bots {
    * the model for a chat turn: X0's stable system text, what the bot remembers of the person, its summary, the last turns, and its
    * tool kit — here held to the names `allow` keeps, so a call can add an event but never remove one.
    *
-   * IT ASKS NO DAY BUDGET. A call is never refused or stopped for money; what it costs is recorded on the call's row. `kit.settled()`
+   * IT ASKS NO DAY BUDGET. What a call costs goes on the person's usage meter when it ends. `kit.settled()`
    * and `runId` are the caller's to finish with when the call ends, as run.ts does at the end of a turn.
    */
   async voiceKit(userId: string, slug: string, o: { allow?: (name: string) => boolean; history?: Turn[]; tzOffsetMinutes?: number } = {}):

@@ -59,8 +59,8 @@ export type HomeData =
   | { kind: "off" }
   | { kind: "meet"; meet: MeetData }
   | { kind: "overview"; overview?: OverviewData }
-  /** `safety`: the safety check is on for this person. */
-  | { kind: "project"; project: Project; brain?: BrainLite; jobs: Job[]; branches: Branch[]; safety?: boolean };
+  /** `safety`: the safety check is on for this person. `schedules`: scheduled tasks are on. */
+  | { kind: "project"; project: Project; brain?: BrainLite; jobs: Job[]; branches: Branch[]; safety?: boolean; schedules?: boolean };
 
 /** Near the usage limit, or at it: one calm line, a tap to Usage (src/you/usage.ts). Nothing while there is plenty left. */
 function usageNote(ctx: BotsCtx): Node[] {
@@ -89,6 +89,8 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
     open(SCREENS.projectBook, { project: p.id })), "Project book");
   const shield = d.safety ? [labelled(box([icon("shield", { size: desk ? 18 : 20 })], { width: rs, height: rs, borderRadius: rs / 2, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 },
     open(SCREENS.codeSafety, { project: p.id })), "Safety check")] : [];
+  const toSchedules = open(SCREENS.codeSchedules, { project: p.id });
+  const clockBtn = d.schedules ? [labelled(box([icon("today", { size: 18 })], { width: rs, height: rs, borderRadius: rs / 2, borderWidth: 1, borderColor: C.line, alignItems: "center", justifyContent: "center", flexShrink: 0 }, toSchedules), "Scheduled tasks")] : [];
   /** An agent's job on the main branch itself changes nothing there: it is a safety check, and its page is the check's. */
   const routeOf = (j: Job & { agent?: boolean }, br: Branch | undefined): ActionSpec => (j.agent && j.branch === p.defaultBranch ? open(SCREENS.codeSafety, { project: p.id }) : jobRoute(j, br));
   const branchTag = box([text(p.defaultBranch, { size: 12, mono: true, lineHeight: 16 })], { borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingVertical: 4, paddingHorizontal: 10, flexShrink: 0 });
@@ -145,6 +147,7 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
           text(t.sub ? `${t.label} — ${t.sub}` : t.label, { size: 15, lineHeight: 20, style: { flexShrink: 1 } }), grow(), icon("chevron", { size: 16, color: C.meta }),
         ], { height: 52, gap: 8, ...(i < tasks.length - 1 ? { borderBottomWidth: 1, borderBottomColor: C.divider } : {}) }, startTask(p.id, t.task)))], { gap: 4 })] : []),
         latelyBlock,
+        ...(d.schedules && !empty ? [row([icon("today", { size: 18, color: C.meta }), text("Scheduled tasks", { size: 15, lineHeight: 20 }), grow(), icon("chevron", { size: 16, color: C.meta })], { gap: 10, minHeight: 48 }, toSchedules)] : []),
       ],
       footer: [taskBar(ctx, { projectId: p.id })], gap: 18, state: { task: "", ...ASK_BAR_STATE },
     });
@@ -203,6 +206,7 @@ export function projectHome(ctx: BotsCtx, d: Extract<HomeData, { kind: "project"
         ...(building || empty ? [] : [row([statusMark("done"), text("I've read your project", { size: 13, color: C.grey70, lineHeight: 17 })], { gap: 7 })]),
         ...(chipsOf.length ? [row(chipsOf.map((c) => tag(c, { mono: true })), { gap: 6, flexShrink: 1, overflow: "hidden" })] : []),
         ...shield,
+        ...clockBtn,
         bookBtn,
         rules,
       ], { gap: 10 }),

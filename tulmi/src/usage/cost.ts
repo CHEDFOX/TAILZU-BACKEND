@@ -6,7 +6,7 @@
  *   the brain's gateway   every call of Xode, the bots, the front door, research and artifacts (code/brain/gateway.ts): the charge
  *                         OpenRouter reports for the generation (usage.cost, asked for with `usage: { include: true }`), else an estimate from
  *                         the tokens it reports. Those land on the meter as a job's spent_paise, a bot answer's you_spend row, the front door's
- *                         row. Nothing here touches them.
+ *                         row; every other call of it is charged by the gateway itself (below).
  *   everything else       Keylessbord's rewrites (pipeline/cleanup.ts), a note's organising (notes/organise.ts), the old Ask's planner
  *                         (agent/llm.ts) call OpenRouter without the gateway. Each adds what OpenRouter reported to the REQUEST'S TALLY here
  *                         (addCostUsd), and the request's usage row (metering.recordUsage) writes the tally to the meter with what its
@@ -19,6 +19,10 @@
  * THE TALLY is one per request (async local storage, opened by the server's preHandler hook, costTallyHook): no caller passes a thing,
  * however deep the call. enforceQuota names whose request it is (noteCostUser), so what was spent on a request that never wrote a usage row
  * (it failed after the model answered) is still charged when the response goes (settleCostTally).
+ *
+ * THE GATEWAY'S CALLS (code/brain/gateway.ts) charge themselves, to the person each call names (chargeCall), so a new feature is on the
+ * plan without asking for it. A job's calls are the job's money, which the meter reads itself; work whose caller writes its cost down
+ * from the answer runs in countedBy.
  *
  * THE SINK is the you module's (setCostSink, limits.ts Spending.recordUsd): dollars become paise at CODE_USD_INR, the rate the plans'
  * dollars become paise at, so the meter counts dollars. Unset (tests, the Worker), nothing is written.
@@ -76,7 +80,7 @@ export function costTallyHook(req: object, _reply: unknown, done: () => void): v
   tallies.run(t, done);
 }
 
-/** What a call cost, in US dollars, added to the request's tally. Outside a request (a job, a timer), nowhere: the gateway counts those. */
+/** What a call cost, in US dollars, added to the request's tally. Outside a request (a job, a timer), nowhere: the gateway charges its own calls (chargeCall). */
 export function addCostUsd(usd: number | undefined): void {
   const t = tallies.getStore();
   if (t && typeof usd === "number" && Number.isFinite(usd) && usd > 0) t.usd += usd;
@@ -107,6 +111,40 @@ export async function settleCostTally(req: object): Promise<void> {
   const usd = t.usd;
   t.usd = 0;
   chargeUsd(t.userId, usd, "keybot");
+}
+
+// ---------------------------------------------------------------- work its caller writes down itself
+
+/** `usd`: what the model door saw of it. `open`: the caller has not written it down yet. */
+interface Count { usd: number; open: boolean }
+const counts = new AsyncLocalStorage<Count>();
+
+/**
+ * Work whose whole cost its caller puts on the meter from the answer (a bot's answer, the front door's, a film). The model door charges
+ * every other call itself, so what it sees in here is only added up; what it saw beyond `told` (paise the caller writes down) is charged
+ * when the work ends, and all of it when the work failed. What the work left running is charged as it is spent.
+ */
+export async function countedBy<T>(userId: string, bot: string, told: (r: T) => number, work: () => Promise<T>): Promise<T> {
+  const c: Count = { usd: 0, open: true };
+  let paise = 0;
+  try {
+    const r = await counts.run(c, work);
+    paise = told(r);
+    return r;
+  } finally {
+    c.open = false;
+    chargeUsd(userId, c.usd - (paise > 0 ? paise / 100 / getConfig().CODE_USD_INR : 0), bot);
+  }
+}
+
+/** Whether the caller above writes this down itself. */
+export const countedAbove = (): boolean => counts.getStore()?.open === true;
+
+/** One model call's cost, on the person's meter: added up where the caller above writes it down, charged now anywhere else. */
+export function chargeCall(userId: string, usd: number, bot: string): void {
+  const c = counts.getStore();
+  if (c?.open) { if (usd > 0) c.usd += usd; return; }
+  chargeUsd(userId, usd, bot);
 }
 
 // ---------------------------------------------------------------- the sink

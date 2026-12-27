@@ -8,6 +8,7 @@
  * by the worker. Nothing is stored at Deepgram's end by us.
  */
 import { getConfig } from "../config.js";
+import { addCostUsd, sttUsd } from "../usage/cost.js";
 import { MediaError } from "./types.js";
 
 export interface Transcript {
@@ -69,6 +70,8 @@ export class DeepgramTranscriber implements Transcriber {
       })
       .filter(Boolean);
     const text = (lines.length ? lines.join("\n\n") : (alt?.transcript ?? "")).trim();
+    // On the person's plan with the rest of the request (usage/cost.ts).
+    addCostUsd(sttUsd(json.metadata?.duration ?? 0, ["deepgram"]));
     return { text, seconds: json.metadata?.duration ?? 0, ...(channel?.detected_language ? { language: channel.detected_language } : {}) };
   }
 }

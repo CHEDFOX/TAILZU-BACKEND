@@ -11,14 +11,13 @@ Code: `tulmi/src/botsBots/planCallJudge.ts` (the service), `planCallJudgeWords.t
 `planCallJudgeStore.ts` (the table), `routes/bots/planCallJudge.ts` (boot wiring, no routes), migration
 `tulmi/supabase/migrations/0086_plan_call_judge.sql`. The one file the judge and the call service share is `botsBots/planCallSeam.ts`.
 
-## There is no money limit
+## There is no day limit
 
 The owner's answer: the AI reasons about everything added, calls only what it judges important enough, and **there are no limits**.
 
-- A judged call is **not** counted against Plan Ease's day budget (the 8 rupee budget), the person's spend gate or their plan, and it is
-  never refused, shortened or stopped for money. The judge's own reads are not charged to anyone either.
-- What each judgement cost is **recorded** on its row (`usd`) for the owner to read, and nowhere else. No code reads it back to decide
-  anything.
+- A judged call is **not** counted against Plan Ease's day budget (the 8 rupee budget). Its cost and each of the judge's reads go on the
+  person's plan, and nothing new is judged once their month is used up.
+- What each judgement cost is also on its row (`usd`). No code reads it back to decide anything.
 - There is **no cap on how many judged calls a person gets in a day**: everything the judge finds necessary rings. The only limits are
   technical: the call's idle end, a hard maximum length against a stuck session (15 minutes), the person's AI permission (no session
   without a yes), and no second call about the same item inside an hour (`item_recent`).

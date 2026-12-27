@@ -52,6 +52,9 @@ export class SpendMeter {
     return add;
   }
 
+  /** Whether this scope has spent already: work that has begun is not stopped for the month. */
+  begun(scope: string): boolean { return this.by.has(scope); }
+
   /** Forgets a scope that is over. A call that settles after this starts the scope's count again, which reads at most one paise high for it. */
   forget(scope: string): void { this.by.delete(scope); }
 }

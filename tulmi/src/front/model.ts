@@ -9,7 +9,7 @@
  *
  * Nothing that was sent or received is logged here. Every dependency is injectable, so the tests drive it with a fake.
  */
-import { BudgetExceeded, callModel, type Budget, type GatewayDeps } from "../code/brain/gateway.js";
+import { BudgetExceeded, PlanUsedUp, callModel, type Budget, type GatewayDeps } from "../code/brain/gateway.js";
 import type { ModelTier } from "../code/brain/tiers.js";
 import type { UserContent } from "../code/brain/types.js";
 import type { CallFn } from "../code/work/model.js";
@@ -54,6 +54,7 @@ export async function askText(m: FrontModel, a: TextAsk): Promise<Text> {
     }, m.gateway);
     return { text: r.text.trim(), paise: r.paise, model: r.model };
   } catch (err) {
+    if (err instanceof PlanUsedUp) throw new FrontError(err.quota.code, err.message, 429);
     if (err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded") {
       throw new FrontError("budget", "That would cost more than one message may. Ask for less, or break it into parts.", 402);
     }

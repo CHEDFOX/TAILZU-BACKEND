@@ -25,6 +25,7 @@ import type { PlanInput, Plan } from "./plan.js";
 import type { ErrandStore } from "./store.js";
 import { askWords, askingWords, endOf, endWords, wentThrough } from "./words.js";
 import { cutAt } from "./cut.js";
+import { countedBy } from "../usage/cost.js";
 import { RESULT_KEPT, type Card, type Errand, type Link, type OrderReady, type Step } from "./types.js";
 
 const MIN = 60_000;
@@ -113,7 +114,7 @@ export class Errands {
       if (same) return same;
       if (live.length >= LIVE_MAX || !(await this.d.allowed(userId))) return null;
       await this.d.spending.gate(userId);
-      const { plan, paise } = await this.d.plan({ userId, said, now, tz: i.tz, before: i.before ?? [] });
+      const { plan, paise } = await countedBy(userId, "tailzu", (r) => r.paise, () => this.d.plan({ userId, said, now, tz: i.tz, before: i.before ?? [] }));
       this.d.spending.record(userId, "tailzu", paise);
       if (!plan || (plan.steps.length < 2 && !tellLater(said))) return null;
       const e: Errand = {

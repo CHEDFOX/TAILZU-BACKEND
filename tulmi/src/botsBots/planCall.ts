@@ -38,6 +38,8 @@ import { tokenHash, type Candidate, type Token } from "../push/store.js";
 import { clockAt } from "../calendar/words.js";
 import { deskHere } from "../live/notices.js";
 import { getConfig } from "../config.js";
+import { chargeUsd } from "../usage/cost.js";
+import { enforceQuota } from "../usage/metering.js";
 import { MemoryTable, SupabaseTable, type Table } from "./rows.js";
 import { callsOn, planOn } from "./planSwitch.js";
 import { GOODBYE_LEAD_SEC, inAllowList, maxSecOf } from "./planCallLiveWords.js";
@@ -917,7 +919,7 @@ export class PlanCalls {
   private readAloud(user: AuthedUser, id: string, text: string): Promise<CallAudio> {
     const speak = this.speak!;
     return speak(user, text).then((out) => {
-      // A record for the owner, not a cap: the read already happened, and nothing waits on the write.
+      // The read already happened, and nothing waits on the write.
       if (!("status" in out) && out.usd) void this.bumpCost(user.id, id, out.usd);
       return out;
     }).catch((): CallAudio => ({ status: 500, code: "tts_failed", message: "Couldn't read that aloud." }));
@@ -941,9 +943,9 @@ export class PlanCalls {
   // ------------------------------------------------------------------ the live part's marks (planCallLive.ts writes through these)
 
   /**
-   * What this call has cost so far, in US dollars. A RECORD FOR THE OWNER, NEVER A CAP: nothing here refuses, shortens or stops a
-   * call, nothing is charged to the person's day budget, spend gate or plan quota, and no usage row is written. `sum` is the
-   * manager's own running total, which is the source: a write that fails is picked up by the next one.
+   * What this call has cost so far, in US dollars, on its row. `sum` is the manager's own running total, which is the source: a write
+   * that fails is picked up by the next one. Writing it charges nothing: the live part's cost goes on the person's usage meter when it
+   * ends (planCallLive.ts close), a turn's or a read's in bumpCost.
    */
   async addCost(userId: string, id: string, sum: number): Promise<void> {
     await this.table.update({ id, user_id: userId }, { cost_usd: Math.max(0, Number(sum) || 0) }).catch(() => 0);
@@ -951,13 +953,14 @@ export class PlanCalls {
 
   /**
    * One more piece of cost on this call, in US dollars: the row is read again, `usd` is added, and the sum written. For the parts
-   * that have no running total of their own — a turn's answer and a turn's voice. Same record, same promise: never a cap.
+   * that have no running total of their own — a turn's answer and a turn's voice. It is the person's own use, so it goes on their meter.
    *
    * One at a time per call, so a turn and its voice landing together cannot lose each other's dollars.
    */
   async bumpCost(userId: string, id: string, usd: number): Promise<void> {
     const add = Math.max(0, Number(usd) || 0);
     if (!add) return;
+    chargeUsd(userId, add, "plan");
     const after = (this.bumps.get(id) ?? Promise.resolve()).then(async () => {
       const row = await this.get(userId, id).catch(() => null);
       if (row) await this.addCost(userId, id, row.cost_usd + add);
@@ -997,14 +1000,22 @@ export class PlanCalls {
 }
 
 /**
- * Whether realtime calls are switched on for this person at all: the switch, a key, the Calls switch and the allow-list. NO MONEY IS
- * ASKED — not Nudj's day budget, not the spend gate, not the plan quota. The route asks this first, so it can tell a person
+ * Whether realtime calls are switched on for this person at all: the switch, a key, the Calls switch and the allow-list. The plan is
+ * not asked here (liveCallFor does). The route asks this first, so it can tell a person
  * whose live time is used up (`rt_max_len`) from one the switch is simply off for (`rt_off`).
  */
 export function realtimeFor(userId: string): boolean {
   const cfg = getConfig();
   if (!cfg.PLAN_CALL_REALTIME || !cfg.OPENAI_API_KEY || !callsOn()) return false;
   return inAllowList(cfg.PLAN_CALL_RT_ALLOW, userId);
+}
+
+/**
+ * Whether this person's calls are live calls NOW: switched on for them, and their plan's month not used up. What such a call costs goes
+ * on their meter as it is spent, and Nudj's day budget is not asked; a no is today's turn call, held to all three.
+ */
+export async function liveCallFor(user: AuthedUser): Promise<boolean> {
+  return realtimeFor(user.id) && (await enforceQuota(user)) === null;
 }
 
 /**

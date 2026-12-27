@@ -1312,7 +1312,7 @@ const EnvSchema = z.object({
    *   OPENAI_REALTIME_MODEL     the model the call runs on
    *   OPENAI_REALTIME_EFFORT    its reasoning effort (minimal | low | medium | high)
    *   PLAN_CALL_RT_MAX_SEC      the hard maximum length of one call's live part, summed over reconnects. Technical safety against a
-   *                             stuck session, never a money cap: a call is never refused, shortened or stopped for cost
+   *                             stuck session, never a money cap: what it costs is the person's own use
    *   OPENAI_REALTIME_PRICES    USD per 1M tokens per model, used ONLY to record what a call cost. An unknown model is priced as the
    *                             dearest one, so a mistake records too much, never too little
    *   OPENAI_REALTIME_CALLS_URL / OPENAI_REALTIME_SIDEBAND_URL   the two addresses (test seams)

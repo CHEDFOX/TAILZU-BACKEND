@@ -315,6 +315,12 @@ export type UsageGate = (userId: string) => Promise<Quota | null>;
 let usageGate: UsageGate | null = null;
 export function setUsageGate(g: UsageGate | null): void { usageGate = g; }
 
+/** The meter's refusal alone, for work that is not words or minutes (the model door, a new job). Null: go on. Never throws. */
+export async function usageRefusal(userId: string): Promise<Quota | null> {
+  if (!usageGate || isQuotaExempt(userId, getConfig().QUOTA_EXEMPT_USER_IDS)) return null;
+  return usageGate(userId).catch(() => null);
+}
+
 export function isQuotaExempt(id: string, configured: string | undefined): boolean {
   if (!configured || !id) return false;
   return configured.split(",").some((entry) => entry.trim() === id);
@@ -345,10 +351,8 @@ export async function enforceQuota(
   // the request through: it is a guard rail, not a reason for an outage.
   // Whose request this is: what its calls cost is theirs, even if it fails before its usage row is written (usage/cost.ts).
   noteCostUser(user.id);
-  if (usageGate && !isQuotaExempt(user.id, getConfig().QUOTA_EXEMPT_USER_IDS)) {
-    const out = await usageGate(user.id).catch(() => null);
-    if (out) return out;
-  }
+  const out = await usageRefusal(user.id);
+  if (out) return out;
   // Free for everyone (FREE_FOR_ALL): nothing to check, and no read to pay for.
   if (getConfig().FREE_FOR_ALL) return null;
   // Paying users are not metered. This check did not exist, so a subscriber

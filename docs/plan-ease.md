@@ -380,7 +380,7 @@ on any build without `BotCall`. The look is Plan Ease's: ochre on the bot and th
 red, no round phone buttons.
 
 **Consent and microphone.** With the AI permission the voice is the server's (`GET .../voice/:n`, the person's TTS voice and read speed,
-made ahead at answer and say time, under their quota unless the realtime switch is on for them: see "No money limit"). Without it the opening is spoken by the phone (`speak`, nothing leaves it), only
+made ahead at answer and say time, under their quota unless the realtime switch is on for them: see "Who pays"). Without it the opening is spoken by the phone (`speak`, nothing leaves it), only
 the item's buttons are offered, the screen says nothing about AI (Home's card is the one ask), and `say` and `voice` answer 403. The microphone is checked, never asked for by a tap: without it the
 Continue card asks (and offers Open Settings when blocked).
 
@@ -418,12 +418,11 @@ SDUI capability `VoiceRealtime` (a store build only), the call is today's turn c
   part when the app goes to the background or a cellular call comes in.
 - **The tools** are Plan Ease's own kit, held to `VOICE_TOOLS`: the calendar and to-dos may be listed, added and changed, never removed,
   and there are no artifact tools. The call's own actions (Paid, Done, Later, Can't) run through Plan Ease's buttons after a read-back.
-- **No money limit, where this switch is on for the person** (`realtimeFor`, which `.../say` and `.../voice/:n` ask as well, so the
-  turn call a fallback lands on is free of money too). A call of theirs is never refused, shortened or stopped for cost: not the
-  plan quota, not the spend gate, not Plan Ease's ₹8 day budget, and no `usage_events` row is written for it. Its voice goes through
-  `speakFor(..., { call: true })`, which asks no quota and writes no usage row, so a person whose usage meter is used up still hears the
-  call. **With the switch off — every build today — the turn call is held to all three exactly as it always has been**, and nothing
-  about money changes for anybody until the switch goes on. What each call cost is RECORDED, for the owner only: `plan_calls.cost_usd` — the live responses and transcription from the
+- **Who pays: the person's plan**, where this switch is on for them and their month is not used up (`liveCallFor`, which `.../say` and
+  `.../voice/:n` ask as well). The live part goes on their usage meter when it ends, a turn's answer and voice as they are spent
+  (`planCall.bumpCost`); Plan Ease's ₹8 day budget is not asked. A live part that has begun is never cut short for cost; a new one does not
+  begin once the month is used up (`live` answers 429 and the phone falls back to the turn call, held to the quota, the spend gate and the
+  day budget). What each call cost is also on its row: `plan_calls.cost_usd` — the live responses and transcription from the
   manager's own running total, and a turn's answer and a turn's voice through `planCall.bumpCost` — and `usd`/`paise` in the one
   `[calls] live` log line at the end. The manager writes its total as an absolute value, so a turn or a read that arrives while this
   process still holds the session closes the live part first (`live.fellBack`, the row marked `fell_back`) and only then adds to the

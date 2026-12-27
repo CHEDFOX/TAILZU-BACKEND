@@ -82,6 +82,8 @@ import { logEstimated } from "../../usage/cost.js";
 import { recordTokens } from "../../usage/tokens.js";
 import { jobStore, type JobStore } from "../jobs/store.js";
 import { DEFAULT_USD_INR, charsOf, tokensOfChars, usdFor, usdToPaise, worstCasePaise } from "./money.js";
+import { chargeCall, countedAbove } from "../../usage/cost.js";
+import { quotaBody, usageRefusal } from "../../usage/metering.js";
 import { SpendMeter, addJobSpend, currentSpendScope, readJobMoney, sharedSpendMeter } from "./spend.js";
 import {
   UNLISTED_MODEL, familyOf, ladderOf, reasoningParam, tierOfModel, tierTable,
@@ -211,6 +213,22 @@ export class BudgetExceeded extends Error {
 
   get leftPaise(): number { return Math.max(0, this.budgetPaise - this.spentPaise); }
 }
+
+/** The person's plan is used up (or being spent far too fast): new work does not begin. `words` is what they are told, `quota` the 429 body. */
+export class PlanUsedUp extends BudgetExceeded {
+  constructor(purpose: string, readonly quota: { code: string; message: string }) {
+    super({ needPaise: 0, spentPaise: 0, budgetPaise: 0, scope: "call", purpose });
+    this.name = "PlanUsedUp";
+    this.message = quota.message;
+  }
+}
+
+/** Whose row on the Usage page a call goes under, by what it is for. */
+const botOf = (purpose: string): string =>
+  /^cinema/.test(purpose) ? "cinema"
+    : /^lingo/.test(purpose) ? "lingo"
+      : /^notes/.test(purpose) ? "keybot"
+        : /^(?:agent|care|classify|code|flow|localize|project|safety|team|work|web_|front\.code)/.test(purpose) ? "code" : "tailzu";
 
 /** Every model on the ladder failed before it answered (or there was none to try). */
 export class ModelUnavailable extends Error {
@@ -629,6 +647,17 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
     }
   }
 
+  // New work on a plan that is used up does not begin. A job is held where it is made (jobs/router.ts createJob), what a caller counts at
+  // that caller's own door, and a request that has already spent finishes.
+  if (userId && !input.jobId && !countedAbove()) {
+    const scope = currentSpendScope();
+    const quota = scope && meter.begun(scope) ? null : await usageRefusal(userId);
+    if (quota) throw new PlanUsedUp(input.purpose, quotaBody(quota));
+  }
+
+  /** What a call cost, on the person's plan. A job's is the job's money, which the meter reads itself. */
+  const onPlan = (usd: number): void => { if (userId && !input.jobId) chargeCall(userId, usd, botOf(input.purpose)); };
+
   /** A call settled: the line, the ledger row, and (when it was billed) the job's spend. */
   async function settle(rec: CallRecord, paise: number, really?: "gone" | "none"): Promise<void> {
     // The team's call log (insights/calls.ts): how this try ended, counted. No person and no word of the call.
@@ -743,6 +772,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
       // (the front door, research, artifacts, bots: inRequestSpend); one with neither, to the next paise.
       const scope = input.jobId ?? currentSpendScope();
       const paise = scope ? meter.charge(scope, usd * fx * 100) : usdToPaise(usd, fx);
+      onPlan(usd);
       total.promptTokens += done.promptTokens ?? 0;
       total.completionTokens += done.completionTokens ?? 0;
       total.costUsd += usd;
@@ -765,6 +795,7 @@ export async function callModel<T = unknown>(input: CallInput<T>, deps: GatewayD
           const usd = usdFor(tokensOfChars(charsOf(messages, input.tools)), tokensOfChars(heard.length), settings);
           const scope = input.jobId ?? currentSpendScope();
           const paise = scope ? meter.charge(scope, usd * fx * 100) : usdToPaise(usd, fx);
+          onPlan(usd);
           total.costUsd += usd;
           total.paise += paise;
           total.allReported = false;
