@@ -65,7 +65,7 @@ It runs after the words are whole, so the words stream as before; the drawing co
 
 ## 4. On the screen
 
-`experience/bots/show.ts` draws every block with the kit's own Stack, Text, SVG, Image, Grid, TextField and Rise, so **every build that draws the Bots app draws these today, with no release** (`lint.ts` holds it to that); one that moves (BotsMotion) gets its pictures springing in (section 6), and one that has `BotBuddy` gets Blip alive (section 7). A box hands its children the room it has, so a chart, a drawing or a picture fits the box it is in.
+`experience/bots/show.ts` draws every block with the kit's own Stack, Text, SVG, Image, Grid, TextField and Rise, so **every build that draws the Bots app draws these today, with no release**; one that moves (BotsMotion) gets its pictures springing in (section 6), and one that has `BotBuddy` gets Blip alive (section 7). A box hands its children the room it has, so a chart, a drawing or a picture fits the box it is in.
 
 Only the chat's **latest** turn is live. An older turn draws the same blocks still: a choice shows what the person picked (read off the turn after it), and its suggestions and form, which were for that moment, are left out. When the drawing shows the answer's own lists (`lists: "drawn"`), the chat leaves those lists out of the words so nothing is shown twice; the words are kept whole for the history, Share and Report.
 
@@ -141,4 +141,4 @@ ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh BOT_SHOW=true BOT_SHO
 
 ## 12. What needs a live check
 
-The render check draws it with the apps' real renderers: a chat whose turns carry `show` (`npx tsx scripts/bots-render/render.ts bots.chat --params '{"slug":"travel"}' --api '...'`; `--motion` lets the springs run). What needs a real model: how often the role draws, and how well.
+What needs a real model: how often the role draws, and how well.

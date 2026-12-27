@@ -77,7 +77,7 @@ if (!def) { /* drawn, or comingSoon */ }
 today: Home with a model door present asks no model.
 
 It needs a door to a model, `deps.drawn` (`experience/bots/live.ts` `BotsDeps`). Every caller that has not been
-given one — the tests, the render check, `emptyDeps()` — behaves as before, which is how this landed without
+given one behaves as before, which is how this landed without
 touching any existing screen.
 
 ## 4a. What is kept, and why the key is the model's own message

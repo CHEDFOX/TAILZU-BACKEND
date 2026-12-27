@@ -14,7 +14,7 @@
  *   spend       ours, never drawn: what the month's jobs spent, against DEFAULT_MONTH_BUDGET_PAISE; with the You tab's source set
  *               (setSpendSource, src/you), the month over every bot's records
  *   usage       the usage meter (src/you/usage.ts): this stretch and this month as fractions used, near or out, when the stretch resets. The
- *               You tab's ring draws the stretch. Unknown without the You tab's source (tests, the render check): the jobs' month as a fraction
+ *               You tab's ring draws the stretch. Unknown without the You tab's source: the jobs' month as a fraction
  */
 import type { ActionSpec } from "../../../../shared/types/sdui.js";
 import type { GatewayDeps } from "../../code/brain/gateway.js";
@@ -97,7 +97,7 @@ export interface BotsDeps {
   api<T = unknown>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T>;
   /**
    * The model door for A SCREEN NOBODY BUILT (src/drawn/draw.ts, docs/screen-draw.md), and what it may spend. The route
-   * supplies it; absent — every test, the render check, every caller that has not been given one — an id with no builder is the
+   * supplies it; absent — every caller that has not been given one — an id with no builder is the
    * "coming soon" it has always been. A built screen never reaches it.
    */
   drawn?: { call?: CallFn; gateway?: GatewayDeps; leftPaise: number; signal?: AbortSignal };
@@ -111,7 +111,7 @@ export interface UsageLive { used: number; month: number; state: "ok" | "near" |
 
 /**
  * The month over every bot (Xode's jobs and the other bots' answers) and the usage meter, from the You tab's records (src/you;
- * routes/bots/botsYou.ts sets it when the server starts). Read through the person's own `api`. Unset (tests, the render check) or failing: the
+ * routes/bots/botsYou.ts sets it when the server starts). Read through the person's own `api`. Unset or failing: the
  * jobs' month against deps.budgetPaise(), as before.
  */
 export type SpendSource = (deps: BotsDeps, tzOffsetMinutes: number) => Promise<{ limitPaise: number; monthPaise: number; usage?: UsageLive } | null>;

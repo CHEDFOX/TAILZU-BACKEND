@@ -23,9 +23,6 @@ skins). Read those two files before this one; they are the truth and this is the
 3. **Anything missing, too new, too big or broken falls back to today's hand-written native view.** A limit is never a crash
    and never a blank widget.
 
-The referee for all three is `shared/native/fixtures/`: one set of cases with the verdict every side must reach. When this
-server and a phone disagree about a case, the fixture is right and both of them are wrong.
-
 ---
 
 ## Launch dark
@@ -91,7 +88,6 @@ stage, so their device checks come before they go on in production.
 | `shared/types/keyboardFace.ts` | key faces, marks, `PRESS_KINDS`, the skin block, `KEY_FACE_LIMITS`, and what a skin may never carry |
 | `shared/native/looks.json` | the catalog: palettes and designs. One file, one `v` |
 | `shared/native/skins/*.json` | keyboard skins. **Server-only**: they are never in the phone's catalog |
-| `shared/native/fixtures/**` | the shared cases all five sides test against |
 | `experience/native/clean.ts` | one design, cleaned. Every verdict here is a fixture case |
 | `experience/native/catalog.ts` | load, check, publish, the high-water `v`, the per-build projection, the bootstrap flag, `legacyLookOf` |
 | `experience/native/target.ts` | which design a surface gets, and the four rules a design must pass first |
@@ -99,7 +95,6 @@ stage, so their device checks come before they go on in production.
 | `experience/native/size.ts` | the Live Activity's 3.5 KB, and the exact order things are given up in |
 | `experience/keyboard/skin.ts` | a skin expanded into the key tree `config.ts` already builds |
 | `routes/app/nativeLooks.ts` | the catalog, the art and font files, and the admin publish |
-| `scripts/native-render/` | the preview renderer: see a design before a phone has it |
 
 ---
 
@@ -135,10 +130,10 @@ catalog and its art at once, and the same `when.users` gate as the bootstrap fla
 
 ## Publishing
 
-**Normal:** edit `shared/native/looks.json`, raise `v` by one, open a PR. Render the previews and look at them.
+**Normal:** edit `shared/native/looks.json`, raise `v` by one, open a PR.
 
 **One style for the file.** `looks.json` is pretty-printed down to the node and compacted wherever a node fits in 150
-columns at its own indent. `npx tsx scripts/native-render/format.ts --write` puts it back in that style, so an edit is ten lines and never a whole-file reformat.
+columns at its own indent. Keep that style, so an edit is ten lines and never a whole-file reformat.
 
 **Hot:** `PUT /v1/admin/native/looks?dry=1` first — it answers with every problem and what each design would lose — then the
 real `PUT`. `DELETE` rolls back to the file's catalog.
@@ -235,33 +230,6 @@ nothing at all, so a session with it makes exactly the same requests as a sessio
 **The bundled snapshot stays unskinned.** `default-config.json` and `res/raw/tailzu_default_config.json` are what the keyboard
 draws with no network and no Full Access, and what the crash guard falls back to after its last strike, so they must never
 depend on code a skin brings. `scripts/export-keyboard-snapshots.ts` never calls the expansion.
-
----
-
-## Seeing a design before a phone has it
-
-```
-cd tulmi
-npx tsx scripts/native-render/preview.ts        # one page, a design picker and a day picker
-npx tsx scripts/native-render/render.ts --all   # every design, every sample, as PNGs
-npx tsx scripts/native-render/render.ts --design x0.dusk --data needs
-KEYBOARD_SKINS=true npx tsx scripts/native-render/render.ts --skin clay-dusk   # a keyboard skin
-npx tsx scripts/native-render/format.ts --write  # put looks.json back in the one style
-```
-
-A **keyboard skin** has no roots and is not a design, so `--skin` draws something else: the EXPANDED key tree, the one the
-phone receives, from `buildKeyboardConfig` through `withKeySkin` — both appearances from the expanded `themeDark` and
-`themeLight`, every print from the key node's own `props.face`, and a frame with one key held down so `style.press` is
-something to look at rather than three numbers. The switch has to be on for the expansion to happen at all, which is why the
-command carries `KEYBOARD_SKINS=true`.
-
-Every root at its real point size, dark and light, plus the modes the system imposes and a design does not get to opt out of:
-tinted, Always-On, StandBy and the Lock Screen's monochrome.
-
-**It is a reference, not the truth.** A browser measures text differently from SwiftUI and differently again from
-RemoteViews, so a line can break a word earlier or later. Colour, the palette roles, what a bound path resolves to, what hides
-and what a word's slots fill with are the real rules, read from the same files the phones read. The device snapshot tests are
-the truth.
 
 ---
 

@@ -132,7 +132,7 @@ function storeUrl(c: ClientVocab): string {
 
 /**
  * The screen a client that lacks a block is sent instead. Drawn from the kit's own nodes only — Stack, Text and a
- * button — so the oldest build there is can draw it, and `lintTree` passes it.
+ * button — so the oldest build there is can draw it.
  */
 export function waitingScreen(screenId: string, c: ClientVocab): ScreenResponse {
   const kind = waitingKind(c);

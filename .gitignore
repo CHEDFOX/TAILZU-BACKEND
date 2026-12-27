@@ -17,5 +17,5 @@ media-worker/.venv/
 # A picture still being written (tulmi/scripts wall3d, call3d, backdrops)
 *.part.webp
 
-# Native look previews: rendered on demand by tulmi/scripts/native-render, not kept in git.
-tulmi/scripts/native-render/out/
+# The bots' sounds' masters: written by tulmi/scripts/make-bot-sounds.py beside the .m4a files the server serves, not kept in git.
+shared/bots/sounds/masters/

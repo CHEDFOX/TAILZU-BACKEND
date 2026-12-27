@@ -205,7 +205,6 @@ taken off; and what publishes `activity` when it changes (`src/live/topics.ts`).
 | the screens | `experience/bots/screens/bots/activities.ts` the tab · `activityAll.ts` a part whole · `activityPage.ts` one piece of work · `activityParts.ts` how a row, a part and a press are drawn |
 | words with names and times in them | `experience/say.ts`: a line is phrases, so a name never goes to a translator and the sentence still reads right in every language |
 | what the evening push counts | `you/push.ts` `dayOf`: the same rules, so "5 things done, 1 needs you." is what the tab shows |
-| what the render check draws | `scripts/bots-render/samples/activities.ts`: days made by the real rules. `npx tsx scripts/bots-render/showcase.ts --only 'bots\.activities'` |
 
 `bots.routine` changes a routine in words: what it does, and when ("every Monday at 9"). The time is read by the same rules as Ask's
 card (`POST /v1/routines/:id/change`), and one they cannot read is refused, never guessed.

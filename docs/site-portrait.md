@@ -17,8 +17,7 @@ filling a cart are the same code for a restaurant and a shop. What differs by ki
 
 Code: `tulmi/src/sites/history/` (and `taste/`), routes `tulmi/src/routes/bots/botsSiteHistory.ts`, screens
 `tulmi/src/experience/bots/screens/sites/` (`forYou.ts`, `orderCard.ts`, `order.ts`, `data.ts`), the order branch in
-`routes/bots/botsTalk.ts`, migrations **0114**, **0115**, **0116**, render
-sample `scripts/bots-render/samples/sitePortrait.ts`. The checkout is `sites/history/checkout.ts` with the switch in
+`routes/bots/botsTalk.ts`, migrations **0114**, **0115**, **0116**. The checkout is `sites/history/checkout.ts` with the switch in
 `sites/gate.ts` (`mayPlaceCod`, `codMaxRupees`), `POST /sites/placed` in `botsSiteHistory.ts`, `notePlaced` in
 `history/service.ts`. What is known of the site,
 shown beside this on a site's page, is docs/sites.md "Knowing the site"; what Talk does for a thing they have never

@@ -111,7 +111,6 @@ swing the other way. They wake with a ring once the launch has landed (`live`, 4
 How the phone takes it (the app's own motion and gesture blocks, which a server change cannot alter):
 - **Keys from 0 up.** A drive's keys are read from 0 up, and a node with a key below 0 has its whole motion refused. The drag runs
   both ways from 0, so every drive is sent looped round 1000 (`along`), and below 0 it reads the same as it was meant to.
-  `lintTree` (bots/lint.ts `motionFaults`) checks every screen's motion against the app's rules.
 - **Parked layers.** Every layer the motion alone shows waits 10,000 points to the left, and its drive brings it back. With no
   motion played (motion off, safe mode, or past the app's 64 moving nodes), the art alone is drawn.
 - **The finger.** It is taken by a box in the flow, sized, in a row of the face's place. A gesture's wrapper has no size of its
@@ -283,10 +282,6 @@ message being written:
   * A bot's chat box has its + (46) outside it, at the box's foot, lifted by half of what the box is taller than the key on one
     line: 8 for the phone's "/" box (62), 4 for a plain box (54), 2 for the window's "/" box (50). A window without `BoxFiles`
     keeps its + as it was.
-  * The pictures used to disagree: the render check (`scripts/bots-render`) drew the "/" field through react-native-web as a
-    textarea two rows tall, with the placeholder on the top row and the keys at the foot, 20 px apart. A phone sizes a multiline
-    field to its words, so the check now does too (`scripts/bots-render/phone/react-native.js`); measured in the page, every key's
-    middle and the line's are now the same to the pixel.
 * **The thread shows what was sent**, on the person's own turn above their words: a photo as itself, by a signed link to their own
   upload made fresh each time the thread is drawn (`media/link.ts`), any other file as a chip with its name. The turn keeps the
   refs (`extra.files`: id, name, kind, mime, size), never the bytes.
@@ -1125,7 +1120,6 @@ four above say otherwise.
 | the tabs, Talk first | `tulmi/src/experience/bots/index.ts` `botsNav`, `kit.ts` `TABS` |
 | the field | `TAILZU-FRONTEND app/src/sdui/components/{MentionField.tsx,mentionCore.ts}`, `TAILZU-DESKTOP src/app/sdui/mention.js` |
 | the capability | `shared/types/sdui.ts` `MENTION_COMMANDS_CAPABILITY`; declared in the clients' `registry.ts` / `sdui/core.js` |
-| the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
 | the Activities tab: the work, never the talk (what needs them, is being done, is coming, was done) | `docs/activities.md` |
 | an ask typed offline: its answer, put in this thread when it comes | `shell/sentAsks.ts` `setSentAskKeeper`, set in `botsTalk.ts` |
 | the cards the bots leave | `tulmi/src/bots/{cards,ways}.ts`, `screens/bots/botCards.ts` |
@@ -1135,8 +1129,6 @@ four above say otherwise.
 | the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
 ## 11. What needs a live check
-
-The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.
 
 **Needs a live check** (nothing here can know):
 

@@ -3,8 +3,7 @@
  * FAIL SILENTLY — no error, no push, nothing on the Lock Screen — so the size is measured rather than trusted.
  *
  * Three readers must land on the same answer for the same input: this file, BotsLiveActivity.parse() on the phone, and the JS
- * activity plan. So the order things are given up in is written down once, here, and the fixtures
- * (shared/native/fixtures/activity.json, body.overBudget.dropsVars) are the referee:
+ * activity plan. So the order things are given up in is written down once, here, for all three:
  *
  *   1. `vars` goes first. It is the extra, and a design that reads one degrades to an empty string rather than to nothing.
  *   2. then the stage NAMES are trimmed, then given up: the bar still draws from `stage` and `of`.

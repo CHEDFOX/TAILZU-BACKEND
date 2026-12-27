@@ -9,7 +9,6 @@ the window (`TAILZU-DESKTOP/src/app/sdui/`) draw them. Design source: `bots-desi
 * [3. Adding a screen](#3-adding-a-screen)
 * [4. Data and actions](#4-data-and-actions)
 * [5. The kit](#5-the-kit)
-* [7. The render check](#7-the-render-check)
 * [8. The node types the kit adds](#8-the-node-types-the-kit-adds)
 * [9. Rules, and what not to touch](#9-rules-and-what-not-to-touch)
 * [10. Live updates](#10-live-updates)
@@ -79,10 +78,6 @@ desktop builds from this change on). `BOTS_APP_TESTERS=a@x.in,b@y.in` narrows it
 | `…/bots/screens/safety.ts` | Reporting and blocking in Spaces (App Review 1.2): someone's page (`bots.person`), the report screen (`bots.report`), Blocked people (`bots.blocked`). Rules: `src/botsBots/{blocks,safety}.ts`; routes: `routes/bots/safety.ts` (with the admin's `/v1/admin/reports`, the console's Reports tab); migration 0057 |
 | `…/bots/screens/keybot{Stats,You,Parts}.ts` | Keybot's other pages: the old Stats tab's cards (month, day, apps, speak, days), the old You tab's Voice, Haptics and name pages, and Keybot's small parts and charts ([bots-keybot-parity.md](bots-keybot-parity.md)) |
 | `…/bots/index.ts` | joins the screen files, bootstrap nav, the switch, `buildBotsScreen` |
-| `…/bots/fixtures.ts` | fake deps and the boards' sample day (Aanya), for tests and the render check |
-| `…/bots/lint.ts` | `lintTree(root)`: the kit's rules as a check |
-| `tulmi/scripts/bots-render/render.ts` | the render check (section 7) |
-| `tulmi/scripts/bots-render/preview.ts` | the live preview: every screen, clickable, in both renderers, as static files (section 7) |
 
 ## 3. Adding a screen
 
@@ -182,36 +177,6 @@ person's own. Note `src/bots/builtin.ts` gives the built-ins other palette names
 Missing a primitive? Write it in your screen file first. If two areas need it, add it to kit.ts **additively** (a new export; never
 change what an existing helper draws) and run the kit tests.
 
-## 7. The render check
-
-```
-cd tulmi && npx tsx scripts/bots-render/render.ts bots.home --board Main --desk-board DeskHome
-```
-
-Builds the screen with the fixtures, draws it with **the apps' own renderers** (the window: app.html + sdui.js in Chromium at
-1280 x 800; the phone: its sdui renderer through react-native-web at 390 x 844 with a 12 pt status bar inset) and the boards beside
-them. Look at `scripts/bots-render/out/<id>.<client>.compare.png`. Options: `--client phone|desktop`, `--params '{"slug":"plan"}'`,
-`--quiet` (nothing working or waiting), `--api '{"GET /v1/…": {…}}'` (answers for your `load`), `--json served.json` (draw a screen a
-running server sent), `--motion` (default is Reduce Motion, so shots are stable), `--without PersonBot,FontBricolage` (draw it for a
-build that lacks these names; by default both clients say what their builds say now), `--state '{"step":"check"}'` (merge this into the
-screen's state before drawing: a moment that is state, not params; a sample's `state` and `without` do the same in showcase.ts),
-`--design <bots-design dir>` (or `$BOTS_DESIGN`).
-First run installs react-native-web, react-dom and esbuild into `scripts/bots-render/.deps` (gitignored). The phone's native-only
-modules are stubbed; text is set by the browser, so a line may break a word apart from a device. Boards: `bots-design/project`.
-Blip (`blip(pose)`) is an animated WebP, which Reduce Motion does not stop, so two shots of a screen with him can differ.
-
-**The live preview**, to click through the whole app as it will look and move:
-
-```
-cd tulmi && npx tsx scripts/bots-render/preview.ts         # writes scripts/bots-render/out/preview/ (about 60 files, 12 MB)
-npx tsx scripts/bots-render/preview/serve.ts               # try it: http://localhost:8787, under an Artifact's content policy
-```
-
-It builds the bootstrap and every sample screen on both clients, then every screen they link to (at most `--max`, 300, a client),
-and writes them with the real renderers (the phone's through react-native-web with a navigator, `phone/preview.jsx`; the window's
-src/app/app.html and its scripts) and a stand-in API (`preview/shim.js`) that answers from those files. Motions run. `index.html` has no
-doctype or head: it is made to be published on a static host that wraps it in its own page, with the rest of the folder.
-
 ## 8. The node types the kit adds
 
 **The living tiles** (a build that declares **`BotsMotion`**; `canMove(ctx)`): `botTiles(specs, { columns, height, padding, gap })`
@@ -265,7 +230,7 @@ No new node types: the design is expressed with core types plus four extensions,
 * `ScreenResponse.look: "bots"`: the window treats a border width as a solid border on these pages (as the phone does).
 
 **Media** (shared/types/sdui.ts section 3d; parts in `bots/media.ts`): three actions, each declared by name in
-`capabilities.components`, none a node, so `lintTree` is unchanged. **FileUpload** `uploadFile` (pick a photo, a screenshot,
+`capabilities.components`, none a node. **FileUpload** `uploadFile` (pick a photo, a screenshot,
 a video or any file, send it to POST /v1/files with progress in `up`, the answer in `sent`): Ask's Photo / File / Screen and
 Add to chat's pickers. **VoiceRecord** `recordVoice` (the phone: the mic into a field through /v1/transcribe-clean, `voice`
 and `level` in state): Ask's mic. **AudioPlay** `playAudio` / `stopAudio` (one sound at a time, `playing` in state, stopped
@@ -350,7 +315,7 @@ never `borderStyle` with them, which would make the window draw every side.
 * **Ids** `bots.<area>[.<thing>]`, lower case, hyphens: take them from `ids.ts`. **Files**: only your `screens/<area>.ts` (and tests).
 * **Design**: STYLE.md is the law. White and ink; colour only for bots; status marks by shape; one primary per screen; real numbers
   from real records; short plain words, India-first (Hinglish, Aanya); no money (section 12). Phone boards are 390 x 844, desktop 1280 x 800 fluid.
-* **Both clients**: build with the kit, keep `lintTree` clean: no pressable inside a pressable (the window runs both), images as
+* **Both clients**: build with the kit: no pressable inside a pressable (the window runs both), images as
   `{ url }` in a sized box, text through `text()`. Never `Button`, `Card`, `Row`… (they look different on each client).
 * **Do not edit** without the kit owner: `kit.ts` (additive only, see section 5), `live.ts`, `deps.ts`, `registry.ts`, `index.ts`,
   `ids.ts`, `glyphs.ts`, `palette.ts`, `server.ts`, `experience/screens.ts`, `experience/bootstrap/`, `shared/types/sdui.ts`, the phone and window renderers.
@@ -694,13 +659,6 @@ Rules the server enforces, and the apps do not trust it to:
   `SCENE_LIMITS.bytes`. A catalog above format 1 is refused outright (503) when no engine of that format is beside the build, so
   scenes nothing has compiled are never served.
 
-**Writing one.** `npx tsx scripts/bots-anim/live.ts <draft.json>` opens a local page that plays the draft with the window's own
-engine (`botTiles.js`): a moment picker, his voice as a slider, a button for each event the moment lists, a tap pad, facing and
-Reduce Motion, the three node sizes, and a meter of ops, dots, drawing calls and milliseconds against `SCENE_LIMITS`. It re-reads
-the file when it is saved. `live.ts --check <draft.json>` runs the publish gate above and prints, per build, whether a moment plays
-or which act it falls back to. `npx tsx scripts/bots-render/render.ts <screen> --catalog <file> --format 2` draws a real screen
-with that catalog on both clients.
-
 **The proof: `p.pond`.** Blip crouches, a dotted pond opens on the ground, its dots swell with travelling ripples that follow his
 voice on a live call, a small dotted fish with a six-point physics tail leaps out and splashes, and a tap on a stage sends a ring out
 from the point it was touched. Its fallback act is `survey`, which is what every build before the engine plays.
@@ -738,7 +696,7 @@ their recipe names (`sound` tracks: sneeze, fart.small, party, hic, clap). Quiet
 (ducking nothing), and never when the phone is on silent.
 
 * **Made here**, from maths only (no samples): `python3 tulmi/scripts/make-bot-sounds.py` (numpy and ffmpeg) writes
-  `shared/bots/sounds/masters/<id>.wav`, `shared/bots/sounds/<id>.m4a` (AAC, 44.1 kHz mono) and `shared/bots/sounds.json` (each
+  `shared/bots/sounds/masters/<id>.wav` (not kept in git), `shared/bots/sounds/<id>.m4a` (AAC, 44.1 kHz mono) and `shared/bots/sounds.json` (each
   sound's id, file, hash, kind `throw | tick | new | uptodate | moment`, weight, `rare`, ms, label), normalised by kind and
   checked (length <= 450 ms, no clipping, silent ends, no DC). `--check` only checks; `--bump` raises `v`. Same input, same files.
 * **Served**: the files at `/bots/sounds/<id>.m4a?h=<hash>` (routes/bots/botSounds.ts; immutable, a year; never the masters), the
