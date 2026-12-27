@@ -5,6 +5,9 @@
  *   open     a project for it, one per thing: opening it again is the same project with all its versions
  *   change   words or tools, and files to use with them; done in the background, one edit after another, each kept before the next
  *   use      which version is shown: undo, redo and going back are this, and nothing is ever lost by them
+ *   layers   the edits a version is made of, switched off and on: what our tools did is done again, what a model made is laid back
+ *   study    what the editor shows of a video or a sound: its frames, its shots, its wave, its parts (study.ts)
+ *   found    the words in a picture and where they are, so that one can be touched and typed over
  *   start    the two at once: opened and changed as they said, for a file sent with the words
  *   song     a song from words, which is a project like any other from then on
  *   animate  a picture brought to life: a short video that starts from it, a project of its own
@@ -21,14 +24,16 @@ import type { Table } from "../../botsBots/rows.js";
 import { contactSheet, frames, sceneCuts } from "../ffmpeg.js";
 import { MediaError } from "../openrouter.js";
 import type { Think } from "../plan.js";
-import { changesTime, movesTime, planEdit, rewordSong, tellOps } from "./ask.js";
+import { changesTime, findWords, movesTime, planEdit, rewordSong, tellOps } from "./ask.js";
 import { openVideo } from "./clips.js";
 import { askStudio, doEdit, EditError, filmPicture, newSong, type Desk, type Makers } from "./made.js";
 import { measure } from "./ff.js";
-import { needsAi, readOp, type EditOp } from "./ops.js";
-import { forEye, openPicture } from "./pixels.js";
+import { needsAi, needsStudio, readOp, type EditOp } from "./ops.js";
+import { forEye, marked, openPicture, whatChanged } from "./pixels.js";
 import { openSound, seal } from "./sounds.js";
-import type { EditFrom, EditJob, EditKind, EditRow, EditVersion, OpenFrom, PendingJob, Work } from "./types.js";
+import { active, moves, nearest, readPick, readStack, stackOf, timesIn, typedFor, under, withEdits } from "./stack.js";
+import { studyOf } from "./study.js";
+import type { EditFrom, EditJob, EditKind, EditRow, EditVersion, Found, OpenFrom, PendingJob, Pick as Marked, Study, Work } from "./types.js";
 
 export { EditError } from "./made.js";
 
@@ -44,6 +49,8 @@ export const LIST_MAX = 50;
 const AT_ONCE = 2;
 const TRIES = 3;
 const SHEET_FRAMES = 9;
+/** The longest edge of a picture whose words are read. */
+const SEEN_EDGE = 1536;
 
 export interface EditFiles {
   put(key: string, data: Buffer, type: string): Promise<void>;
@@ -87,13 +94,18 @@ const sorry = (err: unknown): string => {
 };
 const retryable = (err: unknown): boolean => err instanceof MediaError && (err.code === "busy" || err.code === "upstream");
 
-export interface ChangeAsk { words?: string; ops?: unknown[]; files?: string[]; /** The version it is for, when it is not the one shown. */ on?: number }
+export interface ChangeAsk { words?: string; ops?: unknown[]; files?: string[]; /** The version it is for, when it is not the one shown. */ on?: number; /** What they marked by hand (stack.ts readPick). */ pick?: unknown; /** Two to choose from, for a song's part made again. */ takes?: number }
+/** What the editor shows of a version: null while it is still being worked out. */
+export interface Shown { study: Study; /** The file its frames are in. */ strip: string }
 
 export class EditService {
   private readonly now: () => number;
   private readonly wait: (ms: number) => Promise<void>;
   private readonly running = new Set<string>();
   private readonly spent = new Map<string, number>();
+  /** By a version's file: what the editor shows of it, and the words found in it. */
+  private readonly studied = new Map<string, Shown | null>();
+  private readonly studying = new Map<string, Promise<unknown>>();
 
   constructor(private readonly d: EditDeps) {
     this.now = d.now ?? Date.now;
@@ -215,10 +227,14 @@ export class EditService {
     const v = this.shown(row);
     const words = clean(o.words, MAX_WORDS);
     const files = [...new Set((o.files ?? []).filter((f): f is string => typeof f === "string" && !!f))].slice(0, MAX_FILES);
+    const pick = readPick(o.pick, v.seconds);
+    // Said first what the words are for ("Words", "New words"): they are that, and nobody has to work out what was meant.
+    const typed = pick && words && !o.ops?.length ? typedFor(pick, words) : null;
+    const asked = o.ops?.length ? o.ops : typed ? [typed] : [];
     let ops: EditOp[] | null = null;
-    if (o.ops?.length) {
+    if (asked.length) {
       ops = [];
-      for (const raw of o.ops.slice(0, 12)) {
+      for (const raw of asked.slice(0, 12)) {
         const r = readOp(raw, { kind: row.kind, seconds: ops.some(changesTime) ? 36_000 : v.seconds, files: files.length, studio: this.studio, song: this.freely });
         if ("why" in r) throw new EditError(r.why);
         ops.push(r.op);
@@ -230,7 +246,32 @@ export class EditService {
     row.state = "working";
     row.error = "";
     row.reply = "";
-    row.job = { words: ops ? "" : words, ops, files, at: 0, say: "", notes: [] };
+    row.job = { words: ops ? "" : words, ops, files, at: 0, say: "", notes: [], ...(pick && !ops ? { pick } : {}), ...(o.takes === 2 && row.kind === "sound" ? { takes: 2 } : {}) };
+    await this.save(row);
+    void this.run(row.id, ownerId);
+    return row;
+  }
+
+  /** The same thing with other edits switched on: `on` is its list of edits, a minus for one that is off. */
+  async layers(ownerId: string, id: string, on: unknown): Promise<EditRow> {
+    const row = await this.mine(ownerId, id);
+    if (row.state === "working") throw new EditError("I'm still on the last change. It will be a moment.", 409);
+    const v = this.shown(row), want = readStack(on, stackOf(v));
+    if (!want) throw new EditError("Those aren't its edits any more. Open it again.", 409);
+    const there = withEdits(row.versions, want.base, active(want));
+    if (there) {
+      // Made before: it is only shown, with the list as they left it.
+      there.stack = want;
+      row.head = there.n;
+      row.error = row.reply = "";
+      await this.save(row);
+      return row;
+    }
+    this.canRestack(row, want.base, active(want));
+    await this.free(ownerId);
+    row.state = "working";
+    row.error = row.reply = "";
+    row.job = { words: "", ops: [], files: [], at: 0, say: "", notes: [], stack: want };
     await this.save(row);
     void this.run(row.id, ownerId);
     return row;
@@ -287,7 +328,7 @@ export class EditService {
 
   /** For tests: resolves once nothing is running. */
   async settled(): Promise<void> {
-    while (this.running.size > 0) await new Promise((r) => setTimeout(r, 5));
+    while (this.running.size > 0 || this.studying.size > 0) await new Promise((r) => setTimeout(r, 5));
   }
 
   // ------------------------------------------------------------------------------------------------------------- the run
@@ -302,11 +343,19 @@ export class EditService {
         if (!row || row.state !== "working" || !row.job) return;
         for (let tries = 1; ; tries++) {
           try {
-            await (row.job.opening ? this.bring(row) : row.job.song ? this.sing(row, row.job) : row.job.motion ? this.move(row, row.job) : this.edit(row, row.job));
+            await (row.job.opening ? this.bring(row) : row.job.stack ? this.restack(row, row.job) : row.job.song ? this.sing(row, row.job) : row.job.motion ? this.move(row, row.job) : this.edit(row, row.job));
             return;
           } catch (err) {
             if (retryable(err) && tries < TRIES) { await this.wait(15_000 * tries); continue; }
             this.d.log?.(`[edit] failed: ${(err as Error)?.name ?? "error"}`);
+            const first = row.versions.find((v) => v.n === row.job?.first);
+            if (first) {
+              // One of the two is there: that is what they asked for, with nothing to choose from.
+              delete first.take;
+              row.head = first.n;
+              await this.rest(row, row.job!.say, true);
+              return;
+            }
             await this.stop(row, sorry(err));
             return;
           }
@@ -333,13 +382,15 @@ export class EditService {
   }
 
   private async edit(row: EditRow, job: EditJob): Promise<void> {
-    const base = this.shown(row);
+    // The second of two starts where the first did.
+    const first = job.first === undefined ? undefined : row.versions.find((v) => v.n === job.first);
+    const base = row.versions.find((v) => v.n === (first?.parent ?? row.head)) ?? this.shown(row);
     let w: Work = await this.load(base);
     if (!job.ops) {
       const p = await planEdit(this.d.think(row.owner_id), {
         words: job.words, kind: row.kind, name: row.name, seconds: base.seconds, width: base.width, height: base.height,
         files: await Promise.all(job.files.map((_, i) => this.attached(row, job, i + 1).then((f) => ({ kind: f.kind, name: f.name, seconds: 0 })))),
-        studio: this.studio, song: this.freely, versions: row.versions, head: row.head, ...(base.song?.plan && !base.song.since.some(movesTime) ? { plan: base.song.plan } : {}), look: await look(row.kind, w).catch(() => null),
+        studio: this.studio, song: this.freely, versions: row.versions, head: row.head, ...(base.song?.plan && !base.song.since.some(movesTime) ? { plan: base.song.plan } : {}), look: await look(row.kind, w, job.pick).catch(() => null), ...(job.pick ? { pick: job.pick } : {}),
       });
       await this.spend(row, p.usd);
       if (!p.ops.length) {
@@ -375,8 +426,71 @@ export class EditService {
         if (old && old !== job.key) await this.d.files.drop(old).catch(() => undefined);
       }
     }
-    await this.keepVersion(row, row.kind === "sound" ? await sealed(w) : w, { parent: base.n, what: tellOps(job.ops), words: job.words });
+    await this.keepVersion(row, row.kind === "sound" ? await sealed(w) : w, {
+      parent: base.n, what: tellOps(job.ops), words: job.words, made: { ops: job.ops, files: job.files, on: base }, ...(job.first !== undefined ? { take: job.first } : {}),
+    });
+    if (job.takes === 2 && job.first === undefined && job.ops.some((op) => needsStudio(op, row.kind))) return this.again(row, job);
+    if (job.first !== undefined) row.head = job.first;
     await this.rest(row, [job.say || (job.words ? "Done." : ""), ...job.notes].filter(Boolean).join(" "), true);
+  }
+
+  /** The same ask once more, so there are two to choose from. The first one is kept and shown whatever becomes of the second. */
+  private async again(row: EditRow, job: EditJob): Promise<void> {
+    const first = row.versions.at(-1)!;
+    job.first = first.take = first.n;
+    job.at = 0;
+    job.pending = null;
+    delete job.key; delete job.type; delete job.inside;
+    await this.save(row);
+    await this.edit(row, job);
+  }
+
+  /** The edits that are on, one after another, from the version already made that is nearest to them. */
+  private async restack(row: EditRow, job: EditJob): Promise<void> {
+    const want = job.stack!, on = active(want);
+    const near = this.canRestack(row, want.base, on);
+    const start = row.versions.find((v) => v.n === want.base)!;
+    let w = await this.load(near.from), i = on.length - near.left.length;
+    for (const n of near.left) {
+      const made = row.versions.find((v) => v.n === n)!, was = under(made), now = on.slice(0, i++);
+      if (made.ops!.some((op) => needsAi(op, row.kind))) {
+        w = await whatChanged(await this.load(row.versions.find((v) => v.n === made.parent)!), await this.load(made), w);
+        continue;
+      }
+      const opsOf = (list: number[]): EditOp[] => list.flatMap((m) => row.versions.find((v) => v.n === m)?.ops ?? []);
+      const desk = this.desk(row, { ...job, files: made.files ?? [] });
+      const same = JSON.stringify(was) === JSON.stringify(now);
+      const done: EditOp[] = [];
+      for (const op of made.ops!) {
+        const fits = same || row.kind === "image" ? op : timesIn(op, [...opsOf(was), ...made.ops!.slice(0, done.length)], [...opsOf(now), ...done], start.seconds);
+        // Nothing is left of the part it was for: it has nothing to do.
+        if (!fits) continue;
+        const r = readOp(fits, { kind: row.kind, seconds: w.seconds, files: made.files?.length ?? 0, studio: this.studio, song: this.freely });
+        if ("why" in r) continue;
+        w = await doEdit(desk, r.op, w, row.kind);
+        done.push(r.op);
+      }
+    }
+    await this.keepVersion(row, row.kind === "sound" ? await sealed(w) : w, { parent: row.head, what: "Other edits on", words: "" });
+    row.versions.at(-1)!.stack = want;
+    await this.rest(row, "");
+  }
+
+  /** Where to start from for these edits, or why it can't be done, in words. What a model made is never asked for (or paid for) again. */
+  private canRestack(row: EditRow, base: number, on: number[]): { from: EditVersion; left: number[] } {
+    const near = nearest(row.versions, base, on);
+    const gone = new EditError("Those edits are too old to switch now. Go back with Undo instead.", 409);
+    if (!near) throw gone;
+    const geometry = (list: number[]): string => list.filter((n) => moves(row.versions.find((v) => v.n === n)?.ops)).join();
+    near.left.forEach((n, i) => {
+      const v = row.versions.find((x) => x.n === n);
+      if (!v?.ops) throw gone;
+      if (!v.ops.some((op) => needsAi(op, row.kind))) return;
+      const now = on.slice(0, on.length - near.left.length + i);
+      if (row.kind !== "image") throw new EditError(`"${v.what}" was made on top of that one, so they go together. Switch "${v.what}" off first.`, 409);
+      if (geometry(under(v)) !== geometry(now) || moves(v.ops) || !row.versions.some((x) => x.n === v.parent)) throw new EditError(`"${v.what}" was made for the picture in that shape. Switch "${v.what}" off first.`, 409);
+    });
+    return near;
   }
 
   private async sing(row: EditRow, job: EditJob): Promise<void> {
@@ -469,6 +583,60 @@ export class EditService {
     if (Math.max(at.length, [...this.running].filter((k) => k.startsWith(`${ownerId}:`)).length) >= AT_ONCE) throw new EditError("Two at a time: wait for one to finish.", 429);
   }
 
+  // ----------------------------------------------------------------------------------------------- what the editor shows
+
+  private studyKey = (row: EditRow, v: EditVersion, of: "look" | "strip" | "words"): string => this.d.files.key(row.owner_id, row.id, `${of}-${v.n}`, of === "strip" ? "image/jpeg" : "application/json");
+  private async dropStudy(row: EditRow, v: EditVersion): Promise<void> {
+    this.studied.delete(v.key);
+    for (const of of ["look", "strip", "words"] as const) await this.d.files.drop(this.studyKey(row, v, of)).catch(() => undefined);
+  }
+
+  /** What the editor shows of the version on show. Null while it is being worked out: the project says so when it is there. */
+  async study(row: EditRow): Promise<Shown | null> {
+    const v = row.versions.find((x) => x.n === row.head);
+    if (!v || row.kind === "image") return null;
+    const had = this.studied.get(v.key);
+    if (had !== undefined) return had;
+    const kept = await this.d.files.get(this.studyKey(row, v, "look")).catch(() => null);
+    if (kept) {
+      try { return this.remember(v.key, JSON.parse(kept.toString("utf8")) as Shown); } catch { /* written half: worked out again */ }
+    }
+    this.once(v.key, async () => {
+      const { study, strip } = await studyOf(row.kind, await this.load(v), v.song && !v.song.since.some(movesTime) ? v.song.plan : "");
+      const at = this.studyKey(row, v, "strip");
+      if (strip) await this.d.files.put(at, strip, "image/jpeg");
+      const out: Shown = { study, strip: strip ? at : "" };
+      await this.d.files.put(this.studyKey(row, v, "look"), Buffer.from(JSON.stringify(out)), "application/json");
+      this.remember(v.key, out);
+      this.d.publish(row.owner_id, row);
+    }, () => this.remember(v.key, null));
+    return null;
+  }
+
+  /** The words in the picture on show. Read by a model once for each version, and kept. */
+  async found(ownerId: string, id: string): Promise<Found[]> {
+    const row = await this.mine(ownerId, id), v = this.shown(row);
+    if (row.kind !== "image") throw new EditError("Only a picture's words can be typed over.");
+    const at = this.studyKey(row, v, "words"), kept = await this.d.files.get(at).catch(() => null);
+    if (kept) { try { return JSON.parse(kept.toString("utf8")) as Found[]; } catch { /* read again */ } }
+    await this.mayUseAi(ownerId);
+    const bytes = await forEye((await this.load(v)).bytes, SEEN_EDGE), k = Math.min(1, SEEN_EDGE / Math.max(v.width, v.height));
+    const r = await this.d.asPerson(ownerId, () => findWords(this.d.think(ownerId), { bytes, type: "image/jpeg", width: Math.round(v.width * k), height: Math.round(v.height * k) }));
+    await this.d.charge(ownerId, r.usd);
+    await this.d.files.put(at, Buffer.from(JSON.stringify(r.found)), "application/json");
+    return r.found;
+  }
+
+  private remember<T extends Shown | null>(key: string, x: T): T {
+    this.studied.set(key, x);
+    if (this.studied.size > 300) this.studied.delete(this.studied.keys().next().value!);
+    return x;
+  }
+  private once(key: string, work: () => Promise<void>, failed: () => void): void {
+    if (this.studying.has(key)) return;
+    this.studying.set(key, work().catch((err) => { failed(); this.d.log?.(`[edit] could not be studied: ${(err as Error)?.name ?? "error"}`); }).finally(() => this.studying.delete(key)));
+  }
+
   private async room(ownerId: string): Promise<void> {
     const all = await this.d.table.select({ owner_id: ownerId } as Partial<EditRow>, { order: "updated_ms", limit: MAX_PROJECTS });
     if (all.length < MAX_PROJECTS) return;
@@ -506,14 +674,25 @@ export class EditService {
   }
 
   /** A new version, shown. The row is not saved here. */
-  private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string }): Promise<void> {
+  private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string; made?: { ops: EditOp[]; files: string[]; on: EditVersion }; take?: number }): Promise<void> {
     const n = Math.max(0, ...row.versions.map((v) => v.n)) + 1;
     const key = await this.keep(row, `v${n}`, w);
-    row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now(), ...(w.song ? { song: w.song } : {}) });
+    row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now(), ...(w.song ? { song: w.song } : {}),
+      ...(o.made ? { ops: o.made.ops, ...(o.made.files.length ? { files: o.made.files } : {}), stack: { base: stackOf(o.made.on).base, on: [...stackOf(o.made.on).on, n] } } : {}), ...(o.take ? { take: o.take } : {}) });
     row.head = n;
     while (row.versions.length > MAX_VERSIONS) {
-      const old = row.versions.find((v) => v.n !== row.versions[0]!.n && v.n !== o.parent && v.n !== n)!;
-      row.versions = row.versions.filter((v) => v !== old).map((v) => (v.parent === old.n ? { ...v, parent: old.parent } : v));
+      const could = row.versions.filter((v) => v.n !== row.versions[0]!.n && v.n !== o.parent && v.n !== n);
+      // One the shown version is not made of, while there is one.
+      const s = stackOf(row.versions.at(-1)!), used = new Set([s.base, ...s.on.map(Math.abs)]);
+      const old = could.find((v) => !used.has(v.n)) ?? could[0]!;
+      row.versions = row.versions.filter((v) => v !== old).map((v) => {
+        const next = { ...v };
+        // What was made of it, or from it by a model, is where a line of edits starts from now on.
+        if (v.stack && (v.stack.base === old.n || v.stack.on.some((m) => Math.abs(m) === old.n))) delete next.stack;
+        if (v.parent === old.n) { next.parent = old.parent; if (v.ops?.some((op) => needsAi(op, row.kind))) delete next.ops; }
+        return next;
+      });
+      await this.dropStudy(row, old);
       const still = new Set(editKeysOf(row));
       for (const k of [old.key, old.song?.key]) if (k && !still.has(k)) await this.d.files.drop(k).catch(() => undefined);
     }
@@ -558,6 +737,7 @@ export class EditService {
 
   private async dropAll(row: EditRow): Promise<void> {
     for (const k of editKeysOf(row)) await this.d.files.drop(k).catch(() => undefined);
+    for (const v of row.versions) await this.dropStudy(row, v);
     await this.d.files.drop(this.d.files.key(row.owner_id, row.id, "lent", "video/mp4")).catch(() => undefined);
   }
 }
@@ -572,9 +752,9 @@ const sealed = async (w: Work): Promise<Work> => ({ ...(await seal(w)), ...(w.so
 const clean = (v: unknown, max: number): string => (typeof v === "string" ? v.replace(/\r/g, "").trim().slice(0, max) : "");
 
 /** What the reader is shown: the picture, or the video's frames on one sheet with their times. A sound has nothing to see. */
-async function look(kind: EditKind, w: Work): Promise<{ bytes: Buffer; type: string; times: number[]; cuts?: number[] } | null> {
+async function look(kind: EditKind, w: Work, pick?: Marked): Promise<{ bytes: Buffer; type: string; times: number[]; cuts?: number[] } | null> {
   if (kind === "sound") return null;
-  if (kind === "image") return { bytes: await forEye(w.bytes), type: "image/jpeg", times: [] };
+  if (kind === "image") return { bytes: await forEye(pick?.area ? await marked(w.bytes, w.width, w.height, pick.area, { x: 0, y: 0, width: w.width, height: w.height }) : w.bytes), type: "image/jpeg", times: [] };
   const n = Math.min(SHEET_FRAMES, Math.max(2, Math.ceil(w.seconds)));
   const [shots, cuts] = await Promise.all([frames(w.bytes, n).then((f) => f.frames), sceneCuts(w.bytes)]);
   const times = shots.map((_, i) => ((i + 0.5) * w.seconds) / n);

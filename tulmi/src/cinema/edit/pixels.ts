@@ -9,6 +9,9 @@
  *   layBack         a picture a model gave back, put into the original ONLY where it was allowed to change it: every pixel outside the
  *                   area is the original's own, whatever the model did there
  *   cutBy           the original's own pixels, with the see-through part a model drew
+ *   maskOf          a part of the picture (a box, or what a finger drew round), as a grey picture: white where it is
+ *   onlyThere       one picture or video laid over another, only inside a part, softly at its edge
+ *   whatChanged     what one edit did to a picture, laid over another version of that picture
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,7 +20,7 @@ import { pictureOf } from "../dub/sound.js";
 import { extOf } from "../media.js";
 import { assClock, assText, isCjk, wrap } from "../subs/cues.js";
 import { even, ff, make, t3, X264 } from "./ff.js";
-import { partOf, type Box, type EditOp, type Place } from "./ops.js";
+import { partOf, type Box, type EditOp, type Place, type Point } from "./ops.js";
 import type { Work } from "./types.js";
 
 export const MAX_EDGE = 6000;
@@ -130,10 +133,12 @@ export function wordsAss(op: EditOp, w: number, h: number): string {
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
     `Style: T,Noto Sans,${size},&H00${b}${g}${r},&H00FFFFFF,${light ? "&H00101010" : "&H00F4F4F4"},&H80000000,1,0,0,0,100,100,0,0,1,${n2(Math.max(1, size * 0.05))},0,${ALIGN[op.at ?? "bottom"]},${margin},${margin},${margin},1`,
     "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-    `Dialogue: 0,${assClock(op.from ?? 0)},${assClock(op.to ?? 35_000)},T,,0,0,0,,${assText(body)}`, ""].join("\n");
+    `Dialogue: 0,${assClock(op.from ?? 0)},${assClock(op.to ?? 35_000)},T,,0,0,0,,${op.spot ? `{\\an5\\pos(${Math.round(op.spot.x * w)},${Math.round(op.spot.y * h)})}` : ""}${assText(body)}`, ""].join("\n");
 }
 
-function spot(at: Place | undefined, w: number, h: number): string {
+function spot(at: Place | undefined, w: number, h: number, by?: EditOp["spot"]): string {
+  // Put there by hand: its middle on that point, and never off the picture.
+  if (by) return `'max(0,min(W-w,${Math.round(by.x * w)}-w/2))':'max(0,min(H-h,${Math.round(by.y * h)}-h/2))'`;
   const m = Math.round(Math.min(w, h) * 0.04);
   const p = at ?? "bottom-right";
   const x = p.includes("left") ? `${m}` : p.includes("right") ? `W-w-${m}` : "(W-w)/2";
@@ -142,6 +147,65 @@ function spot(at: Place | undefined, w: number, h: number): string {
 }
 
 const COLOURS = new Set(["adjust", "look"]);
+
+// ------------------------------------------------------------------------------------------------------------------ a part of it
+
+export interface Part { area: Box; shape?: readonly Point[] }
+const MASK_EDGE = 720;
+
+/** The part as a grey picture of the same shape as the original, drawn here so nothing but ffmpeg's own reader is needed for it. */
+export function maskOf(p: Part, w: number, h: number): Buffer {
+  const k = Math.min(1, MASK_EDGE / Math.max(w, h));
+  const W = Math.max(2, Math.round(w * k)), H = Math.max(2, Math.round(h * k));
+  const a = p.area;
+  const at = (p.shape ?? [[a.x, a.y], [a.x + a.w, a.y], [a.x + a.w, a.y + a.h], [a.x, a.y + a.h]]).map(([x, y]) => [x * W, y * H] as const);
+  const px = Buffer.alloc(W * H);
+  for (let y = 0; y < H; y++) {
+    const cross: number[] = [];
+    at.forEach(([x0, y0], i) => {
+      const [x1, y1] = at[(i + 1) % at.length]!;
+      if ((y0 <= y + 0.5) !== (y1 <= y + 0.5)) cross.push(x0 + ((y + 0.5 - y0) / (y1 - y0)) * (x1 - x0));
+    });
+    cross.sort((m, n) => m - n);
+    for (let i = 0; i + 1 < cross.length; i += 2) px.fill(255, y * W + Math.max(0, Math.round(cross[i]!)), y * W + Math.min(W, Math.round(cross[i + 1]!)));
+  }
+  return Buffer.concat([Buffer.from(`P5\n${W} ${H}\n255\n`), px]);
+}
+const MASK_FILE = "part.pgm";
+/** The filter that makes input `from` the size of the original and soft at its edge: a finger is not a pair of scissors. */
+const soften = (from: string, w: number, h: number): string => `[${from}]scale=${w}:${h}:flags=bilinear,format=gray,gblur=sigma=${n2(Math.max(1.5, Math.min(w, h) * 0.008))}[mk]`;
+/** `top` shown over `under` only where the mask is white, see-through where `top` itself is. */
+const through = (top: string, under: string, out: string, when = ""): string =>
+  `[${top}]format=rgba,split[tc][ta];[ta]alphaextract[tx];[tx][mk]blend=all_mode=multiply[tm];[tc][tm]alphamerge[tp];[${under}][tp]overlay=format=auto${when}[${out}]`;
+
+/** `made` over `w`, only inside the part; both the same size, and for a video the same length. */
+export async function onlyThere(w: Work, made: Work, p: Part): Promise<Work> {
+  const video = w.type.startsWith("video/");
+  const solid = !video && !(await seeThrough(w.bytes));
+  return make([w, made], video ? "video/mp4" : "image/png", async ([a, b], dir) => {
+    const mask = join(dir, MASK_FILE);
+    await writeFile(mask, maskOf(p, w.width, w.height));
+    return ["-i", a!, "-i", b!, "-i", mask, "-filter_complex", `${soften("2:v", w.width, w.height)};[1:v]scale=${w.width}:${w.height}[nw];${through("nw", "0:v", "v")}`, "-map", "[v]",
+      ...(video ? ["-map", "0:a?", ...X264, "-c:a", "copy"] : ["-frames:v", "1", ...(solid ? ["-pix_fmt", "rgb24"] : [])])];
+  }, "The changed part could not be put back.");
+}
+
+/**
+ * What one edit did (`made` from `was`), laid over `under`, another version of the same picture: only where the two differ, so an
+ * earlier edit can be switched off and a later one a model made stays as it was made, never asked for again.
+ */
+export async function whatChanged(was: Work, made: Work, under: Work): Promise<Work> {
+  const [clear, before, W, H] = [await seeThrough(made.bytes), await seeThrough(was.bytes), under.width, under.height];
+  if (clear && !before) {
+    // A cut-out: what it took away is taken away here too.
+    return make([under, made], "image/png", ([a, b]) => ["-i", a!, "-i", b!, "-filter_complex", `[1:v]format=rgba,alphaextract[m];[0:v]format=rgb24[c];[c][m]alphamerge[v]`, "-map", "[v]", "-frames:v", "1"], "The edits could not be put together.");
+  }
+  const s = n2(Math.max(1, Math.min(W, H) * 0.004));
+  return make([under, was, made], "image/png", async ([a, b, c]) => ["-i", a!, "-i", b!, "-i", c!, "-filter_complex",
+    // Different by more than a model's own unevenness, grown a little so the edge of the change comes with it.
+    `[1:v]format=gbrp[w];[2:v]split[m2][m1];[m2]format=gbrp[m0];[w][m0]blend=all_mode=difference,format=gbrp,geq=r='255*gt(max(r(X,Y),max(g(X,Y),b(X,Y))),14)':g='255*gt(max(r(X,Y),max(g(X,Y),b(X,Y))),14)':b='255*gt(max(r(X,Y),max(g(X,Y),b(X,Y))),14)',format=gray,median=radius=1,dilation,dilation,gblur=sigma=${s}[mk];${through("m1", "0:v", "v")}`,
+    "-map", "[v]", "-frames:v", "1", ...(await seeThrough(under.bytes) ? [] : ["-pix_fmt", "rgb24"])], "The edits could not be put together.");
+}
 
 /** One edit of the pixels, on a picture or on every frame of a video. `file` is the picture that is placed. */
 export async function pixelEdit(op: EditOp, w: Work, file?: { bytes: Buffer; type: string } | null): Promise<Work> {
@@ -178,12 +242,19 @@ export async function pixelEdit(op: EditOp, w: Work, file?: { bytes: Buffer; typ
       graph = `[0:v]${alpha ? "format=rgba," : ""}ass=${ass}${alpha ? ":alpha=1" : ""}[v]`;
     } else {
       const when = op.from !== undefined || op.to !== undefined ? `:enable='between(t,${t3(op.from ?? 0)},${t3(op.to ?? 1e6)})'` : "";
-      graph = `[1:v]format=rgba,scale=${Math.max(2, Math.round(w.width * (op.amount ?? 0.25)))}:-1:flags=lanczos[ov];[0:v]${alpha ? "format=rgba" : "null"}[bg];[bg][ov]overlay=${spot(op.at, w.width, w.height)}:format=auto${when}[v]`;
+      graph = `[1:v]format=rgba,scale=${Math.max(2, Math.round(w.width * (op.amount ?? 0.25)))}:-1:flags=lanczos[ov];[0:v]${alpha ? "format=rgba" : "null"}[bg];[bg][ov]overlay=${spot(op.at, w.width, w.height, op.spot)}:format=auto${when}[v]`;
     }
-    // Only a stretch of it: the changed picture shown over the clip as it is, while it lasts.
-    if (part) graph = `[0:v]split[was][in];[in]${graph.slice("[0:v]".length, -"[v]".length)}[new];[was][new]overlay=enable='between(t,${t3(part.from)},${t3(part.to - 0.001)})'[v]`;
+    if (op.area && COLOURS.has(op.do)) {
+      // Only a part of what is seen, for as long as it is asked for.
+      const mask = join(dir, MASK_FILE);
+      await writeFile(mask, maskOf({ area: op.area, ...(op.shape ? { shape: op.shape } : {}) }, w.width, w.height));
+      const when = part ? `:enable='between(t,${t3(part.from)},${t3(part.to - 0.001)})'` : "";
+      graph = `${soften("1:v", w.width, w.height)};[0:v]split[was][in];[in]${graph.slice("[0:v]".length, -"[v]".length)}[new];${through("new", "was", "v", when)}`;
+      paths[1] = mask;
+    } else if (part) graph = `[0:v]split[was][in];[in]${graph.slice("[0:v]".length, -"[v]".length)}[new];[was][new]overlay=enable='between(t,${t3(part.from)},${t3(part.to - 0.001)})'[v]`;
     return ["-i", paths[0]!, ...(paths[1] ? ["-i", paths[1]] : []), "-filter_complex", graph, "-map", "[v]",
-      ...(video ? ["-map", "0:a?", ...X264, "-c:a", "copy"] : ["-frames:v", "1"])];
+      // Laid over with a mask, a solid picture would come out as one that can be seen through.
+      ...(video ? ["-map", "0:a?", ...X264, "-c:a", "copy"] : ["-frames:v", "1", ...(alpha ? [] : ["-pix_fmt", "rgb24"])])];
   }, "That edit could not be made.");
 }
 
@@ -216,7 +287,8 @@ export async function padTo(png: Buffer, w: number, h: number, p: Pad): Promise<
  *   `keepCanvas`  only outside the original is the model's: the original is laid back whole, its edge softened into the new scene
  *   neither       the model's picture, at the original's size
  */
-export async function layBack(original: Work, made: { bytes: Buffer; type: string }, pad: Pad, o: { area?: Box; keepCanvas?: boolean } = {}): Promise<Work> {
+export async function layBack(original: Work, made: { bytes: Buffer; type: string }, pad: Pad, o: { area?: Box; shape?: readonly Point[]; keepCanvas?: boolean } = {}): Promise<Work> {
+  if (o.area && o.shape) return onlyThere(original, await layBack(original, made, pad), { area: o.area, shape: o.shape });
   const { width: W, height: H } = original;
   const soft = Math.max(4, Math.round(Math.min(W, H) * 0.02));
   return make([original, made], "image/png", ([a, b]) => {

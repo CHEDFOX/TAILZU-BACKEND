@@ -13,8 +13,8 @@ import { MediaError } from "../openrouter.js";
 import type { Aspect } from "../types.js";
 import { append, clipEdit, openVideo, patch, stretch } from "./clips.js";
 import { movesTime } from "./ask.js";
-import { needsAi, needsStudio, NO_INSIDE, readOp, type EditOp } from "./ops.js";
-import { canvas, cutBy, forModel, isPixelEdit, layBack, marked, padTo, pixelEdit, ratioOf, readCutout } from "./pixels.js";
+import { needsAi, needsStudio, NO_INSIDE, readOp, type Box, type EditOp } from "./ops.js";
+import { canvas, cutBy, forModel, isPixelEdit, layBack, marked, onlyThere, padTo, pixelEdit, ratioOf, readCutout } from "./pixels.js";
 import { lay, lengthen, openSound, seal, silence, soundEdit, splice, underVideo } from "./sounds.js";
 import { changeWords, SONG_MAX, type SongAsk } from "./songWords.js";
 import { SONG_USD, SongRefused, type SongChange, type SongMaker, type SongOut } from "./songs.js";
@@ -98,7 +98,7 @@ export async function doEdit(d: Desk, op: EditOp, w: Work, kind: EditKind): Prom
     return onSound(d, op, w, kind);
   }
   if (isPixelEdit(op)) return pixelEdit(op, w, op.do === "place" ? await fileOf(d, op, ["image"]) : null);
-  if (kind === "video" && ["trim", "remove", "speed", "reverse", "fade", "join"].includes(op.do)) return clipEdit(op, w, op.file ? await fileOf(d, op, ["video"]) : null);
+  if (kind === "video" && ["trim", "remove", "move", "repeat", "speed", "reverse", "fade", "join"].includes(op.do)) return clipEdit(op, w, op.file ? await fileOf(d, op, ["video"]) : null);
   return onSound(d, op, w, kind);
 }
 
@@ -177,6 +177,13 @@ async function soundOnce(d: Desk, op: EditOp, w: Work, grows: boolean): Promise<
 
 // ------------------------------------------------------------------------------------------------------------------- the picture
 
+/** What has to stay when the change is of a kind that "keep everything" would forbid. */
+const KEEPS: Readonly<Record<string, string>> = {
+  angle: "Only the camera has moved: the same people and faces, clothes, pose, objects, place, light, colours and style, seen from there.",
+  light: "Only the light changes: the same people and faces, pose, objects, place, framing and camera. Nothing moved, added or cropped.",
+  place: "Only what is around them changes, with light that fits it: the same people and faces, clothes, pose and objects, the same size and place in the frame, the same camera.",
+  camera: "The same people, action, place and light; only the way the camera moves is different.",
+};
 const SAME = "Keep everything else exactly as it is: the same people and faces, pose, framing, camera, light, colours and background. Same composition, nothing moved or cropped.";
 /** The shapes a picture is asked for in. */
 const PICTURE_SHAPES = ["1:1", "4:5", "3:4", "2:3", "9:16", "16:9", "3:2", "4:3", "21:9"] as const;
@@ -203,10 +210,10 @@ async function pictureEdit(d: Desk, op: EditOp, w: Work): Promise<Work> {
     ? `Extend this picture outwards: replace the blurred area round it with a seamless continuation of the same scene, matching perspective, light, texture and style. The sharp picture in the middle stays exactly as it is and where it is.${op.text ? ` In the new area: ${op.text}.` : ""}`
     : op.do === "erase"
       ? `Remove ${op.text ?? "what is inside the outline"} from this picture completely, with its shadow and reflection, and rebuild what was behind it so nothing shows it was there. ${SAME}${room}`
-      : `Edit this picture: ${op.text}. ${SAME}${room}`;
+      : `Edit this picture: ${op.text}. ${KEEPS[op.pick ?? ""] ?? SAME}${room}`;
   const made = await d.makers.picture(d.ownerId, { words: op.text ?? (grow ? "extend the scene" : "remove what is outlined"), prompt, aspect: shape, refs });
   await d.spend(made.usd);
-  return layBack(w, made, pad, { ...(op.area ? { area: op.area } : {}), ...(grow ? { keepCanvas: true } : {}) });
+  return layBack(w, made, pad, { ...(op.area ? { area: op.area } : {}), ...(op.shape ? { shape: op.shape } : {}), ...(grow ? { keepCanvas: true } : {}) });
 }
 
 async function cutOut(d: Desk, op: EditOp, w: Work): Promise<Work> {
@@ -240,6 +247,13 @@ async function clipOf(d: Desk, p: PendingJob): Promise<Buffer | null> {
   }
 }
 
+/** A part of the frame in words, for a video model, which takes no marks. */
+export function whereIs(a: Box): string {
+  const x = a.x + a.w / 2, y = a.y + a.h / 2;
+  const up = y < 0.36 ? "upper" : y > 0.64 ? "lower" : "", side = x < 0.36 ? "left" : x > 0.64 ? "right" : "";
+  return `in the ${[up, side].filter(Boolean).join(" ") || "middle"} of the frame`;
+}
+
 const refused = (err: unknown): boolean => err instanceof MediaError && (err.code === "bad_request" || err.code === "gone" || err.code === "failed");
 
 async function changeClip(d: Desk, op: EditOp, w: Work): Promise<Work> {
@@ -247,15 +261,21 @@ async function changeClip(d: Desk, op: EditOp, w: Work): Promise<Work> {
   const length = to - from;
   if (length > MAX_CHANGE_SECONDS + 0.05) throw new EditError(`I can change up to ${MAX_CHANGE_SECONDS} seconds of a video at a time. Say which part, like "from 0:03 to 0:09".`);
   if (length < 1) throw new EditError("Give me at least a second of it to change.");
+  // Put back in its place in time, and where a part of the frame was marked, only in that part of it.
+  const back = async (got: Buffer): Promise<Work> => {
+    const out = await patch(w, { bytes: got, type: "video/mp4" }, from, to);
+    return op.area ? onlyThere(w, out, { area: op.area, ...(op.shape ? { shape: op.shape } : {}) }) : out;
+  };
   const had = d.pending();
   if (had?.on === "video") {
     const got = await clipOf(d, had);
-    if (got) return patch(w, { bytes: got, type: "video/mp4" }, from, to);
+    if (got) return back(got);
   }
   const part = await stretch(w, from, to);
+  const where = op.area ? ` ${whereIs(op.area)}` : "";
   const prompt = op.do === "erase"
-    ? `Remove ${op.text} from the whole clip, with its shadow and reflection, and rebuild what is behind it. Keep everything else, the motion, the camera and the timing exactly as they are.`
-    : `${op.text}. Keep everything else, the people, the motion, the camera and the timing exactly as they are.`;
+    ? `Remove ${op.text ?? "what is"}${where} from the whole clip, with its shadow and reflection, and rebuild what is behind it. Keep everything else, the motion, the camera and the timing exactly as they are.`
+    : `${op.text}${where ? ` (only${where})` : ""}. ${KEEPS[op.pick ?? ""] ?? "Keep everything else, the people, the motion, the camera and the timing exactly as they are."}`;
   const editors = (await d.makers.editors()).slice(0, 3);
   if (!editors.length) throw new EditError("Video can't be changed just now. Try again in a few minutes.", 503);
   let over: unknown = null, tried = false;
@@ -273,7 +293,7 @@ async function changeClip(d: Desk, op: EditOp, w: Work): Promise<Work> {
         const p: PendingJob = { on: "video", id, model: e.model, usd, way };
         await d.hold(p);
         const got = await clipOf(d, p);
-        if (got) return await patch(w, { bytes: got, type: "video/mp4" }, from, to);
+        if (got) return await back(got);
       } catch (err) {
         // Whatever is wrong with a clip sent inside the request (too big, not read), an address may still do.
         const later = err instanceof MediaError && (err.code === "no_credit" || err.code === "busy");

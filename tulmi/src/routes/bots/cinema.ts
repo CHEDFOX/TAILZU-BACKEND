@@ -719,11 +719,25 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       const name = (typeof q.as === "string" ? q.as.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60) : "") || "x0bot";
       reply.header("content-disposition", `attachment; filename="${name}.${ext}"`);
     }
+    // A part of it, when a part is asked for: an iPhone plays no video from a server that can't, and nobody can jump about in one.
+    const part = partAsked(req.headers.range, bytes.length);
+    if (part === "none") return reply.code(416).header("content-range", `bytes */${bytes.length}`).send();
+    if (part) reply.code(206).header("content-range", `bytes ${part.from}-${part.to}/${bytes.length}`);
     return reply
+      .header("accept-ranges", "bytes")
       .header("content-type", type === "text/plain" || ext === "srt" ? "text/plain; charset=utf-8" : type === "text/vtt" ? "text/vtt; charset=utf-8" : type)
       .header("cache-control", "private, max-age=3600")
       .header("x-content-type-options", "nosniff")
       .header("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'")
-      .send(bytes);
+      .send(part ? bytes.subarray(part.from, part.to + 1) : bytes);
   });
+}
+
+/** The one part of a file a `Range` header asks for; null for all of it (also a header with several parts, or one that isn't of bytes). */
+export function partAsked(range: string | undefined, size: number): { from: number; to: number } | "none" | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range?.trim() ?? "");
+  if (!m || (!m[1] && !m[2])) return null;
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]));
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
+  return from >= size || from > to ? "none" : { from, to };
 }

@@ -61,6 +61,14 @@ export async function keep(w: Bytes, parts: readonly (readonly [number, number])
     `[0:a]${STEREO},asplit=${cut.length}${cut.map((_, i) => `[s${i}]`).join("")};${f.join(";")};${cut.map((_, i) => `[p${i}]`).join("")}concat=n=${cut.length}:v=0:a=1[a]`, "-map", "[a]", ...FLAC], WHY);
 }
 
+/** The stretches of a file in the order they are heard once a part of it is moved, or said twice. */
+export function orderOf(op: EditOp, seconds: number): [number, number][] {
+  const x = op.from ?? 0, y = Math.min(op.to ?? seconds, seconds), end = seconds;
+  if (op.do === "repeat") return [[0, y], [x, end]];
+  const t = Math.min(op.amount ?? 0, end);
+  return t <= x ? [[0, t], [x, y], [t, x], [y, end]] : [[0, x], [y, t], [x, y], [t, end]];
+}
+
 async function evened(w: Bytes): Promise<Work> {
   const target = "loudnorm=I=-14:TP=-1.5:LRA=11";
   const heard = await inFolder(async (dir) => {
@@ -88,6 +96,7 @@ export async function soundEdit(op: EditOp, w: Work, file?: Bytes | null): Promi
   switch (op.do) {
     case "trim": return keep(w, [[from, to]]);
     case "remove": return keep(w, [[0, from], [to, w.seconds]]);
+    case "move": case "repeat": return keep(w, orderOf(op, w.seconds));
     case "speed": return chain(w, tempo(op.amount!));
     case "reverse": return chain(w, "areverse");
     case "fade": {

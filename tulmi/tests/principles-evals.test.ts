@@ -102,14 +102,14 @@ const { parseVerdict } = await import("../src/cinema/qc.js");
 const { readScreening } = await import("../src/cinema/screening.js");
 const { WatchDescribeReply, WatchAdviceReply } = await import("../src/cinema/watch/ask.js");
 const { readAdapted, readSpotted, readListened } = await import("../src/cinema/dub/ask.js");
-const { readPlan, readReword } = await import("../src/cinema/edit/ask.js");
+const { readFound, readPlan, readReword } = await import("../src/cinema/edit/ask.js");
 const { readProofed, readTranslated } = await import("../src/cinema/subs/ask.js");
 const { WallTranslateReply } = await import("../src/wall/translate.js");
 type Fixture = import("../src/principles/evalcheck.js").Fixture;
 type RoleId = (typeof ROLE_IDS)[number];
 
 /** The roles that read a picture: their fixtures name one, and they are told it is evidence rather than that it is data. */
-const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare", "front_look", "cinema_eye", "cinema_brief",
+const PICTURE_ROLES: readonly RoleId[] = ["cinema_edit_words", "artifact_vision", "artifact_compare", "front_look", "cinema_eye", "cinema_brief",
   // The film half's three eyes: on a finished picture, on a storyboard still, and on a video take.
   "cinema_picture_check", "cinema_still", "cinema_take", "cinema_screening",
   // The watch check's eye on one picture from each 3-second stretch of a person's video.
@@ -580,6 +580,14 @@ describe("a known-good answer for each role", () => {
       const p = readPlan(JSON.parse(t), { kind: "sound", seconds: 184.2, files: [], studio: false });
       if (p.ops.length !== 3 || p.ops[0]!.from !== 12 || p.left.length) throw new Error("misread");
       return p.ops;
+    },
+  },
+  cinema_edit_words: {
+    text: '{"words":[{"text":"CHAI ₹20, Open till late","box":[310,120,640,260]},{"text":"","box":[1,2,3,4]},{"text":"bad box","box":[500,1,20,4]}]}',
+    reads: (t: string) => {
+      const f = readFound(JSON.parse(t), 1000, 1000);
+      if (f.length !== 1 || !f[0]!.text.startsWith("CHAI") || f[0]!.area.x !== 0.31) throw new Error("misread");
+      return f;
     },
   },
   cinema_song_words: {

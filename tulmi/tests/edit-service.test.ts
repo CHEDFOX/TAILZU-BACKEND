@@ -1,6 +1,6 @@
 /** The edit desk run whole (cinema/edit/service.ts): real files and a real ffmpeg, with the models, the music studio and the store made up. */
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -376,5 +376,130 @@ describe.skipIf(!have)("the edit desk", () => {
     expect(now.state).toBe("ready");
     expect(now.error).not.toBe("");
     expect(now.versions).toEqual([]);
+  });
+
+  /** One pixel of a version, as r, g, b. */
+  const px = (d: { store: Map<string, Buffer> }, r: EditRow, x: number, y: number): number[] => {
+    const p = join(dir, "px.png");
+    writeFileSync(p, d.store.get(r.versions.find((v) => v.n === r.head)!.key)!);
+    return [...execFileSync("ffmpeg", ["-loglevel", "error", "-i", p, "-frames:v", "1", "-vf", `format=rgba,crop=1:1:${x}:${y}`, "-f", "rawvideo", "-"]).subarray(0, 3)];
+  };
+  const greenPic = async (): Promise<{ bytes: Buffer; type: string; usd: number }> => ({ bytes: execFileSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "color=0x00ff00:s=200x120", "-frames:v", "1", "-f", "image2pipe", "-c:v", "png", "-"]), type: "image/png", usd: 0.04 });
+
+  it("an edit is switched off and on again; what a model made after it stays and is not paid for twice", async () => {
+    const d = desk({ makers: { picture: greenPic } });
+    const { id } = await d.s.open(ME, "picture", "p1");
+    const go = async (o: unknown): Promise<EditRow> => { await d.s.change(ME, id, o as never); await d.s.settled(); return (await d.s.get(ME, id))!; };
+    const on = async (list: number[]): Promise<EditRow> => { await d.s.layers(ME, id, list); await d.s.settled(); return (await d.s.get(ME, id))!; };
+    await go({ ops: [{ do: "look", pick: "black-white" }] });
+    let r = await go({ ops: [{ do: "change", text: "a green door", shape: [[0, 0], [0.4, 0], [0.4, 1], [0, 1]] }] });
+    expect(r).toMatchObject({ head: 3, error: "" });
+    expect(r.versions[2]!.stack).toEqual({ base: 1, on: [2, 3] });
+    expect(px(d, r, 20, 60)[1]).toBeGreaterThan(240);
+    const grey = px(d, r, 180, 60);
+    expect(Math.abs(grey[0]! - grey[1]!)).toBeLessThan(6);
+    const paid = d.charged.length;
+
+    r = await on([-2, 3]);
+    expect(r).toMatchObject({ head: 4, error: "" });
+    expect(r.versions[3]!.stack).toEqual({ base: 1, on: [-2, 3] });
+    expect(px(d, r, 20, 60)[1]).toBeGreaterThan(240);
+    expect(px(d, r, 180, 60)[0]).toBeGreaterThan(200);
+    expect(px(d, r, 180, 60)[1]).toBeLessThan(40);
+    expect(d.charged).toHaveLength(paid);
+
+    // On again: the version there was, not a new one. All off: the original.
+    expect((await on([2, 3])).head).toBe(3);
+    r = await on([-2, -3]);
+    expect(r).toMatchObject({ head: 1 });
+    expect(r.versions).toHaveLength(4);
+    await expect(d.s.layers(ME, id, [9])).rejects.toThrow(/aren't its edits/);
+
+    // Made for the cropped picture: said so, and nothing is changed.
+    await d.s.use(ME, id, 1);
+    r = await go({ ops: [{ do: "crop", pick: "1:1" }] });
+    const crop = r.head;
+    r = await go({ ops: [{ do: "change", text: "a green door", area: { x: 0, y: 0, w: 0.5, h: 1 } }] });
+    await expect(d.s.layers(ME, id, r.versions.at(-1)!.stack!.on.map((n) => (n === crop ? -n : n)))).rejects.toThrow(/in that shape/);
+    await d.s.forAccountDelete(ME);
+    expect(d.store.size).toBe(0);
+  });
+
+  it("a cut in a video is taken back and what came after it is still where it was", async () => {
+    const d = desk({ ai: false });
+    const { id } = await d.s.open(ME, "film", "f1");
+    for (const op of [{ do: "remove", from: 0, to: 1 }, { do: "speed", amount: 2, from: 2, to: 3 }]) { await d.s.change(ME, id, { ops: [op] }); await d.s.settled(); }
+    let r = (await d.s.get(ME, id))!;
+    expect(r.versions.at(-1)!.seconds).toBeCloseTo(2.5, 0);
+    await d.s.layers(ME, id, [-2, 3]);
+    await d.s.settled();
+    r = (await d.s.get(ME, id))!;
+    expect(r).toMatchObject({ error: "", head: 4 });
+    expect(Math.abs(r.versions.at(-1)!.seconds - 3.5)).toBeLessThan(0.2);
+  });
+
+  it("a song's part is made twice to choose from; one is enough when the other fails", async () => {
+    const seen: unknown[] = [];
+    let no = 0;
+    const d = desk({ makers: { songs: maker({ changes: true, seen, refuse: () => (no && seen.length >= no ? "words" : null) }) } });
+    const { id } = await d.s.song(ME, { words: "a birthday song" });
+    await d.s.settled();
+    await d.s.change(ME, id, { ops: [{ do: "section", from: 1, to: 4, text: "brass" }], takes: 2 });
+    await d.s.settled();
+    let r = (await d.s.get(ME, id))!;
+    expect(seen).toHaveLength(3);
+    expect(r).toMatchObject({ head: 2, error: "", state: "ready" });
+    expect(r.versions.slice(1).map((v) => [v.n, v.parent, v.take])).toEqual([[2, 1, 2], [3, 1, 2]]);
+    files(d, r);
+    // A tool makes one, however many are asked for.
+    await d.s.change(ME, id, { ops: [{ do: "fade", pick: "out" }], takes: 2 });
+    await d.s.settled();
+    r = (await d.s.get(ME, id))!;
+    expect(r.versions).toHaveLength(4);
+    await d.s.use(ME, id, 1);
+    no = seen.length + 2;
+    await d.s.change(ME, id, { ops: [{ do: "section", from: 1, to: 4, text: "flute" }], takes: 2 });
+    await d.s.settled();
+    r = (await d.s.get(ME, id))!;
+    expect(r).toMatchObject({ error: "", state: "ready", head: 5 });
+    expect(r.versions).toHaveLength(5);
+    expect(r.versions[4]!.take).toBeUndefined();
+  });
+
+  it("what was marked goes with the words, and typed words are drawn where they were marked", async () => {
+    const d = desk({ plan: { ops: [{ do: "look", pick: "black-white" }], say: "Done." } });
+    const { id } = await d.s.open(ME, "picture", "p1");
+    await d.s.change(ME, id, { words: "take the colour out of this", pick: { area: { x: 0, y: 0, w: 0.4, h: 1 } } });
+    await d.s.settled();
+    let r = (await d.s.get(ME, id))!;
+    expect(d.said[0]).toContain("outlined in pink");
+    expect(r.versions[1]!.ops![0]).toMatchObject({ do: "look", area: { x: 0, w: 0.4 } });
+    expect(px(d, r, 180, 60)[0]).toBeGreaterThan(200);
+    const read = d.said.length;
+    await d.s.change(ME, id, { words: "SALE", pick: { as: "words", area: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 } } });
+    await d.s.settled();
+    r = (await d.s.get(ME, id))!;
+    expect(d.said).toHaveLength(read);
+    expect(r.versions[2]!.ops![0]).toMatchObject({ do: "text", text: "SALE", spot: { x: 0.5, y: 0.5 } });
+  });
+
+  it("what the editor shows is worked out once, kept, and goes with the project; words are read once", async () => {
+    const d = desk({ plan: { words: [{ text: "OPEN", box: [20, 12, 100, 60] }] } });
+    const { id } = await d.s.open(ME, "film", "f1");
+    const row = (await d.s.get(ME, id))!;
+    expect(await d.s.study(row)).toBeNull();
+    await d.s.settled();
+    const see = await d.s.study(row);
+    expect(see!.study).toMatchObject({ strip: { n: 12 }, cuts: [] });
+    expect(d.store.has(see!.strip)).toBe(true);
+    const later = desk({ table: d.table, store: d.store });
+    expect(await later.s.study(row)).toEqual(see);
+    await d.s.remove(ME, id);
+    const p = await d.s.open(ME, "picture", "p1");
+    expect(await d.s.found(ME, p.id)).toEqual([{ text: "OPEN", area: { x: 0.1, y: 0.1, w: 0.4, h: 0.4 } }]);
+    await d.s.found(ME, p.id);
+    expect(d.said).toHaveLength(1);
+    await d.s.remove(ME, p.id);
+    expect(d.store.size).toBe(0);
   });
 });
