@@ -15,7 +15,7 @@
  * setting on, and their yes to AI. Without a yes nothing is sent anywhere and nothing is kept; the rules (a leave-by, a bill due today)
  * ring as they always did. The rules are a floor: the judge adds calls and picks their time, and never turns a rule's call off.
  *
- * NO MONEY LIMIT. A judged call is not counted against Nudj's day budget or anyone's spend gate; what judging an item cost is kept
+ * WHO PAYS: THE PERSON'S PLAN, for each read. A judged call is not counted against Nudj's day budget; what judging an item cost is kept
  * on its row for the owner to read. Failure never costs a call the rules would make. Logs never hold a title, place, name, amount, note,
  * reason or the AI's reasoning.
  */
@@ -24,7 +24,8 @@ import { eventRow, taskRow, type CalendarRows, type EventRow, type TaskRow } fro
 import type { Calendar, ChangeHook } from "../calendar/service.js";
 import { DAY, MIN, clockAt, dayOf } from "../calendar/words.js";
 import { asPerson, isAiConsentError } from "../privacy/aiGate.js";
-import { inCostTally } from "../usage/cost.js";
+import { chargedTo } from "../usage/cost.js";
+import { usageRefusal } from "../usage/metering.js";
 import { eventRefOf, itemId, parseItem } from "../widgets/items.js";
 import { inAllowList } from "./planCallLiveWords.js";
 import type { CallJudge, CallRinger, ItemSeed, JudgeVerdict } from "./planCallSeam.js";
@@ -240,6 +241,9 @@ export class PlanCallJudge implements CallJudge {
       if (had.state === "set") { await this.replan(userId, ref, had, facts, changed); return; }
     }
 
+    // Their plan is used up: nothing new is asked, and the next pass looks again.
+    if (await usageRefusal(userId)) return;
+
     // Claim the row: an insert, or a compare-and-swap on its update time. Lost: another server has it.
     let claimed: number;
     if (!had) {
@@ -260,7 +264,7 @@ export class PlanCallJudge implements CallJudge {
     let text: ReadAnswer;
     try {
       const ctx = await this.context(userId, ref, facts, next, leaveOf(next), leaves, now);
-      text = await asPerson(userId, () => inCostTally(() => this.d.readers.text(JUDGE_SYSTEM, judgeMessage(facts, ctx), { ...JUDGE_READ })));
+      text = await asPerson(userId, () => chargedTo(userId, "plan", () => this.d.readers.text(JUDGE_SYSTEM, judgeMessage(facts, ctx), { ...JUDGE_READ })));
     } catch (err) {
       // A "no" from the consent gate in the middle: nothing is kept.
       if (isAiConsentError(err)) { await this.d.table.remove({ user_id: userId, item: key }); this.cache.delete(`${userId}|${key}`); return; }

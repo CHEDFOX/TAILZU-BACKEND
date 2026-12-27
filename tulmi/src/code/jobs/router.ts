@@ -377,6 +377,10 @@ export class JobRouter {
 
   now(): number { return this.clock(); }
 
+  private planHold: ((userId: string, budgetPaise: number) => Promise<number>) | null = null;
+  /** The person's plan, asked before a job is made: the budget it may have, or a throw when the plan is used up (you/limits.ts). */
+  holdTo(fn: (userId: string, budgetPaise: number) => Promise<number>): void { this.planHold = fn; }
+
   /**
    * Calls `fn` when a job ends (done, failed or cancelled), however it ended. It is called after the job is written, outside the router's lock, and what it throws is
    * its own: the agent's lead and helpers use it (a helper that ends wakes its lead; a lead that ends stops its helpers).
@@ -415,10 +419,11 @@ export class JobRouter {
   ): Promise<CodeJob> {
     const text = typeof task === "string" ? task.trim() : "";
     if (!text) throw bad("Say what the task is.");
-    const budget = budgetPaise === undefined ? this.defaultBudget() : budgetPaise;
-    if (!isInt(budget, 0, PAISE_MAX)) throw bad(`budgetPaise is a whole number of paise, 0 to ${PAISE_MAX}.`);
+    const asked = budgetPaise === undefined ? this.defaultBudget() : budgetPaise;
+    if (!isInt(asked, 0, PAISE_MAX)) throw bad(`budgetPaise is a whole number of paise, 0 to ${PAISE_MAX}.`);
     // A person whose account waits to be deleted starts nothing (the words may end up on a pull request: nothing about the account).
     if (await (this.o.stopped ?? isLeaving)(userId)) throw new ConnectorError("account_leaving", STOPPED_MESSAGE);
+    const budget = this.planHold ? await this.planHold(userId, asked) : asked;
     return this.lock.run(userId, async () => {
       const project = await ownProject(this.deps, userId, projectId);
       if (o.readOnly && branch !== project.defaultBranch) throw bad("A job that only reads is made on the project's default branch.");

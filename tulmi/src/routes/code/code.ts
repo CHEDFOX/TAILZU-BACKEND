@@ -215,6 +215,7 @@ const STATUS: Record<string, number> = {
   bad_state: 400, bad_request: 400, bad_branch: 400, bad_path: 400, binary_file: 400, too_large: 400, not_a_file: 400,
   not_yours: 403, no_access: 403, needs_reconnect: 403, not_found: 404,
   branch_moved: 409, branch_exists: 409, conflict: 409, too_many: 409, suspended: 409, nothing_to_review: 409, no_drafts: 409,
+  quota_exceeded: 429, overloaded: 429,
   repo_empty: 409, repo_not_empty: 409, branch_deleted: 409, branch_in_use: 409, changed_since_approval: 409, approval_expired: 409,
   approval_invalid: 409, pr_draft: 409, pr_not_open: 409, pr_merged: 409, not_mergeable: 409, use_server_commit: 409,
   protected_branch: 409, not_fast_forward: 409, not_grantable: 400,

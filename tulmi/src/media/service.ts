@@ -22,11 +22,13 @@
  */
 import { createHash } from "node:crypto";
 import { scanForSecrets } from "../code/policy.js";
+import { chargedTo, currentTally } from "../usage/cost.js";
+import { quotaBody, usageRefusal } from "../usage/metering.js";
 import { blobKey, type BlobStore } from "./blob.js";
 import { chunkLines, chunkSections, queryTerms, type Section } from "./chunk.js";
 import { looksHard, readPdf } from "./pdf.js";
 import { decodeText, sniff, sniffEntry, type SniffResult } from "./sniff.js";
-import type { Transcriber } from "./speech.js";
+import type { Transcriber, Transcript } from "./speech.js";
 import type { MediaStore } from "./store.js";
 import { imageSize, stripMetadata } from "./strip.js";
 import { readDelimited } from "./tabular.js";
@@ -139,7 +141,8 @@ export class MediaService {
     const key = `${userId}:${sha256Of(input.data)}`;
     const going = this.flying.get(key);
     if (going) return going;
-    const run = this.ingestOnce(userId, input, o).finally(() => { this.flying.delete(key); });
+    // Hearing a recording is a paid read: on the plan of the person whose file it is.
+    const run = chargedTo(userId, "tailzu", () => this.ingestOnce(userId, input, o)).finally(() => { this.flying.delete(key); });
     this.flying.set(key, run);
     return run;
   }
@@ -290,9 +293,17 @@ export class MediaService {
     return { sections: [{ text }], lines: s.kind === "code", meta: { via: "text" } };
   }
 
+  /** Speech into text, for the person whose file it is: not once their plan is used up. */
+  private async hear(data: Buffer, mime: string, o: { signal?: AbortSignal }): Promise<Transcript> {
+    const who = currentTally()?.userId;
+    const over = who ? await usageRefusal(who) : null;
+    if (over) throw new MediaError("quota_exceeded", quotaBody(over).message, 429);
+    return this.speech!.transcribe(data, mime, o);
+  }
+
   private async audio(s: SniffResult, data: Buffer, o: IngestOptions): Promise<Extraction> {
     if (!this.speech) throw new MediaError("not_configured", "Turning recordings into text isn't switched on on this server yet.", 503);
-    const t = await this.speech.transcribe(data, s.mime, o.signal ? { signal: o.signal } : {});
+    const t = await this.hear(data, s.mime, o.signal ? { signal: o.signal } : {});
     const notes = t.text.trim() ? [] : ["No speech was found in that recording."];
     return { sections: [{ text: t.text }], meta: { durationSeconds: t.seconds, ...(t.language ? { language: t.language } : {}), via: "deepgram", ...(notes.length ? { notes } : {}) } };
   }
@@ -306,7 +317,7 @@ export class MediaService {
     let language: string | undefined;
     if (v.audio) {
       if (this.speech) {
-        const t = await this.speech.transcribe(v.audio.data, v.audio.mime, o.signal ? { signal: o.signal } : {});
+        const t = await this.hear(v.audio.data, v.audio.mime, o.signal ? { signal: o.signal } : {});
         text = t.text;
         language = t.language;
         if (!text.trim()) notes.push("No speech was found in the video.");

@@ -3,7 +3,7 @@
  *
  * speakFor() is the body of it, for anything else on the server that reads words aloud in the person's voice and at their speed, under
  * their quota — except a call's voice for a person the live call is switched on for (routes/bots/planCalls.ts), which passes
- * `call: true` and is never held to money at all. With that switch off, a call's voice is read under their quota like any other.
+ * `call: true` and charges it with the call. With that switch off, a call's voice is read under their quota like any other.
  */
 
 import type { FastifyInstance } from "fastify";
@@ -57,9 +57,9 @@ export type SpokenAudio = { audio: Buffer; contentType: string; usd: number } | 
  * Words read aloud for this person: their quota first, at the speed they chose on Keylessbord's Read aloud page, in `o.voice` when it
  * is one of the curated voices, else theirs (else the default). What it cost goes on the request's tally and the usage row.
  *
- * `o.call` is a call's voice where the live call is switched on for the person (routes/bots/planCalls.ts): such a call is never
- * refused, shortened or charged for money, so that path asks no quota, writes no usage row and adds nothing to the request's tally.
- * What it cost still comes back as `usd`, and the caller records it on the call's own row for the owner to read. False, the read is
+ * `o.call` is a call's voice where the live call is switched on for the person (routes/bots/planCalls.ts): that path
+ * asks no quota, writes no usage row and adds nothing to the request's tally. What it cost comes back as `usd`, and the caller puts it
+ * on the call's row and the person's usage meter (planCall.ts bumpCost). False, the read is
  * an ordinary one: the quota is asked and the usage row is written.
  */
 export async function speakFor(

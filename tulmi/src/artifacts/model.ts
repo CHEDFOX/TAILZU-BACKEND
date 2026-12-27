@@ -29,7 +29,7 @@
  *
  * It never logs or keeps what was sent or received. Every dependency is injectable.
  */
-import { BudgetExceeded, callModel, type GatewayDeps } from "../code/brain/gateway.js";
+import { BudgetExceeded, PlanUsedUp, callModel, type GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
 import { DEFAULT_USD_INR, charsOf, worstCasePaise } from "../code/brain/money.js";
 import { getConfig } from "../config.js";
@@ -164,6 +164,7 @@ export class ArtifactModel {
         }, this.o.gateway);
       } catch (err) {
         if (err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded") {
+          if (err instanceof PlanUsedUp) throw new ArtifactError("limit_reached", err.message);
           throw new ArtifactError("limit_reached", "That is more than one edit may cost. Point at a smaller part of the artifact, or ask for less.", { needPaise: (err as BudgetExceeded).needPaise });
         }
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;

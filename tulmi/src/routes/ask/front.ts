@@ -36,6 +36,7 @@ import type { MakeResult, Target } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
+import { countedBy } from "../../usage/cost.js";
 import { requireAdmin } from "../../control/index.js";
 import type { Bots } from "../../bots/index.js";
 import { frontEnvelope, tagOf, type BotTag } from "../../bots/envelope.js";
@@ -292,7 +293,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
         // The key is the person's request, whichever way the client wrote it: the stream flag is part of it, since a stream and a reply are two answers.
         body: req.body,
         ...(streaming ? { onEvent: (ev: unknown) => write(ev as FrontEvent) } : {}),
-      }, async (emitOut, stop) => {
+      }, (emitOut, stop) => countedBy(user.id, "tailzu", () => own, async () => {
         own = 0;
         const emit = (ev: unknown): void => { toWords(ev as { t: string }); emitOut(ev); };
         // "Ask any bot", or a bot the person chose: the front door picks, or is told. Xode and "none of them" go down the front door's own roads, unchanged.
@@ -387,7 +388,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
         own = r.result?.paise ?? 0;
         const left = tapsOf(r.decision, r.result, input.everyApp === true);
         return { id: r.id, decision: r.decision, result: left.result, ...(left.answer ? { answer: left.answer } : {}) };
-      });
+      }));
       // A replayed answer was counted the first time.
       void deps.used?.(user, out.replay ? 0 : own)?.catch(() => undefined);
       if (!out.replay) await keepTurn(user.id, ctx, input.message, out.result.decision, out.result.result).catch(() => undefined);

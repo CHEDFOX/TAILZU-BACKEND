@@ -20,9 +20,10 @@
  * (a hello, thanks, small talk) is kept here, as an ordinary pair of turns, so the chat shows the whole conversation and nothing twice.
  * Either way Talk hears of it on its live topic and reloads quietly, so the thread on the phone keeps up while the conversation goes on.
  *
- * WHAT IS NOT HERE: ANY MONEY LIMIT. The live part is never refused, shortened or stopped for cost. Each response is priced exactly as
- * the call prices it and recorded: on the conversation's `[talk] live` log line, and on the person's token log under Talk. What an
- * `ask` costs is the door's, metered by the door as any message to Talk is. The limits are technical: one reply's length, an ask
+ * WHO PAYS: THE PERSON'S PLAN. Each response is priced exactly as the call prices it, and the whole goes on their usage meter when the
+ * live part ends (`close`). One that has begun is never cut short for it; a new one does not begin once the month is used up (the
+ * route asks). It is also on the `[talk] live` log line and the person's token log under Talk. What an `ask` costs is the door's,
+ * metered by the door as any message to Talk is. The limits are technical: one reply's length, an ask
  * loop, the idle end and a hard length against a stuck session. The AI permission is the one thing that stops it outright.
  *
  * Logs hold counts only: never a key, an SDP, the person's words or the bot's.
@@ -32,6 +33,7 @@ import type { AuthedUser } from "../auth/supabase.js";
 import { callKeep, type CallBeat, type CallHeard } from "./callKeep.js";
 import type { BotChat, ChatTurn, TurnBy } from "./chat.js";
 import { getConfig } from "../config.js";
+import { chargeUsd } from "../usage/cost.js";
 import { getPersonality } from "../personality/store.js";
 import { getPrefs, readSpeed } from "../keybot/prefs.js";
 import { getProfile } from "../profile/store.js";
@@ -143,7 +145,7 @@ interface Live {
   /** The live seconds this conversation had used before this part, and how many it may still run. */
   usedSec: number;
   maxSec: number;
-  /** What this conversation has cost so far, in US dollars. A RECORD, NEVER A CAP. */
+  /** What this live part has cost so far, in US dollars: on the person's usage meter when it ends. */
   cost: number;
   responses: number;
   asks: number;
@@ -895,7 +897,8 @@ export class TalkLive {
     this.views.set(l.user.id, { view: { state }, at: this.now() });
     await this.flush(l);
     this.leaveKept(l, sec);
-    // Counts only: never a key, an SDP or a word. `paise` is for reading, not for charging.
+    chargeUsd(l.user.id, l.cost, l.bot?.slug ?? "tailzu");
+    // Counts only: never a key, an SDP or a word.
     const paise = Math.ceil(l.cost * getConfig().CODE_USD_INR * 100);
     this.log.info({
       model: getConfig().OPENAI_REALTIME_MODEL, sec, responses: l.responses, asks: l.asks, failedAsks: l.failedAsks, kept: l.kept,

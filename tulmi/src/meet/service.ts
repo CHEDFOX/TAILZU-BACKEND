@@ -38,11 +38,12 @@ import { synthesize } from "../pipeline/tts.js";
 import { AI_CONSENT_TEXT, aiAllowedFor, asPerson } from "../privacy/aiGate.js";
 import { getProfile } from "../profile/store.js";
 import { pushEngine } from "../push/index.js";
-import { addCostUsd, chargedTo, ttsUsd } from "../usage/cost.js";
+import { addCostUsd, chargedTo, chargeUsd, ttsUsd } from "../usage/cost.js";
+import { quotaBody, usageRefusal } from "../usage/metering.js";
 import { brain, type Brain } from "./brain.js";
 import { applyEdit } from "../brief/edit.js";
 import { briefOn, briefWriter, type BriefWriter } from "../brief/role.js";
-import { chatParts, recall, RecallError, type BotInput, type RecallBot, type RecallClient } from "./recall.js";
+import { chatParts, recall, RECALL_USD_PER_HOUR, RecallError, type BotInput, type RecallBot, type RecallClient } from "./recall.js";
 import {
   botIdOf, chatOf, cleanText, eventOf, FLUSH_LINES, heardOf, personOf, QUEUE_MAX, Room, WAKE_WAIT_MS, type Ask, type Chat, type Heard,
 } from "./room.js";
@@ -279,6 +280,8 @@ export class MeetService {
     const soon = (m: Meeting) => at !== null || (m.joinAt ?? Infinity) - this.now() <= NOW_EARLY_MS;
     const there = all.find((m) => m.url === link.url && (LIVE_STATUSES.has(m.status) || (m.status === "scheduled" && soon(m))));
     if (there) return this.viewFor(userId, there);
+    const over = await usageRefusal(userId);
+    if (over) { const q = quotaBody(over); throw new MeetError(429, q.message, q.code); }
     if (this.minutesIn(all) >= getConfig().MEET_DAILY_MINUTES) {
       throw new MeetError(429, "Today's meeting time is used up. It comes back over the next day.", "meet_cap");
     }
@@ -297,6 +300,7 @@ export class MeetService {
     if (await this.store.byEvent(userId, ev.key)) return null;
     if (!(await this.aiAllowed(userId))) return null;
     if (this.minutesIn(await this.store.list(userId, LIST_MAX)) >= getConfig().MEET_DAILY_MINUTES) return null;
+    if (await usageRefusal(userId)) return null;
     const { meeting, bot } = await this.prepare(userId, { link, title: ev.title, source: "calendar", eventKey: ev.key, joinAt: ev.startMs });
     try {
       await this.store.add(meeting);
@@ -529,6 +533,7 @@ export class MeetService {
     const came = room?.cameNames() ?? [];
     const row = (await this.store.update(m.id, { status: "ended", endedAt: this.now(), ...(came.length ? { participants: came } : {}) }))
       ?? { ...m, status: "ended" as const, endedAt: this.now() };
+    this.chargeTime(row);
     this.publish(m.userId, m.byId);
     this.track(this.writeUp({ ...row, noteId: row.noteId ?? room?.noteId ?? null }, "done"));
   }
@@ -543,6 +548,7 @@ export class MeetService {
     const came = room?.cameNames() ?? [];
     const row = (await this.store.update(m.id, { status: "failed", error: why, endedAt: this.now(), ...(came.length ? { participants: came } : {}) }))
       ?? { ...m, status: "failed" as const, error: why };
+    this.chargeTime({ ...row, endedAt: row.endedAt ?? this.now() });
     this.publish(m.userId, m.byId);
     await this.push(m.userId, {
       kind: "meet_failed", key: `${m.id}:failed`, vars: { title: m.title || "Your meeting", name: room?.botName ?? await this.botNameOf(m), why }, data: { m: m.id },
@@ -1130,6 +1136,14 @@ export class MeetService {
     if (room) return room.botName;
     const settings = await this.store.settings(m.userId).catch(() => null);
     return settings?.botName || DEFAULT_BOT_NAME;
+  }
+
+  /** The time the bot was in the call, as Recall bills it, on the plan of the person whose meeting it was. */
+  private chargeTime(m: Meeting): void {
+    if (m.startedAt === null) return;
+    const hours = Math.max(0, (m.endedAt ?? this.now()) - m.startedAt) / 3_600_000;
+    const four = m.voice && getConfig().MEET_SPEAKING_VARIANT === "web_4_core";
+    chargeUsd(m.userId, hours * ((four ? RECALL_USD_PER_HOUR.fourCore : RECALL_USD_PER_HOUR.bot) + RECALL_USD_PER_HOUR.transcription), "meet");
   }
 
   /** Minutes of the person's meetings that started in the last 24 hours (one still going counts up to now). */

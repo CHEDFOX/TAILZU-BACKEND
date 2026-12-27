@@ -77,7 +77,7 @@ export const ZIP = {
 } as const;
 
 export type MediaErrorCode =
-  | "empty" | "too_big" | "unsupported" | "password" | "bomb" | "corrupt" | "too_long" | "not_configured" | "worker_down" | "not_found" | "bad_request" | "failed";
+  | "empty" | "too_big" | "unsupported" | "password" | "bomb" | "corrupt" | "too_long" | "not_configured" | "worker_down" | "not_found" | "bad_request" | "quota_exceeded" | "failed";
 
 /** A refusal or a failure with a sentence a person can read. */
 export class MediaError extends Error {

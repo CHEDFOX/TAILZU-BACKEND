@@ -76,9 +76,9 @@ if (!def) { /* drawn, or comingSoon */ }
 **A built screen never reaches it.** Every id in `BOTS_SCREENS` is answered by its own builder, exactly as it is
 today: Home with a model door present asks no model.
 
-It needs a door to a model, `deps.drawn` (`experience/bots/live.ts` `BotsDeps`). Every caller that has not been
-given one behaves as before, which is how this landed without
-touching any existing screen.
+It needs a door to a model, `deps.drawn` (`experience/bots/live.ts` `BotsDeps`), which the screens' route supplies for a signed-in
+person (`routes/app/appScreens.ts`). The gateway charges a drawing to that person's plan and draws none once the plan is used up: they
+get the "coming soon" page. A caller that supplies no door gets that page as well.
 
 ## 4a. What is kept, and why the key is the model's own message
 

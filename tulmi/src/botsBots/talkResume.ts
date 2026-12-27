@@ -15,6 +15,7 @@ import { botTopic } from "../live/topics.js";
 import type { Front, FrontCtx, Plan } from "../front/index.js";
 import { tapsOf } from "../front/taps.js";
 import { botLook } from "../experience/bots/palette.js";
+import { countedBy } from "../usage/cost.js";
 import type { BotChat, TurnBy, TurnDid } from "./chat.js";
 import { needFromKey, needIn, needKey, needMatches, needOf, type Need, type NeedKind } from "./needs.js";
 
@@ -104,7 +105,8 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
     const ctx: FrontCtx = {
       userId, plan: await d.plan(userId), device: "phone", mode: "text", visuals: "auto", recent: [], attachments: [], xode: true,
     };
-    const r = await d.front.ask(said, ctx);
+    const front = d.front;
+    const r = await countedBy(userId, "tailzu", (x) => x.result.paise ?? 0, () => front.ask(said, ctx));
     const left = tapsOf(r.decision, r.result, true);
     const job = typeof r.result.job?.id === "string" ? r.result.job.id : "";
     return {

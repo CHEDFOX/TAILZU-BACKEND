@@ -34,7 +34,7 @@ import type { TalkEvent, TalkFound } from "../../../shared/types/api.js";
 import { UNSURE, decideAsk, type AskBotLite, type AskDecision, type DecideInput } from "../askDecide/index.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import { scrub } from "../bots/run.js";
-import { BudgetExceeded, type GatewayDeps } from "../code/brain/gateway.js";
+import { BudgetExceeded, PlanUsedUp, type GatewayDeps } from "../code/brain/gateway.js";
 import { tierTable } from "../code/brain/tiers.js";
 import type { CallFn } from "../code/work/model.js";
 import { secretish, type PersonContext } from "../context/index.js";
@@ -293,7 +293,7 @@ export async function talkTurn(i: TalkInput, d: TalkDeps, emit: (e: TalkEvent) =
         }
         if (isBudget(err) && !speaker.begun) {
           emit({ t: "mood", mood: "sorry" });
-          emit({ t: "error", code: "budget", message: MESSAGES.budget });
+          emit({ t: "error", code: "budget", message: err instanceof PlanUsedUp ? err.message : MESSAGES.budget });
           return { kind, ending: "error", reasons: [...reasons, "budget"], paise };
         }
         if (speaker.begun) {

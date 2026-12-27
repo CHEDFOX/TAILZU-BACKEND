@@ -451,9 +451,13 @@ is gone): their real cost does. It stays ours, for the logs and the admin.
   and the owner's plan decides what they get. Nothing here is shown as money, and nothing about it is for sale.
 * **Plans' one line** (routes/bots/botsFirstRun.ts `planLine`): how many times the free month a plan's month is, from the same config: Lite
   35 / 3 → "11× more every month, for all your bots", Elite 450 / 3 → "150×".
-* **Not on the meter yet**: gateway calls that belong to no job, bot answer or front-door message (a note's to-dos, `notes/extract.ts`; an
-  artifact's edits and asks, held to their own daily caps, `ARTIFACT_*_DAILY_PAISE`), and an old-Ask planner stream stopped before
-  OpenRouter's last chunk (its charge never arrives). They are still in OpenRouter's own records and the run ledger.
+* **Everything is on the meter.** The gateway charges each call to the person it names (`cost.ts chargeCall`), so a new feature is on the
+  plan without asking for it, and refuses NEW work once the month is used up (`gateway.ts PlanUsedUp`, a `BudgetExceeded`); work that has
+  begun finishes. A caller that writes its own total down (a bot's answer, the front door, the cinema) runs in `countedBy`: what the
+  gateway saw beyond that total, a failure's whole cost included, is charged there. A job is held wherever it is made
+  (`JobRouter.holdTo`). Live talking, video calls and Plan Ease's calls, a recording read, a bot's voice in a room and Recall's hours are
+  charged where they end. Still not counted: a call that names nobody (the house's own Wall bots), a Brave search made outside a person's request, and an old-Ask
+  planner stream stopped before OpenRouter's last chunk.
 * **OpenRouter's side**: the server calls OpenRouter with one shared key (`OPENROUTER_API_KEY`); there are no per-person OpenRouter keys to
   put a ceiling on, so the backend is the ceiling: every paid call is refused before it is made once the month is used.
 * **The one answer**: `Spending.usage(userId)` (src/you/limits.ts) gives the month as a fraction used, when it starts again, near (from
@@ -495,9 +499,9 @@ the meter, at which point the meter's month and its burn brake do the job and th
 
 | Cap | Default | What it protects | Before it can go |
 | --- | --- | --- | --- |
-| `FRONT_DAILY_PAISE` | 1,500 paise | the front door's own small-model reads, replies, research and plans for one person in a day | front-door spend is on the meter (`metering.enforceQuota` gates it, but not every path records against `you_spend`); route all of it through `recordUsd` first |
-| `ARTIFACT_DAILY_PAISE` | 2,000 paise | one person's artifact makings, edits and fixes in a day | artifact model spend is not on the meter at all (listed under "Not on the meter yet" above); send it through `setCostSink` first |
-| `ARTIFACT_ASK_DAILY_PAISE` | 500 paise | what an artifact asking the bot may cost **the person who opened it** (never the owner) in a day | the same, plus a decision on whose month a visitor's ask should come out of — today it comes out of nobody's |
+| `FRONT_DAILY_PAISE` | 1,500 paise | the front door's own small-model reads, replies, research and plans for one person in a day | nothing: all of it is on the meter now |
+| `ARTIFACT_DAILY_PAISE` | 2,000 paise | one person's artifact makings, edits and fixes in a day | nothing: it is on the meter now |
+| `ARTIFACT_ASK_DAILY_PAISE` | 500 paise | what an artifact asking the bot may cost **the person who opened it** (never the owner) in a day | nothing: it comes out of the month of the person who asked |
 | `BOT_DAILY_PAISE` / `BOT_REQUEST_PAISE` (and their `_MAX`) | 800 / 150 paise | what ONE bot a person made may spend in a day and on a request — a per-bot budget the owner sets, not a per-person one | nothing: this is a knob the person owns on their own bot, and it stays even when everything is on the meter |
 | `BOT_KEY_DAILY_PAISE` / `BOT_KEY_RATE_PER_MIN` | 500 paise / 30 a minute | an API key handed to someone else's code, which is not a person and has no month | nothing: a key is not an account. It stays |
 | `EVERYDAY_DAILY` | 40 searches | flight and hotel lookups (Kiwi, trivago), free services with their own fair-use rules | these cost us nothing and so can never be metered in money; the cap is the fair-use promise. It stays |

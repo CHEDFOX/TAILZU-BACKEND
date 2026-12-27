@@ -13,9 +13,9 @@
  *   stopFor(userId)            every live call of this person ends NOW: they took their AI permission back
  *   sweepOrphans()             at boot: rows another process left marked live are hung up
  *
- * WHAT IS NOT HERE: ANY MONEY LIMIT. A call is never refused, shortened or stopped for cost, and nothing is charged to Nudj's day
- * budget, the person's spend gate or their plan quota. Each response's cost is PRICED AND RECORDED on the call's row, for the owner to
- * read. The only limits are technical: one reply's length, a tool loop, the idle end, and a hard maximum length against a stuck
+ * WHO PAYS: THE PERSON'S PLAN. Each response's cost is priced and kept on the call's row, and the live part's whole goes on their usage
+ * meter when it ends (`close`). A live part that has begun is never shortened or stopped for cost, and Nudj's day budget is not asked;
+ * one does not begin once the month is used up (planCall.ts liveCallFor). The limits in here are technical: one reply's length, a tool loop, the idle end, and a hard maximum length against a stuck
  * session. The AI permission is the one thing that can stop a call outright, and it stops it at once.
  *
  * The OpenAI link sits behind `RtLink` (realtime/openaiCalls.ts), so a relay could take the sideband's place later without touching
@@ -33,7 +33,7 @@ import { getPrefs, readSpeed } from "../keybot/prefs.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
 import { attachSideband, createCall, hangup, type RtLink } from "../realtime/openaiCalls.js";
 import { realtimeVoice } from "../realtime/voices.js";
-import { inCostTally, takeCostUsd } from "../usage/cost.js";
+import { chargeUsd, inCostTally, takeCostUsd } from "../usage/cost.js";
 import { asPerson } from "../privacy/aiGate.js";
 import type { BotChat } from "./chat.js";
 import type { PlanEase } from "./planEase.js";
@@ -86,6 +86,8 @@ interface Live {
   maxSec: number;
   /** What this call has cost so far, in US dollars. A RECORD, NEVER A CAP. */
   cost: number;
+  /** How much of `cost` is on the person's usage meter already. */
+  charged: number;
   responses: number;
   tools: string[];
   /** Tool calls in a row with no speech between: a model stuck in a loop must not keep changing the Plan. */
@@ -261,7 +263,7 @@ export class PlanCallLive {
       const link = await attachSideband(callId);
       const l: Live = {
         user, id, callId, link, kit: built.kit, runId: built.runId, offered: offeredNames(built.tools), locked: built.locked,
-        seedSource: row.seed.source, item: row.item, startedAt: this.now(), usedSec: row.rt_sec, maxSec, cost: row.cost_usd,
+        seedSource: row.seed.source, item: row.item, startedAt: this.now(), usedSec: row.rt_sec, maxSec, cost: row.cost_usd, charged: row.cost_usd,
         responses: 0, tools: [], inARow: 0, opened: false, spoke: false, answerAfterOpening: false, activeResponse: false,
         queued: [], ending: false, endCall: false, speechStartMs: null, speechSec: 0, updatesAsked: 0, unasked: 0,
         // The session was created with automatic replies off, so that is the turn taking it echoes back first.
@@ -574,9 +576,12 @@ export class PlanCallLive {
     const sec = l.usedSec + this.elapsed(l);
     await this.calls.markRt(l.user.id, l.id, { rt_state: state, rt_sec: sec }).catch(() => undefined);
     await this.calls.addCost(l.user.id, l.id, l.cost).catch(() => undefined);
+    // What this live part added: what the row held before it was charged when it was spent (bumpCost, or an earlier live part).
+    chargeUsd(l.user.id, l.cost - l.charged, "plan");
+    l.charged = l.cost;
     await l.kit.settled().catch(() => undefined);
     await this.bots()?.ports.connectors?.settle(l.user.id, l.runId, "done").catch(() => undefined);
-    // Counts only: never a key, an SDP, a transcript or the judge's words. `paise` is for reading, not for charging.
+    // Counts only: never a key, an SDP, a transcript or the judge's words.
     const paise = Math.ceil(l.cost * getConfig().CODE_USD_INR * 100);
     this.log.info({
       call: l.id.slice(0, 8), model: getConfig().OPENAI_REALTIME_MODEL, sec, responses: l.responses, tools: l.tools,
@@ -665,7 +670,7 @@ export class PlanCallLive {
     l.timers.add(t);
   }
 
-  /** What the call has cost so far, kept in memory (the source) and written to the row. NEVER A CAP. */
+  /** What the call has cost so far, kept in memory (the source) and written to the row. Never stops the call. */
   private async addCost(l: Live, usd: number): Promise<void> {
     if (!(usd > 0)) return;
     l.cost += usd;

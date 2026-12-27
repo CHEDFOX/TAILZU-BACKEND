@@ -19,7 +19,7 @@ import { blobStoreFromConfig, MemoryBlobStore } from "../media/blob.js";
 import { synthesize } from "../pipeline/tts.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
 import { pushEngine } from "../push/index.js";
-import { chargeUsd, ttsUsd } from "../usage/cost.js";
+import { chargeUsd, countedBy, ttsUsd } from "../usage/cost.js";
 import { enforceQuota } from "../usage/metering.js";
 import { contactSheet, cut, deadEnds, frames, hasSound, levels, seconds, slice, stillClip } from "./ffmpeg.js";
 import { fetchVideo, liveModels, makeImage, makeMusic, makeSound, startVideo, videoStatus } from "./openrouter.js";
@@ -30,8 +30,9 @@ import { CINEMA_SLUG } from "./types.js";
 
 type EngineMsg = Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1];
 
+/** Its cost comes back as `usd`, which the cinema's own services put on the meter with everything else a work cost. */
 export const thinkAs = (userId: string): Think => async (o) => {
-  const r = await callModel({
+  const r = await countedBy(userId, CINEMA_SLUG, (x) => (x.costUsd ?? 0) * getConfig().CODE_USD_INR * 100, () => callModel({
     tier: o.tier,
     userId,
     purpose: o.purpose,
@@ -43,7 +44,7 @@ export const thinkAs = (userId: string): Think => async (o) => {
     // it: the shared principles first, so two roles that start with the same ones share their first bytes and a provider
     // that caches a prefix hits on them. Nothing here writes a system prompt, and no call site can.
     messages: compose(o.role, [{ role: "user", content: o.user }]),
-  });
+  }));
   return { json: r.json, text: r.text, usd: r.costUsd };
 };
 

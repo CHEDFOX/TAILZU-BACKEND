@@ -21,10 +21,9 @@
  * A call is only ever its owner's: every read matches the person too, and someone else's id is unknown. An id that is not a uuid never
  * reaches the database (the column is a uuid: it would fail the query). Bodies, SDP and transcripts are never logged.
  *
- * MONEY RIDES ON THE REALTIME SWITCH. Where the live call is switched on for this person (`realtimeFor`), no door asks about cost: a
- * call is never refused, shortened or stopped for it — not the plan quota, not the spend gate, not Nudj's day budget — and what
- * it cost is recorded on the call's row for the owner to read instead. Everywhere else, which is every build today, the turn call is
- * held to all three exactly as it always has been. The AI permission is asked on every door, whichever way that falls.
+ * WHO PAYS: THE PERSON'S PLAN. Where the live call is on for this person and their month is not used up (`liveCallFor`), what a call
+ * costs goes on their usage meter as it is spent, and Nudj's day budget is not asked. Everywhere else the turn call is held to the
+ * plan quota, the spend gate and the day budget. The AI permission is asked on every door, whichever way that falls.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -32,7 +31,7 @@ import { isBotError } from "../../bots/index.js";
 import { scrub } from "../../bots/run.js";
 import type { BotEvent } from "../../bots/types.js";
 import type { BotChat } from "../../botsBots/chat.js";
-import { CALLS, MAX_TURNS, planCalls, realtimeFor } from "../../botsBots/planCall.js";
+import { CALLS, liveCallFor, MAX_TURNS, planCalls, realtimeFor } from "../../botsBots/planCall.js";
 import { planCallLive } from "../../botsBots/planCallLive.js";
 import { GOODBYE_LEAD_SEC, LIVE_MAX } from "../../botsBots/planCallLiveWords.js";
 import { setCallRinger, onAiConsentOff } from "../../botsBots/planCallSeam.js";
@@ -69,9 +68,9 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
   live.wire({ bots: () => deps.bots, chat: () => o.chat, log: app.log });
 
   // The engine asks the call before a leave-by or a bill due today goes; the chat keeps how a call began; the voice reads it aloud;
-  // the live manager holds a realtime call's session. The voice is free of the usage meter only where the live call is switched on
-  // for this person; every other build's call voice is read under their quota and written down, as it always has been.
-  calls.wire({ chat: o.chat, speak: (user, text) => speakFor(user, text, getConfig(), { call: realtimeFor(user.id) }), live, log: app.log });
+  // the live manager holds a realtime call's session. Where the live call is on for this person the voice's
+  // cost goes on their meter with the call (bumpCost); every other build's is read under their quota and written down.
+  calls.wire({ chat: o.chat, speak: async (user, text) => speakFor(user, text, getConfig(), { call: await liveCallFor(user) }), live, log: app.log });
   setCallHook(calls.hook);
   // The call judge's ring, and the hang-up when a person takes their AI permission back (botsBots/planCallSeam.ts).
   setCallRinger(calls);
@@ -146,9 +145,9 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
     if (!words || words.length > 1000) return reply.code(400).send({ code: "bad_request", message: "Say something first." });
     const chat = o.chat;
     const path = (n: number) => `${CALLS}/${id}/voice/${n}`;
-    // Whether this person's calls are free of money at all: the live call's own switch. Off — every build today — and the turn is
-    // held to Nudj's day budget and the spend gate, as it was before the live call existed.
-    const free = realtimeFor(user.id);
+    // Whether this person's calls are live calls now (liveCallFor). No, and the turn is held to Nudj's day budget and the spend gate,
+    // as it was before the live call existed.
+    const free = await liveCallFor(user);
     // The phone is typing or speaking a turn, so the live part is over for it (its own timer ran out, or the media broke) even if this
     // process still holds the session. Close it first: it writes its own total over the row, which would erase what this turn adds,
     // and its idle and length timers would otherwise end a call the person is still on.
@@ -179,13 +178,13 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
     try {
       const out = await guarded(o.guard, req, reply, user, "ask", async (halt) => {
         // `call: free`: where the live call is on, no day budget and no spend gate, so a call is never cut off mid-sentence for
-        // money, and what the turn cost goes on the call's own row instead (below). Off, the chat is asked exactly as a chat turn is.
+        // money, and what the turn cost goes on the call's row and the person's meter instead (below). Off, the chat is asked exactly as a chat turn is.
         const r = await chat.send(user.id, "plan", words, halt, [{ name: "This call", kind: "call", text: facts }], streamed, { call: free });
         const spoken = spokenOf(r.answer.text);
         const n = await calls.said(user.id, id, spoken);
         calls.prepare(user, id, n, spoken);
         // What the turn cost: the answer's own paise, as dollars (the gateway bills there, not on the request's tally), plus
-        // anything else this request put on the tally. A record for the owner, never a cap — and only where nothing else counted it:
+        // anything else this request put on the tally. bumpCost puts it on their meter, and only where nothing else counted it:
         // a metered turn's dollars belong to its usage row, and taking the tally here would empty it before that row is written.
         if (free) {
           const spent = r.answer.paise / 100 / getConfig().CODE_USD_INR + takeCostUsd();
@@ -207,15 +206,17 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
 
   /**
    * The SDP exchange. These checks run in order, and the first that fails answers; NOTHING reaches OpenAI before the last one passes.
-   * None of them looks at money: a call is never refused for cost (the owner's answer). The phone treats any non-200 as "fall back to
-   * the turn call", so a refusal here is never an error the person sees.
+   * What it costs is the person's own use, so it does not begin once their month is used up. The phone treats any non-200 as "fall back
+   * to the turn call", so a refusal here is never an error the person sees.
    */
   app.post(`${CALLS}/:id/live`, tight(6), run(async (user, id, req, reply) => {
     const row = await calls.get(user.id, id);
     if (!row) { reply.code(404); return NO_CALL; }
     if (row.state !== "answered") { reply.code(409); return { code: "call_over", message: "The call has ended." }; }
-    // The switch, the key, Calls, the allow-list. Nothing here about money.
+    // The switch, the key, Calls, the allow-list.
     if (!realtimeFor(user.id)) { reply.code(404); return { code: "rt_off", message: "Live calls aren't switched on here." }; }
+    const quota = await enforceQuota(user);
+    if (quota) { reply.code(429).headers(quotaHeaders(quota)); return quotaBody(quota); }
     // A call that fell back stays a turn call and never flaps back to live.
     if (row.rt_state === "fell_back") { reply.code(409); return { code: "rt_fell_back", message: "This call carries on as it is." }; }
     if (!(await aiAllowedFor(user.id))) { reply.code(403); return { code: AI_CONSENT_CODE, message: AI_CONSENT_TEXT }; }
@@ -244,8 +245,8 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
   app.post(`${CALLS}/:id/live/stop`, RL, run(async (user, id) => { await live.park(user.id, id); return { ok: true }; }, () => ({ ok: true })));
 
   // Turn n read aloud (0: the opening), in the person's own voice and speed; made ahead at answer and say time. Where the live call
-  // is switched on for this person the read asks no quota, so a person whose meter is used up still hears the call; everywhere else
-  // it is read under their quota and written down, as it always has been.
+  // is switched on for this person the read goes on their meter with the call; everywhere else it is read under their quota
+  // and written down, as it always has been.
   app.get(`${CALLS}/:id/voice/:n`, RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
@@ -257,7 +258,7 @@ export function registerPlanCallRoutes(app: FastifyInstance, deps: Pick<BotsArea
     // process still holds is over: it closes first, and its own cost total lands before this read's does.
     if (live.isLive(id)) await live.fellBack(user.id, id).catch(() => undefined);
     try {
-      if (!realtimeFor(user.id)) {
+      if (!(await liveCallFor(user))) {
         const quota = await enforceQuota(user);
         if (quota) return reply.code(429).headers(quotaHeaders(quota)).send(quotaBody(quota));
       }

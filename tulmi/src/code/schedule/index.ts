@@ -27,7 +27,7 @@
  * the routes answer 404 and the tick does nothing.
  */
 import { LATE_MS } from "../../routines/service.js";
-import { cleanSchedule, nextRun, scheduleWords, TASK_MAX, type Schedule } from "../../routines/words.js";
+import { cleanSchedule, nextRun, readRoutine, scheduleWords, TASK_MAX, type Schedule } from "../../routines/words.js";
 import type { CodeSchedule, CodeScheduleStore, RunStatus } from "./store.js";
 
 export { codeScheduleStore, type CodeSchedule, type CodeScheduleStore } from "./store.js";
@@ -129,10 +129,10 @@ export class CodeSchedules {
     this.now = d.now ?? Date.now;
   }
 
-  /** Kept, on, with its first run worked out. */
-  async create(userId: string, o: { projectId: string; task: unknown; schedule: unknown; tz?: unknown; budgetPaise?: unknown }): Promise<ScheduleView> {
-    const schedule = cleanSchedule(o.schedule);
-    if (!schedule) throw new ScheduleError("bad_schedule", "That schedule could not be read.");
+  /** Kept, on, with its first run worked out. The time is a `schedule`, or `when` in words ("every Monday at 9"), read by the routines' rules. */
+  async create(userId: string, o: { projectId: string; task: unknown; schedule?: unknown; when?: unknown; tz?: unknown; budgetPaise?: unknown }): Promise<ScheduleView> {
+    const schedule = o.schedule === undefined && typeof o.when === "string" ? this.said(o.when, Number(o.tz) || 0) : cleanSchedule(o.schedule);
+    if (!schedule) throw new ScheduleError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
     const project = await this.d.project(userId, o.projectId);
     if (!project) throw new ScheduleError("not_found", "That project is not one of yours.", 404);
     const mine = await this.d.store.list(userId);
@@ -143,6 +143,11 @@ export class CodeSchedules {
       userId, projectId: project.id, task: taskOf(o.task), schedule, tz, budgetPaise: budgetOf(o.budgetPaise), nextAt: nextRun(schedule, tz, now),
     });
     return viewOf(row);
+  }
+
+  /** A time said in words. The rules read it out of a sentence that also says what to do, so one is given. */
+  private said(when: string, tz: number): Schedule | null {
+    return readRoutine(`${when.trim().slice(0, 200)} check the project`, this.now(), tz)?.schedule ?? null;
   }
 
   async list(userId: string): Promise<ScheduleView[]> {
@@ -269,6 +274,8 @@ export class CodeSchedules {
       this.d.log?.info({ scheduleId: row.id, jobId: job.id }, "code schedules: a standing job was started");
       return done("started", "Started.", { lastJobId: job.id });
     } catch (err) {
+      // The plan is used up, or busy: not a fault of the schedule's, so it is not counted towards pausing it.
+      if (["quota_exceeded", "overloaded"].includes(String((err as { code?: unknown } | null)?.code))) return done("skipped", (err as Error).message);
       const why = err instanceof Error && err.message ? err.message.slice(0, 300) : "it could not be started";
       return done("failed", why);
     }

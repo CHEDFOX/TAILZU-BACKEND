@@ -14,6 +14,7 @@
  *   bots.code.new        params project?  the idea, then the questions with the plan growing beside them, then Start building
  *   bots.code.plan       params id (a job)  the plan, Start / Change the plan
  *   bots.code.rules      params project
+ *   bots.code.schedules  params project   what Xode does on it by the clock (code/schedules.ts)
  *   bots.code.book       params project   the project book (code/project/book.ts): its chapters, every fact with its source, and the owner's questions
  *   bots.code.review     params id (a job), or project + branch
  *   bots.code.pr-care    params project, pr (and branch, when PR care is off)
@@ -41,6 +42,7 @@ import { type CareData, type CarePull, type Comment, prCare } from "./code/prCar
 import { type HomeData, type Branch, projectHome } from "./code/projectHome.js";
 import { type RulesView, projectRules } from "./code/projectRules.js";
 import { safetyScreens } from "./code/safety.js";
+import { scheduleScreens, schedulesOn } from "./code/schedules.js";
 import { loadWork, workCtx, type WorkRead } from "./work/workTab.js";
 import { type ReadData, readProject } from "./code/readProject.js";
 
@@ -115,7 +117,7 @@ async function loadHome(ctx: BotsCtx, deps: BotsDeps): Promise<HomeData> {
     get<{ jobs: Job[] }>(deps, "/v1/code/jobs").then((r) => (r?.jobs ?? []).filter((j) => j.projectId === project.id)),
     get<{ branches: Branch[] }>(deps, `/v1/code/projects/${project.id}/branches`).then((r) => r?.branches ?? []),
   ]);
-  return { kind: "project", project, brain, jobs, branches, safety: safetyOn(ctx.user?.id) };
+  return { kind: "project", project, brain, jobs, branches, safety: safetyOn(ctx.user?.id), schedules: schedulesOn() };
 }
 
 function codeHome(ctx: BotsCtx, d: HomeData | undefined): ScreenResponse {
@@ -274,4 +276,5 @@ export const codeScreens: BotsScreen[] = [
   screen<ReviewData | undefined>({ id: SCREENS.codeReview, load: loadReview, build: codeReview }),
   screen<CareData | undefined>({ id: SCREENS.prCare, load: loadCare, build: prCare }),
   ...safetyScreens,
+  ...scheduleScreens,
 ];

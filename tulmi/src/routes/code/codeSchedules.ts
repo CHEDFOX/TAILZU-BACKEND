@@ -1,12 +1,13 @@
 /**
  * SCHEDULED CODE WORK, OVER HTTP (src/code/schedule, docs/code-schedule.md): a project's own standing job, started by the clock.
  *
- *   POST   /v1/code/schedules { projectId, task, schedule, tz?, budgetPaise? }  -> { schedule }  kept, on, its first run worked out
+ *   POST   /v1/code/schedules { projectId, task, schedule | when, tz?, budgetPaise? }  -> { schedule }  kept, on, its first run worked out;
+ *                                       `when` is the time in words ("every Monday at 9"), as the page sends it
  *   GET    /v1/code/schedules                                                  -> { schedules }  the person's own, newest first
  *   PATCH  /v1/code/schedules/:id { task?, schedule?, budgetPaise?, status? }  -> { schedule }  a new task, time or budget; paused or resumed
  *   POST   /v1/code/schedules/:id/status { status }                            -> { schedule }  paused or turned on (the screens send POST)
  *   DELETE /v1/code/schedules/:id                                              -> { ok: true }
- *   POST   /v1/code/schedules/:id/run                                          -> { schedule }  once now, its schedule unchanged
+ *   POST   /v1/code/schedules/:id/run                                          -> { schedule }  once now, its schedule unchanged (409 not_started, with why)
  *
  * `schedule` is the shape routines keep (`routines/words.ts Schedule`): `{ every, minute, days?, monthDay? }`, the minute counted in
  * the person's own time with `tz` their offset. All of these are the owner's own rows only: another person's is `404 not_found`, never
@@ -89,7 +90,7 @@ export function registerCodeScheduleRoutes(app: FastifyInstance, d: CodeSchedule
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (typeof b.projectId !== "string" || !b.projectId) return reply.code(400).send({ code: "bad_request", message: "projectId is needed." });
     try {
-      return reply.send({ schedule: await s.create(user.id, { projectId: b.projectId, task: b.task, schedule: b.schedule, tz: b.tz, budgetPaise: b.budgetPaise }) });
+      return reply.send({ schedule: await s.create(user.id, { projectId: b.projectId, task: b.task, schedule: b.schedule, when: b.when, tz: b.tz, budgetPaise: b.budgetPaise ?? (b.budget === undefined ? undefined : Number(b.budget)) }) });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -144,7 +145,9 @@ export function registerCodeScheduleRoutes(app: FastifyInstance, d: CodeSchedule
     const user = await resolveUser(req.headers["authorization"]);
     if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
     try {
-      return reply.send({ schedule: await s.runNow(user.id, req.params.id) });
+      const schedule = await s.runNow(user.id, req.params.id);
+      if (schedule.lastStatus !== "started") return reply.code(409).send({ code: "not_started", message: schedule.lastText || "It could not be started.", schedule });
+      return reply.send({ schedule });
     } catch (err) { return fail(reply, err); }
   });
 }

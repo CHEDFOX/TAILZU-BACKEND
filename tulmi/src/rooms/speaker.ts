@@ -16,7 +16,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { synthesize } from "../pipeline/tts.js";
 import { asPerson } from "../privacy/aiGate.js";
-import { chargedTo } from "../usage/cost.js";
+import { addCostUsd, chargedTo, ttsUsd } from "../usage/cost.js";
 import { SCRIBE_NAME } from "./scribe.js";
 import type { Sfu } from "./sfu.js";
 import type { RoomStore, Seat } from "./store.js";
@@ -140,5 +140,6 @@ export class Speaker {
 /** The speech service, read as the raw samples the call takes: 24 kHz mono PCM. */
 export async function readAloud(text: string): Promise<Buffer> {
   const out = await synthesize({ text, format: "pcm" });
+  addCostUsd(out.usd ?? ttsUsd(text.length));
   return out.audio;
 }

@@ -34,7 +34,9 @@ import { BotError, type Bots } from "../bots/index.js";
 import type { JobRouter } from "../code/jobs/router.js";
 import { getConfig } from "../config.js";
 import { SpendMeter } from "../code/brain/spend.js";
-import type { Quota } from "../usage/metering.js";
+import { ConnectorError } from "../connectors/state.js";
+import { countedBy } from "../usage/cost.js";
+import { quotaBody, usageRefusal, type Quota } from "../usage/metering.js";
 import { spendReport, type SpendReport } from "./spend.js";
 import type { YouStore } from "./store.js";
 import type { YouSettings } from "./settings.js";
@@ -337,7 +339,7 @@ const WRAPPED = Symbol.for("tailzu.you.limits");
 
 /**
  * The bots platform's three ways in, held to the meter and written down. Once per instance. `voiceKit` is NOT wrapped: it hands a
- * call its bot's own voice and tools and spends nothing of its own, and a call is never held to the meter anyway.
+ * call its bot's own voice and tools and spends nothing of its own; the call charges itself.
  */
 export function wrapBots(bots: Bots, spending: Spending): void {
   const b = bots as Bots & { [WRAPPED]?: true };
@@ -345,18 +347,17 @@ export function wrapBots(bots: Bots, spending: Spending): void {
   b[WRAPPED] = true;
   const ask = bots.ask.bind(bots), test = bots.test.bind(bots), withKey = bots.askWithKey.bind(bots), ownerOfKey = bots.ownerOfKey.bind(bots);
   bots.ask = async (userId, ref, input) => {
-    // A turn of a call X0 made, where the live call is switched on for the person (the route sets the flag), is never held to their
-    // spend gate and never recorded on it: such a call is not refused, shortened or stopped for money (the owner's answer). What it
-    // cost is on the call's own row instead (plan_calls.cost_usd). Without the flag the turn is gated and recorded like any other.
-    if (input.call) return ask(userId, ref, input);
+    // A turn of a live call X0 made (the route asked liveCallFor and sets the flag): the call puts what it cost on their meter itself
+    // (botsBots/planCall.ts bumpCost), so it is not gated or recorded twice. Without the flag the turn is gated and recorded like any other.
+    if (input.call) return countedBy(userId, "plan", (a) => a.paise, () => ask(userId, ref, input));
     await spending.gate(userId);
-    const a = await ask(userId, ref, input);
+    const a = await countedBy(userId, "tailzu", (x) => x.paise, () => ask(userId, ref, input));
     spending.record(userId, a.bot.slug, a.paise);
     return a;
   };
   bots.test = async (userId, definition, input) => {
     await spending.gate(userId);
-    const a = await test(userId, definition, input);
+    const a = await countedBy(userId, "tailzu", (x) => x.paise, () => test(userId, definition, input));
     // A draft has no bot of its own yet: what talking to it cost is Tailzu's, making the bot.
     spending.record(userId, "tailzu", a.paise);
     return a;
@@ -364,7 +365,9 @@ export function wrapBots(bots: Bots, spending: Spending): void {
   bots.askWithKey = async (authorization, slug, input) => {
     const owner = await ownerOfKey(authorization).catch(() => null);
     if (owner) await spending.gate(owner);
-    const r = await withKey(authorization, slug, input);
+    const r = owner
+      ? await countedBy(owner, "tailzu", (x) => x.answer.paise, () => withKey(authorization, slug, input))
+      : await withKey(authorization, slug, input);
     if (owner) spending.record(owner, r.answer.bot.slug, r.answer.paise);
     return r;
   };
@@ -380,6 +383,13 @@ const MORE = /^\/v1\/code\/jobs\/[^/]+\/(?:budget|team\/parts\/[^/]+\/rerun)$/;
  * spender there is, so the burn brake is asked here too, in its own words (BUSY, above): a job started by a loop is the runaway this is for.
  */
 export function holdJobsToUsage(app: FastifyInstance, spending: Spending, jobs: JobRouter): void {
+  // Every other way a job is made (Ask, a design built, PR care, the clock): refused or lowered where it is made.
+  jobs.holdTo(async (userId, budgetPaise) => {
+    const refused = await usageRefusal(userId);
+    if (refused) { const q = quotaBody(refused); throw new ConnectorError(q.code, q.message); }
+    const left = await spending.leftToSpend(userId);
+    return left === null ? budgetPaise : Math.min(budgetPaise, Math.max(0, Math.floor(left)));
+  });
   app.addHook("preHandler", async (req, reply) => {
     if (req.method !== "POST") return;
     const path = req.url.split("?")[0]!;
