@@ -34,7 +34,7 @@ export type CallLoop = (typeof CALL_LOOPS)[number];
 export type CallPicture = CallLoop | "rest";
 
 /** Part of every address, which is kept for good: put it up when the pictures are made again. */
-const CALL_V = 4;
+const CALL_V = 5;
 const base = (): string => process.env.PUBLIC_ORIGIN || "https://api.x0bot.com";
 export const callPictureName = (colour: CallColourName, what: CallPicture): string => `${colour}-${what}.webp`;
 export const callPictures = (colour: CallColourName): Record<CallPicture, string> => (
