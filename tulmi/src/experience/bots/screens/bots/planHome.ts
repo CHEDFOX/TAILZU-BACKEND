@@ -19,11 +19,12 @@ import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types
 import { ARRIVAL_CAPABILITY } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, SCREENS, back, botAvatar, box, button, C, call, canArrival, canCalendarRead, canFocus, canReminders, card, col,
-  calendarReadLive, emptyState, headerBuddy, icon, labelled, listCard, listRow, messageText, meta, open, page, personBot,
+  calendarReadLive, emptyState, hasBlock, headerBuddy, icon, labelled, listCard, listRow, messageText, meta, open, page, personBot,
   remindersLive, roundButton, row,
   secondaryButton, sectionLabel, seq, statusMark, switchMark, text, when,
   canScrollX, scrollRow,
 } from "../../kit.js";
+import { video, vocab2 } from "../../../sdui2/build.js";
 import { line, permitStep } from "../firstRun/parts.js";
 import { CAL_BUSY, REMINDERS, remindersLines } from "../permitWords.js";
 import { setState } from "./parts.js";
@@ -240,12 +241,24 @@ export function threadNodes(ctx: BotsCtx, steps: ThreadStep[]): Node[] {
 }
 
 /** "TODAY · THU 12 NOV", the thread (or a free day), the travel credits, Share. */
-function dayPart(ctx: BotsCtx, d: PlanDayData): Node {
+function dayPart(ctx: BotsCtx, d: PlanDayData, showPortrait = false): Node {
   const label = d.label === "Today" || d.label === "Tomorrow" ? d.label.toLowerCase() : d.label;
-  const empty = card([
+  const freeDay = card([
     text(d.empty || `Nothing on ${label}`, { size: 15, weight: 500, lineHeight: 20 }),
     meta(isDesk(ctx) ? "A free day. Tap Plan something to add to it." : "A free day. Tap + to plan something.", { size: 13 }),
   ], { dashed: true });
+  // Only today's clear phone view gets the film. Keep the planning action
+  // and schedule text independent of network and video playback.
+  const empty = showPortrait ? col([
+    {
+      ...video({
+        source: "https://x0bot.com/media/home/calm_loop.mp4",
+        contentFit: "cover", muted: true, loop: true, autoplay: true, controls: false,
+      }, { style: { width: "100%", height: 168, borderRadius: 18, backgroundColor: "#111111" } }),
+      fallback: box([], { height: 0 }),
+    },
+    freeDay,
+  ], { gap: 10 }) : freeDay;
   return col([
     sectionLabel(`${d.label} · ${d.date}`),
     d.thread.length ? col(threadNodes(ctx, d.thread), { gap: 8 }) : empty,
@@ -445,7 +458,9 @@ function arriving(day: string, children: Node[]): Node {
 }
 
 export function planHomePhone(ctx: BotsCtx, d: PlanDayData | undefined) {
-  return page(ctx, {
+  const showPortrait = !!d && d.day === d.today && !d.thread.length && !d.open.length &&
+    !d.needs && hasBlock(ctx, "media");
+  const screen = page(ctx, {
     title: "Nudj", nav: "plan", live: ["bot:plan", "calendar", "tasks"], state: homeState(d), gap: 22,
     // The head, Your work / Work in space and the days stay at the top while the day scrolls under them.
     top: [
@@ -458,7 +473,7 @@ export function planHomePhone(ctx: BotsCtx, d: PlanDayData | undefined) {
         ...addedLine(ctx, d),
         arriving(d.day, [
           ...(d.needs && shownDay(ctx, d) === d.today ? [needsPart(ctx, d.needs)] : []),
-          dayPart(ctx, d),
+          dayPart(ctx, d, showPortrait),
           ...openPart(ctx, d),
         ]),
         ...places.homePart(ctx, d.travel),
@@ -469,6 +484,7 @@ export function planHomePhone(ctx: BotsCtx, d: PlanDayData | undefined) {
       ]),
     ],
   });
+  return showPortrait ? vocab2(screen) : screen;
 }
 
 export function planHomeDesk(ctx: BotsCtx, d: PlanDayData | undefined) {
