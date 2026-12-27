@@ -49,7 +49,7 @@ export interface TokenUse {
 // ===================================================================== what a call was for
 
 /** The parts of X0 Bot, by the first word of a call's purpose. */
-const PARTS: Array<[RegExp, string, string]> = [
+export const PARTS: Array<[RegExp, string, string]> = [
   [/^cinema\.watch\b/, "watch", "Video checks"],
   [/^cinema\b/, "cinema", "Cinema"],
   [/^(code|work|agent|flow|care|team)\b/, "xode", "Xode"],

@@ -191,6 +191,7 @@ import { registerTrustRoutes } from "./routes/trust/trust.js";
 import { registerAdminTrustRoutes } from "./routes/admin/trust.js";
 import { registerAdminSitesRoutes } from "./routes/admin/sites.js";
 import { installSlowCheck } from "./guard/limiter.js";
+import { startInsights } from "./insights/publish.js";
 import { installHoldCheck } from "./you/usage.js";
 import { initPush, notifyApproval, notifyBot, notifyCodeJob, pushEngine, registerPushRoutes } from "./push/index.js";
 import { registerPushTokenRoutes, SupabasePushTokens } from "./push/tokens.js";
@@ -662,6 +663,12 @@ const you = registerBotsYouRoutes(app, botsAreaDeps);
 {
   const stopTokens = startTokenLog({ log: app.log });
   app.addHook("onClose", async () => { stopTokens(); });
+}
+// What the server tells the team about itself (src/insights, docs/insights.md): the map of its pipelines and models, and how every call
+// to a model ended, counted. No person and no word in either. Off with INSIGHTS=false; nothing without Supabase; migration 0146 keeps them.
+if (cfg.INSIGHTS) {
+  const stopInsights = startInsights({ log: app.log });
+  app.addHook("onClose", async () => { stopInsights(); });
 }
 // The bots area's parts, made once here so the meeting bot reads the same Spaces (who is whose admin) as its routes do.
 const botsParts = botsAreaParts({ bots, connectors });

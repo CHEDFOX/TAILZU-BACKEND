@@ -265,6 +265,9 @@ trust/             abuse and fraud prevention: signals, the score, lists, what h
 privacy/           the person's permission to send what they give X0 Bot to AI services (aiConsent.ts) and the gate every
                    model call passes (aiGate.ts)
 ops/               the server watches itself: disk, memory and CPU, and a push to the owner before one runs out (alerts.ts)
+insights/          what the server tells the team's dashboard about itself, no person and no word in it: the map of every pipeline and the
+                   models behind each step (pipelines.ts kept by hand; slots.ts the models from the settings; manifest.ts; types.ts), and how
+                   every call to a model ended, counted (calls.ts); publish.ts starts both, the INSIGHTS switch (docs/insights.md)
 botsBots/          the Bots app's own bots behind their screens: plan, travel, shop, spaces (members, codes and joining, the feed,
                    things shared from a bot, Work in space, how people look: docs/spaces.md), threads, safety, usage
 botsCode/          the Code bot's rules, intake and history as the Bots app keeps them
@@ -339,6 +342,7 @@ ads/               Meta and Google Tag Manager events
 | The cinema bot while films are off (CINEMA_FILMS): an idea shown as a picture, then that picture built in 3D, from every side | `tulmi/src/cinema/films.ts`, `cinema/scene/brief.ts` (the picture read into what to build, role `cinema_brief`), `scene/eye.ts` (judged against the picture), `scene/make.ts` (`reference`, `onRound`, `VIEWS`), the screens `experience/bots/screens/bots/cinema3d.ts` and `cinema3dData.ts`, migration 0118 (docs/cinema-3d.md §2a) |
 | The cinema bot (films shot by shot, pictures: a director's script, a storyboard, each shot filmed by the model that suits it, checked and retaken, cut with voice-over, music and subtitles) | `tulmi/src/cinema/` (`types.ts`, `models.ts`, `imageModels.ts`, `route.ts`, `compile.ts`, `plan.ts`, `quote.ts`, `qc.ts`, `flow.ts`, `cut.ts`, `ffmpeg.ts`, `pictures.ts`, `openrouter.ts`, `store.ts`, `media.ts`, `public.ts`, `digest.ts`, `service.ts`, `index.ts`), `routes/bots/cinema.ts`, the page `experience/bots/screens/bots/cinemaPage.ts`, the film and shot pages `cinemaScreens.ts`, the render samples `scripts/bots-render/samples/cinema.ts`, migration 0101 (docs/cinema.md) |
 | Tokens on the Usage page: today and this month, by task (a Xode job, or the part of X0 Bot) and by request, down to each model call; counts only, never content | `tulmi/src/usage/tokens.ts` (recorded from `code/brain/gateway.ts` and `usage/cost.ts` openRouterUsd), the routes `/v1/you/tokens*` in `routes/bots/botsYou.ts`, the screens `experience/bots/screens/you/tokens.ts`, migration 0125 (docs/tokens.md) |
+| What the team's dashboard reads (Xooteq Mail, "App insights"): the map of every pipeline with the models behind each step, and the call log (how every try at a model ended, by day, door, purpose, model and outcome); no person, no word, no error message | `tulmi/src/insights/` (`pipelines.ts` the map, `slots.ts`, `manifest.ts`, `calls.ts`, `publish.ts`, `types.ts`), the notes in `code/brain/gateway.ts`, `agent/llm.ts`, `pipeline/writing/model.ts`, `usage/cost.ts` openRouterUsd, `notes/organise.ts`, `pipeline/stt.ts`, `pipeline/tts.ts` and `cinema/openrouter.ts`, `scripts/insights-map.ts` (prints the map; writes the dashboard's shipped copy), the setting `INSIGHTS` (on by default), migration 0146 (docs/insights.md) |
 | The cinema bot's watch check: a short video of the person's, read on a CPU for where a viewer's attention rises and falls (a brain model trained on fMRI of people watching clips), what each 3-second stretch shows (a vision model), and what to change; the engagement score only while `WATCH_ENGAGEMENT=true` | `tulmi/src/cinema/watch/` (`read.ts` pure, `ask.ts` the roles `watch_describe` / `watch_advice`, `check.ts` the job, `learn.ts` the engagement model retrained by itself from how creators say their videos did, `index.ts`), the doors `GET/POST /v1/cinema/watch` and `DELETE /v1/cinema/watch/:id` in `routes/bots/cinema.ts`, the client `watch` / `attention` in `media/worker.ts`, the screens `experience/bots/screens/bots/cinemaWatch.ts` (and its card on `cinema3d.ts`), the worker's `media-worker/app/watch.py` + `wordpiece.py` + `watch_models/*.json` (`/v1/watch`, `/v1/attention`), `app/fit.py` and `/v1/train`, the training scripts `media-worker/train/`, migrations 0123 and 0124 (docs/watch-check.md) |
 | The same bot's 3D (a scene built as DATA — shapes, lights, materials, a camera, a move — checked, written out as a Blender script, rendered, looked at by a vision model and built again) | `tulmi/src/cinema/scene/` (`types.ts`, `check.ts`, `script.ts`, `blender.ts`, `ports.ts`, `eye.ts`, `make.ts`, and the connection `service.ts` + `store.ts`), the three doors `GET/POST /v1/cinema/scenes` and `GET /v1/cinema/scenes/:id` in `routes/bots/cinema.ts`, Blender in the image behind `WITH_BLENDER` (tulmi/Dockerfile, docker-compose.yml), migration 0104, the roles `cinema_scene` and `cinema_eye`, settings `CINEMA_BLENDER` / `CINEMA_WORK` / `CINEMA_CAP_PAISE`, one `CINEMA` switch with the film half (docs/cinema-3d.md) |
 | Places worth keeping (the Travel bot's feed, a card built from the web, what a person likes) | `tulmi/src/discover/`, `routes/bots/discover.ts`, the screen `experience/bots/screens/discoverFeed.ts`, the pictures `tulmi/photos/`, migrations 0099 and 0108 (docs/discover.md) |
@@ -423,6 +427,9 @@ with signed calls both ways (`code/jobs/handoff/`).
 - **The website's head**: `tulmi/scripts/sync-site.mts` writes the SEO head of TAILZU-WEB's `index.html` from
   `src/seo/`.
 - **Desktop releases**: TAILZU-DESKTOP's build workflow posts installers to `deploy/receive-download.sh`.
+- **The team's dashboard** (Xooteq-Mail): it reads the database's `insight_manifest` and `insight_calls` read only, keeps a copy
+  of `src/insights/types.ts` (`dashboard/server/insights/types.ts`), and ships a copy of the map written by
+  `tulmi/scripts/insights-map.ts --shipped --out` (`dashboard/server/insights/map.shipped.json`).
 - **The desktop's layout**: `scripts/bots-render` and `scripts/make-blip-loops.ts` read TAILZU-DESKTOP's
   `src/app/app.html`, `src/app/sdui/*.js` and `src/shared/blip.js`.
 
@@ -440,7 +447,7 @@ with signed calls both ways (`code/jobs/handoff/`).
   `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
   `.dockerignore` lets these four into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
-  `make-app-icons.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`), the render check and
+  `make-app-icons.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`), the render check and
   preview (`bots-render/`), and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
   Each says how to run it at its top.
 
@@ -450,7 +457,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
 `docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/code-safety.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`, `docs/servers.md`,
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
-`docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
+`docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
 `docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),

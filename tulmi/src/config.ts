@@ -1507,6 +1507,15 @@ const EnvSchema = z.object({
   USAGE_STT_USD_PER_MINUTE: z.string().optional(),
   USAGE_TTS_USD_PER_1M_CHARS: z.coerce.number().min(0).max(10_000).default(15),
   /**
+   * WHAT THE SERVER TELLS THE TEAM ABOUT ITSELF (src/insights, docs/insights.md), read by the team's dashboard (Xooteq Mail, "App
+   * insights") from the database: the map of every pipeline and the models behind each step as this server is configured (written after
+   * boot and every six hours), and how every call to a model ended, counted by day, door, purpose, model and outcome (written every 15
+   * seconds, kept 180 days). No person, no word anybody said and no error message is in either. On by default; it needs Supabase (without
+   * it nothing is started) and migration 0146 (until it is run every write fails quietly, said once an hour). INSIGHTS=false turns both
+   * off: nothing is counted and nothing is written.
+   */
+  INSIGHTS: bool(true),
+  /**
    * SHARING A PLAN WITH FRIENDS AND FAMILY (src/billing/planShare.ts, docs/plan-share.md). Launch dark: **off**.
    *
    * A plan is a month's allowance on one account, and sharing it means other accounts draw on that SAME allowance: one shared pot,
