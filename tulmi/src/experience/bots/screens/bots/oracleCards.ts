@@ -22,8 +22,9 @@ import { randomUUID } from "node:crypto";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { type BotsCtx, back, botCard, box, C, call, canMove, col, FACE, icon, labelled, row, seq, text, when } from "../../kit.js";
 import { SCREENS } from "../../ids.js";
+import { cardSays } from "../../cardSays.js";
 import { genderChips } from "../firstRun/aboutCard.js";
-import { type About, cardBack, GENDERS, line, nameField, permitStep, setState, toast } from "../firstRun/parts.js";
+import { type About, cardBack, GENDERS, line, nameField, permitStep, setState } from "../firstRun/parts.js";
 import { wheelBody, wheels, wheelsPicked, wheelState } from "./oraclePeople.js";
 
 const SKY = "/v1/oracle/sky";
@@ -108,6 +109,8 @@ export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: str
   if (!cardsDue(ctx, d)) return [];
   const desk = ctx.client === "desktop";
   const living = canMove(ctx);
+  // Over the page, so what went wrong is a line in the card (cardSays.ts).
+  const says = cardSays("oc_said");
   const you = needsYou(d.about);
   const allKept: Condition = { all: [{ truthy: OC.when }, { truthy: OC.place }, { truthy: OC.you }] };
   // The living card ends with its happy moment, then the page again; the plain one goes back to the page as the last step is kept.
@@ -120,16 +123,16 @@ export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: str
   // Picked on the wheels, nothing typed. The time is what fixes the sky to a place and a moment, so it is asked for rather than guessed at.
   const saveWhen: ActionSpec = {
     kind: "condition", if: wheelsPicked("oc"),
-    then: call("PUT", SKY, wheelBody("oc"), { ok: kept(OC.when), fail: toast("That date doesn't exist. Check the day and the month.") }),
-    else: toast("Pick the day, the month, the year and the time you were born. Someone at home will know the time, or it is on your birth certificate."),
+    then: call("PUT", SKY, wheelBody("oc"), { ok: kept(OC.when), fail: says.say("That date doesn't exist. Check the day and the month.") }),
+    else: says.say("Pick the day, the month, the year and the time you were born. Someone at home will know the time, or it is on your birth certificate."),
   } as ActionSpec;
   const editing = ctx.params.edit === "1" && !!d.sky?.sky;
   const whenStep = permitStep({
     when: { falsy: OC.when },
     title: "When were you born?",
     lines: [line("The date and the time you were born. The time is what fixes the sky to that moment, so Chamen asks for both.")],
-    extra: wheels(ctx, "oc"),
-    cta: { label: "Next", onPress: saveWhen },
+    extra: [...wheels(ctx, "oc"), says.line],
+    cta: { label: "Next", onPress: says.fresh(saveWhen) },
     ...(editing ? { quiet: { label: "Cancel", onPress: again() } } : {}),
   });
 
@@ -137,29 +140,30 @@ export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: str
   const search = call("GET", `${PLACES}?q=$state.${OC.q}&s=$state.${OC.session}`, undefined, { assignTo: OC.found });
   const pick = (i: number): ActionSpec => call("PUT", SKY, {
     placeId: `$state.${OC.found}.places.${i}.id`, place: `$state.${OC.found}.places.${i}.label`, session: `$state.${OC.session}`,
-  }, { ok: kept(OC.place), fail: toast("I couldn't find that place on the map. Try the nearest city.") });
+  }, { ok: kept(OC.place), fail: says.say("I couldn't find that place on the map. Try the nearest city.") });
   const hit = (i: number): Node => when({ truthy: `${OC.found}.places.${i}` }, labelled(row([
     icon("pin", { size: 18, color: C.meta }),
     col([
       text("", { size: 15, weight: 500, lineHeight: 20, lines: 1, bind: `${OC.found}.places.${i}.label` }),
       text("", { size: 12, color: C.meta, lineHeight: 16, lines: 1, bind: `${OC.found}.places.${i}.sub` }),
     ], { gap: 1, flexShrink: 1, minWidth: 0 }),
-  ], { gap: 12, minHeight: 48, alignItems: "center", paddingHorizontal: 4 }, pick(i)), "Pick this place"));
+  ], { gap: 12, minHeight: 48, alignItems: "center", paddingHorizontal: 4 }, says.fresh(pick(i))), "Pick this place"));
   const keepTyped: ActionSpec = {
     kind: "condition", if: { truthy: OC.q },
-    then: call("PUT", SKY, { place: `$state.${OC.q}` }, { ok: kept(OC.place), fail: toast("I couldn't find that place on the map. Try the nearest city.") }),
-    else: toast("Type the town or city you were born in."),
+    then: call("PUT", SKY, { place: `$state.${OC.q}` }, { ok: kept(OC.place), fail: says.say("I couldn't find that place on the map. Try the nearest city.") }),
+    else: says.say("Type the town or city you were born in."),
   } as ActionSpec;
   const whereStep = permitStep({
     when: { all: [{ truthy: OC.when }, { falsy: OC.place }] },
     title: "Where were you born?",
     lines: [line("The town or city. Pick it from the list as you type.")],
     extra: [
-      cardField(OC.q, "Town or city", desk, { label: "the place", onChange: search, onSubmit: keepTyped, autoCapitalize: "words" }),
+      cardField(OC.q, "Town or city", desk, { label: "the place", onChange: says.fresh(search), onSubmit: says.fresh(keepTyped), autoCapitalize: "words" }),
+      says.line,
       col(Array.from({ length: HITS }, (_, i) => hit(i)), { gap: 0 }),
     ],
-    cta: { label: "Keep", onPress: keepTyped },
-    quiet: { label: "Back", onPress: setState(OC.when, false) },
+    cta: { label: "Keep", onPress: says.fresh(keepTyped) },
+    quiet: { label: "Back", onPress: says.fresh(setState(OC.when, false)) },
   });
 
   // 3. You: when the app does not have their name and gender, and on their very first chart, with the profile's gender already picked:
@@ -167,13 +171,13 @@ export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: str
   const first = !d.sky?.sky && ctx.params.edit !== "1";
   const apple = d.about?.via === "apple";
   const nameShown = !apple || !!d.about?.name?.trim();
-  const both = call("PUT", "/v1/profile", { full_name: `$state.${OC.name}`, gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: toast("Couldn't save that. Try again.") });
-  const genderOnly = call("PUT", "/v1/profile", { gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: toast("Couldn't save that. Try again.") });
-  const chamenOnly = call("PUT", "/v1/oracle/people/me", { gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: toast("Couldn't save that. Try again.") });
+  const both = call("PUT", "/v1/profile", { full_name: `$state.${OC.name}`, gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: says.say("Couldn't save that. Try again.") });
+  const genderOnly = call("PUT", "/v1/profile", { gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: says.say("Couldn't save that. Try again.") });
+  const chamenOnly = call("PUT", "/v1/oracle/people/me", { gender: `$state.${OC.gender}` }, { ok: kept(OC.you), fail: says.say("Couldn't save that. Try again.") });
   const saveProfile: ActionSpec = apple
-    ? { kind: "condition", if: { truthy: OC.gender }, then: nameShown ? { kind: "condition", if: { truthy: OC.name }, then: both, else: genderOnly } as ActionSpec : genderOnly, else: toast("Pick one to save.") } as ActionSpec
-    : { kind: "condition", if: { all: [{ truthy: OC.name }, { truthy: OC.gender }] }, then: both, else: toast("Add your name and pick one.") } as ActionSpec;
-  const saveYou: ActionSpec = you ? saveProfile : { kind: "condition", if: { truthy: OC.gender }, then: chamenOnly, else: toast("Pick one to save.") } as ActionSpec;
+    ? { kind: "condition", if: { truthy: OC.gender }, then: nameShown ? { kind: "condition", if: { truthy: OC.name }, then: both, else: genderOnly } as ActionSpec : genderOnly, else: says.say("Pick one to save.") } as ActionSpec
+    : { kind: "condition", if: { all: [{ truthy: OC.name }, { truthy: OC.gender }] }, then: both, else: says.say("Add your name and pick one.") } as ActionSpec;
+  const saveYou: ActionSpec = you ? saveProfile : { kind: "condition", if: { truthy: OC.gender }, then: chamenOnly, else: says.say("Pick one to save.") } as ActionSpec;
   const youStep = you || first ? [permitStep({
     when: { all: [{ truthy: OC.when }, { truthy: OC.place }, { falsy: OC.you }] },
     title: "And you?",
@@ -181,10 +185,11 @@ export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: str
       ? "Your name and gender. Some of the oldest ways of reading a life use your name, and some read a woman's chart differently from a man's."
       : "Some read a woman's chart differently from a man's. Chamen uses this for your chart only; your profile stays as it is.")],
     extra: [
-      ...(nameShown && you ? [nameField(OC.name, "Your name", { kind: "haptic", style: "selection" } as ActionSpec, desk, { capitalize: true, label: "your name", height: 44 })] : []),
+      ...(nameShown && you ? [nameField(OC.name, "Your name", { kind: "haptic", style: "selection" } as ActionSpec, desk, { capitalize: true, label: "your name", height: 44, onChange: says.clear })] : []),
       genderChips(desk, OC.gender),
+      says.line,
     ],
-    cta: { label: "Save", onPress: saveYou },
+    cta: { label: "Save", onPress: says.fresh(saveYou) },
   })] : [];
 
   const done = when(allKept, row([text("Ask away.", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], { justifyContent: "center", paddingTop: 18, paddingBottom: 26 }));

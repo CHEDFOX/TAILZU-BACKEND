@@ -149,7 +149,7 @@ export function botDoor(d: BotDoorDeps): BotDoor {
     const who = await slugOf(to);
     const xode: { id?: string; imported?: string; noGithub?: boolean } = who.slug === "code" ? await projectFor(message).catch(() => ({})) : {};
     const asked = d.post("POST", "/v1/shell/ask", {
-      message, bot: who.slug, device: "desktop", mode: "voice", ...(d.privateWindow ? {} : { keep: "made" }), ...(d.tz !== undefined ? { tz: d.tz } : {}), ...(xode.id ? { projectId: xode.id } : {}),
+      message, bot: who.slug, device: "desktop", mode: "voice", ...(d.privateWindow ? { private: true } : { keep: "made" }), ...(d.tz !== undefined ? { tz: d.tz } : {}), ...(xode.id ? { projectId: xode.id } : {}),
     });
     const waited = await Promise.race([
       asked.then((r) => ({ r })).catch(() => ({ r: null })),

@@ -24,7 +24,6 @@ Code: `tulmi/src/cinema/`, the doors `tulmi/src/routes/bots/cinema.ts`, the scre
 * [9. What the server answers](#9-what-the-server-answers)
 * [10. Privacy](#10-privacy)
 * [11. Configuration and deploy](#11-configuration-and-deploy)
-* [12. Tests](#12-tests)
 * [13. Still to come](#13-still-to-come)
 * [14. Ideas borrowed](#14-ideas-borrowed)
 
@@ -561,13 +560,12 @@ names its **kind**, the way a production office sends a job to the right departm
   as a picture of the idea and is built in 3D from the one they like (docs/cinema-3d.md §2a);
 * **a film** is anything that moves through time, has sound or tells something: a video, a reel, an ad, a clip.
 
-When their words fit two, the cheaper is proposed and the card says the other is a tap away ("Just a picture instead", "Make it a short film
-instead", "Just the picture"): the card holds both, so the tap changes only what is showing, with the same concept, and asks no model. A kind
-the model does not name, or names wrongly, is a film, which is exactly what every answer meant before kinds existed. A picture or a 3D idea
+When their words fit two, the cheaper is proposed. The card is what it understood,
+one line ("24 seconds · 4:5") and Create, with nothing to fill in: to change it, they say so and it is proposed again. A kind the model does not name, or names wrongly, is a film, which is exactly what every answer meant before kinds existed. A picture or a 3D idea
 has no length (it is not asked of the model and the card shows none), so only a film is refused for lacking one.
 
 Create sends each kind to its own door and draws the result in the talk where it happened. A film is `POST /v1/cinema/films`, as always. A
-picture, and the picture a 3D idea starts as, is `POST /v1/cinema/pictures` with the card's words, the shape chosen on it (`aspect`, used
+picture, and the picture a 3D idea starts as, is `POST /v1/cinema/pictures` with the card's words, the shape on it (`aspect`, used
 instead of the model's own reading of the words when it is a shape pictures are made in) and the session (`session`, so `madeIn` lists it
 for that talk, the one thing a `cinema_pictures.session_id` already held in migration 0102 but nothing wrote). The picture drawn in the talk
 offers **Make it 3D** (the same `POST /v1/cinema/scenes { picture }` the 3D page sends) only where this server can render, and **See it in
@@ -700,8 +698,7 @@ Five things hold the staging together, and a new recipe has to keep them:
   theirs - the one film worth knowing about and him doing what matches it: the board clapped for a film that needs a decision (Open it), the
   film thrown in the air for one that is ready (Watch it), the frame found with his hands while one is being filmed (See how it's going).
   One director to a page: this card, or the invitation at the bottom when there is nothing at all. Then the films waiting for the person (a
-  script or a storyboard to approve, a shot to look at, today's limit); a new film (their words; Length, Frame and Quality as segmented
-  controls; Write the script); a picture; the other films with their first still; the pictures; the cast.
+  script or a storyboard to approve, a shot to look at, today's limit); one button to Xobe, where things are made by asking (docs/talk-door.md section 3c); the other films with their first still; the pictures; the cast.
 * **A film** (`bots.cinema.film`, params `f`): the title and where it stands, then the decision as one card at the top (Make the
   storyboard; Film it; paused for today, with the plans; the finished film's still with a play mark, Watch, Download, Share or Copy link, the
   subtitles; or what is happening now). Then, once it is cut, **Other cuts of this film**: the ones already made, each ready to watch and
@@ -734,7 +731,8 @@ what is waiting and why, and points to the page to make or change anything.
 * What a person types for a film or a picture, and the photos they send for an edit, go to OpenRouter and the model's maker to make it. Their
   AI consent is asked first (every step runs as them, through the server's guarded fetch). Video generation is not covered by OpenRouter's zero
   data retention.
-* Reference images and first frames are sent as data, never as links to our storage. Nothing here logs a prompt, a picture or a link.
+* Reference images and first frames are sent as data, never as links to our storage. (The edit desk may lend a video model a signed address
+  for minutes: docs/edit.md.) Nothing here logs a prompt, a picture or a link.
 * The films, takes and pictures are the person's: in R2 under their own folder, rows readable by the server alone, deleted with the film or the
   account (`forAccountDelete`).
 * The director refuses real people's likenesses, brands they did not ask for, sexual content involving minors, gore and hate; the eye marks an
@@ -752,46 +750,6 @@ what is waiting and why, and points to the page to make or change anything.
 
 Migration 0089 (`cinema_films`, `cinema_pictures`, `cinema_cast`). Migration 0135 (`cinema_model_record` and the function
 `cinema_model_seen` that adds to it in one statement; server key only, no person in it). DEPLOY.md, "Cinema", has the steps.
-
-## 12. Tests
-
-`tulmi/tests/cinema-*.test.ts`, none of which needs a key or the network:
-
-* `cinema-engine`: OpenRouter's lists read (prices in all three forms, frames, sound), the router's hard rules and choices, the one-job
-  models found by their job with their own prices, the request for a take in each of its shapes (a still as frames; a clip of ours named by
-  its job; a clip or a recording as references; an enlargement), the prompts (refs and their roles, empty words, endings, Kling's lines,
-  Seedance's timeline, the caps), the fingerprints, the prices
-* `cinema-flow`: the eye's verdicts and what follows a check, the mend and what it is trusted with; the order of work, the money left, the
-  holds, a change that remakes only what it touches; which shots can be filmed as one take
-* `cinema-plan`: a model's script made safe; the director asked once more, a one-shot note changing one shot, sheets kept through a revision
-* `cinema-record`: the pass rate and its prior, a model's form and its bounds, an understudy earning its part, the routers taking the record
-  (a close call flips, a clear one does not), the store's counts, and the admin's door (the service writing the record down is in
-  `cinema-service`)
-* `cinema-routing`: the routing table for each archetype shot and kind of picture at each tier, pinned from the lists of 10 Dec 2026
-* `cinema-pictures`: reading an ask, two candidates, a retry on the next model, a logo as SVG
-* `cinema-propose`: what the bot thinks they want, read from the talk; a card only when ready; the length and the shape clamped; the right
-  department (a film, a picture or a 3D idea read from the answer, a film when it is not said, a picture or a 3D idea needing no length, a
-  film still refused without one, the shape defaulted by kind)
-* `cinema-session-page`: a session's screen, on the phone and the window: the talk, the dotted line, the film as it stands; the card for each
-  kind (a picture's has no length, a 3D idea's says a picture comes first, a film's is as it was), what Create sends, the line to the
-  neighbouring kind, and Make it 3D on a picture only where this server can render
-* `cinema-cut`: the timeline, the reading time and the overlap of subtitles, the captions a few words at a time and the ASS they are written
-  to, the crop that leans towards the subject, the two-pass loudness and the peak readers, where a film goes blank, and, where ffmpeg is
-  installed, a real cut of three clips with a voice-over and music, the same takes cut to another shape, the words drawn into the picture (and
-  left off when no font can draw them), one take cut apart at the beats, a tiled contact sheet, and a loud film measured after encoding to
-  prove it comes in under the ceiling
-* `cinema-voice`: the voice-over heard back - numbers across English, Hindi and Hinglish, a line heard in another script, a line cut short
-* `cinema-store`: the store's ownership and the account's deletion; signed links
-* `cinema-service`: a whole film with every model faked, from the idea to the cut, a failed take retaken, a take mended instead of filmed
-  again (and filmed again when the edit model will not take it), a mouth driven by our own recording (and the ordinary way when the lip-sync
-  model will not take it), another shape cut from the same takes with nothing spent, the music not paid for twice, the film enlarged and one
-  too long refused, a late change, the caps, a picture (and one made in a session listed for that session alone, in the shape chosen)
-* `cinema-handoff`: the editor's package - the reel (adjacent clips, the dissolve against `timeline()`, in and out equal to `editWindow`, sounds
-  placed, the room and music laid to length), each timeline format on a fixed reel, the shot list as safe CSV, the zip read back (names, sizes,
-  checksums, `unzip -t`), what is in the package at the storyboard and once cut, that no name or word of it is a model, a prompt, a price or an
-  id, and the door (a signed link opens it; a tampered, expired or borrowed one does not; nobody else's film is reachable)
-* `cinema-routes`: the doors off and on, refusals, the allowance, photos, links, the bot among the built-ins and the front door's pick
-* `cinema-page`: the page and the film page at each step, on the phone and the window, through the app's linter
 
 ## 13. Still to come
 

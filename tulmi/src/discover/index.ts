@@ -32,20 +32,12 @@ import type { Ask, Card, Chosen } from "./types.js";
 
 export * from "./types.js";
 export * from "./taxonomy.js";
-export { judge, failures, type Check, type Verdict } from "./bar.js";
-export { parseBuilt, BUILD_SLOTS, type Built, type Resolved } from "./build.js";
-export { builder, sourcesFrom, type BuilderDeps, type BuildAsk, type Found } from "./builder.js";
-export { commonsPhotos, photosFromConfig, parseCommons, COMMONS_URL, type PhotoSource } from "./photos.js";
-export { CURATED, curatedBySlug, curatedCountries } from "./catalog.js";
-export { store, type DiscoverStore } from "./store.js";
-export { pick, countFor } from "./query.js";
-export { experiences, FORUMS, KINDS, type Experiences, type Point, type Kind } from "./experiences.js";
-export { readingOf, weKnow, told, KNOWN_AT, type Reading, type Level, type Scale } from "./taste.js";
-export { plan, type Plan, type TripAsk, type Anchor, type Later } from "./plan.js";
-export { journeyOf, offLine, onTheWay, type Journey, type Leg, type Step, type Waypoint, type Conditions, type Said } from "./route.js";
-export { corridor, type CorridorDeps, type Where } from "./corridor.js";
-export { journey, type JourneyAsk, type JourneyDeps } from "./journey.js";
-export { DISCOVER_TOOLS, runDiscover, discoverFor } from "./tools.js";
+export { type Built } from "./build.js";
+export { type DiscoverStore } from "./store.js";
+export { type Experiences } from "./experiences.js";
+export { type Plan, type TripAsk } from "./plan.js";
+export { type Journey } from "./route.js";
+export { type JourneyAsk } from "./journey.js";
 export * from "./taste.js";
 export * from "./signals.js";
 export type { Fail } from "./builder.js";
@@ -74,7 +66,7 @@ export interface DiscoverOptions {
   makeJourney?: () => { of(plan: Extract<Plan, { ok: true }>, ask: JourneyAsk): Promise<Journey> };
   /**
    * Words to a point. The app sends the NAME of where somebody is and never their coordinates — that is an
-   * invariant of this server, not a preference (tests/health-never.test.ts) — so a trip cannot be planned at
+   * invariant of this server, not a preference — so a trip cannot be planned at
    * all until the geocoder has settled the name here.
    */
   resolve?: (query: string) => Promise<{ name: string; where: string; at: { lat: number; lon: number } } | null>;

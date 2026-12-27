@@ -62,7 +62,7 @@ export interface MakerDeps { call?: CallFn; gateway?: GatewayDeps; signal?: Abor
  * sent: all of the prompt, and every token it may write (code/brain/gateway.ts guard). At the tiers' own estimates that worst case is
  * 90 to 105 paise on the cheap tier and about 310 on the strong one (MAKE_MAX_TOKENS of answer, the role's long contract, up to 60
  * apps), and the caps were 80 and 200 — so every "Make it" was refused for budget on the first tier, without a model ever being
- * asked, and the screen said to try saying it another way. tests/bots-make-budget.test.ts holds the caps above the worst case.
+ * asked, and the screen said to try saying it another way. Keep the caps above the worst case.
  */
 export const MAKE_CAP_PAISE = { cheap: 130, strong: 420 } as const;
 const CAP = MAKE_CAP_PAISE;

@@ -10,9 +10,6 @@ export type DirectoryCategory =
   | "Food" | "Grocery" | "Shopping" | "Fashion" | "Pharmacy" | "Travel" | "Stays" | "Tickets" | "Parcels"
   | "Bills" | "Finance" | "Streaming";
 
-export const DIRECTORY_CATEGORIES: readonly DirectoryCategory[] = [
-  "Food", "Grocery", "Shopping", "Fashion", "Pharmacy", "Travel", "Stays", "Tickets", "Parcels", "Bills", "Finance", "Streaming",
-];
 
 export interface Row {
   aliases?: string[];

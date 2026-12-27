@@ -65,8 +65,7 @@ export const discoverFor = (bot: { id: string; skills: { web?: boolean; research
 export const DISCOVER_TOOLS: readonly DiscoverToolDef[] = [
   {
     name: "places_discover",
-    description:
-      "Places worth going, from our own written catalogue. Use it whenever somebody asks where to go rather than how to get there — 'somewhere warm and quiet in March', 'ideas for a week off', 'where should I go'. Turn their sentence into tags from the list, a month (1-12) worked out from today, and a country only if they named one. Returns a few places with a one-line hook each; say two or three of them back, never the whole list. These are our words, not live prices: never quote a cost from them.",
+    description: "Places worth going, from our own written catalogue, when somebody asks where to go rather than how to get there. Returns a few places with a one-line hook each: say two or three of them back. They are our words, not live prices: never quote a cost from them.",
     parameters: {
       type: "object",
       additionalProperties: false,

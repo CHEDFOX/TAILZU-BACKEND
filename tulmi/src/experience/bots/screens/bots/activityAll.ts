@@ -34,7 +34,7 @@ const CHIPS = { from: 12, each: 3, phone: 4 } as const;
 /** What the kinds of work are called over a list, in the order they are offered. */
 const KINDS: ReadonlyArray<{ value: WorkGroup; label: string }> = [
   { value: "plan", label: "Plans" }, { value: "meet", label: "Meetings" }, { value: "mail", label: "Mail" }, { value: "pay", label: "Paid" },
-  { value: "made", label: "Made" }, { value: "apps", label: "Apps" }, { value: "code", label: "Code" },
+  { value: "made", label: "Made" }, { value: "apps", label: "Apps" }, { value: "code", label: "Code" }, { value: "asked", label: "Asked" },
 ];
 
 interface Group { key: string; name: Line; plan: PlanItem[] }
@@ -136,7 +136,7 @@ function earlierBody(ctx: BotsCtx, list: readonly WorkItem[], rev: string): Node
     ], { gap: 12 })] : choose),
     ...[...days].map(([day, rows]) => {
       const at: At = { ctx, part: day, rev };
-      const drawn = workRows(at, rows, pictures, (x) => ({ when: x.kind === "maild" ? null : v(clock(x.at, tz)), edge: { when: { truthy: "edit" }, node: cross(ctx, x.id) } }));
+      const drawn = workRows(at, rows, pictures, (x) => ({ when: x.kind === "maild" || x.kind === "talk" ? null : v(clock(x.at, tz)), edge: { when: { truthy: "edit" }, node: cross(ctx, x.id) } }));
       pictures -= rows.filter((x) => x.thumb).length;
       return part(at, dayTitle(day, now, tz), drawn.map((n, i) => ({ ...n, visibleIf: there(rows[i]!) })), [], { show: { any: rows.map(there) } });
     }),

@@ -272,7 +272,7 @@ const askedOf = (ctx: BotsCtx) => ({
 });
 
 /** The flow's placeholder: what the box is for now. */
-const flowWords = (f: FlowData): string => (atWork(f) ? "Message Xode while it works…" : f.plan?.status === "done" ? "What's next?" : "Talk the plan over, or ask anything…");
+const flowWords = (f: FlowData): string => (atWork(f) ? "Message Xode while it works…" : f.plan?.status === "done" ? "What's next? Or /localize…" : "Talk it over, ask, or /localize…");
 
 function chatPhone(ctx: BotsCtx, data: ChatData | undefined) {
   const c = chatCtx(ctx, data);

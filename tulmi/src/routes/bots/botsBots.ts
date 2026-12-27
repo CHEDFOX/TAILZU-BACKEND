@@ -85,7 +85,8 @@ import { registerRoomRoutes } from "./room.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
 import { registerWallRoutes } from "./botsWall.js";
 import { registerDraftRoutes } from "./botsDrafts.js";
-import { createWall, startWall } from "../../wall/index.js";
+import { createWall, startWall, WALL_TOPIC } from "../../wall/index.js";
+import { openPortraits } from "../../wall/studio.js";
 import { createHouse } from "../../wall/house/index.js";
 import { registerAdminWallRoutes } from "../admin/wall.js";
 import { live } from "../../live/bus.js";
@@ -178,12 +179,16 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   readFiles?: Front["readFiles"];
   /** Talk's picture engine (the cinema bot's), asked for at each message because it is built after this (botsTalk.ts). */
   pictures?: TalkRoutesParts["pictures"];
+  /** Videos, songs and changes in Talk (cinema/make.ts). */
+  makes?: TalkRoutesParts["makes"];
   /** Talk's orders (src/sites/history), asked for at each message because they are built after this (botsTalk.ts). */
   orders?: TalkRoutesParts["orders"];
   /** Talk's quick road for the book (src/book), asked for at each message (botsTalk.ts). */
   book?: TalkRoutesParts["book"];
   /** The jobs X0 does by itself (src/errands), asked for at each message (botsTalk.ts). */
   errands?: TalkRoutesParts["errands"];
+  /** Babbl's lessons, answered in Talk (src/lingo/road.ts). */
+  lingo?: TalkRoutesParts["lingo"];
 } = {}): {
   sharedFor: (userId: string, slug: string) => Promise<Array<{ name: string; kind: string; text: string }>>;
   chatShared: (userId: string, slug: string) => Promise<Array<{ name: string; kind: string; text: string }>>;
@@ -201,7 +206,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerPlanInRoutes(app, deps, { ease: parts.ease, spaces: spacesArea }); // Nudj: the work calendar's link, captures, bills (routes/bots/planIn.ts)
   // TALK: the one screen's one thread (routes/bots/botsTalk.ts, docs/talk-door.md). It answers nothing itself: every message
   // goes through POST /v1/shell/ask, and this keeps the pair of turns so the thread reads as one conversation.
-  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}) });
+  registerTalkRoutes(app, deps, { chat: parts.chat, sessions: parts.sessions, threads: spacesArea.threads, ...(o.pictures ? { pictures: o.pictures } : {}), ...(o.makes ? { makes: o.makes } : {}), ...(o.orders ? { orders: o.orders } : {}), ...(o.book ? { book: o.book } : {}), ...(o.errands ? { errands: o.errands } : {}), ...(o.lingo ? { lingo: o.lingo } : {}) });
   // Talk's voice mode as one live conversation (routes/bots/talkLive.ts, botsBots/talkLive.ts): the phone talks straight to the voice
   // service, and every question the voice cannot answer itself goes through the route above, as the person.
   registerTalkLiveRoutes(app, deps, { chat: parts.chat });
@@ -228,7 +233,9 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerAdminWallRoutes(app, deps, house);
   if (wall) {
     const stopWall = startWall(wall, app.log, house);
-    app.addHook("onClose", async () => { stopWall(); });
+    // Each bot photographed as a living creature, from its look (docs/wall3d.md): what is there is shown, what is missing is made here, quietly.
+    const stopPortraits = openPortraits({ publish: (ids, topic) => live.publish(ids, topic), topic: WALL_TOPIC, log: app.log });
+    app.addHook("onClose", async () => { stopWall(); stopPortraits(); });
   }
   registerBotsTripRoutes(app, deps, parts); // a trip's weather, places and stays; Nudj's home (routes/bots/botsTrips.ts)
   registerCalendarRoutes(app, deps); // the person's own calendar and to-dos, and their reminders (routes/bots/botsCalendar.ts)

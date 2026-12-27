@@ -27,6 +27,7 @@ import { spawn } from "node:child_process";
 import OpenAI from "openai";
 import WebSocket from "ws";
 import { getConfig } from "../config.js";
+import { noteWhenDone } from "../insights/calls.js";
 import { aiAllowed, guardClient } from "../privacy/aiGate.js";
 import { DEFAULT_REALTIME_VOICE, isRealtimeModel, realtimeVoice } from "../realtime/voices.js";
 import { pricesOf, usdOfUsage, type RealtimeUsage } from "../botsBots/planCallLiveWords.js";
@@ -292,23 +293,30 @@ export async function synthesizeOpenRouter(input: TtsInput): Promise<TtsResult> 
   return { audio, contentType: FORMAT_MIME[format], usd: input.text.length * cfg.OPENROUTER_TTS_USD_PER_CHAR };
 }
 
+/**
+ * A read on one model, and how it ended on the team's call log (insights/calls.ts): the model, that it read, gave no sound or failed,
+ * how long it took. The same promise comes back, so the read is awaited and caught exactly as before; never a word of what was read.
+ */
+const readBy = (model: string, read: Promise<TtsResult>, fallback = false): Promise<TtsResult> =>
+  noteWhenDone(read, { door: "speech", purpose: "tts", model, ...(fallback ? { fallback } : {}) }, (out) => (out.audio.length ? undefined : { outcome: "empty" }));
+
 export async function synthesize(input: TtsInput): Promise<TtsResult> {
   const cfg = getConfig();
-  if (cfg.TTS_VIA_OPENROUTER !== false) return synthesizeOpenRouter(input);
+  if (cfg.TTS_VIA_OPENROUTER !== false) return readBy(input.model || cfg.OPENROUTER_TTS_MODEL, synthesizeOpenRouter(input));
   if (!cfg.OPENAI_API_KEY) {
     throw new Error("TTS requires OPENAI_API_KEY.");
   }
-  if (!isRealtimeModel(cfg.OPENAI_TTS_MODEL)) return synthesizeSpeech(input, cfg.OPENAI_TTS_MODEL);
+  if (!isRealtimeModel(cfg.OPENAI_TTS_MODEL)) return readBy(cfg.OPENAI_TTS_MODEL, synthesizeSpeech(input, cfg.OPENAI_TTS_MODEL));
 
   // The realtime read, and one try on the old speech model if it fails — until that model goes.
   try {
-    const out = await synthesizeRealtime(input);
+    const out = await readBy(cfg.OPENAI_TTS_MODEL, synthesizeRealtime(input));
     if (!out.audio.length) throw new Error("TTS gave no audio.");
     return out;
   } catch (err) {
     if (!ttsFallbackOpen()) throw err;
     // The reason only: never the words that were read, never the key.
     console.info(`[tts] realtime read failed, reading once on ${TTS_FALLBACK_MODEL}: ${(err as Error)?.message ?? "unknown"}`);
-    return synthesizeSpeech(input, TTS_FALLBACK_MODEL);
+    return readBy(TTS_FALLBACK_MODEL, synthesizeSpeech(input, TTS_FALLBACK_MODEL), true);
   }
 }

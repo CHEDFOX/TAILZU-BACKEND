@@ -18,7 +18,7 @@ import type { PlanEase } from "../../botsBots/planEase.js";
 import { planCapture } from "../../botsBots/planCapture.js";
 import { planFollows } from "../../botsBots/planFollow.js";
 import { MAKE } from "../../botsBots/planMake.js";
-import { PlanMake, setPlanMake } from "../../botsBots/planMakeService.js";
+import { PlanMake } from "../../botsBots/planMakeService.js";
 import { followOn, makeOn } from "../../botsBots/planSwitch.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
@@ -31,8 +31,6 @@ export function registerPlanMakeRoutes(app: FastifyInstance, deps: Pick<BotsArea
   const make = o.make ?? new PlanMake({
     ease: () => o.ease, calendar: () => o.ease.calendar, people: () => (followOn() ? planFollows().people : null), capture: planCapture,
   });
-  setPlanMake(make);
-  app.addHook("onClose", async () => { setPlanMake(null); });
 
   const run = (fn: (user: AuthedUser, req: FastifyRequest, reply: FastifyReply) => Promise<unknown>) =>
     async (req: FastifyRequest, reply: FastifyReply) => {

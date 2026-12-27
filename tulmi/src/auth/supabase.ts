@@ -46,10 +46,6 @@ function expiryOf(token: string): number {
   }
 }
 
-/** Forget every verified token. For tests, and for a sign-out that must bite on this instance at once. */
-export function forgetVerifiedTokens(): void {
-  verified.clear();
-}
 
 /** Returns the service-role Supabase client, or null if metering is disabled. */
 export function supabase(): SupabaseClient | null {

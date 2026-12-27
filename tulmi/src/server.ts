@@ -46,7 +46,9 @@ import { registerArtifactRoutes } from "./routes/artifacts.js";
 import { liveViewerOf } from "./artifacts/livehost.js";
 import { AttachmentRegistry, createFront } from "./front/index.js";
 import { talkResume, type TalkResume } from "./botsBots/talkResume.js";
-import { onNeedMet } from "./botsBots/needs.js";
+import { needMet, onNeedMet } from "./botsBots/needs.js";
+import { live } from "./live/bus.js";
+import { TOPIC } from "./live/topics.js";
 import { planOf } from "./http/guarded.js";
 import type { AuthedUser } from "./auth/supabase.js";
 import { createMedia, registerMedia, startMediaSweep } from "./media/index.js";
@@ -73,16 +75,20 @@ import { Sites } from "./sites/service.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
 import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
+import { sinceGap, TALK_SLUG } from "./routes/bots/botsTalk.js";
+import { makeTarget } from "./botsBots/makeAsk.js";
+import { talkChat } from "./botsBots/chat.js";
 import { registerSiteHistoryRoutes } from "./routes/bots/botsSiteHistory.js";
 import { registerSiteDossierRoutes } from "./routes/bots/botsSiteDossier.js";
 import { registerSiteResearchRoutes } from "./routes/bots/botsSiteResearch.js";
+import { registerSiteActRoutes } from "./routes/bots/botsSiteAct.js";
 import { SiteHistories } from "./sites/history/service.js";
 import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
 import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
 import { orderDid } from "./sites/history/token.js";
-import { whereOf } from "./sites/whereabouts.js";
+import { countryFor, whereOf } from "./sites/whereabouts.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { historyStore } from "./sites/history/store.js";
@@ -95,6 +101,9 @@ import { SITE_FACTS_PAISE } from "./sites/dossier/facts.js";
 import type { PayWay } from "./sites/dossier/types.js";
 import { searchUrlOf } from "./sites/known.js";
 import { SiteResearch } from "./sites/research/service.js";
+import { SiteActs } from "./sites/act/service.js";
+import { actKnown, actFinished } from "./sites/act/wire.js";
+import { SITE_ACT_SCHEME, sealTask } from "./sites/act/token.js";
 import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
 import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -133,13 +142,20 @@ import { registerMeetRoutes } from "./routes/bots/meet.js";
 import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
+import { lingoRoad, SAY_PAISE } from "./lingo/road.js";
+import { lingoStore } from "./lingo/store.js";
+import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
+import { createEditService } from "./cinema/edit/index.js";
+import { filmsOn } from "./cinema/films.js";
+import { createTalkMakes, type TalkMakes } from "./cinema/make.js";
+import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
-import { cinemaOn } from "./bots/builtin.js";
+import { cinemaOn, lingoOn } from "./bots/builtin.js";
 import { meetService } from "./meet/service.js";
 import { meetStore } from "./meet/store.js";
 import { spacePeople } from "./meet/people.js";
@@ -175,12 +191,15 @@ import { registerTrustRoutes } from "./routes/trust/trust.js";
 import { registerAdminTrustRoutes } from "./routes/admin/trust.js";
 import { registerAdminSitesRoutes } from "./routes/admin/sites.js";
 import { installSlowCheck } from "./guard/limiter.js";
+import { startInsights } from "./insights/publish.js";
 import { installHoldCheck } from "./you/usage.js";
 import { initPush, notifyApproval, notifyBot, notifyCodeJob, pushEngine, registerPushRoutes } from "./push/index.js";
 import { registerPushTokenRoutes, SupabasePushTokens } from "./push/tokens.js";
 import { registerReviewCodeRoute } from "./routes/account/reviewCode.js";
 import { registerDeviceLinkRoutes } from "./routes/account/deviceLink.js";
 import { registerDeviceRoutes } from "./routes/account/devices.js";
+import { registerServerRoutes } from "./routes/servers/servers.js";
+import { SERVERS_ID, setServerHooks } from "./servers/service.js";
 import { getConfig } from "./config.js";
 import { bookService } from "./book/index.js";
 import { resolveUser, supabase } from "./auth/supabase.js";
@@ -207,6 +226,7 @@ import { registerDraftRoutes } from "./routes/writing/draft.js";
 import { registerEditRoutes } from "./routes/writing/edit.js";
 import { registerAskRoutes } from "./routes/ask/ask.js";
 import { registerAgentRoutes } from "./routes/ask/agent.js";
+import { webLookupFor } from "./agent/webLookup.js";
 import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
@@ -462,6 +482,9 @@ const ledger = new RunLedger({ log: app.log });
 const stopRuns = startRunSweeper({ store: runStore(), log: app.log });
 app.addHook("onClose", async () => { stopRuns(); });
 registerConnectorRoutes(app, { rateLimit: AUTHED_RL, connectors });
+// The person's own servers (src/servers, SERVERS): looked at and, asked each time, changed. An ask waiting for one goes on once it is there.
+setServerHooks({ onFirst: (userId) => needMet(userId, { kind: "app", ref: SERVERS_ID }), onChange: (userId) => live.publish([userId], TOPIC.you) });
+registerServerRoutes(app, { rateLimit: AUTHED_RL });
 // Xode's GitHub side: connect an install, pick a repo, start a work
 // branch (src/code). Off unless CODE_GITHUB is true; the routes then answer
 // 404 code_off, and with the GitHub App not set up, 503 not_configured.
@@ -571,9 +594,13 @@ const front = createFront({ artifacts, code, jobs: codeJobs, agent: codeAgent, l
 let botSites: BotSites | null = null;
 // The picture engine is the cinema bot's, built further down: Talk and the bots' make_picture tool ask for it at each message.
 let talkPictures: TalkPictures | null = null;
+// Videos, songs and changes to what is in the talk (cinema/make.ts), built with it.
+let talkMakes: TalkMakes | null = null;
 // THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
 const theBook = getConfig().BOOK ? bookService() : null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures }), ...(front ? { guard: front.guard } : {}) });
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes,
+  // "It", for a bot's make_media tool: what they sent, else the newest thing in their talk of this sitting.
+  makeTarget: async (userId, sent) => makeTarget(sent.map((f) => ({ ...f, kind: "file", bytes: 0 })), sinceGap(await talkChat()?.recent(userId, TALK_SLUG, 6).catch(() => []) ?? [], Date.now())) }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
 // A fitness bot's days, on their own, away from the file that hosts POST .../ask (docs: perms §4.6).
 registerBotHealthRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -616,7 +643,15 @@ registerEverydayRoutes(app, { rateLimit: AUTHED_RL, everyday: everyday() });
 registerDiscoverRoutes(app, { rateLimit: AUTHED_RL, discover: discover() });
 // The person's context (src/context, docs/context.md): who they are, who they message, their last asks and open work, for the one key's
 // brain and Ask's first step. Off with CONTEXT=false; migration 0065 keeps it.
-const personContext = createPersonContext({ jobs: codeJobs, connectors, routines: routineStore() });
+const personContext = createPersonContext({
+  jobs: codeJobs, connectors, routines: routineStore(),
+  // Read when a step asks, by when `you` (below) is made.
+  usage: (userId, tz) => you.spending.usage(userId, tz !== undefined ? { tz } : {}),
+  ...(connectors ? { apps: async (userId: string) => {
+    const names = new Map([...connectors.hub.catalog, ...await connectors.hub.customApps(userId).catch(() => [])].map((d) => [d.id, d.name]));
+    return (await connectors.store.listConnections(userId)).filter((x) => x.tokensEnc).map((x) => names.get(x.connectorId)).filter((n): n is string => !!n);
+  } } : {}),
+});
 registerContextRoutes(app, { rateLimit: AUTHED_RL, context: personContext });
 // The one key's brain (src/askDecide, docs/ask-decide.md): what the person meant, in any language.
 registerAskDecideRoutes(app, { rateLimit: AUTHED_RL, bots, context: personContext });
@@ -629,6 +664,12 @@ const you = registerBotsYouRoutes(app, botsAreaDeps);
 {
   const stopTokens = startTokenLog({ log: app.log });
   app.addHook("onClose", async () => { stopTokens(); });
+}
+// What the server tells the team about itself (src/insights, docs/insights.md): the map of its pipelines and models, and how every call
+// to a model ended, counted. No person and no word in either. Off with INSIGHTS=false; nothing without Supabase; migration 0146 keeps them.
+if (cfg.INSIGHTS) {
+  const stopInsights = startInsights({ log: app.log });
+  app.addHook("onClose", async () => { stopInsights(); });
 }
 // The bots area's parts, made once here so the meeting bot reads the same Spaces (who is whose admin) as its routes do.
 const botsParts = botsAreaParts({ bots, connectors });
@@ -645,8 +686,8 @@ if (botsParts.chat) {
     plan: (userId) => planOf({ id: userId } as AuthedUser),
     askBot: async (userId, slug, said) => {
       if (!bots) throw new Error("bots off");
-      const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, ctx: { attachments: [], recent: [], mode: "text" } });
-      return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), paise: a.paise };
+      const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, cards: true, ctx: { attachments: [], recent: [], mode: "text" } });
+      return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), ...(a.order ? { order: a.order } : {}), ...(a.routine ? { routine: a.routine } : {}), paise: a.paise };
     },
     order: async (userId, said) => {
       const p = await talkOrders?.plan(userId, said, whereOf(userId).tz ?? 330, { phone: true });
@@ -680,10 +721,13 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
+const talkLingo = lingoRoad({ store: lingoStore, ctx: (userId) => ({ userId, budget: { maxPaise: SAY_PAISE } }) });
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, orders: () => talkOrders,
+  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
+  // Babbl's lessons and "how do you say" (src/lingo/road.ts): asked at each message, since LINGO is read then.
+  lingo: () => (lingoOn() ? talkLingo : null),
 });
 registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
@@ -802,6 +846,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         canSearch: d.canSearch, canOrder: kindOf(d.site).cart !== null,
         ...(d.readAt ? { readAt: d.readAt } : {}),
       })),
+      act: (userId, o) => {
+        const s = sealTask({ userId, ...o });
+        return s.ok ? { url: `${SITE_ACT_SCHEME}${s.token}`, name: catalogFor(s.task.site)?.name ?? s.task.site } : { error: s.error };
+      },
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
@@ -818,6 +866,11 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
+    // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
+    registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
+      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }) }),
+      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
+    }) });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
         // Words that are no ask cost nothing more: the sites only name a site in an ask already heard.
@@ -838,7 +891,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
             const line = row.state === "asking"
               ? `Which area should it come to? Tell me your area and city, and I'll find the best ${want} near you.`
               : `Finding the best ${want} on ${name} for you. I'm looking at what ${name} has, then at what people who bought it say.`;
-            return { options: [], research: row.id, line };
+            return { options: [], research: row.id, line, ...(row.state === "asking" ? { asking: true as const } : {}) };
           }
         }
         // No orders read yet: the site they are signed in to, opened for them, rather than the door's "I can't".
@@ -859,6 +912,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         const live = wantsNew(had, ask) ? await histories.discoverFor(userId, ask.want.join(" ")).catch(() => []) : [];
         const options = planOrder(had, ask, Date.now(), tz, live);
         return options.length ? { options, line: planLine(options) } : null;
+      },
+      shown: async (userId, researchId) => {
+        const v = await research.get(userId, researchId).catch(() => null);
+        return v?.state === "done" ? { want: v.want, options: v.options } : null;
       },
       // The area a research run asked for, said in words: kept for that site, and the run carries on reading.
       answer: async (userId, researchId, said) => {
@@ -972,9 +1029,14 @@ const dubbing = cinema ? createDubService(media, cinema) : null;
 // Like dubbing it reads their own upload, and a job that was going when the server stopped carries on a minute after it starts.
 const subtitling = cinema ? createSubtitleService(media, cinema) : null;
 registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes, watch: watching?.check ?? null, dubs: dubbing, subs: subtitling });
-if (dubbing || subtitling) {
+// The edit desk (src/cinema/edit, docs/edit.md): any picture, film, video, sound or song changed as the person likes, every version kept;
+// songs from words. An edit that was going when the server stopped carries on a minute after it starts.
+const editing = cinema ? createEditService(media, cinema) : null;
+registerCinemaEditRoutes(app, { rateLimit: AUTHED_RL, bots, edits: editing });
+if (dubbing || subtitling || editing) {
   const resume = setTimeout(() => {
     if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));
+    if (editing) void editing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the edit recovery failed"));
     if (subtitling) void subtitling.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the subtitle recovery failed"));
   }, 60_000);
   resume.unref?.();
@@ -999,6 +1061,7 @@ if (cinema) {
       return { id: p.id, type: p.type, note: p.note ?? null };
     },
   };
+  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn });
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
   // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,
@@ -1094,8 +1157,15 @@ registerAssistantRoutes(app, {
   rateLimit: AGENT_RL,
   connectors,
   ledger,
-  plan: (system, userMessage, signal, picture, log) => planStream(system, userMessage, {
-    signal, picture,
+  // As the desktop's Ask looks things up and knows them (routes/ask/agent.ts): a static bearer is nobody's, and gets no search.
+  search: (user, tz) => {
+    if (!cfg.AGENT_WEB_SEARCH || user.id.startsWith("static-")) return null;
+    const look = webLookupFor(user.id);
+    return (query) => look(query, countryFor(user.id, tz));
+  },
+  context: personContext,
+  plan: (system, userMessage, signal, picture, log, think) => planStream(system, userMessage, {
+    signal, picture, ...(think ? { think } : {}),
     log: (call) => {
       app.log.info({ ask: call }, "assistant ask model call");
       log?.(call);
@@ -1162,7 +1232,7 @@ if (process.env.NODE_ENV !== "test") {
   });
 
   // The AI permission (privacy/aiGate.ts): every call to an AI service asks whether its person agreed. Installed here, not in
-  // buildApp, so the tests that build the app are not stopped by it (tests/ai-consent.test.ts installs it itself).
+  // buildApp.
   if (cfg.AI_CONSENT_GATE) { installAiConsent(); installAiFetchGuard(); }
   // What is posted in Spaces is screened (botsBots/filter.ts): the word list always, OpenAI's moderation model too where there is a key.
   if (cfg.OPENAI_API_KEY) setModeration(openAiModeration(cfg.OPENAI_API_KEY));

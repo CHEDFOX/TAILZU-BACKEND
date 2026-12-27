@@ -7,7 +7,7 @@
  * top of a design, the part of a team's goal that is this job's, why the last try did not finish. On a list all of that is noise, and some of it is the conversation
  * itself. So what lists a person's work (Activities) names a job by this and never by its `task`.
  *
- * Each maker's own opening words are read back here. tests/job-name.test.ts makes a task with every one of the makers, so words that change there are caught.
+ * Each maker's own opening words are read back here, so words that change there change here too.
  *
  * Pure.
  */

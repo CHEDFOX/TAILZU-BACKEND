@@ -395,6 +395,13 @@ export class SiteHistories {
     });
   }
 
+  /** A thing X0 did on the site for them (sites/act), noted under "Done for you" once. */
+  async noteDone(userId: string, rawSite: string, c: { ref: string; title: string; line?: string }): Promise<void> {
+    const site = siteOf(rawSite);
+    await this.allowed(userId, site);
+    await this.store.addDid(userId, site, { ref: `done:${c.ref}`, kind: "done", title: c.title, ...(c.line ? { line: c.line } : {}), at: this.now() });
+  }
+
   /**
    * AN ORDER TAKEN THROUGH CHECKOUT ON THEIR PHONE (screens/sites/order.ts): noted once per order under "Done for you", and the
    * site's orders page made due, so the next read on the phone confirms it from the site's own words rather than ours. Once

@@ -6,6 +6,10 @@
  * as them, where the step (src/sites/history/phone.ts orderStep) opens the restaurant, presses "Add" by each dish once and
  * then "View cart". They check the cart and press pay themselves. Back stops it at any moment.
  *
+ * A phone that can work a site a step at a time (canSiteAct) does it that way instead (screens/sites/act.ts): the page is looked at
+ * before each step, so a dish called something else or a drawer in the way is dealt with rather than waited on. The one order that
+ * keeps the fixed script is cash on delivery that X0 itself may place, where each word on the page is checked before the last press.
+ *
  * Anywhere else (the window, an older phone): the same card, and a button that opens the site at the restaurant, so the
  * list is in front of them while they add it.
  *
@@ -24,11 +28,13 @@ import { SITES_API } from "../../sites.js";
 import { kindOf } from "../../../../sites/history/kinds.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { READ_PAGE } from "../../../../sites/phone.js";
-import { type BotsCtx, C, RADIUS, back, box, button, call, canSiteView, card, col, divider, emptyState, grow, icon, meta, page, row, SCREENS, seq, siteView, text, when } from "../../kit.js";
+import { type BotsCtx, C, RADIUS, back, box, button, call, canSiteAct, canSiteView, open, up, card, col, divider, emptyState, grow, icon, meta, page, row, SCREENS, seq, siteView, text, when } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { refresh, setState, toast } from "../bots/parts.js";
 import { oops } from "../keybotParts.js";
 import { loadDossier } from "./dossier.js";
+import { actPanel, actState } from "./act.js";
+import { sealTask } from "../../../../sites/act/token.js";
 import { whyLine } from "./orderCard.js";
 
 /** The site as people say it ("Swiggy", "Amazon"), from the catalog. */
@@ -153,6 +159,36 @@ function checkoutPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay, d: 
   });
 }
 
+/** The order as a task for X0 to do on the site, a step at a time. */
+export function orderTask(o: OrderOption, pay?: Pay): string {
+  const items = o.items.map((i) => `${i.qty} × ${i.name}`).join("; ");
+  const cart = kindOf(o.site).cart === "product" ? `Add this to the cart: ${items}.` : `At "${o.place}", put exactly this in the cart: ${items}.`;
+  const then = pay === "cod" ? "Then go through the checkout with the address already chosen, choose cash on delivery, and stop at the button that places the order."
+    : pay === "online" ? "Then go through the checkout with the address already chosen, up to the payment." : "Then open the cart and stop there.";
+  return `${cart} What is in the cart already is not added twice. If one of them is not available, ask before taking anything in its place. ${then}`;
+}
+
+/** Filled in a step at a time, or null when this order or this phone goes the other way. */
+function steppedPage(ctx: BotsCtx, o: OrderOption, token: string, pay: Pay | undefined): ScreenResponse | null {
+  if (!canSiteAct(ctx) || o.search || !kindOf(o.site).cart || !o.items.length || !ctx.user?.id) return null;
+  if (pay === "cod" && mayPlaceCod(ctx.user.id) && capFor(o.price ?? o.total, codMaxRupees()) !== undefined) return null;
+  const name = siteName(o.site), id = orderId(token);
+  const sealed = sealTask({ userId: ctx.user.id, site: o.site, task: orderTask(o, pay), url: o.url, id: `order-${id}${pay ? `-${pay}` : ""}` });
+  if (!sealed.ok) return null;
+  const tryNo = Math.max(0, Math.min(99, Number(ctx.params.r) || 0));
+  return page(ctx, {
+    title: o.place, keep: false, back: back(), state: actState(),
+    body: [
+      summary(o, true, pay === "cod" ? `I'll fill the cart on ${name} and choose cash on delivery. You press Place order.` : pay === "online" ? `I'll fill the cart on ${name} and take you to the payment. You pay.` : undefined),
+      ...actPanel(ctx, {
+        token: sealed.token, task: sealed.task, tryNo, title: itemWords(o.items),
+        again: up(open(SCREENS.siteOrder, { o: token, ...(pay ? { pay } : {}), r: tryNo + 1 })),
+        ...(pay ? { onComplete: placed(o, id, pay, name) } : {}),
+      }),
+    ],
+  });
+}
+
 function orderPage(ctx: BotsCtx, d?: OrderData): ScreenResponse {
   const token = String(ctx.params.o ?? "");
   const o = readOrderToken(token)[0];
@@ -177,6 +213,8 @@ function orderPage(ctx: BotsCtx, d?: OrderData): ScreenResponse {
   }
   const kind = kindOf(o.site);
   const pay = payOf(ctx, o);
+  const stepped = steppedPage(ctx, o, token, pay);
+  if (stepped) return stepped;
   if (pay) return checkoutPage(ctx, o, token, pay, d);
   const step = orderStep({ id: orderId(token), place: o.place, items: o.search || !kind.cart ? [] : o.items.map((i) => i.name), mode: kind.cart ?? "menu" });
   return page(ctx, {

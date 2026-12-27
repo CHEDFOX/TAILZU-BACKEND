@@ -95,11 +95,11 @@ An incremental build gets a fifth of the budget (below); a rebuild after a parti
 * **Fourteen grammars**: TypeScript, TSX, JavaScript (JSX), Python, Go, Rust, Java, Kotlin, Ruby, PHP, Swift, C#, Dart, HTML. All MIT, exact-pinned (`web-tree-sitter` 0.27.1, `tree-sitter-wasm` 2.0.4). **On the VPS** every grammar is a file in `node_modules`, compiled the first time a repo has a file in that language: a repo of TypeScript never loads Kotlin. **On the Cloudflare Worker** (`jobs/src/grammars.ts`) a grammar must be bundled, because a Worker may not compile WebAssembly at run time; the bundle carries the engine and **eleven** grammars (9.6 MiB of WebAssembly, each loaded by a dynamic `import()` only when a build asks for it) and leaves out Kotlin, Swift and C#, which compile to 60, 80 and 195 MB of machine code in the 128 MB isolate (measured in workerd). Those three are read by regex on the Worker and by the parser on the VPS. A build with more than 32 MB of text on the Worker does not use the parser at all.
 * **Worker bundle** (`wrangler deploy --dry-run`): **2,741 KiB** (671 KiB gzip) before, **12,962 KiB** (1,842 KiB gzip) now, 12.7 MiB of the 64 MiB the Workers limits page allows; all fourteen grammars would be 25 MiB. About 88 KiB of the growth is the secret scan's rules (`docs/github-app.md`, "The secret scan"). The Worker's tests load each carried grammar in workerd and parse with it.
 
-**Measured** (`npm run bench:symbols`; the TypeScript compiler API, `evals/symbols/truth.ts`, is the ground truth for the second table, so it does not grade the parser with its own queries). Precision and recall of definitions, regex against tree-sitter:
+**Measured** (the TypeScript compiler API is the ground truth for the second table, so it does not grade the parser with its own queries). Precision and recall of definitions, regex against tree-sitter:
 
 | | regex P / R | tree-sitter P / R |
 | --- | --- | --- |
-| Hand-written fixtures, 11 languages (gold in `evals/symbols/gold.ts`: 185 definitions, 16 routes, 27 imports) | 95.5% / 69.2% | 100% / 100% |
+| Hand-written fixtures, 11 languages (185 definitions, 16 routes, 27 imports) | 95.5% / 69.2% | 100% / 100% |
 | Routes (fixtures) | 87.5% / 87.5% | 100% / 100% |
 | Imports (fixtures) | 100% / 96.3% | 100% / 100% |
 | **`tulmi/src`, 402 TypeScript files, 6.6 MB**: exported top-level definitions (3,632) | 99.1% / 100% (32 invented) | 100% / 100% |
@@ -120,7 +120,7 @@ The fixtures were written by us while the queries were, so the 100% there says t
 
 It is **locate's sixth signal** (`work/locate.ts`), and the funnel's second look: when the five signals are already sure (over `CONFIDENT`) or the request names exactly one strong place, the map is not asked; otherwise its neighbours of what was named are fused in with weight 2.5 (`MAP_DEFAULTS`; `back` 2, the named files themselves left to the other signals). A brain without `refs`, a Worker without the grammar or `MapSettings.on = false` have no sixth signal and nothing else changes. The graph is kept in memory while the brain's row does not change.
 
-**Measured** (`npm run bench:locate`; the map's weight and direction were chosen on the DEV half of the tasks, the TEST half was only read). Locate's file ranking, five signals against five plus the map:
+**Measured** (the map's weight and direction were chosen on the DEV half of the tasks, the TEST half was only read). Locate's file ranking, five signals against five plus the map:
 
 | Tasks | DEV: top-1 / top-3 / top-8 / MRR, map off to on | TEST: the same |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ It is **locate's sixth signal** (`work/locate.ts`), and the funnel's second look
 | "fix the bug in `<symbol>`" (120 generated from `tulmi/src`, the answer is its definition) | 98.5 / 100 / 100 / 0.990, unchanged | 98.2 / 98.2 / 98.2 / 0.982 to 96.4 / 98.2 / 98.2 / 0.973 (one task) |
 | "update the code that uses `<X>` and `<Y>`" (120 generated, the answer is the file that uses both) | 0 / 8.5 / 10.2 / 0.038 to **11.9 / 45.8 / 61.0 / 0.291** | 0 / 11.5 / 16.4 / 0.055 to **11.5 / 39.3 / 60.7 / 0.274** |
 
-The old signals find a definition and cannot find a caller; the map finds the callers and costs one task in the test half of the first set. `tests/code-work-locate-map.test.ts` holds those bounds on a smaller sample.
+The old signals find a definition and cannot find a caller; the map finds the callers and costs one task in the test half of the first set.
 
 ## 4. The words, and what they cost
 
@@ -232,9 +232,6 @@ the reader.
 changes what Tailzu may do: the policy decides that whatever any text says. A job is shown at most `LEARNED_SHOWN` (8) of them under "What earlier work
 here learned", each with how sure it is — a guess says so — and the owner reads them in the book with their source, "earlier work here", and can confirm
 or forget any of them.
-
-Tests: `tests/code-project-learned.test.ts` (the cleaning, the second sighting, the owner's word, every way a fact dies, how they reach the book and a
-job) and the "what the job learned about the project" group in `tests/code-agent-loop.test.ts` (end to end: a job learns, the next job is shown it).
 
 ## 9. Data (migration 0028)
 

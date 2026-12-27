@@ -51,9 +51,6 @@ export function signatureOk(raw: string, header: string, secret: string): boolea
   return sameSecret(header, "sha256=" + createHmac("sha256", secret).update(raw).digest("hex"));
 }
 
-/** The signature GitHub would send for `raw` (for tests and for anyone wiring a fake). */
-export const signatureFor = (raw: string, secret: string): string =>
-  "sha256=" + createHmac("sha256", secret).update(raw).digest("hex");
 
 const idOf = (v: unknown): number | null => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
 

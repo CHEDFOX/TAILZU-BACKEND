@@ -21,9 +21,10 @@ import { diarizeOpenAIFirst, type Utterance } from "../notes/speakers.js";
 import { guessVoice, type Gender } from "../notes/voiceSound.js";
 import { askJson, oneLine, type ModelCtx } from "../code/work/model.js";
 import { neutral } from "../bots/prompt.js";
+import { PART_SECONDS, PARTS_MAX } from "./limits.js";
 
-/** The longest meeting read: past it the rest is left out (and said so). An hour and a half. */
-export const ROOM_MAX_SECONDS = 90 * 60;
+/** The longest meeting read: all the parts one may have. */
+export const ROOM_MAX_SECONDS = PARTS_MAX * PART_SECONDS;
 /** How long the read may cost at most: the strong tier, a long transcript in, a full reading out. */
 export const READ_CAP_PAISE = 2400;
 export const READ_MAX_TOKENS = 3500;

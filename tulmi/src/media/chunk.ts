@@ -153,9 +153,6 @@ export function chunkSections(sections: readonly Section[], o: { target?: number
   return { chunks, truncated };
 }
 
-export function chunkText(text: string): { chunks: Chunk[]; truncated: boolean } {
-  return chunkSections([{ text }]);
-}
 
 // ------------------------------------------------------------------ finding
 

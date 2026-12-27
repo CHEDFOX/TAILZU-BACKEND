@@ -90,7 +90,7 @@ export function discoverService(o: DiscoverServerOptions = {}): Discover {
 
   return new Discover({
     store: shared,
-    // The app sends the name of an area; this is the only place it becomes a point (health-never.test.ts).
+    // The app sends the name of an area; this is the only place it becomes a point.
     async resolve(query) {
       const found = await places().place(query).catch(() => null);
       return found ? { name: found.label, where: found.label, at: { lat: found.lat, lon: found.lon } } : null;

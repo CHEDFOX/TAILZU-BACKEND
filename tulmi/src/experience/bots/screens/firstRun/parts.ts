@@ -7,7 +7,7 @@ import {
 } from "../../../../../../shared/types/sdui.js";
 import {
   PALETTE_HEX, labelled, box, icon, row, C, text, type BlipPose, blip, meta, grow, col, type BotsCtx, BOTS_THEME, SCREENS,
-  tailzuMark, title, FACE, when, primaryButton,
+  tailzuMark, title, FACE, seq, when, primaryButton,
 } from "../../kit.js";
 
 export const CLAY = PALETTE_HEX.clay!;
@@ -209,7 +209,7 @@ export interface About {
 }
 
 /** A text field in the boards' look: the ink outline, the clear button. */
-export function nameField(path: string, placeholder: string, onSubmit: ActionRef, desk: boolean, o: { capitalize?: boolean; lower?: boolean; label: string; height?: number }): Node {
+export function nameField(path: string, placeholder: string, onSubmit: ActionRef, desk: boolean, o: { capitalize?: boolean; lower?: boolean; label: string; height?: number; onChange?: ActionRef }): Node {
   const input: Node = {
     type: "TextField", id: path, bind: { value: path },
     props: {
@@ -221,7 +221,7 @@ export function nameField(path: string, placeholder: string, onSubmit: ActionRef
       // (TAILZU-FRONTEND app/src/sdui/components/TextField.tsx), so sending them would be dead weight.
       ...(o.lower ? { autoCapitalize: "none", autoCorrect: false } : {}),
     },
-    on: { onSubmit },
+    on: { onSubmit, ...(o.onChange ? { onChange: o.onChange } : {}) },
     style: {
       flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 0, paddingVertical: 0, fontFamily: FACE.medium, fontSize: 17,
       color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none",
@@ -229,7 +229,7 @@ export function nameField(path: string, placeholder: string, onSubmit: ActionRef
   };
   return row([
     input,
-    labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, setState(path, "")), `Clear ${o.label}`),
+    labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 }, seq(setState(path, ""), o.onChange)), `Clear ${o.label}`),
   ], { height: o.height ?? (desk ? 54 : 56), borderWidth: 1.5, borderColor: C.ink, borderRadius: desk ? 14 : 16, paddingLeft: 16, paddingRight: desk ? 6 : 4 });
 }
 

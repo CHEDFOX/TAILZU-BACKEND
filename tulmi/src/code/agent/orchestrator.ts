@@ -944,8 +944,10 @@ export class AgentOrchestrator {
         throw err;
       }
     };
+    // A step after some of a localize job's layers goes back to the branch as the last of them left it, not to before the first.
+    const from = state.layers?.filter((l) => l.step <= point.step).at(-1)?.sha ?? baseSha;
     const paths = [...(state.committedPaths ?? []), ...point.staged.map((f) => f.path)];
-    const files = await revertFiles({ paths, staged: point.staged, atBase: read(baseSha), atHead: async (p) => { try { return (await ws.read(p)).text; } catch (err) { if ((err as { code?: string } | null)?.code === "not_found") return null; throw err; } } });
+    const files = await revertFiles({ paths, staged: point.staged, atBase: read(from), atHead: async (p) => { try { return (await ws.read(p)).text; } catch (err) { if ((err as { code?: string } | null)?.code === "not_found") return null; throw err; } } });
     if (!files.length) {
       await this.endAfterRewind(job, fenced, state, point.step, null, "The branch already matches that step, so nothing was committed.");
       return { kind: "reverted", step: point.step, sha: null, files: [], job: stripAgent((await this.store.getJobById(job.id)) ?? job) };

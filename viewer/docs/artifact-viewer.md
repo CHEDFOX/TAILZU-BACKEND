@@ -24,7 +24,7 @@ A second deployment of the same code, kept for the screenshots the agent compare
 Contents: [1 Security model](#1-security-model) · [2 What the app must do](#2-what-the-app-must-do) · [3 Renderers](#3-renderers) ·
 [4 Element ids](#4-element-ids-point-and-change) · [5 Streaming](#5-streaming) · [6 Errors](#6-errors) · [7 The bridge](#7-the-bridge-windowtailzu) ·
 [8 Design kit, theme, Tailwind](#8-design-kit-theme-tailwind) · [9 Sizes and times](#9-sizes-and-times) · [10 Vendoring](#10-vendoring) ·
-[11 Tests](#11-tests) · [12 Deploy](#12-deploy) · [13 Known limits](#13-known-limits) · [14 Shot mode](#14-shot-mode-the-viewer-kept-for-screenshots)
+[12 Deploy](#12-deploy) · [13 Known limits](#13-known-limits) · [14 Shot mode](#14-shot-mode-the-viewer-kept-for-screenshots)
 
 ---
 
@@ -260,7 +260,7 @@ tracked per session since the viewer holds no state, and the server holds the re
 
 ## 9. Sizes and times
 
-**First load** (`npm run build` prints it; `unit/size.test.ts` fails above 60 KB):
+**First load** (`npm run build` prints it; keep it under 60 KB):
 
 | | gzip |
 |---|---|
@@ -285,7 +285,7 @@ add one round trip per sequential fetch on a real connection (the `?type=react` 
 | cold markdown (no library) | ~2 ms | 23 KB | 4 |
 | cold Mermaid flowchart | ~390 ms | 739 KB | 33 |
 
-(`e2e/perf.spec.ts` measures all of these and writes `test-results/perf.json`.) The 54 KB gzip that React's development build adds over the
+The 54 KB gzip that React's development build adds over the
 production build is the price of error messages the bot can act on ("Element type is invalid … check the render method of `App`" instead of
 "Minified React error #130"); see [10](#10-vendoring) to switch.
 
@@ -321,31 +321,6 @@ entries; not published).
 *Bumping a library:* edit `vendor-src/package.json`, `npm install --prefix vendor-src --ignore-scripts`, `npm run vendor -- --update-lock`, run
 the tests, commit the two lock files. Needs the npm registry. Sucrase is built with its option checker stubbed out (the viewer passes fixed
 options); d3-dsv is made `eval`-free (see [1](#1-security-model)).
-
----
-
-## 11. Tests
-
-```
-cd viewer
-npm ci && npm run build        # vendors from npm, bundles the runtime
-npx tsc --noEmit
-npx vitest run                 # unit (Node) + worker (workerd)
-npx playwright install chromium && npx playwright test   # starts `wrangler dev` itself
-npx wrangler deploy --dry-run --outdir dist
-```
-
-- **unit** (`unit/`): the id scanner (nested JSX, self-closing tags, strings and comments containing `<`, `{}` expressions, TypeScript
-  generics, `\r\n`, half-written source, linear time; compared with Sucrase's tokenizer), HTML id injection/script/handler extraction, the SVG
-  sanitiser, the Markdown renderer (including a raw-HTML attack corpus), origins, source maps, Tailwind helpers, the size budget.
-- **worker** (`test/`, `@cloudflare/vitest-plugin`, real Workers Static Assets in workerd): headers and CSP (every directive, the import-map
-  hash, `frame-ancestors` from config and fail-closed), the `/__host` gate, `/shell.html` hidden, immutable caching, CORS, content types and
-  hashed names of every file in the import map, 304s.
-- **e2e** (`e2e/`, Playwright + Chromium against `wrangler dev`; `links.spec.ts` for `open`, `shot.spec.ts` for [14](#14-shot-mode-the-viewer-kept-for-screenshots),
-  which starts a second `wrangler dev` with `VIEWER_PARENT_ORIGINS=null` on port 8798): every type renders; React with Recharts + lucide; every `ARTIFACT_LIBS`
-  import; syntax/import/runtime errors with the right line and column; select mode in React, HTML and SVG; streaming for every type;
-  `fetch`/XHR/WebSocket/`eval` blocked; no cookies/storage; no navigation; forged messages ignored; storage/ask/download round trips;
-  limits; kit; Tailwind; resize; embedding by a stranger refused; timings.
 
 ---
 
@@ -415,7 +390,7 @@ So there is a **second deployment** of the same code, for shots and nothing else
 The rest of the policy is the same, and every other protection holds: no cookies, no storage, no network, no token, sandboxed frames, the
 checks on what an artifact may send. What the shot viewer gives up is only *who may frame it*. That is acceptable because it holds nothing
 to steal (it renders what it is sent, and the only data in it is what the sender gave it), but it must not be the one the app uses: a page
-that frames a viewer controls what the person sees in it. A test (`e2e/shot.spec.ts`) checks both halves: the normal viewer refuses the
+that frames a viewer controls what the person sees in it. A test checks both halves: the normal viewer refuses the
 shot host page, and an ordinary `http` page that frames the shot viewer hears `ready` but cannot make it load anything.
 
 **Deploy.** From the same `viewer/` directory, with a second name so that it does not replace the first:

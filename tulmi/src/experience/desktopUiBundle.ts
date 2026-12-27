@@ -42,10 +42,6 @@ export function publishedUiBundle(now = Date.now()): DesktopUiBundle | null {
   return value;
 }
 
-/** Forget what was read, so a test (or a publish) is seen at once. */
-export function resetPublishedUiBundle(): void {
-  cache = null;
-}
 
 /** The bootstrap's word on it: nothing when there is none. */
 export function uiBundleFlags(): Record<string, unknown> {

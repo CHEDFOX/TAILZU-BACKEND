@@ -5,7 +5,6 @@
  */
 import type { AbilitiesOn } from "../abilities/list.js";
 
-export const CAN_MAX = 700;
 
 /** A computer with the one key has all of these; Ask itself says so when one is switched off there. */
 export const ON_COMPUTER: AbilitiesOn = { at: "ask", draws: true, system: true, files: true, looks: true, search: true };

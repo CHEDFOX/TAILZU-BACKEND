@@ -24,8 +24,6 @@ Both are the point, not an apology: this is a box that also serves the app.
 answers for itself (`ready()`): with no Blender here the doors exist and say so, which is what a build can show a person.
 
 Code: `tulmi/src/cinema/scene/` (`service.ts` and `store.ts` are the connection; the loop and the renderer are the rest).
-Tests: `tulmi/tests/cinema-scene.test.ts`, `cinema-script.test.ts`, `cinema-make.test.ts`, `cinema-scene-service.test.ts`, `cinema-3d-picture.test.ts`, and for the way of working `cinema-scene-plan.test.ts`, `cinema-patch.test.ts`, `cinema-props.test.ts`.
-On a machine with Blender, `cinema-script.test.ts` also runs a block that really renders (seven patterns, a GLB, two moves); where there is none it is skipped.
 
 * [1. The one decision: a scene is data](#1-the-one-decision-a-scene-is-data)
 * [2. The loop](#2-the-loop)
@@ -130,7 +128,7 @@ ask (+ the picture's brief) ─► UNDERSTAND (none | light | deep) ─► PLAN 
 
 **Kept, reused, shown.** The treatment and the checks still missed are kept in the row's `kept` JSON (`treatment`, `missed`; no migration) as soon as the treatment is made, so a creation that stopped still has it. A next version, a retake and the page read it back through `treatmentFrom` and do not ask again; a version that resumes the last one's layout never asks at all. The page shows a quiet "How I read it" below the render (what it is for, the idea, what was assumed, what it was not sure of, what it will check) and, when checks are still missed, one line, "It may not show: ...". While it is being understood the page says "Working out what it is for". Never a model, a prompt, a number or a cost.
 
-Failure never stops a creation: no setting, no room, a refused or unusable answer is no treatment and the loop runs as it did. Tests: `tulmi/tests/cinema-scene-treatment.test.ts`.
+Failure never stops a creation: no setting, no room, a refused or unusable answer is no treatment and the loop runs as it did.
 
 ## 2a. From a picture of the idea, and in the app
 
@@ -276,7 +274,7 @@ A scene could be built from seven primitives, which cannot make a vase, a logo, 
 
 **What a script does with it.** The Python helpers are written into a script only when the scene uses them (`helpersPy`, `manyPy`), so a scene of the old shapes gets the script it had. The order after the objects: cuts, sit, on, repeats (the deepest first), scatters. New surface kinds `ground` (colour where flat, colour2 where steep by the world normal, noise-broken), `water` (dark glossy, ripples in the bump; scale is the ripple size), `rock` (strata bands plus noise bump), `concrete` and `rust` (colour sound metal, colour2 rust) are nodes only, in the pattern's own try.
 
-**Checked** (`cinema-shapes.test.ts`, `cinema-formula.test.ts`, and a proof on both Blenders): the bench (a lathe vase, an extruded star with a round hole, a curved tapering pipe, a blob, a four-legged skin creature, a hand-made gem, a twisted column, a cube with a sphere cut out of it, a bold serif title with depth), a hill (a terrain with 260 cones-and-cylinders scattered off its steep parts, and displaced-sphere rocks), a spiral staircase and a ring of columns by `repeat`, a window cut in a brick wall and a hole through a spool, the four kinds of ground, and a bare tree made with `skin`. A scatter of 500 trees with parts and a repeat of 1000 sitting copies are seconds of Python, not minutes.
+**Checked** (a proof on both Blenders): the bench (a lathe vase, an extruded star with a round hole, a curved tapering pipe, a blob, a four-legged skin creature, a hand-made gem, a twisted column, a cube with a sphere cut out of it, a bold serif title with depth), a hill (a terrain with 260 cones-and-cylinders scattered off its steep parts, and displaced-sphere rocks), a spiral staircase and a ring of columns by `repeat`, a window cut in a brick wall and a hole through a spool, the four kinds of ground, and a bare tree made with `skin`. A scatter of 500 trees with parts and a repeat of 1000 sitting copies are seconds of Python, not minutes.
 
 **Not here:** the surface is a mesh with no UVs, so an image on a modelled shape is the `box` or `wrap` fit only; a lathe's `smooth` is by angle (55 degrees), not per edge; a boolean needs closed meshes (an open lathe profile is a shell and a cut through it can leave a hole); `blob` and `skin` are meshes once made (no more fusing with another blob); a modifier on a copy is the original's.
 
@@ -306,7 +304,7 @@ Until now the only motion in a scene was the camera's. A scene can now have thin
 
 ## 4e. The cinematographer
 
-A model guesses watts, and the commonest ways a frame goes wrong are black, blown out and flat. So a good picture does not depend on the model getting numbers right: it is built into named looks and defaults, and proved with real renders. Code: `lookbook.ts` (the moods, the sky, the rig), `expose.ts` (the exposure and the view transform), `finish.ts` (the compositor); tests `cinema-look.test.ts`.
+A model guesses watts, and the commonest ways a frame goes wrong are black, blown out and flat. So a good picture does not depend on the model getting numbers right: it is built into named looks and defaults, and proved with real renders. Code: `lookbook.ts` (the moods, the sky, the rig), `expose.ts` (the exposure and the view transform), `finish.ts` (the compositor).
 
 **A mood is one word that lights the whole frame**: `look.mood`, one of `studio`, `high-key`, `low-key`, `golden-hour`, `noon`, `overcast`, `blue-hour`, `night`, `noir`, `neon`, `dramatic`, `candle`. A mood decides, together, the sky or backdrop, a rig of lamps, where the exposure should land, the grade (contrast, tint), haze, bloom, vignette and grain. Any number the scene gives overrides the mood's, and the scene's own `lights` are added on top (a lamp in the room, a screen's glow). A scene with no mood, no lamps and `sky: "none"` would render black, so the checker gives it the studio and says so.
 

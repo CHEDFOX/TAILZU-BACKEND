@@ -14,7 +14,11 @@ from dataclasses import dataclass
 # if it found them, and its memory store creates Plutto's tables on any DATABASE_URL. The worker keeps nothing and charges
 # nobody, so those names never reach it, whatever environment it is started in (docker-compose gives it the server's tulmi/.env): the memory
 # is files in /tmp instead.
-NOT_THE_WORKERS = ("DATABASE_URL", "SUPABASE_", "REVENUECAT_", "RAZORPAY_", "WEB_PUSH_", "NOTIFY_", "ADMIN_SECRET")
+NOT_THE_WORKERS = ("DATABASE_URL", "SUPABASE_", "REVENUECAT_", "RAZORPAY_", "WEB_PUSH_", "NOTIFY_", "ADMIN_SECRET",
+                   # The other services' own keys: nothing here signs a person in, reaches their apps, their code, their mail or their files.
+                   "APNS_", "APPLE_", "BACKUP_", "BOT_KEY_", "CINEMA_", "CLOUDFLARE_", "CODE_", "CONNECTOR_", "DEEPGRAM_", "EXPO_",
+                   "GITHUB_", "GOOGLE_CONNECT_", "MAIL_", "MEDIA_", "MUSIC_STUDIO_", "PLIVO_", "R2_", "SARVAM_", "SFU_", "STALWART_",
+                   "STATIC_BEARER_", "TRUST_")
 for _name in [n for n in os.environ if n.startswith(NOT_THE_WORKERS)]:
     del os.environ[_name]
 

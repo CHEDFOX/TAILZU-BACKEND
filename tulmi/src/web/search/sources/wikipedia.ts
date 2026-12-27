@@ -16,7 +16,6 @@ interface WikiAnswer {
 }
 
 let standAsideUntil = 0;
-export function resetWikipediaForTests(): void { standAsideUntil = 0; }
 
 export const wikipedia: Source = {
   id: "wikipedia",

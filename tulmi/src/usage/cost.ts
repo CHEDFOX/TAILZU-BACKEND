@@ -28,6 +28,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { getConfig, type AppConfig } from "../config.js";
+import { noteCall } from "../insights/calls.js";
 
 // ---------------------------------------------------------------- the tally
 
@@ -149,8 +150,11 @@ export function setTokenListener(l: TokenListener | null): void { tokenListener 
 /**
  * What one OpenRouter answer cost, in US dollars: the charge it reports (usage.cost, there when the request asked for usage accounting),
  * else its tokens at the worst-case prices (logged, rarely), else nothing.
+ *
+ * An answer priced here is also an answer on the team's call log (insights/calls.ts), under the door "reader" with `where` as its
+ * purpose. `noted`: the caller is a door that notes its own tries (the writer, Ask), so it is not noted a second time here.
  */
-export function openRouterUsd(raw: unknown, o: { where: string; model: string }): number {
+export function openRouterUsd(raw: unknown, o: { where: string; model: string; noted?: boolean }): number {
   const u = ((raw ?? {}) as { usage?: Record<string, unknown> }).usage ?? {};
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
   // The tokens, onto the person's token log (usage/tokens.ts): every caller of this is a model call outside the brain's gateway.
@@ -161,6 +165,7 @@ export function openRouterUsd(raw: unknown, o: { where: string; model: string })
     tokenListener?.({ purpose: o.where, model: o.model, tokensIn: inT ?? 0, tokensOut: outT ?? 0, cached: num(details.cached_tokens) ?? 0, reasoning: num(done.reasoning_tokens) ?? 0 });
   }
   const cost = num(u.cost);
+  if (!o.noted) noteCall({ door: "reader", purpose: o.where, model: o.model, outcome: "ok", tokensIn: inT, tokensOut: outT, usd: cost });
   if (cost !== undefined) return cost;
   if (inT === undefined && outT === undefined) return 0;
   logEstimated(o.where, o.model);

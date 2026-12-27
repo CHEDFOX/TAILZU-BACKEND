@@ -4,8 +4,7 @@
  * No parser is added (no tree-sitter): each language gets a handful of regular
  * expressions over lines of code whose comments have been blanked out first, so
  * a function mentioned in a comment is not a function. They are written for
- * ACCURACY OVER BREADTH: a pattern is in only if it is almost always right, and
- * every one has a fixture in tests/code-project-symbols.test.ts. A thing they
+ * ACCURACY OVER BREADTH: a pattern is in only if it is almost always right. A thing they
  * miss is a symbol the index lacks, which costs a search; a thing they invent
  * is a wrong place to go, which costs a change.
  *

@@ -8,6 +8,9 @@
  *                  connectors/tasks.ts use(): the SAME permission tiers as the assistant's (read runs; a change asks the owner the first time, and runs
  *                  by itself only after they said yes to that kind of change, or set it to Allow on an app they added), the same audit, the same card.
  */
+import type { PlanTalk } from "../botsBots/planTalk.js";
+import type { TripPort } from "../botsBots/tripTool.js";
+import type { MakeAsk, MakeTarget } from "../botsBots/makeAsk.js";
 import type { MadePort } from "./blueprint/tools.js";
 import type { Artifacts } from "../artifacts/index.js";
 import type { ConnectorDef } from "../connectors/catalog.js";
@@ -72,8 +75,30 @@ export interface BotPorts {
    * make_picture tool is the cinema bot's and Talk's. Absent, or null: no picture tool.
    */
   pictures?: () => PicturePort | null;
+  /** Kutt: what they want made, read from the talk (cinema/propose.ts), for the card that starts it. Null: a picture, nothing yet, or films off. */
+  idea?: (userId: string, turns: ReadonlyArray<{ role: "me" | "bot"; text: string }>) => Promise<{ kind: "film" | "scene"; concept: string; seconds: number; aspect: string } | null>;
+  /** Keylessbord: how this person writes (personality/voice.ts), or "". */
+  voice?: (userId: string) => Promise<string>;
+  /** Nudj: what its page's one box understands (botsBots/planTalk.ts), read before any model. */
+  plan?: PlanTalk | null;
+  /** Nomaz: the trip kept on its page (botsBots/tripTool.ts). */
+  trips?: TripPort | null;
+  /** Videos, songs and changes to what is in the talk (src/cinema/make.ts), for the make_media tool in Talk's runs. Absent, or null: no such tool. */
+  makes?: () => MakePort | null;
+  /** The thing in the person's talk that "it" means now, or null (botsBots/makeAsk.ts makeTarget over their thread). */
+  makeTarget?: (userId: string, sent: readonly { id: string; name: string; mime: string }[]) => Promise<MakeTarget | null>;
   /** A made bot's blueprint at work (src/bots/blueprint): its rows, changing itself, steps on a site. Absent: no blueprint tools. */
   made?: MadePort | null;
+}
+
+/** What was started, as a mark for the turn that draws it, and a line to say. */
+export interface Making { ref: string; say: string }
+
+/** Making and changing things from the talk. Its refusals carry a `status` and a message written for a person. */
+export interface MakePort {
+  /** Whether this kind of thing can be made here now. */
+  can(what: "film" | "edit"): boolean;
+  make(userId: string, ask: MakeAsk, target: MakeTarget | null, files: readonly string[]): Promise<Making>;
 }
 
 /** One picture from the words, with the person's photos as references. Its refusals carry a `status` and a message written for a person. */
@@ -107,6 +132,11 @@ export interface BotSites {
    * them, how they can pay there, what they saved and have in the cart, and what X0 can do there. Words a site wrote: data.
    */
   about?(userId: string): Promise<SiteAbout[]>;
+  /**
+   * A THING TO DO ON A SITE THEY ARE SIGNED IN TO (src/sites/act), sealed for the button under the bot's answer: X0 does it on their
+   * phone, step by step, once they tap. Nothing has been done when this returns.
+   */
+  act?(userId: string, o: { site: string; task: string; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
 }
 
 /** One signed-in site, as a bot is told it. */

@@ -17,6 +17,7 @@
  *          remove: the message or shared thing goes for everyone; suspend: the reported account can't sign in again.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { deviceTokens } from "../../auth/deviceTokens.js";
 import { resolveUser, supabase, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
 import { requireAdmin } from "../../control/index.js";
@@ -38,7 +39,14 @@ export async function suspendWithSupabase(userId: string): Promise<boolean> {
   const admin = supabase();
   if (!admin) return false;
   const { error } = await admin.auth.admin.updateUserById(userId, { ban_duration: BAN } as never);
-  return !error;
+  if (error) return false;
+  // What works without a session of theirs stops too: the terminal's and the computer's keys, and their bots' API keys.
+  await Promise.allSettled([
+    deviceTokens().revokeKind(userId, "cli"),
+    deviceTokens().revokeKind(userId, "desktop"),
+    admin.from("bot_keys").update({ revoked_at: new Date().toISOString() }).eq("user_id", userId).is("revoked_at", null),
+  ]);
+  return true;
 }
 
 export function registerSafetyRoutes(app: FastifyInstance, deps: BotsAreaDeps, p: SpaceParts): void {

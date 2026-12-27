@@ -54,10 +54,6 @@ export interface SceneDeps {
   things?: Things;
 }
 
-/** What a person may have going at once. */
-export const PER_PERSON = 1;
-/** How many build-and-look rounds a creation gets here. */
-export const ROUNDS = 3;
 
 export class SceneService {
   private readonly working = new Set<string>();

@@ -1,5 +1,5 @@
 /**
- * THE WATCH CHECK, READ: WHAT THE NUMBERS SAY, IN PLAIN TERMS. Pure, so every rule is a test (tests/cinema-watch.test.ts).
+ * THE WATCH CHECK, READ: WHAT THE NUMBERS SAY, IN PLAIN TERMS. Pure, so every rule is a test.
  *
  *   readCurve(stretches)   the attention curve -> its opening (the first 3 seconds), its average, the places it falls and where it peaks
  *   adviceUser(...)        what the advice model is shown: the score, the curve and what each stretch shows, all as fenced data

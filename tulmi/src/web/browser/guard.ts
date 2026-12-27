@@ -27,7 +27,7 @@
  * is for whoever started the guard. It listens on 127.0.0.1 only, on a port
  * the system picks.
  *
- * `allow` and `resolve` are the test seam, as setEgressTestHooks is: `allow`
+ * `allow` and `resolve` are the test seam: `allow`
  * says "this host and port may be dialled whatever they are" (a test's own
  * server on 127.0.0.1), `resolve` answers DNS in place of the system. Given
  * outside a test run, startGuard throws, so a production process cannot be
@@ -179,7 +179,9 @@ export async function startGuard(o: GuardOptions = {}): Promise<Guard> {
     up.on("response", (pres) => {
       const out: http.OutgoingHttpHeaders = {};
       for (const [k, v] of Object.entries(pres.headers)) if (!HOP_BY_HOP.has(k) && v !== undefined) out[k] = v;
-      res.writeHead(pres.statusCode ?? 502, pres.statusMessage, out);
+      // A status or a reason no server should send would throw here, and the page would wait for ever.
+      const code = pres.statusCode ?? 502;
+      try { res.writeHead(code >= 200 && code <= 599 ? code : 502, out); } catch { res.writeHead(502, { "Content-Length": "0", Connection: "close" }); res.end(); pres.resume(); return; }
       pres.pipe(res);
     });
     up.on("error", () => {

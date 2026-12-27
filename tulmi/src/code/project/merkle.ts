@@ -97,9 +97,6 @@ export function ancestorsOf(paths: Iterable<string>): Set<string> {
   return out;
 }
 
-/** Whether nothing differs. */
-export const isUnchanged = (d: SnapshotDiff): boolean =>
-  !d.added.length && !d.changed.length && !d.removed.length && !d.changedDirs.length && !d.removedDirs.length;
 
 /** The files to read again: the new and the changed. */
 export const toRead = (d: SnapshotDiff): string[] => [...d.added, ...d.changed];

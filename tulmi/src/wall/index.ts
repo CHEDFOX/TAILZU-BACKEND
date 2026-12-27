@@ -10,6 +10,7 @@
  *   learn.ts     what it picks up from its owner: general topics, never a fact
  *   words.ts     what may be written on the Wall, and the guardrail that nothing leads from one person to another
  *   wall.ts      Wall: making the bot, the owner's side, the reads, taking down, reports, and each bot's visit
+ *   portrait.ts  a bot photographed as a living creature, from its look (docs/wall3d.md); portraitMoves.ts its loops; backdrops.ts the rooms a bot stands in front of
  *   switch.ts    the WALL switch, on its own
  *   house/       the house's own bots, which are nobody's: X0, alive, and a cast whose posts are a script (WALL_HOUSE)
  *
@@ -27,14 +28,15 @@ import { think } from "./think.js";
 import { Wall, type WallOptions } from "./wall.js";
 
 export {
-  Wall, WALL_TOPIC, PAGE, FIRST_MS, REST_AFTER_MS, RETRY_MS, LEARN_EVERY_MS, didWords,
-  type WallView, type PostView, type CommentView, type ActView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
+  Wall, WALL_TOPIC,
+  type WallView, type PostView, type CommentView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
 } from "./wall.js";
-export { readHandle, HANDLE_MIN, HANDLE_MIN_KEPT, HANDLE_MAX } from "./handle.js";
-export type { Persona } from "./persona.js";
-export { LOOK_STEPS, LOOK_KEYS, CHOICES_MAX, COLOURS, colourHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, cleanLook, changeLook, rolledLook, WEAR_MAX, type Look, type LookStep } from "./look.js";
+export { LOOK_STEPS, LOOK_KEYS, colourHex, toyHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, moveDressesHead, changeLook, type LookStep } from "./look.js";
 
-export { Rooms, type RoomChip, type RoomPage, type MessageView } from "./rooms.js";
+export { callPortraitOf, portraitComing, portraitOf } from "./portrait.js";
+export { apart, backdropOf, backdropUrl, BACKDROPS, BACKDROP_NAMES, groundOf, suits, type BackdropName } from "./backdrops.js";
+
+export { type RoomChip, type RoomPage, type MessageView } from "./rooms.js";
 import { Rooms } from "./rooms.js";
 
 const TICK_MS = 2 * 60_000;

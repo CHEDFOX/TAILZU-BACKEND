@@ -5,6 +5,7 @@
  * environment, a store or a model.
  */
 import type { Shown } from "../show/types.js";
+import type { TurnDid } from "../botsBots/chat.js";
 
 /** The only colours a bot may have: a natural palette, one for each bot. */
 /**
@@ -179,10 +180,16 @@ export interface BotAnswer {
   finds?: string;
   /** Pictures the bot made as its answer (the make_picture tool), by id and type. */
   images?: Array<{ id: string; type: string }>;
+  /** What the make_media tool started, as the mark its turn draws it by (botsBots/makeAsk.ts MAKE_REF). */
+  make?: string;
   /** What is drawn under the words (src/show): a choice, a callout, the steps, a table, a chart... Absent when nothing would help. */
   show?: Shown;
   /** A bot made from Talk (bots/blueprint/maker.ts): questions to tap, or the bot made. Drawn as a card under the words. */
   made?: MadeCard;
+  /** An order card the bot opened under its answer (sites/history/orderTool.ts): what the turn keeps of it, drawn as a typed order's is. */
+  order?: Pick<TurnDid, "order" | "orderWait" | "research" | "orderAsk">;
+  /** Something to do on a schedule, got ready to save (src/routines): the draft's sealed token. Nothing is kept until they save its card. */
+  routine?: { token: string };
   ms: number;
 }
 

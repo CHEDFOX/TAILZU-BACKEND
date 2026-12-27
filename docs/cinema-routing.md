@@ -1,6 +1,6 @@
 # The cinema routing table
 
-This is the router's choices written out: for each kind of shot and each kind of picture, at each quality, which models it would try first, second and third, and what they cost. It is internal and never shown to a person (it names models and prices). Everything below this paragraph is generated: `cd tulmi && npx tsx scripts/cinema-routing.ts` prints it from the lists saved on 10 Dec 2026 (`tests/fixtures/openrouter-*-2026-12-10.json`), and `npx tsx scripts/cinema-routing.ts --live` from OpenRouter's public lists as they are today. The same shots are pinned in `tulmi/tests/cinema-routing.test.ts`, so a change to a score, a price or a rule shows up as a diff in review.
+This is the router's choices written out: for each kind of shot and each kind of picture, at each quality, which models it would try first, second and third, and what they cost. It is internal and never shown to a person (it names models and prices). The tables below were printed from the lists saved on 10 Dec 2026.
 
 The table is the router with an empty book: it reads only the craft scores, never the record (`cinema/record.ts`, docs/cinema.md section 3), so it shows what a fresh server would do, and the record can only nudge a close call from here.
 

@@ -22,7 +22,7 @@
  * A Refused is for the model: its message says what to do instead. Nothing here reaches
  * GitHub, a model or a store.
  */
-import { COMMIT_FILES_MAX, FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "../github.js";
+import { COMMIT_FILES_MAX, FILE_MAX_BYTES, LARGE_FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "../github.js";
 import { isWorkflowPath, scanForSecrets } from "../policy.js";
 import { isSecretPath } from "../project/lang.js";
 import { isReservedPath } from "../shadow.js";
@@ -57,8 +57,8 @@ export function editablePath(raw: unknown): string {
 }
 
 /** What kinds of secret a text looks like it holds; empty when it looks clean. */
-export function secretKinds(path: string, text: string): string[] {
-  return scanForSecrets([{ path, content: text }]).flatMap((h) => h.kinds);
+export function secretKinds(path: string, text: string, o: { large?: boolean } = {}): string[] {
+  return scanForSecrets([{ path, content: text, ...o }]).flatMap((h) => h.kinds);
 }
 
 /**
@@ -66,12 +66,12 @@ export function secretKinds(path: string, text: string): string[] {
  * holding something that looks like a secret. A file that already held one (the project's
  * own business) may still be edited, so long as the edit adds no new KIND of secret.
  */
-export function checkedText(path: string, text: string, before: string | null): string {
-  if (Buffer.byteLength(text, "utf8") > FILE_MAX_BYTES) throw new Refused(`${path} would be over 1 MB, which is more than a commit can carry. Split it up.`);
+export function checkedText(path: string, text: string, before: string | null, o: { large?: boolean } = {}): string {
+  if (Buffer.byteLength(text, "utf8") > (o.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES)) throw new Refused(`${path} would be over ${o.large ? "8" : "1"} MB, which is more than a commit can carry. Split it up.`);
   if (text.includes("\u0000")) throw new Refused(`${path} would hold a NUL character, so it is not text.`);
-  const now = secretKinds(path, text);
+  const now = secretKinds(path, text, o);
   if (now.length) {
-    const was = new Set(before === null ? [] : secretKinds(path, before));
+    const was = new Set(before === null ? [] : secretKinds(path, before, o));
     const added = now.filter((k) => !was.has(k));
     if (added.length) {
       throw new Refused(`That would put something in ${path} that looks like ${[...new Set(added)].join(" and ")}. Secrets never go in git: read the value from an environment variable, and name the setting in .env.example.`);
@@ -102,6 +102,7 @@ export class Changeset {
   get empty(): boolean { return this.staged.length === 0; }
   paths(): string[] { return this.staged.map((f) => f.path); }
   get(path: string): StagedFile | undefined { return this.staged.find((f) => f.path === path); }
+  bytes(): number { return this.staged.reduce((n, f) => n + Buffer.byteLength(f.content ?? "", "utf8"), 0); }
   chars(): number { return this.staged.reduce((n, f) => n + (f.content?.length ?? 0), 0); }
 
   /**
@@ -161,6 +162,12 @@ export class Changeset {
   lines(): string[] {
     const verb = { edit: "changed", create: "added", delete: "deleted" } as const;
     return this.staged.map((f) => `${f.path} (${verb[f.action]})`);
+  }
+
+  /** These are on the branch now, committed by another way than the staged edits. */
+  drop(paths: readonly string[]): void {
+    this.rev += 1;
+    this.staged.splice(0, this.staged.length, ...this.staged.filter((f) => !paths.includes(f.path)));
   }
 
   clear(): void { this.rev += 1; this.staged.length = 0; }

@@ -50,6 +50,8 @@ export const GREP_RESULTS_MAX = 500;
 export const GREP_CONTEXT_MAX = 5;
 /** A line is cut to this many characters for matching, and to GREP_OUT_CHARS in the answer. */
 export const GREP_LINE_MATCH_CHARS = 1000;
+/** The same for a pattern with three open-ended repeats, whose work grows with the fourth power of it. */
+export const GREP_LINE_MATCH_CHARS_LOOSE = 300;
 export const GREP_OUT_CHARS = 300;
 /** The whole answer. */
 export const GREP_OUT_MAX = 40_000;

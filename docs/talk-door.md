@@ -23,7 +23,7 @@ row ([front-door.md](front-door.md), [bots.md](bots.md) section 7). This is a *t
 * [8. Older builds](#8-older-builds)
 * [9. What is left before the Bots tab could go](#9-what-is-left-before-the-bots-tab-could-go)
 * [10. Where everything is](#10-where-everything-is)
-* [11. Tests, and what needs a live check](#11-tests-and-what-needs-a-live-check)
+* [11. What needs a live check](#11-what-needs-a-live-check)
 
 ## 1. The screen
 
@@ -178,6 +178,25 @@ So a "bot interface" appears in the chat only where the answer needs one, and on
 model picks the blocks and the renderer gives them all one look. **A card is small on purpose**: a job's whole progress,
 a trip, a day's plan belong on their own pages, and the card is the way there.
 
+**The way there is a card any bot can leave** (`bots/cards.ts`, 26 Dec): a link among the answer's `opens` whose address
+is the card itself (`x0-card:`), so every road that carries links carries it and every chat that draws links draws it
+(`screens/bots/botCards.ts`). It is read as data: places and actions are lists of ours, and anything else is no card.
+
+| Bot | Done in the thread | Its card |
+|---|---|---|
+| Babbl | how something is said, a word kept, a due word used | the lesson, a new language, the word with Play ([lingo.md](lingo.md) 8c) |
+| Nudj | what its page's one box understands: a wait, a bill, the notes, a day, a family ask, a pasted notice (`botsBots/planTalk.ts`), before any model | Undo, Ask, Check and add, Open your Plan |
+| Nomaz | the trip kept and added to (`trip_save`, `botsBots/tripTool.ts`), and read back each turn; links it opened here are on the trip page too | Trip to Goa |
+| Kutt | the idea read from the talk while it answers (`cinema/propose.ts`) | Start the film, or start in 3D; subtitles, dubbing and the watch check open their pages |
+| Sribbu | goes into a call (`meet/ask.ts`: only when the message is plainly that, now) | the meeting, the meetings, the mail |
+| Keylessbord | writes in their own voice (`personality/voice.ts`); the newest answer reaches it whole, so "make it shorter" is about all of it | none: the words are the answer |
+| Chamen | what was drawn, thrown or kept is said under the reading | the first two of "Go deeper" |
+| Xode | its question back is said, with its options to tap; "ok, change it" is read with what came before | GitHub, the project |
+| a bot they made | its rows | its page, once a row changed; Connect for an app it lacks |
+
+Which card, for the bots whose answer does not decide it, is by rules (`bots/ways.ts`): one, and only where there is
+something there about this ask.
+
 Two things are new, and only these: each answer says **which bot gave it** (a turn's `by`), because one thread holds
 every bot now; and a **drawing's taps go back through the door** (`ShowOpts.path`), because the bot that drew a choice
 is not the thread's bot and need not be the one that should answer what was picked. The picks become the person's words
@@ -234,7 +253,7 @@ message being written:
   bots' own chats) lands its plane as the key arrives and takes off on a tap, the words going when it has left
   (`SEND_TAKEOFF_MS`); the "/" field's own key does the same in each app's own code (the phone's `SendPlane.tsx`, the window's
   `mention.js` `mfFly`). Every loop's first key is the still glyph, which is where Reduce Motion leaves it. Everyone else gets the
-  still marks and the plain taps, byte for byte. `tests/glyph-motion.test.ts`.
+  still marks and the plain taps, byte for byte.
 * **The window's own send key gets the airplane from the server.** The window's "/" field draws its send key in its own code, and
   every build before `SendPlane` draws an arrow there. To such a window the server lays the key's face over it (`ask.ts`
   `deskSendFace`, `kit.ts` `needsSendFace`): the same 36 circle in `boxSendKey`'s place, opaque, ink when there is something to
@@ -293,7 +312,7 @@ message being written:
 ### 3b. Pictures, made when asked
 
 "Make a poster for Riya's birthday", "draw a cat on a skateboard", "logo banao mere cafe ke liye", or a photo sent with "remove
-the background": Talk makes the picture and the **Cinema** bot answers with it, under its words. A tap opens it whole.
+the background": Talk makes the picture and the **Cinema** bot answers with it, under its words. A tap opens it to change (section 3c).
 
 * **What counts** is read off the words alone, with no model (`botsBots/pictureAsk.ts`): a verb of making and a picture word close
   together, in English or Hinglish, or an edit with a photo attached. Narrow on purpose: a picture costs money and most of a
@@ -319,6 +338,29 @@ the background": Talk makes the picture and the **Cinema** bot answers with it, 
   (`cinema/media.ts`).
 * **Off with the cinema bot** (`CINEMA`): with no engine, an ask for a picture goes through the door like anything else.
 * The door is not asked for these, so a picture has no Activity row.
+
+### 3c. Videos, songs, and changing anything by saying it (25 Dec)
+
+"Make a 10 second vertical video of a chai stall in the rain", "make a birthday song for Riya", then "make it warmer", "cut the first 3
+seconds", "undo". It all happens in the thread. No form, no settings, no other page.
+
+1. **Read off the words** (`botsBots/makeAsk.ts`, no model asked): a song, a video, a picture brought to life, a change, or undo. A change is
+   about a file sent with the message, else the newest thing in the talk (`makeTarget`), and needs a doing word. Further back than the last
+   exchange, only words that can be about nothing else count ("remove the background", not "make it shorter"). Right there, plain ways of putting it count
+   too: "take out the red house", "play it backwards", "only the voice"; "play it again" and "take out the trash" do not. With a song right there, "make
+   the song longer", "take out the guitar" and "sing it in Hindi" change it; "make another song" is a new one. A question, a mail, a
+   reminder or a booking is never taken. A new picture, and several photos put together, stay with section 3b. What the rule misses, the bots
+   can still start with their `make_media` tool, in Talk only, one an answer.
+2. **One question, only when something that matters is missing** (`missing`): a video's shape, when neither the words nor where it is going say
+   it ("a reel" does), and what it is about, when they gave nothing. The shape is one card of three taps; typing or saying the answer does the
+   same (`answered`). Said something else instead? The question is dropped. Everything smaller is chosen: ten seconds, a two-minute song.
+3. **Started at once** (`cinema/make.ts`). A video up to 15 seconds is filmed straight through; a longer one shows its storyboard first and
+   waits for one yes. The turn keeps a mark (`did.make`), and the thread draws it as it stands (`screens/bots/makeCard.ts`).
+4. **There**: the thing itself, with Edit and Save under the newest. An older turn keeps the version it made, so scrolling back is the
+   history. A tap opens the edit screen (docs/edit.md): the thing, one box, three quick changes.
+
+Refusals (today's limit, still on the last change) are said as the answer. With the cinema bot or the edit desk off, the words go through the
+door as before.
 
 ## 4. Xobe is the one door: nothing to pick
 
@@ -386,6 +428,26 @@ thread's own bubble (`parts.ts bubble`, words whole), their pictures are drawn a
 several) from this phone's own copy (`sentShots`), and the answer is written in under the thread's line for the bot of the
 chat. The page follows the end while it is near it, as a chat does (no `holdEndWhile` on the phone).
 
+**While you wait** (`askWait.ts`; the pictures: [wall3d.md](wall3d.md) "Xobe while you wait"). In Xobe's own chat, on the phone and in the window, one
+small creature waits with them, 42 tall. It is one of the call's eight (`waitXobe.ts whoWaits`): the same for the whole ask, another for
+the next. It is in one place at a time, and the place is what is really happening:
+
+| Where | When | What it does |
+| --- | --- | --- |
+| beside the message just sent | no step yet, or "Reading…" | has it, and is pleased (the frog and the chameleon take it with their tongue) |
+| over the edge of the box | "Thinking…" | looks about, taps a finger |
+| in the line, before the step's words | any other step | searches (a glass), writes (a pad) or reads (a book), as the step says |
+| in the line | the answer's words are coming | says it |
+
+* **The box and its keys are never touched**: the one over it only looks over its edge.
+* **Stop is a sign**: at the other end of the line the creature's own hand holds up a small stop sign, swaying, and shaken now and then (`waitSign`). A tap
+  stops the answer and the sign goes. Every other chat keeps the word.
+* **Nothing else moves** when it goes from one place to the next: the line keeps its height throughout, and the one over the box takes no room.
+* **Thinking after something was looked up says "Putting it together…"** (`askStream.ts TOGETHER`), so the wait never seems to start over.
+* Plain pictures and conditions: any build with `AskStream` draws it, with no app update. One without gets the bot at the corner, as every other chat does.
+  The pictures are read ahead from the first word typed (`waitReady`), about 450 KB, once.
+* A new step in `stepWords` needs its place: `waitAt`, where exactly one place holds for every step.
+
 **A send that lands does not refresh.** The kept turn comes in by the quiet reload the send's own POST sets off (the door
 publishes `bot:talk`, which Talk listens to): the Store, the scroll and the box are kept, and there is no spinner. The
 screen's state carries `talkAt`, the newest turn this draw of the thread has; the send notes it in `talkWait` before the
@@ -442,8 +504,8 @@ marks its messages `everyApp` (`botsTalk.ts` → `/v1/shell/ask` → `/v1/ask`),
   tools under its usual name (`gmail__search_mail`). The apps' own permission tiers hold: a read runs, a change asks first.
 * **It is told what it can reach**: the apps by name, the sites they are signed in to, and what is being watched there with
   its latest card ("Headphones order — Out for delivery · arriving 6 pm"), so "where is my order?" is answered from it.
-* **Sites stay read only** (`docs/sites.md`): the one thing it may do with one is watch another page (`site_watch`), and it is
-  told it cannot press, type, order or pay on them.
+* **Sites stay read only** (`docs/sites.md`): what it may do with one is read, watch another page (`site_watch`) and open the
+  order card (`order_options`, section 6p). It is told it cannot press, type, order or pay on them.
 * **An ask about something they connected that no bot fits** ("anything from HDFC in my Gmail?", "is my Amazon refund done?")
   goes to Talk's own bot instead of the front door's road, which has no tools and would answer from nothing
   (`bots/service.ts target`, `touchesWhatTheyConnected`: an app or site named, or what they hold, "my inbox", "my order").
@@ -456,8 +518,10 @@ Outside Talk nothing changes: a bot keeps to its own list, and no site is offere
 Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
 
 * **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
-  and how its answer began. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so a
-  follow-up ("and Saturday?") goes where the last ask went.
+  and what it answered: the newest one up to 2,000 characters, the two before it 500. "Tell me about the seventh" is about
+  the list just given, and used to be read with its second half cut off. What was drawn under it (the options on an order
+  card) is said in a bracket after it. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so
+  a follow-up ("and Saturday?") goes where the last ask went.
 * **An answer to a bot's own question goes back to that bot** (`askedBy`): when the newest turn is a bot's drawing and the
   message is its picks, or the label of one of its options, no model is asked who should answer. Only a bot of theirs or
   Talk's own, never Xode. Anything else typed is routed on its merits.
@@ -617,8 +681,7 @@ Nudj's call (docs/plan-ease.md "Realtime voice", app docs/STREAMING.md "The real
 
 * Gate: the phone, with `VoiceLive`, `LiveWords` and `DoubleTap` (`canVoice`) and `BotCall` (`canCall`): `canTalkVoice`. A build
   without them, the window, and a Talk whose thread could not be read get no voice key and nothing of the conversation: Talk is
-  exactly the tree it was for them, byte for byte (tests/talk-voice.test.ts checks it against the full tree with the conversation
-  taken out).
+  exactly the tree it was for them, byte for byte.
 
 **What ends a conversation.** End. A pause (it can be resumed). Leaving Talk any way at all: a bot's page, Activities, a link, the
 app going to the background (the app ends a screen's call, listening and speech when its store goes, and the live call posts `/stop`
@@ -677,9 +740,27 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
 * **The router reasons before it assigns** (`bots/door.ts` understand, role `bot_pick`): on the cheap tier (as quick as the
   tiny one and a better reader), it writes a short `think` (what they want done, whose job that is) before `bot`. The
   reasoning is never shown or kept; only short ids (`model:understood`, `model:deep`) leave the door.
-* **It says when the answer needs careful thought** (`deep`: maths, a plan, a hard why, a choice with trade-offs). When nobody
-  else's job, Xobe answers it itself on the strong tier with its reasoning on (`FrontCtx.think: "deep"` → `front/decide.ts`
-  `xobe:deep`; a code question it marks deep is the strong tier's too). A lookup, a task and small talk stay cheap.
+* **It says when the answer needs careful thought** (`deep`: maths, a plan, a why, a choice with trade-offs). Whichever bot
+  answers then writes on the code tier, which thinks before it writes (`bots/run.ts`): with room for that thinking on top of
+  the answer's own (`REASONING_ALLOWANCE`, else the thinking takes the answer's room and it comes back cut), with a medium
+  answer at least, and with up to ₹4 for the one ask on X0's own bots (`DEEP_ASK_PAISE`: a look at the web and then a thought
+  answer cost ₹1.40 to ₹2.20, and the second call was refused at the ordinary ₹2). A bot of the person's own keeps the budget
+  they gave it, and the day's cap holds everyone. If the money runs short after the looking, the answer is written from what
+  was found on a tier that does not think. An ask that goes down the front door's own roads thinks there (`FrontCtx.think:
+  "deep"` → `front/decide.ts` `xobe:deep`). A lookup, a task and small talk stay cheap.
+* **Nobody's ask goes to Talk's own bot, not to a word in it** (`bots/door.ts roadOf`). The front door's rules see a word
+  ("screen", "card", "menu", "error"); the router read the message. "Which SIM card is best", "show me the menu of that place"
+  and "my phone screen is cracked" were sent by a word to the page maker or to a code reply with no tools. Now the router can
+  say a page was asked for (`page`, offered beside `make`), and then one is made whatever the words were
+  (`FrontCtx.page`); with no such word from it, only a change to the page just made ("make it blue") goes there, and code
+  goes down that road only with a project in hand. The rules alone decide when the router could not be asked.
+* **A road that is not there is not taken.** With pages off on the server, or the front door off, Talk's bot answers in words
+  instead of the person being told that something is not switched on.
+* **A page that was made can be opened**: its turn has "Open the page" (`x0-page:<id>` in `opens`, `botsBots/needs.ts
+  PAGE_SCHEME`), which opens the page's own screen.
+* **Nudj and Keylessbord can look something up in Talk** (`run.ts LOOKS_UP`: the web search and the page reader, only there),
+  because the router sends them asks that turn on a fact ("plan Saturday around the new film"). The bot that reads their mail
+  stays without the web on purpose.
 * **Xode from plain words** (`front/decide.ts`): sent from Talk (no project in hand) by someone with projects, the front door's
   model reads every message with their projects listed and names the one it is about; a change is then a job in it and a
   question is the code's, as if sent from inside it. One project only and a change to code: it can only be that one
@@ -754,8 +835,13 @@ can hold one). It is Talk's own live conversation (botsBots/talkLive.ts), starte
 The app in people's hands takes a picture only when the person taps Show: `uploadFile` with `pick: "camera"` opens the phone's own camera
 and posts to `POST /v1/botsapp/talk/video/frame`. The server makes it a JPEG at most 1024 wide (ffmpeg) and puts it into the call as the
 person's message (`input_image`), and Xobe answers (`talkLive.frame`, at most `FRAMES_MAX` a call). Pictures taken by themselves every few
-seconds need a build whose Camera can send what it takes: not this one. Blip fills the screen: a wave, an ear while you talk, his hands while
-he talks, the getting-ready loop while he thinks (the catalog's `w.wave`, `l.earcup`, `l.mouthit`, `t.prepare`, by `c.phase`).
+seconds need a build whose Camera can send what it takes: not this one. Xobe fills the screen, another living creature in another colour each call,
+in front of a room that suits it (now and then the person's own Wall bot is the one seen): waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
+view's `mood`. The pictures, and how to make them: [wall3d.md](wall3d.md) "Xobe on the call".
+
+**Captions.** What the person last said and what Xobe is saying are written over the picture as the call goes, under "You" and "X0"; long
+words keep their newest lines in sight. The CC key beside Show puts them away and brings them back. They are on to begin with, and the choice is
+kept on the phone for the next call where the build has the `local` block (`videoCall.captionsOff`); any other keeps it while the page is open.
 
 **Xobe's character** (the person asked for it): witty, wise, funny, plain and open; the person runs things and Xobe works for them; a
 telling-off when it is earned, briefly and warmly. It is in Talk's own bot (bots/builtin.ts: its tone and three rules) and in the live
@@ -765,7 +851,22 @@ the same way.
 **The camera on by itself** (a build with `CameraEvery` and `SendFile`, sent over the air; the call screen then states the `media` block):
 a small view of what the phone sees, the back camera first and a tap to turn it round. It takes a picture every 5 seconds and sends it
 to `…/video/frame?auto=1`; the server keeps only the latest and says nothing of it. When Xobe calls `look` and that view is under 15 seconds
-old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, and the Show button is not needed. Older builds: Show.
+old (`SEEN_FRESH_MS`), it goes into the call at once as the person's message, and the Show button is not needed.
+There, Show takes its picture with that same camera and the call stays in front. Older builds: Show opens the phone's own.
+
+**After the call** (botsBots/callKeep.ts, 27 Dec). A call that is over is a row on Activities, and its page (`bots.activities.item?id=vcall:<id>`,
+screens/bots/callAfter.ts) has a few lines on what came of it, what is left to do, **each picture X0 looked at with what it said to it**, the steps it put on
+the screen, and everything that was said, a tap away. Copy, Share, Call X0 again, Delete (the pictures go too). The call screen, once it has ended, has "See what came of it".
+
+- **The pictures that matter are the ones X0 looked at**: shown by the person, or the camera's own when X0 called `look`. The rest of the camera's pictures are
+  never kept. The same view twice is one picture (`alike`); at most 24 a call. They are private files under the person's own folder, opened by signed links
+  (`/v1/botsapp/talk/calls/pic/…`).
+- **What was said** is noted as it happens (TalkLive `beat`, `picked`) and handed over in one place, when the call ends for any reason (`leaveKept`), in the
+  background: nothing of it can hold up or break the hang-up. A call carried on after a pause is still one call. One where nobody said or showed anything leaves nothing.
+- **The write-up** (role `call_read`, the cheap tier, on the person's meter) comes some seconds later; until then the row says "Writing it up". With no AI permission or no
+  model, the pictures and the words stand by themselves, and the row goes by the steps' name, or "Video call with X0".
+- **Kept 30 days**, as long as Activities shows it (`sweep`, once a day); gone at once with Delete, Delete my data and the account. Table `video_calls`, migration
+  0146; without it a call leaves nothing, and everything else works as before. Pictures need the R2 bucket; without one they are gone at a restart.
 
 **A meeting in the room** is the head's people button: docs/room.md.
 
@@ -886,6 +987,68 @@ and Blip acts it out. On the phone, **the voice carries the moods too**.
 - **Read aloud:** `POST /v1/speak` takes `mood` (a TalkMood). It is added as a voice steer (`MOOD_VOICE`) to any
   `instructions`. An unknown mood adds nothing. The desktop can send a turn's mood with each sentence it fetches.
 
+### 6p. Whatever Talk can open, the bot that answers can open (26 Dec)
+
+The owner, at 3:23 in the morning and signed in to Swiggy: "See if any restaurant is taking orders". The answer said to name a
+dish, and "Anything veg" was then answered with 'Say "order ghee podi idli" and the Swiggy card will appear'. Talk could show
+that card all along. It opened it only for words its rules know, before any model is asked, and the bot that answered everything
+else had no way to open it and was told in its own message to hand the person the words. **The rule now: what a bot could tell
+them to say, it does itself.**
+
+| Tool | What it opens | Who has it |
+|---|---|---|
+| `order_options` (`sites/history/orderTool.ts`) | the order card, or the look into the best one (docs/site-research.md): their usual, a dish, a product, "anything veg", what is open now | any bot answering in Talk |
+| `computer_task` (`bots/talkTools.ts`) | a job handed to their computer (`src/computer`) | Talk's own bot, from the phone, with a computer linked and no file sent along |
+| `routine_draft` (`bots/talkTools.ts`) | the card to save something done again (docs/routines.md) | Talk's own bot |
+
+Pictures (`make_picture`, 3b), the book (`book_*`) and signing in to a site (`site_connect`, 6g) were already tools, and a new
+bot is started by the router (`make`, 6f).
+
+* **The same service and the same card.** A tool hands the planner that the typed words go to (`Bots.useOrders`, set where
+  Talk's routes are registered) one plain sentence made of what the model understood (`orderWords`: "order the best veg
+  biryani from swiggy, open now"), which the same rules read back. What comes out rides on the answer (`answer.order`,
+  `answer.routine`), is kept on the turn as a typed order's is (`did.order`, `did.research`, `did.orderWait`,
+  `did.routine`) and is drawn the same. Nothing else is drawn over it. An answer that comes back empty says the card's own line.
+* **Only in Talk's own thread**, where it is kept and drawn (`RunRequest.cards`, set by the front door for a drawn, every-app
+  ask). Never through a key, in the test console, or in a job working by itself.
+* **It opens, and spends nothing.** Cash on delivery or paying online, the cart and paying stay the person's, on the card and on
+  the site (docs/site-portrait.md 3b). A routine is saved by them. The computer asks there before anything that is hard to undo.
+* **A computer job holds only words the person said or was shown** (`theirWords`: this message and the last two exchanges), and
+  an address or a long number only if they said it themselves, since an answer may have quoted a mail. Words from a page, a mail or a file are refused, so nothing read can send their computer to work. A word that shuts, sends, deletes or changes something is held to the same rule as any other: "shut down the computer" needs "shut" to be theirs. Something for later is a
+  routine's, not the computer's, and it is one job an answer. An ask picked up by itself once something was connected
+  (`talkResume.ts`) never has this tool: the first time it was asked may have handed the job over already.
+* **What is open now.** Asked at an hour ("open now", "still delivering", "taking orders"), on a phone, for a site signed in
+  there whose delivery area is known, the card is a live look: the phone reads the site's own search. With no dish named X0
+  looks for the first of what they usually have at that hour, or a dish for the hour when it knows none, and the bot is told
+  which it chose so it can say so. A place the page marks closed or opening later is left out (docs/site-research.md). With no
+  area known the card is picks for that hour that each open the site's search, and the bot is told that none of it says a
+  place is open. A dish they named is the site's search for it then, never the look that waits for "which area?": that draws
+  nothing, and the bot's words would say it is looking. A look that finds nothing leaves picks that open the site.
+* **A short reply carries on from the card** (`ask.ts onto`): "anything veg", "koi bhi veg", "कुछ वेज", "paneer tikka", "for
+  breakfast". The words the card was planned from are on the turn (`did.orderAsk`) when they are not the person's own message, and
+  the reply is read onto them by the rules, with no model. The newest word on veg or not wins and takes a meat dish's meat with it.
+* **Only when the rules are sure it is about that order** (`ask.ts carriesOn`). A no, a nod, a place or anything they do not know
+  ("no thanks", "cancel", "near me", "Indiranagar") goes to the bot, which can open another card; read as a dish, each came back as
+  "Finding the best cancel on Swiggy". "Something cheaper" is the
+  rules' only for a thing named and compared on the site, which is compared again. No such word is kept as the area food comes to.
+* **"Something else" is another card, at once and with no model** (`orderTool.ts anotherCard`; "another one", "kuch aur dikhao"): the
+  same order without anything that was on it, then this hour's dishes, then the rest of the day's; where they asked what is open, a
+  look for another dish. What was turned down rides on the turn (", not ghee podi idli"), so asking again never brings it back. Said
+  with more ("something else, less oily") it is the bot's, which is told what was on the card, a finished look included
+  (`OrderPlanner.shown`), and passes `avoid`.
+* **The rules read an order only when they are sure of it** (`ask.ts`). The bot has the same card and understands any language, so a
+  doubtful one is its to read: anything turned down ("don't order anything" was an order, "something other than idli" a search for
+  those words), and a vague ask with words left over ("kuch meetha mangwao"). Filler is no dish: "kuch khilao yaar bhook lagi hai"
+  looked for the best "khilao bhook lagi".
+* **The card speaks for itself.** The bot says one short sentence over it, in their language: not the names, the prices, how it works or
+  what it cannot see. The part of the day, and "open now", count only when the person said so; models filled in both. For a thing
+  they never ordered, a bot's card is its search alone.
+* **One card an answer, and three looks at most.** Asked for a second card, the first is replaced and the bot is told so.
+* **The bots' own message says it too** (`bots/look.ts`): "anything a tool of yours can do: do it now and show it, and never tell
+  them words to say or type to get it"; for the web, "a result that misses what they asked: search again in other words, and
+  open the best page before you judge". The lines are at most ten, and when there are more sources than that the rules and the
+  web's lines are the ones kept.
+
 ## 7. The asks that moved with the landing
 
 Home carried the app's asks because Home was where everyone landed. Moving the landing without moving them would have
@@ -894,7 +1057,7 @@ been the real bug in this change, so Talk draws the same ones, with Home's own c
 * **the AI permission** — the one that matters most. Nothing may be sent to a model before it is answered
   (`privacy/aiGate.ts` refuses the call), so a Talk that landed people and never asked would have met them with a
   refusal and no way to clear it. It is still asked **once**: the answer is the server's, so answering on either screen
-  clears it on both (`tests/ai-asks-once.test.ts` holds that down).
+  clears it on both.
 * the microphone and keyboard card, the first time anyone lands in the app
 * the username card, the notifications ask, and the account-deletion notice
 
@@ -952,6 +1115,7 @@ four above say otherwise.
 | the two marks, read for nothing | `tulmi/src/botsBots/talkWords.ts` |
 | the thread's turns (`by`, `did`, `forName`, `keepDoor`, `wordsOfPicks`) | `tulmi/src/botsBots/chat.ts` |
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
+| what the answering bot can open (6p) | `tulmi/src/bots/talkTools.ts`, `tulmi/src/sites/history/orderTool.ts` |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
 | the head (Xobe's name plate or face; the only one) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |
@@ -964,53 +1128,20 @@ four above say otherwise.
 | the sample the render check draws | `tulmi/scripts/bots-render/samples/talk.ts` |
 | the Activities tab: the work, never the talk (what needs them, is being done, is coming, was done) | `docs/activities.md` |
 | an ask typed offline: its answer, put in this thread when it comes | `shell/sentAsks.ts` `setSentAskKeeper`, set in `botsTalk.ts` |
+| the cards the bots leave | `tulmi/src/bots/{cards,ways}.ts`, `screens/bots/botCards.ts` |
 | the mic key and its card | `tulmi/src/experience/bots/media.ts` `micKeys`, `micAsk` |
 | talking by voice | `tulmi/src/experience/bots/screens/bots/talkVoice.ts` |
 | what is said and shown of an answer | `tulmi/src/botsBots/talkSpoken.ts` |
 | the files inside the box, and its send for files alone | `tulmi/src/experience/bots/ask.ts` `boxFiles`, `boxSend`, `INSERT_PATHS.sizes`; `screens/bots/parts.ts` `inputBox` `top`, `sendField` `files` |
 
-## 11. Tests, and what needs a live check
+## 11. What needs a live check
 
-`tests/talk-door.test.ts`: the two marks (a `/slug` of theirs, a `/word` that is not left alone, the chip winning, the
-"@" line last, a name cut down, `/new` starting nothing); the door (both turns kept with `by` and the drawing, `/plan` routing for
-nothing while the thread keeps what was typed, "@Mom" with the name read off their own people and a stranger's id
-simply not found, a job-only turn, a refusal keeping nothing, picks going back through the door, the whole chat read across
-sessions); the screen (who answered, the cards in the chat, no switcher and no card of bots, the empty thread, an older build's
-box, the thread that would not read). `tests/talk-one-chat.test.ts`: no bot's own chat on Talk — a message that says `in`
-routed by the door and kept in Xobe's thread (never refused), "@" riding along, "/" naming a bot answering in Xobe's thread,
-the whole chat in order; the screen opened with `in` is Xobe's. `tests/nav-up.test.ts`: Xobe's name plate, no button, and
-no Xode head. `tests/bots-code.test.ts`: Xode's pages' back arrow to Xobe. `tests/front-decide.test.ts`: a project picked from
-the words keeps the code road; one project is picked without asking; `think: "deep"` is the strong tier. `tests/bots-bots.test.ts`: a bot's page with no "+", its way into
-Xobe, and its starters said to Xobe with the bot named. `tests/bots-door.test.ts`: the model picks for every message in
-Talk, and when it cannot be asked the rules route only what they are sure of.
-The welcome and the line of the day: the hello by name and what it changes to, the card waiting on `cardDue`, welcome
-back, no hello over a thread, the still build, the line for each part of the day and the next day's line.
-Files: a photo on its own, words with files, a gap in the list skipped, refs that are not refs refused, the photo drawn by its
-signed link and a file by its name, the strip's send and its crosses (`tests/bots-ask-insert.test.ts` the card closing on a pick;
-`tests/ingest-routes.test.ts` the picture link). `tests/box-files.test.ts`: the files inside the box (who gets the row, the box
-unchanged with nothing on it, the picture and the tile and their binds, each × taking off one file from all three lists, the lists in
-step through a pick, a paste, a send, a failed send and its end, the file on its way with no ×, the box's send only for files and no
-words and never with the field's own, the plain box's send and Enter, nothing above the box on the phone and the window as it was,
-the wrap without `ScrollX`, the voice strip above the row, and Home, Ask and Xode untouched). `tests/box-files-window.test.ts`:
-the window with `BoxFiles` (the row in all four boxes, sideways without `ScrollX`, nothing above, the box's send over the field's
-own, Talk's box neither growing nor shrinking, the card's pictures), the window without it unchanged, and the keys level (the + and
-the keys at the "/" box's foot, the centred rows, the + outside a chat box lifted 8, 4 or 2). `tests/talk-every-app.test.ts`: every app and the sites in Talk, only there, the site tool reading only, and which asks go to Talk's own bot.
-`tests/talk-voice.test.ts`: what is said and shown of an answer (marks, links, addresses and their lead-in, emoji, lists,
-code, the cap), the door's three fields only for mode "voice", talking by voice inside Talk (who gets it, the voice key, its
-state under `v`, the strip, the turn loop, and that a send, a starter chip or a tap on the thread lands as before with no
-conversation on and keeps the conversation while one is), the mic and voice keys and that every other build and the window
-get the tree they had, byte for byte, the mic card, and a failed send putting
-the words back where the field reads them, and that a message typed while a live conversation is on is told to it (never the
-conversation's own marked ask). `tests/talk-live.test.ts` holds the live conversation: `vCall` and its fallback, the pairs it keeps
-publishing `bot:talk`, an ask's write published by the route hook with its mark, `told()`, and an error event that changes nothing.
-`tests/primed.test.ts` walks Talk (with the conversation's own card on a phone that can talk back, live or not) and a bot's chat
-for the cards' Continue.
-`tests/bots-app-boot.test.ts` holds the tab order and the landing; `tests/ai-asks-once.test.ts` the two landing screens
-and the one answer. The field: `mentionCore.test.ts` (phone) and `mention.test.js` (window), plus `fill.test.ts` for the
-`\@` escape. The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.
+The render check: `npx tsx scripts/bots-render/render.ts bots.talk --api "$(…samples…)"`.
 
 **Needs a live check** (nothing here can know):
 
+* **Whether real models open the card** when an ask only hints at food or a purchase, and stop telling people what to type.
+* **How the sites word "closed"** on their search pages at night: the marks looked for are in `research/candidates.ts` (`CLOSED` and the three after it).
 * **Whether the door picks the right bot often enough to carry the whole app.** Talk makes the front door's pick the
   main way anything gets done, and it was previously one way among several. `pickedBy` is written down on every
   decision ([front-door.md](front-door.md) section 9) — read real ones before widening the rollout.

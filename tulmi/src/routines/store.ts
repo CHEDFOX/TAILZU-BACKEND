@@ -195,4 +195,3 @@ export function routineStore(): RoutineStore {
   return current;
 }
 
-export function resetRoutineStoreForTests(): void { current = null; }

@@ -34,9 +34,16 @@ import { makeWebTools, type WebToolDeps, type WebTools } from "../webTools.js";
 import { WorkLog, type ModelCtx } from "../work/index.js";
 import type { AgentDeps } from "./deps.js";
 import type { RunControl, RunOutcome, RunSpec } from "./runner.js";
+import { beforePush } from "../safety/hold.js";
+import { stepLoud } from "../safety/quiet.js";
 import { OwnedPaths, type PathGuard } from "../team/guard.js";
+import { commitTranslations } from "./layers.js";
+import { sourcesOf } from "./sources.js";
 import { Tools } from "./tools.js";
 import type { AgentState, WaitFor } from "./types.js";
+
+/** A localize call gives way after this long where an advance has to be short (a Workflow step ends at 15 minutes, and one slice more may take four). */
+const CALL_MS_PER_ADVANCE = 5 * 60_000;
 
 export class LostClaim extends Error {
   constructor() {
@@ -164,7 +171,12 @@ export class Run {
       runStep: (tag, spec) => this.runStep(tag, spec), web: this.web, ...(d.fetchFn ? { fetchFn: d.fetchFn } : {}), closedSource: this.project.private,
       now: d.now, signal: this.signal, ...(d.findResources ? { findResources: d.findResources } : {}),
       ...(files ? { files } : {}), ...(live?.progress ? { progress: (ev) => this.progress(ev) } : {}),
-      owns: () => this.guard(),
+      owns: () => this.guard(), model: () => this.model(), renew: () => this.renew(),
+      sources: sourcesOf(this), name: this.project.fullName, layer: (list, say) => commitTranslations(this, list, say), broke: () => { throw new BudgetStop(0); },
+      pause: async (startedAt) => {
+        await this.save();
+        if (this.env.turnsPerAdvance !== undefined && this.now() - startedAt > CALL_MS_PER_ADVANCE) throw new Yield();
+      },
     });
     const seen = (await this.log.entries().catch(() => [])).flatMap((e) => (typeof e.data?.callId === "string" ? [`${e.data.callId}:${e.kind}`] : []));
     this.tools.seedLogged(seen);
@@ -222,6 +234,11 @@ export class Run {
    * result and drops the mark together.
    */
   async runStep(tag: string, spec: RunSpec): Promise<RunOutcome> {
+    // A fix of /safety: GitHub's computers get a step's files and commands from a branch of the repo, so they may not say what was wrong.
+    if (this.state.safety) {
+      const why = await stepLoud(this, tag, spec);
+      if (why) return { status: "no_runner", reason: why, refused: true };
+    }
     const adopt = this.state.run && this.state.run.tag === tag ? this.state.run.stepIdx : undefined;
     // When it was first asked for survives a restart in the mark, so a runner looked at once per advance still knows how long it has waited.
     const askedAt = this.state.run && this.state.run.tag === tag ? this.state.run.at : undefined;
@@ -267,6 +284,8 @@ export class Run {
     const approvalId = w?.kind === "approval" && w.for === forWhat && w.approved === true ? w.approvalId : undefined;
     // The yes may be taken by a process that did not ask the question (a Worker's isolate, a restarted server): the question is in the job's state.
     if (approvalId && w?.kind === "approval" && w.bound) this.deps.projects.approvals.restore(w.bound);
+    // On the branch of a fix of /safety the pull request is a draft before anything is pushed, whatever this job is. On any other branch this does nothing.
+    if (forWhat === "commit") await beforePush(this);
     let res: Gated<T>;
     try {
       res = await op(approvalId);

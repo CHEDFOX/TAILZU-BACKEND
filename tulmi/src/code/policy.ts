@@ -90,23 +90,14 @@
 import { createHash } from "node:crypto";
 import { ConnectorError } from "../connectors/state.js";
 import type { Approval, ApprovalBook } from "./approvals.js";
-import { FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "./github.js";
-import { gitleaksKinds } from "./secrets/gitleaks.js";
+import { FILE_MAX_BYTES, LARGE_FILE_MAX_BYTES, assertRepoPath, type CommitFile } from "./github.js";
+import { gitleaksKinds, gitleaksPlaces, placer, KEY_BLOCK_RULE, type PlaceOptions, type SecretPlace } from "./secrets/gitleaks.js";
+import { keyBlocks } from "./secrets/keyBlocks.js";
 import { SHADOW_PREFIX, isExactShadowSet, isReservedPath, isShadowBranch } from "./shadow.js";
 import type { CodeGrant, CodeProject, CodeStore, NewCodeGrant } from "./store.js";
 
 // ---------------------------------------------------------------- principles
 
-/** The rules of working with git, in plain English: the policy's own statement of what the permission system enforces. */
-export const GIT_PRINCIPLES: readonly string[] = [
-  "Work on your own branch by default: start a tailzu/ branch for each task instead of changing someone else's.",
-  "Make small commits with clear messages that say what changed and why.",
-  "Never force-push or rewrite history unless the person asked for exactly that.",
-  "Never skip checks: no bypassing hooks, tests, reviews or required status checks to get something through.",
-  "Never commit secrets: keys, tokens, passwords and .env files stay out of git. If one slipped in, say so.",
-  "Respect branch protection. If GitHub refuses because of it, report that plainly and never try to get round it.",
-  "Prefer a pull request for anything bigger than a small fix, so a person can look before it lands.",
-];
 
 // ------------------------------------------------------------------ the catalog
 
@@ -185,18 +176,27 @@ const PATTERN_OK = /^[A-Za-z0-9._\-/*?]{1,200}$/;
 export function branchMatches(pattern: string | undefined, branch: string | undefined): boolean {
   if (pattern === undefined || pattern === "") return true;
   if (branch === undefined) return false;
-  let re = "";
+  // Walked once over the name, every place in the pattern it could be at together: a regular expression made of many stars takes
+  // minutes on a name that almost fits, and both are somebody's to write.
+  const parts: string[] = [];
   for (let i = 0; i < pattern.length; i += 1) {
-    const c = pattern[i]!;
-    if (c === "*") {
-      if (pattern[i + 1] === "*") { re += ".*"; i += 1; } else re += "[^/]*";
-    } else if (c === "?") {
-      re += "[^/]";
-    } else {
-      re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
+    if (pattern[i] === "*" && pattern[i + 1] === "*") { parts.push("**"); i += 1; } else parts.push(pattern[i]!);
   }
-  return new RegExp(`^${re}$`).test(branch);
+  const star = (p: string | undefined): boolean => p === "*" || p === "**";
+  const past = (at: Set<number>): Set<number> => { for (const i of at) if (star(parts[i])) at.add(i + 1); return at; };
+  let at = past(new Set([0]));
+  for (const c of branch) {
+    const next = new Set<number>();
+    for (const i of at) {
+      const p = parts[i];
+      if (p === undefined) continue;
+      if (p === "**" || (p === "*" && c !== "/")) next.add(i);
+      else if (p === "?" ? c !== "/" : p === c) next.add(i + 1);
+    }
+    at = past(next);
+    if (!at.size) return false;
+  }
+  return at.has(parts.length);
 }
 
 /**
@@ -369,7 +369,7 @@ export function scanForSecrets(files: readonly CommitFile[], opts: { gitleaks?: 
   for (const f of files) {
     if (!f || typeof f.path !== "string" || f.delete === true || f.content === null || typeof f.content !== "string") continue;
     // A file over the size a commit may carry is refused before it is written (github.ts commitTreeEntries): not worth reading.
-    if (f.content.length > FILE_MAX_BYTES) continue;
+    if (f.content.length > (f.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES)) continue;
     const kinds = new Set<string>();
     if (isEnvFile(f.path)) kinds.add("an .env file");
     for (const { kind, re } of FIXED) if (re.test(f.content)) kinds.add(kind);
@@ -382,6 +382,42 @@ export function scanForSecrets(files: readonly CommitFile[], opts: { gitleaks?: 
     if (kinds.size) hits.push({ path: f.path, kinds: [...kinds] });
   }
   return hits;
+}
+
+/**
+ * WHERE THE SECRETS ARE, for /safety: every place scanForSecrets' rules find one at (the fixed patterns, the named long values, Gitleaks' rules), with
+ * no size limit and every match, not only the first. Lines and columns, never the value. scanForSecrets decides what a commit may hold and stays as it
+ * is; code/safety/sweep/secrets.ts adds the rules that only a check of a whole project needs.
+ */
+export function secretPlaces(path: string, text: string, o: PlaceOptions = {}): SecretPlace[] {
+  const place = placer(text, o.key);
+  const out: SecretPlace[] = [];
+  const seen = new Set<string>();
+  const add = (p: SecretPlace): void => {
+    const k = `${p.line}|${p.from}|${p.lineTo}|${p.to}`;
+    if (!seen.has(k)) { seen.add(k); out.push(p); }
+  };
+  for (const b of keyBlocks(text)) add(place(KEY_BLOCK_RULE, "a private key", b.from, b.to));
+  for (const { kind, re } of FIXED) {
+    if (kind === "a private key") continue;
+    const id = kind.replace(/^an? /, "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    for (const m of text.matchAll(new RegExp(re.source, `${re.flags}g`))) add(place(id, kind, m.index, m.index + m[0].length));
+  }
+  for (const p of gitleaksPlaces(path, text, o)) add(p);
+  for (const m of text.matchAll(GENERIC)) {
+    if (m[1] && looksRandom(m[1])) add(place("named-value", "a secret value", m.index + m[0].length - m[1].length, m.index + m[0].length));
+  }
+  if (isEnvFile(path)) {
+    let any = false;
+    for (const m of text.matchAll(/^[ \t]*(?:export[ \t]+)?[A-Za-z_][\w.-]*[ \t]*=[ \t]*(["']?)([^\s"'#][^\n]*)/gm)) {
+      const value = m[2]!.replace(/\s+$/, "");
+      const from = m.index + m[0].length - m[2]!.length;
+      any = true;
+      add(place("env-file", "an .env file", from, from + (m[1] && value.endsWith(m[1]) ? value.length - 1 : value.length)));
+    }
+    if (!any) add(place("env-file", "an .env file", 0, 0));
+  }
+  return out.sort((a, b) => a.line - b.line || a.from - b.from);
 }
 
 /** Whether a repo path is under `.github/workflows` (a path that was already checked, or not: case doesn't matter). */

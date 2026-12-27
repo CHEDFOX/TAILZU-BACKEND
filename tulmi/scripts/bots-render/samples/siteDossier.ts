@@ -83,12 +83,3 @@ export const dossierApi = (d: DossierView, readers: ReturnType<typeof reader>[] 
   [`GET ${API}/dossier/${d.site}`]: { dossier: d, readers },
 });
 
-/** The connected sites, grouped by what they are. */
-export const DOSSIER_GROUPS = {
-  groups: [
-    { category: "food", title: "Food", sites: [{ site: "swiggy.com", name: "Swiggy", category: "food", kind: "food", signedIn: true, canSearch: true }] },
-    { category: "shopping", title: "Shopping", sites: [AMAZON_DOSSIER] },
-    { category: "fashion", title: "Fashion", sites: [NEW_DOSSIER] },
-  ],
-  readers: [],
-};

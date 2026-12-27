@@ -31,6 +31,12 @@
  * FOLLOW_UPS_CHAIN times starts afresh. Any new request takes the question
  * waiting, if there is one: an answer reads it, and anything else ends it.
  *
+ * What was answered is kept too, for a few minutes in memory (agent/recent.ts),
+ * so that "should I buy them?" has a "them".
+ *
+ * It looks things up on the web and knows what X0 keeps about them, exactly as
+ * the desktop's Ask does: most "is this any good?" questions are asked here.
+ *
  * Authenticates like the rest of /v1, holds to Ask's rate limit, and answers
  * 404 while CONNECTORS is off, as the other assistant routes do.
  */
@@ -42,6 +48,10 @@ import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
 import type { CallRecord, PictureCall, PlanChunk, SystemPrompt, UserPrompt } from "../../agent/llm.js";
 import { EventSink, LIMITS, oneLine } from "../../agent/protocol.js";
 import { runCommand, type StepResult } from "../../agent/run.js";
+import type { Effort } from "../../agent/reasoning.js";
+import { goesOn, keepGoing } from "../../agent/recent.js";
+import type { WebLookup } from "../../agent/webLookup.js";
+import type { PersonContext } from "../../context/index.js";
 import type { Connectors } from "../../connectors/index.js";
 import { isHinglish, wordsFor } from "../../connectors/words.js";
 import { RunLedger, within } from "../../runs/index.js";
@@ -55,7 +65,7 @@ export interface AssistantRoutesDeps {
    * The planner's streamed answer (llm.planStream). Tests hand in a fake.
    * `log` is told of each model call, for the run ledger's call log.
    */
-  plan: (system: SystemPrompt, user: UserPrompt, signal?: AbortSignal, picture?: PictureCall, log?: (call: CallRecord) => void) => AsyncIterable<PlanChunk>;
+  plan: (system: SystemPrompt, user: UserPrompt, signal?: AbortSignal, picture?: PictureCall, log?: (call: CallRecord) => void, think?: Effort) => AsyncIterable<PlanChunk>;
   /** Where each ask is written down, and its question back kept. A ledger over runStore() when not given. */
   ledger?: RunLedger;
   /** The profile's language: a Hinglish profile is answered in Hinglish. */
@@ -65,6 +75,10 @@ export interface AssistantRoutesDeps {
   quota?: (user: AuthedUser) => Promise<Quota | null>;
   /** Metered after the answer has gone, like an Ask step. */
   record?: (user: AuthedUser, result: StepResult) => Promise<void>;
+  /** A web search for this person, or null where there is none (AGENT_WEB_SEARCH, a static bearer). `tz`: the phone's clock, for the country. */
+  search?: (user: AuthedUser, tz?: number) => WebLookup | null;
+  /** The person's context; null or absent when CONTEXT is off. */
+  context?: PersonContext | null;
   now?: () => number;
 }
 
@@ -135,6 +149,9 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantRou
       ...(pending ? { follows: pending.runId, title: history.find((t) => t.said)?.said ?? text } : {}),
     });
 
+    const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) && Math.abs(body.tzOffsetMinutes) <= 14 * 60 ? Math.round(body.tzOffsetMinutes) : undefined;
+    const search = deps.search?.(user, tz) ?? null;
+    const context = deps.context;
     const events: AgentEvent[] = [];
     const sink = new EventSink((l) => events.push(JSON.parse(l) as AgentEvent), step.sink);
     let result: StepResult | undefined;
@@ -143,11 +160,12 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantRou
         {
           runId, said: text, platform,
           ...(lang && lang !== "auto" ? { language: lang } : {}), history, nothing: w("ask.none"),
-          ...(typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) && Math.abs(body.tzOffsetMinutes) <= 14 * 60
-            ? { tzOffsetMinutes: Math.round(body.tzOffsetMinutes) } : {}),
+          ...(tz !== undefined ? { tzOffsetMinutes: tz } : {}), thread: await goesOn("phone", user.id, undefined, now()),
+          ...(context ? { context: (said) => context.for(user, { about: said, ...(tz !== undefined ? { tz } : {}) }).then((b) => b.text) } : {}),
         },
         {
-          plan: (system, userMessage, signal, picture) => deps.plan(system, userMessage, signal, picture, (call) => step.call(call)),
+          plan: (system, userMessage, signal, picture, think) => deps.plan(system, userMessage, signal, picture, (call) => step.call(call), think),
+          ...(search ? { search } : {}),
           // Nothing on a phone is written into a field: the reader never asks for these.
           write: async () => "", rewrite: async () => "",
           connectors: step.watch(c.runtimeFor(user.id, profile), c.hub),
@@ -170,6 +188,7 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantRou
       void step.end(result);
     }
     const answer = answerOf(events, w);
+    if (!asked && sink.ending === "done" && result?.code !== "nothing_usable") void keepGoing("phone", user.id, { asked: text, answered: answer.say }, now());
     // Metered on the side: a slow write must not hold the phone's answer.
     if (result && deps.record) void deps.record(user, result).catch((err) => req.log.error({ err }, "assistant ask usage not recorded"));
     // One line per ask, with none of what was said or answered.

@@ -60,7 +60,7 @@ async function loadError(s: Sample, client: Client, params: Record<string, strin
   if (!def?.load) return undefined;
   const deps = fakeDeps({ ...s.fake, api });
   const live = await loadLive(deps, IST);
-  const comps = (client === "desktop" ? R.DESKTOP_COMPONENTS : R.PHONE_COMPONENTS).filter((c: string) => !(s.without ?? []).includes(c));
+  const comps = [...(client === "desktop" ? R.DESKTOP_COMPONENTS : R.PHONE_COMPONENTS), ...(s.with ?? [])].filter((c: string) => !(s.without ?? []).includes(c));
   const ctx = ctxFor(s.id, client, live, { params, can: new Set(["BotsKit", ...comps]) });
   try { await def.load(ctx, deps); return undefined; } catch (e) { return (e as Error).message.slice(0, 200); }
 }
@@ -98,7 +98,7 @@ async function one(s: Sample, client: Client): Promise<Result> {
   try {
     const r = await R.renderClient(browser, {
       screenId: s.id, client, params, api, fake: s.fake, out: path.join(OUT, "screens"), base: `${nameOf(s)}.${client}`, compare: false, design: DESIGN,
-      ...(s.state ? { state: s.state } : {}), ...(s.without?.length ? { without: s.without } : {}),
+      ...(s.state ? { state: s.state } : {}), ...(s.without?.length ? { without: s.without } : {}), ...(s.with?.length ? { with: s.with } : {}),
     });
     res.png = r.png;
     res.json = r.json;

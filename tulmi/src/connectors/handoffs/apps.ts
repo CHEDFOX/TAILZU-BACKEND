@@ -342,7 +342,6 @@ const APPS: Record<string, { name: string; specs: Spec[] }> = {
   booking: { name: "Booking.com", specs: BOOKING },
 };
 
-export const HANDOFF_IDS: readonly string[] = Object.keys(APPS);
 
 /** The hand-off app behind a catalog id, or undefined when it is not one. */
 export function handoffApp(id: string, options: HandoffOptions = {}): NativeConnector | undefined {

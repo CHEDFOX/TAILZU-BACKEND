@@ -12,16 +12,9 @@
 
 const DOMAIN = "x0bot.com";
 export const SITE_ORIGIN = "https://x0bot.com";
-export const API_ORIGIN = "https://api.x0bot.com";
-export const APP_LINK_ORIGIN = "https://app.x0bot.com";
 
 /** The domain before x0bot.com. Never built into anything new: only accepted. */
 const LEGACY_DOMAIN = "tailzu.space";
-
-/** The site's origins, new and old, apex and www: what a page of ours can be opened from. */
-export const SITE_ORIGINS: readonly string[] = [
-  SITE_ORIGIN, `https://www.${DOMAIN}`, `https://${LEGACY_DOMAIN}`, `https://www.${LEGACY_DOMAIN}`,
-];
 
 /** Is this a page on the site, at either domain (apex or www, https, any path)? */
 export function isSitePage(url: string): boolean {

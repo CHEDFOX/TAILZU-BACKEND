@@ -70,7 +70,6 @@ export interface Verdicts {
 
 /** The three answers the 30 days apply to. `at` and `deviceReset` are not answers. */
 const VERDICT_KINDS = ["appAttest", "deviceCheck", "integrity"] as const;
-export type VerdictKind = (typeof VERDICT_KINDS)[number];
 
 /**
  * Apple's and Google's answers, with everything older than `before` dropped, and the time of the oldest answer left (which
@@ -409,8 +408,6 @@ export function trustStore(): TrustStore {
   return made;
 }
 
-/** Tests: a fresh store. */
-export function resetTrustStoreForTests(store?: TrustStore): void { made = store ?? new MemoryTrustStore(); }
 
 /**
  * WHAT A DELETED ACCOUNT LEAVES BEHIND, AND WHY (docs/trust.md §tombstones; the privacy policy says it in words).

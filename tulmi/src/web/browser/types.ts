@@ -35,6 +35,8 @@ export interface RenderedPage {
   status: number;
   /** What `script` returned, when one was given and it ran. Undefined when there was none, or it threw. */
   value?: unknown;
+  /** The page as `script` left it, where the browser hands back both at once (cloudflare.ts). */
+  png?: Uint8Array;
 }
 
 /** What readPage takes to render a page that needs its scripts. */

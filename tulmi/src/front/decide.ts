@@ -277,7 +277,10 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   const pickable = !ctx.projectId && !!ctx.projects?.length && !ctx.notCode;
   const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || !!ctx.xode || namesProject(text, ctx.projects ?? []));
   const always = (!!ctx.projectId || pickable) && !rules.reaction && !rules.handoff;
-  if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
+  if (ctx.page) {
+    // Xobe's own model read it as asking for a page: one reading, not two that disagree.
+    intent = "design"; confidence = Math.max(confidence, RULES_SURE); via = "model"; reasons.push("xobe:page");
+  } else if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
     const got = await askModel(text, ctx, always ? null : rules, confidence, deps);
     if ("read" in got) {
       via = "model";

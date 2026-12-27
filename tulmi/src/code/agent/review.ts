@@ -111,6 +111,8 @@ export interface ReviewInput {
   summary: string;
   /** The plan's steps, a line each, when the job had a plan. */
   plan?: readonly string[];
+  /** What the change was to put right, for a fix of /safety: the task does not say it there (code/safety/fix.ts). */
+  brief?: string;
   changes: readonly FileChange[];
   /** What the project's checks said, in a line. */
   checks: string;
@@ -125,6 +127,7 @@ export function reviewMessage(i: ReviewInput, diff: string): string {
   return [
     `<request>\n${fence(cut(forModel(i.task), 1500))}\n</request>`,
     i.plan?.length ? `the plan it worked to:\n<data>\n${fence(i.plan.slice(0, 10).map((p) => `- ${cut(forModel(p), 200)}`).join("\n"))}\n</data>` : "",
+    i.brief ? `what the change was to put right:\n<data>\n${fence(cut(forModel(i.brief), 8000))}\n</data>` : "",
     i.summary ? `what the job says it did:\n<data>\n${fence(cut(forModel(i.summary), 1200))}\n</data>` : "",
     i.checks ? `what the project's own checks said: ${cut(oneLine(i.checks, 300), 300)}` : "",
     `the diff of the change:\n<data>\n${fence(forModel(diff))}\n</data>`,

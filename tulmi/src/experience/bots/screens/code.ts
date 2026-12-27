@@ -22,6 +22,7 @@
 import type { ScreenResponse, Node } from "../../../../../shared/types/sdui.js";
 import type { BrainLite } from "../../../botsCode/brain.js";
 import type { PastJob } from "../../../botsCode/history.js";
+import { safetyOn } from "../../../code/safety/on.js";
 import { type ProjectBook, type BookFact, CHAPTERS, CHAPTER_TITLES } from "../../../code/project/book.js";
 import { type BotsCtx, col, text, meta, sectionLabel, listCard, call, seq, button, page, open, SCREENS, botAvatar } from "../kit.js";
 import type { BotsDeps } from "../live.js";
@@ -39,6 +40,7 @@ import { type PickData, pickProjects } from "./code/pickProjects.js";
 import { type CareData, type CarePull, type Comment, prCare } from "./code/prCare.js";
 import { type HomeData, type Branch, projectHome } from "./code/projectHome.js";
 import { type RulesView, projectRules } from "./code/projectRules.js";
+import { safetyScreens } from "./code/safety.js";
 import { loadWork, workCtx, type WorkRead } from "./work/workTab.js";
 import { type ReadData, readProject } from "./code/readProject.js";
 
@@ -113,7 +115,7 @@ async function loadHome(ctx: BotsCtx, deps: BotsDeps): Promise<HomeData> {
     get<{ jobs: Job[] }>(deps, "/v1/code/jobs").then((r) => (r?.jobs ?? []).filter((j) => j.projectId === project.id)),
     get<{ branches: Branch[] }>(deps, `/v1/code/projects/${project.id}/branches`).then((r) => r?.branches ?? []),
   ]);
-  return { kind: "project", project, brain, jobs, branches };
+  return { kind: "project", project, brain, jobs, branches, safety: safetyOn(ctx.user?.id) };
 }
 
 function codeHome(ctx: BotsCtx, d: HomeData | undefined): ScreenResponse {
@@ -271,4 +273,5 @@ export const codeScreens: BotsScreen[] = [
   screen<BookView | undefined>({ id: SCREENS.projectBook, load: loadBook, build: projectBookScreen }),
   screen<ReviewData | undefined>({ id: SCREENS.codeReview, load: loadReview, build: codeReview }),
   screen<CareData | undefined>({ id: SCREENS.prCare, load: loadCare, build: prCare }),
+  ...safetyScreens,
 ];

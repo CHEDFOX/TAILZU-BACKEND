@@ -115,23 +115,3 @@ export function evaluate(n: Ast, ctx: Ctx, funcs: Funcs, depth = 0): number {
   return 0;
 }
 
-/** Every expression in a program, parsed; the places that failed, named. */
-export function compile(spec: any): { funcs: Funcs; exprs: Array<{ where: string; ast: Ast }>; errors: string[] } {
-  const errors: string[] = [], exprs: Array<{ where: string; ast: Ast }> = [], funcs: Funcs = {};
-  const X = (src: unknown, where: string): Ast => {
-    try { const ast = parse(String(src)); exprs.push({ where, ast }); return ast; }
-    catch (e) { errors.push(`${where}: ${(e as Error).message}`); return { k: "n", v: 0 }; }
-  };
-  for (const [k, f] of Object.entries<any>(spec.funcs ?? {})) funcs[k] = { args: f.args ?? [], ast: X(f.expr, `funcs.${k}`) };
-  for (const [k, s] of Object.entries<any>(spec.springs ?? {})) { X(s.target ?? "0", `springs.${k}.target`); X(s.rate ?? "8", `springs.${k}.rate`); X(s.damp ?? "1", `springs.${k}.damp`); }
-  for (const [k, v] of Object.entries<any>(spec.mark ?? {})) X(v, `mark.${k}`);
-  for (const [id, sh] of Object.entries<any>(spec.shapes ?? {})) for (const [k, v] of Object.entries<any>(sh)) if (k !== "vars") X(v, `shapes.${id}.${k}`);
-  (spec.emit ?? []).forEach((e: any, n: number) => {
-    (e.repeat ?? []).forEach((r: unknown, j: number) => X(r, `emit[${n}].repeat[${j}]`));
-    X(e.opacity ?? "1", `emit[${n}].opacity`); X(e.width ?? "1", `emit[${n}].width`);
-    if (Array.isArray(e.points)) e.points.forEach((p: unknown[], j: number) => { X(p[0], `emit[${n}].points[${j}].x`); X(p[1], `emit[${n}].points[${j}].y`); });
-    else if (e.points) { X(e.points.count ?? "0", `emit[${n}].points.count`); X(e.points.x ?? "0", `emit[${n}].points.x`); X(e.points.y ?? "0", `emit[${n}].points.y`); }
-    for (const k of ["x1", "y1", "x2", "y2", "cx", "cy", "r"]) if (e[k] != null) X(e[k], `emit[${n}].${k}`);
-  });
-  return { funcs, exprs, errors };
-}

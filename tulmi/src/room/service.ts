@@ -22,6 +22,7 @@ import { pushEngine } from "../push/index.js";
 import { livePublish } from "../live/writes.js";
 import { botTopic } from "../live/topics.js";
 import { hear, joinParts, readMeeting, voices, READ_CAP_PAISE, ROOM_MAX_SECONDS, type MeetingRead, type Speaker, type Turn } from "./read.js";
+import { PARTS_MAX } from "./limits.js";
 
 export type RoomState = "recording" | "reading" | "read" | "failed";
 export interface RoomPart { key: string; format: string; bytes: number; at: number }
@@ -36,8 +37,6 @@ export interface RoomView {
   speakers: Speaker[]; turns: Turn[]; reading: MeetingRead | null; reason: string;
 }
 
-/** The most parts one meeting takes: ten minutes each, so two hours. */
-export const PARTS_MAX = 12;
 /** A meeting still "recording" this long after it began is taken as abandoned: no more parts. */
 const RECORDING_MS = 3 * 3_600_000;
 const SITUATION_MAX = 2000;
@@ -191,8 +190,6 @@ export class Room {
 let shared: Room | null = null;
 /** The server's. */
 export function room(): Room { return (shared ??= new Room()); }
-/** Tests: one of their own (null: a fresh one next time). */
-export function setRoom(r: Room | null): void { shared = r; }
 
 /** "room:<id>" from the recording's language field: the part of which meeting it is. Null when it is no such thing. */
 export function roomPartOf(language: unknown): string | null {

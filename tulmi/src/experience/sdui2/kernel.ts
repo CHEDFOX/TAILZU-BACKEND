@@ -3,8 +3,8 @@
  *
  * The publish gate has to refuse exactly what the device would refuse, so the server keeps no second compiler: it
  * loads the generated copy of the phone's kernel, `shared/sdui/kernel.cjs`, and runs that. The file is written by
- * `node src/sdui/kernel/genKernel.mjs` in TAILZU-FRONTEND/app and never by hand; `tests/sdui-kernel.test.ts`
- * checks the sha chain in its header against the phone's sources.
+ * `node src/sdui/kernel/genKernel.mjs` in TAILZU-FRONTEND/app and never by hand; its header
+ * carries the sha chain of the phone's sources.
  *
  * It is CommonJS (one file, no dependencies), so it comes in through `createRequire` rather than an import. The
  * shapes below are what this package uses of it, written out once so the rest of the package is typed.

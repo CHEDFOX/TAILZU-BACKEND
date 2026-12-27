@@ -2,7 +2,7 @@
 
 "Find a dentist near Indiranagar for Friday, add it to my calendar and email Riya the address" is three things. Talk takes it as one **job**: it answers "On it. I'll tell you when it's done.", does the steps by itself, asks once for everything that needs a yes, and says once what came of it. The person can close the app.
 
-Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (Stop, Yes to all), `tulmi/src/experience/bots/screens/bots/errandCard.ts` (the card in Talk), `tulmi/src/connectors/background.ts` (what a call may do with nobody watching). Migration: `tulmi/supabase/migrations/0145_errands.sql`. Tests: `tests/errands*.test.ts`.
+Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (Stop, Yes to all), `tulmi/src/experience/bots/screens/bots/errandCard.ts` (the card in Talk), `tulmi/src/connectors/background.ts` (what a call may do with nobody watching). Migration: `tulmi/supabase/migrations/0145_errands.sql`.
 
 **Off by default.** `ERRANDS=true` turns it on (the bots platform on, migration 0145 run). `ERRAND_PAISE` (2000) is the most one job may spend on models. With it off, Talk is as it was.
 

@@ -158,6 +158,7 @@ title, and only when the words hold exactly that number.
 | `botsBots/planNeeds.ts` | Pure: the Needs-you card types (`NEEDS_TYPES`) and the queue |
 | `botsBots/planRows.ts` | Pure: the row kinds (`ROW_KINDS`), and what counts as booked |
 | `botsBots/planBox.ts` | The one box's slots (`BOX_SLOTS`) |
+| `botsBots/planTalk.ts` | The same box, for a message to Nudj in Xobe (all but a plain item, which the chat adds) |
 | `botsBots/planNotes.ts` | Pure: the evening and morning notes, and when they go |
 | `botsBots/planKinds.ts` | The push kinds, their buttons and Android channels (`PLAN_PUSH_KINDS`, `PLAN_CATEGORIES`, `PLAN_CHANNELS`) |
 | `botsBots/planSafe.ts` | The one lock-safe word function |

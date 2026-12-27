@@ -15,8 +15,6 @@ import { supabase } from "../auth/supabase.js";
 import { freshMemory } from "./schedule.js";
 import type { ItemKind, ItemSource, Learner, Level, LingoItem, MemoryState, Why } from "./types.js";
 
-/** The tables an account owns, for deleting an account and their data. */
-export const LINGO_USER_TABLES = ["lingo_learners", "lingo_items", "lingo_left"] as const;
 
 /** At most this many items a person a course. Past it the weakest unseen ones are dropped before more are added. */
 export const ITEMS_MAX = 5_000;

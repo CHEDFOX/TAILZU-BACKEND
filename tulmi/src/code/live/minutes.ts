@@ -39,17 +39,7 @@ export function actionsMinutesLeft(monthly: number, used: number): number {
   return Math.max(0, Math.floor(clean(monthly, ACTIONS_MONTHLY_MIN_DEFAULT) * ACTIONS_STOP_AT) - clean(used));
 }
 
-export type ActionsLevel = "ok" | "notify" | "stop";
 
-/** Where `used` stands against the month's allowance. */
-export function actionsLevel(monthly: number, used: number): ActionsLevel {
-  const allowance = clean(monthly, ACTIONS_MONTHLY_MIN_DEFAULT);
-  const u = clean(used);
-  if (allowance === 0) return "stop";
-  if (u >= stopAtMinutes(allowance)) return "stop";
-  if (u >= notifyAtMinutes(allowance)) return "notify";
-  return "ok";
-}
 
 /** The sentence the person is told at 80%. */
 export function minutesLowWords(monthly: number, used: number): string {

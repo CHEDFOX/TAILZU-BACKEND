@@ -13,7 +13,7 @@
  *
  * A glob with no "/" matches the NAME at any depth ("*.md"), as everywhere else here; a trailing "/" means everything below ("src/api/").
  */
-import { globToRegExp } from "../live/search.js";
+import { globMatcher } from "../live/search.js";
 
 /** The most globs a part may own, and the longest one. */
 export const GLOBS_MAX = 30;
@@ -26,14 +26,14 @@ export function normalizeGlob(raw: unknown): string | null {
   if (!g || g.length > GLOB_CHARS || g.includes("\u0000")) return null;
   if (g.endsWith("/")) g = `${g}**`;
   // A bare folder name is not a file: "src/api" would own nothing. The split is told to write "src/api/", and a model that did not is not guessed at.
-  if (!globToRegExp(g)) return null;
+  if (!globMatcher(g)) return null;
   return g;
 }
 
 /** Whether a path is matched by any of the globs. */
 export function owns(globs: readonly string[], path: string): boolean {
   const p = path.replace(/^\.\//, "");
-  return globs.some((g) => globToRegExp(g)?.test(p) === true);
+  return globs.some((g) => globMatcher(g)?.test(p) === true);
 }
 
 /** The globs that match every file (or nearly): no part may own the whole repo. */

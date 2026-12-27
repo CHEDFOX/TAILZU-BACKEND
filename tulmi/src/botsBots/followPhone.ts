@@ -505,7 +505,6 @@ export class PlivoPhone implements PhoneChannel {
 
 let shared: PlivoPhone | null = null;
 export function followPhone(): PlivoPhone { return (shared ??= new PlivoPhone()); }
-export function setFollowPhone(p: PlivoPhone | null): void { shared = p; }
 
 /** Plugs the phone channel into the ladder (routes/bots/followChannels.ts, at boot). */
 export function plugFollowChannels(p: PlivoPhone = followPhone()): PlivoPhone {

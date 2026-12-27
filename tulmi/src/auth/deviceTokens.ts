@@ -337,7 +337,3 @@ export function deviceTokens(): DeviceTokens {
   return shared;
 }
 
-/** Tests: put a service of their own in its place (null goes back to the server's own). */
-export function useDeviceTokens(t: DeviceTokens | null): void {
-  shared = t;
-}

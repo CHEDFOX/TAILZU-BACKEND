@@ -10,6 +10,11 @@ function env(name: string, fallback?: string): string {
   throw new Error(`${name} is not set (tulmi/.env, see deploy/mail-up.sh)`);
 }
 
+// The server's tulmi/.env holds every other service's keys too. Only this worker's own stay in its environment.
+for (const name of Object.keys(process.env)) {
+  if (/SECRET|KEY|TOKEN|PASS|PEPPER|PRIVATE|DB_URL|DATABASE_URL/.test(name) && !/^(?:MAIL_|STALWART_|OPENROUTER_)/.test(name)) delete process.env[name];
+}
+
 const mailDomain = env("MAIL_DOMAIN", "mail.example.com");
 /** The name the businesses see in the records they add (X0 Bot's: mail.x0bot.com): mx.<it> and spf.<it>, each made at X0 Bot's DNS (an A
  *  record to this VPS, the SPF the mail server's own lists), so the mail server, and Xooteq Mail on it, is not changed. Empty: its own. */

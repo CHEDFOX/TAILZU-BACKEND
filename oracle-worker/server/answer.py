@@ -163,11 +163,11 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
                     lead += piece
                     if _split_lead(_drop_planning(lead, log=False))[0] is not None or len(lead) > _LEAD_MAX:
                         lead_done = True
-                        say(_drop_planning(lead))
+                        say(_drop_planning(lead, log=False))
             finally:
                 await cm.__aexit__(None, None, None)
         if not lead_done:
-            say(_drop_planning(lead))
+            say(_drop_planning(lead, log=False))
     except llm.ModelsUnavailable:
         raise WorkerError("models_down", "The oracle can't reach a model right now. Nothing was lost; try again in a moment.", 503)
 
@@ -177,7 +177,7 @@ async def answer(req: AnswerRequest, emit: Emit) -> Dict[str, Any]:
             again, model = await llm.complete(role, _build_messages(result["system_prompt"], history, req.message,
                                                                     _voice_rule(intent, req.language) + _ANSWER_NOW),
                                               session=req.session, max_tokens=budget + _THINKING_HEADROOM, temperature=0.75,
-                                              timeout=90.0, parse=lambda t: _drop_planning(t).strip())
+                                              timeout=90.0, parse=lambda t: _drop_planning(t, log=False).strip())
         except llm.ModelsUnavailable:
             raise WorkerError("models_down", "The oracle can't reach a model right now. Nothing was lost; try again in a moment.", 503)
         say(again)

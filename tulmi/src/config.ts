@@ -405,7 +405,7 @@ const EnvSchema = z.object({
    * anything, and no model twice. Every model on it must take an image.
    *
    * Chosen on speed, measured on the VPS with one picture question asked of
-   * each model in turn (scripts/time-vision.ts asks it again): with latency
+   * each model in turn: with latency
    * routing this one reached its first sentence in 2.1 s and never took more
    * than 2.4 s in 8 runs, about twice as fast as the fallback (4.6 s, 6.1 s
    * at worst), and drew more marks. One that reads pictures better took
@@ -418,7 +418,7 @@ const EnvSchema = z.object({
    * small model (google/gemini-3.1-flash-lite), which also turns its thinking
    * off: asked a picture question four times from a dev box it reached its
    * first word in 0.5 to 0.8 s and was right each time. The numbers above are
-   * the old model's; run scripts/time-vision.ts on the VPS to measure this one.
+   * the old model's.
    */
   AGENT_VISION_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
   /** Comma-separated. */
@@ -431,6 +431,13 @@ const EnvSchema = z.object({
    * first sentence wait.
    */
   AGENT_VISION_DEEP_MODEL: z.string().default("google/gemini-3.1-flash-lite"),
+  /**
+   * A picture question that wants weighing up ("should I buy these?", "is this a scam?", "which of these is better?"): tried first, thinking,
+   * with the ordinary vision ladder under it. Not the fastest model to a first word: on these a quick shrug costs the person far more than two
+   * seconds. Chosen on the question that showed it, asked over and over of the real step: with thinking on it looks the
+   * thing up by its name, reads what buyers say and gives a verdict with its reasons.
+   */
+  AGENT_VISION_WEIGH_MODEL: z.string().default("anthropic/claude-haiku-5.5"),
   /**
    * OpenRouter's provider routing for picture questions: among the providers
    * serving the model, ask the one that sorts first. "latency" is the one
@@ -519,11 +526,20 @@ const EnvSchema = z.object({
   AGENT_RATE_LIMIT_WINDOW_MS: z.coerce.number().default(60_000),
   /**
    * A question to Ask spoken on the live stream (its start message says
-   * purpose "ask"), in seconds of audio. The desktop stops listening for one
-   * at desktop.agent.listenMaxMs, 15 s; past twice that it is not a question,
-   * and the stream ends there with what it heard.
+   * purpose "ask"), in seconds of audio from its first word. The desktop stops
+   * listening for one at desktop.agent.listenMaxMs (experience/desktopFlags.ts,
+   * a minute); past twice that it is not a question, and the stream ends there
+   * with what it heard.
    */
-  AGENT_STREAM_MAX_SECONDS: z.coerce.number().int().min(1).max(900).default(30),
+  AGENT_STREAM_MAX_SECONDS: z.coerce.number().int().min(1).max(900).default(120),
+  /**
+   * And how long such a stream may wait for that first word. Between two
+   * questions of a conversation the desktop keeps the microphone open (two
+   * minutes, ten at the very most) and streams all of it. Counted into the
+   * length above, the quiet used the question up: thirty seconds after an
+   * answer the stream was cut, and whoever spoke then was not heard.
+   */
+  AGENT_STREAM_WAIT_SECONDS: z.coerce.number().int().min(1).max(900).default(610),
   /**
    * The run ledger (src/runs, migration 0019): one row for every Ask run, on
    * the desktop and the phone, and one for every planner call in it, with
@@ -546,12 +562,20 @@ const EnvSchema = z.object({
    */
   CONNECTORS: bool(false),
   /**
+   * People's own servers (src/servers, docs/servers.md): connected with one line on the server or over SSH, looked at freely and
+   * changed only after a yes to the exact change. Needs CONNECTORS, CONNECTOR_TOKEN_KEY and migration 0146. Off: the routes answer
+   * 404 servers_off, no code is made for a server, and the app is not in anybody's list.
+   */
+  SERVERS: bool(false),
+  /**
    * Ask's "This computer" (connectors/device.ts): the person's own files on a desktop that offers them, found, opened and
    * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
    */
   AGENT_DEVICE_FILES: bool(true),
   /** Ask may look things up on the web in the middle of a step (its SEARCH line, agent/webLookup.ts). Each general web search counts against WEB_SEARCH_DAILY. */
   AGENT_WEB_SEARCH: bool(true),
+  /** What Ask did on their computer stands in Activities (shell/events.ts noteDid): 200 characters of what they said and the words it ended with, 90 days. Never from a private window, a private app or with memory off. */
+  ACTIVITY_ASKS: bool(true),
   /** Ask may hand a task to one of the person's bots (its BOT line, agent/botDoor.ts), through the front door, as the one key's dictation does. Needs BOTS and FRONT_DOOR. */
   AGENT_BOTS: bool(true),
   /**
@@ -828,6 +852,14 @@ const EnvSchema = z.object({
   CODE_JOB_REVIEW: bool(true),
   /** Scheduled code work: a project's own standing job, started by the clock (code/schedule, docs/code-schedule.md). */
   CODE_SCHEDULES: bool(false),
+  /**
+   * /safety: a person's check of their own project for weak spots, and the fixing of what they pick (code/safety, docs/code-safety.md). Off by default;
+   * CODE_SAFETY_USERS, a comma-separated list of account ids, is the stage before everyone, as SCREEN_DRAW_USERS is.
+   */
+  CODE_SAFETY: bool(false),
+  CODE_SAFETY_USERS: orDefault(""),
+  /** The most one check, or one fixing of what it found, may spend, in paise. */
+  CODE_SAFETY_BUDGET_MAX_PAISE: z.coerce.number().int().min(2_500).max(1_000_000).default(60_000),
   CODE_CONTEXT_STRATEGY: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim().toLowerCase() : undefined), z.enum(["mask", "summary", "hybrid", "transcript"]).optional()),
   /**
    * HOW A NEW CODE JOB IS WORKED WHEN NEITHER THE JOB NOR ITS PROJECT SAYS (src/code/agent/orchestrator.ts enqueue, docs/code-agent.md): "freeform" (the
@@ -1101,6 +1133,25 @@ const EnvSchema = z.object({
    */
   CINEMA_SUBS: bool(true),
   CINEMA_SUBS_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  /**
+   * THE EDIT DESK (src/cinema/edit, docs/edit.md): any picture, film, video, sound or song changed by saying it or with tools, every
+   * version kept; and songs made from words. ON with the cinema bot; false hides it and its routes answer 404 edit_off. The tools are
+   * ffmpeg and free; CINEMA_EDIT_MAX_PAISE is the most the models may spend on one go of edits.
+   * SONGS are made by SONG_MODEL (Lyria 4) through OpenRouter. Changing one from the inside needs GEMINI_API_KEY (SECRET: .env only; songs
+   * are then made and changed at Google's own address), or SONG_EDIT_OPENROUTER once scripts/song-check.ts has shown that OpenRouter can.
+   * MUSIC_STUDIO_URL is an ACE-Step 1.5 server of the owner's own (open source, needs a graphics card): the other way to change a
+   * song from the inside, and the one that takes a recording with singing. With none of these, such an edit is refused in words. MUSIC_STUDIO_KEY (SECRET: .env only) is that server's ACESTEP_API_KEY. The two models
+   * are the ones loaded on it: the quick one, and the base one that adds instruments.
+   */
+  CINEMA_EDIT: bool(true),
+  CINEMA_EDIT_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  SONG_MODEL: orDefault("google/lyria-4"),
+  GEMINI_API_KEY: z.string().optional(),
+  SONG_EDIT_OPENROUTER: bool(false),
+  MUSIC_STUDIO_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
+  MUSIC_STUDIO_KEY: z.string().optional(),
+  MUSIC_STUDIO_MODEL: orDefault("acestep-v15-turbo"),
+  MUSIC_STUDIO_BASE_MODEL: orDefault("acestep-v15-base"),
   CINEMA_BLENDER: orDefault("blender"),
   CINEMA_WORK: orDefault(""),
   CINEMA_CAP_PAISE: z.coerce.number().int().min(10).max(20_000).default(400),
@@ -1155,6 +1206,12 @@ const EnvSchema = z.object({
    */
   WALL_HOUSE: bool(false),
   /**
+   * THE WALL'S BOTS AS LIVING CREATURES (src/wall/portrait.ts, docs/wall3d.md): each bot is shown as a picture photographed in Blender from its
+   * look. The house's are shipped; a bot somebody makes is photographed on this machine, one at a time, at the lowest priority and on
+   * half its cores, where there is a Blender (CINEMA_BLENDER). Until its pictures are there, and with this off, it is drawn as before.
+   */
+  WALL_3D: bool(true),
+  /**
    * THE WATCH CHECK (src/cinema/watch, docs/watch-check.md): in the cinema bot, a person gives a short video and sees where a viewer's
    * attention rises and falls through it, with what to change. It needs the media worker (MEDIA_WORKER_URL and _SECRET, with an image built
    * after this change) and migration 0123; without the worker the cinema bot does not offer it.
@@ -1167,7 +1224,7 @@ const EnvSchema = z.object({
    * Work in space on the bots' pages. OFF until it is ready (the owner's call): SPACES_ENABLED=true shows it. Off hides all of it: no Space card or group tiles
    * on Home, no Spaces in You or the window's settings, no Work in space on the bots' pages, nothing to share to, no pushes or invite
    * mails from it, and every Spaces and Work in space route answers 404 spaces_off (a link or a notification into it opens Home).
-   * Nothing is deleted: true brings every space back as it was. The tests run with it on (tests/setup.ts), as they were written.
+   * Nothing is deleted: true brings every space back as it was. The tests run with it on, as they were written.
    */
   SPACES_ENABLED: bool(false),
   /**
@@ -1458,6 +1515,15 @@ const EnvSchema = z.object({
   USAGE_BURN_TIMES: z.coerce.number().min(0).max(100_000).default(48),
   USAGE_STT_USD_PER_MINUTE: z.string().optional(),
   USAGE_TTS_USD_PER_1M_CHARS: z.coerce.number().min(0).max(10_000).default(15),
+  /**
+   * WHAT THE SERVER TELLS THE TEAM ABOUT ITSELF (src/insights, docs/insights.md), read by the team's dashboard (Xooteq Mail, "App
+   * insights") from the database: the map of every pipeline and the models behind each step as this server is configured (written after
+   * boot and every six hours), and how every call to a model ended, counted by day, door, purpose, model and outcome (written every 15
+   * seconds, kept 180 days). No person, no word anybody said and no error message is in either. On by default; it needs Supabase (without
+   * it nothing is started) and migration 0146 (until it is run every write fails quietly, said once an hour). INSIGHTS=false turns both
+   * off: nothing is counted and nothing is written.
+   */
+  INSIGHTS: bool(true),
   /**
    * SHARING A PLAN WITH FRIENDS AND FAMILY (src/billing/planShare.ts, docs/plan-share.md). Launch dark: **off**.
    *
@@ -2014,8 +2080,7 @@ const EnvSchema = z.object({
    *
    * It matches PAYWALL_CONFIG.entitlement, which is what the apps are told to
    * look for — the two are the same question asked at both ends, and
-   * config.test.ts fails if they drift. Not imported from there: the catalog
-   * reads this config, and the cycle would cost more than the test does.
+   * the two must stay the same. Not imported from there: the catalog reads this config, and that would be a cycle.
    */
   REVENUECAT_ENTITLEMENT: z.string().default("TAILZU AIR"),
   /**
@@ -2575,6 +2640,9 @@ export function getConfig(): AppConfig {
   // Warned, not refused: the rest of the server is unaffected.
   if (env.CONNECTORS && Buffer.from(env.CONNECTOR_TOKEN_KEY ?? "", "base64").length !== 32) {
     console.warn("[config] CONNECTORS=true but CONNECTOR_TOKEN_KEY is not 32 bytes of base64 (openssl rand -base64 32): no app can be connected.");
+  }
+  if (env.SERVERS && (!env.CONNECTORS || Buffer.from(env.CONNECTOR_TOKEN_KEY ?? "", "base64").length !== 32)) {
+    console.warn("[config] SERVERS=true does nothing without CONNECTORS=true and a CONNECTOR_TOKEN_KEY: no server can be connected.");
   }
   if (env.CUSTOM_CONNECTORS && !env.CONNECTORS) {
     console.warn("[config] CUSTOM_CONNECTORS=true does nothing while CONNECTORS is off: nobody can add an app by link.");

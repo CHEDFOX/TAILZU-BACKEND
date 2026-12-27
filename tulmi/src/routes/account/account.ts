@@ -15,11 +15,13 @@ import type { MediaService } from "../../media/service.js";
 import { registerAccountDeletionRoutes } from "./accountDeletion.js";
 import { mailForAccountDelete } from "../../mail/worker.js";
 import { meetService } from "../../meet/service.js";
+import { callKeep } from "../../botsBots/callKeep.js";
 import { roomService } from "../../rooms/service.js";
 import { tombstoneAccount } from "../../trust/store.js";
 import { cinemaService } from "../../cinema/service.js";
 import { watchCheck } from "../../cinema/watch/index.js";
 import { dubService } from "../../cinema/dub/index.js";
+import { editService } from "../../cinema/edit/index.js";
 import { subtitleService } from "../../cinema/subs/index.js";
 import { sceneService } from "../../cinema/scene/service.js";
 import { unauthorized } from "../../http/helpers.js";
@@ -125,9 +127,12 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     try { await meetService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the meeting bot could not be called off"); }
     // Their calls are ended and emptied (src/rooms); the rows go with the account. Best effort, it never fails the delete.
     try { await roomService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: calls could not be closed"); }
+    // The pictures kept of their video calls with X0 are in a bucket (botsBots/callKeep.ts): they go, with the calls.
+    try { await callKeep().forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the video calls' pictures could not be removed"); }
     // Their films' and pictures' files are in a bucket (src/cinema): they go, with the films' rows; best effort, it never fails the delete.
     try { await watchCheck()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the watch checks' pictures could not be removed"); }
     try { await dubService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the dubs' files could not be removed"); }
+    try { await editService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the edits' files could not be removed"); }
     try { await subtitleService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the subtitles' files could not be removed"); }
     try { await cinemaService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the cinema bot's files could not be removed"); }
     // The same bot's 3D creations (src/cinema/scene): the rows go here, and their blobs are under the person's own c/ keys.
@@ -155,6 +160,8 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
       // Talking about code, a project's settings and PR care (migration 0034): the conversations' short summaries, how a person likes a job worked, and the pull requests
       // Tailzu looks after. A job's rewind points go with the job (code_job_checkpoints cascades from code_jobs).
       ["code_chat_threads", null], ["code_project_settings", null], ["code_pr_care", null],
+      // Safety checks of their projects (migration 0146): the runs, and with each its files and findings (both cascade from code_safety_runs).
+      ["code_safety_runs", null],
       // The bots platform (migration 0038): their bots, the API keys (only hashes), saved commands, and what their bots remember of them.
       ["bots", null], ["bot_keys", null], ["bot_commands", null], ["bot_facts", null], ["bot_threads", null],
       // A made bot's own rows (migration 0121): its inventory, its expenses. They cascade from the bot too.

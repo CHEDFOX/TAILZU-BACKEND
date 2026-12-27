@@ -77,7 +77,6 @@ export function sitesOn(userId?: string | null): boolean {
 
 export const SITES_API = "/v1/botsapp/bots/sites";
 export const watchPath = (id: string): string => `${SITES_API}/watch/${encodeURIComponent(id)}`;
-export const checkPath = (id: string): string => `${SITES_API}/check/${encodeURIComponent(id)}`;
 export const signOutPath = (site: string): string => `${SITES_API}/${encodeURIComponent(site)}`;
 
 // ===================================================================== the panel (shared/types/sdui.ts 3k, docs/sites.md)
@@ -180,23 +179,8 @@ export async function loadSites(deps: Pick<BotsDeps, "api">, userId?: string | n
 
 // ===================================================================== the words every screen says the same
 
-/** Under a card: where it came from and how old it is, so a stale card never looks live. */
-export function readLine(site: string, readAt: number | undefined, now: number): string {
-  if (!readAt) return `from ${site}`;
-  const mins = Math.max(0, Math.round((now - readAt) / 60_000));
-  if (mins < 1) return `from ${site} · checked just now`;
-  if (mins < 60) return `from ${site} · checked ${mins} min ago`;
-  const hrs = Math.round(mins / 60);
-  if (hrs < 24) return `from ${site} · checked ${hrs === 1 ? "an hour" : `${hrs} hours`} ago`;
-  const days = Math.round(hrs / 24);
-  return `from ${site} · checked ${days === 1 ? "yesterday" : `${days} days ago`}`;
-}
 
-/** The manners, said out loud, under the list. */
-export const STOPS_LINE = "I stop checking once a thing arrives.";
 /** When the server allows no sites at all. */
 export const NONE_ALLOWED = "No sites are set up for this yet.";
 /** The slip has gone stale and they have to sign in again. */
 export const SIGN_IN_AGAIN = "Needs you to sign in again";
-/** Nothing being watched. */
-export const NOTHING_WATCHED = "Nothing to keep an eye on right now.";

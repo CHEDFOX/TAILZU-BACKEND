@@ -13,6 +13,7 @@
 
 import type { AudioFormat } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
+import { noteWhenDone } from "../insights/calls.js";
 import { detectScript } from "./script.js";
 import { isKnownHallucination, isFillerOnly, type SpeechEvidence, spokenWords, type GateResult, gateTranscript } from "./speechGate.js";
 import { measureSpeech } from "./speechPresence.js";
@@ -20,25 +21,37 @@ import { isIndicResult, transcriptsAgree, isUsableAlternative } from "./stt/comp
 import { transcribeDeepgram } from "./stt/deepgram.js";
 import { estimateDurationSeconds } from "./stt/duration.js";
 import { transcribeGroq } from "./stt/groq.js";
-import { transcribeOpenAI } from "./stt/openai.js";
+import { sttModelName, transcribeOpenAI } from "./stt/openai.js";
 import { sanitizePlainTranscript } from "./stt/sanitize.js";
 import { transcribeSarvam } from "./stt/sarvam.js";
 import type { SttInput, SttResult } from "./stt/types.js";
-export { INDIC_SCRIPTS, detectScript, romanHindiHits, type DetectedScript } from "./script.js";
+export { INDIC_SCRIPTS, detectScript, romanHindiHits } from "./script.js";
 export { type SttResult, type SttInput } from "./stt/types.js";
-export { englishShare, mixesEnglishAndRomanHindi, romanHindiScore, transliterated, readsAsRomanHindi, leadsOnScript } from "./stt/language.js";
+export { englishShare, mixesEnglishAndRomanHindi, transliterated, readsAsRomanHindi, leadsOnScript } from "./stt/language.js";
 export { transcriptsAgree, isUsableAlternative } from "./stt/compare.js";
-export { portraitTerms, sttPrompt } from "./stt/prompt.js";
-export { estimateDurationSeconds, probeMp4Duration } from "./stt/duration.js";
-export { sanitizeWhisperText, filterConfidentSegments } from "./stt/groq.js";
-export { sanitizePlainTranscript, isAmbiguousPhrase, speechSeconds } from "./stt/sanitize.js";
+export { sttPrompt } from "./stt/prompt.js";
+export { estimateDurationSeconds } from "./stt/duration.js";
+export { sanitizePlainTranscript } from "./stt/sanitize.js";
+
+/**
+ * An engine's leg, and how it ended on the team's call log (insights/calls.ts): the engine's model, that it answered or failed, how long
+ * it took. The same promise comes back, so the leg is awaited, raced and caught exactly as before; never a word of what was heard.
+ */
+const heardBy = (engine: "sarvam" | "groq" | "openai" | "deepgram", leg: Promise<SttResult>, fallback = false): Promise<SttResult> =>
+  noteWhenDone(leg, () => {
+    const c = getConfig();
+    // OpenAI's recogniser by the name its endpoint knows it (through OpenRouter: "openai/…"), which is the name on the team's map.
+    const model = engine === "sarvam" ? c.SARVAM_STT_MODEL : engine === "groq" ? c.GROQ_STT_MODEL : engine === "deepgram" ? c.DEEPGRAM_STT_MODEL
+      : sttModelName(c.OPENAI_STT_MODEL, c.OPENAI_STT_VIA_OPENROUTER !== false);
+    return { door: "speech", purpose: "stt", model, ...(fallback ? { fallback } : {}) };
+  });
 
 /** The generalist (Whisper family) — strong across ~100 languages. */
-function transcribeGeneralist(input: SttInput): Promise<SttResult> {
+function transcribeGeneralist(input: SttInput, fallback = false): Promise<SttResult> {
   const cfg = getConfig();
   return cfg.STT_PROVIDER === "openai" || !cfg.GROQ_API_KEY
-    ? transcribeOpenAI(input)
-    : transcribeGroq(input);
+    ? heardBy("openai", transcribeOpenAI(input), fallback)
+    : heardBy("groq", transcribeGroq(input), fallback);
 }
 
 /**
@@ -77,12 +90,12 @@ async function transcribeWithProvider(input: SttInput): Promise<SttResult> {
     // generalist is Groq whenever its key exists.)
     const legNames: string[] = ["sarvam", cfg.GROQ_API_KEY ? "groq" : "openai"];
     const legs: Array<Promise<SttResult>> = [
-      transcribeSarvam(input),
+      heardBy("sarvam", transcribeSarvam(input)),
       transcribeGeneralist(input),
     ];
     if (cfg.STT_AUTO_INCLUDE_DEEPGRAM && cfg.DEEPGRAM_API_KEY) {
       legNames.push("deepgram");
-      legs.push(transcribeDeepgram(input));
+      legs.push(heardBy("deepgram", transcribeDeepgram(input)));
     }
     const settled = await Promise.allSettled(legs);
     // A leg that keeps failing is INVISIBLE otherwise: its result is filtered
@@ -170,49 +183,28 @@ async function transcribeWithProvider(input: SttInput): Promise<SttResult> {
 
   if (cfg.STT_PROVIDER === "sarvam") {
     try {
-      return await transcribeSarvam(input);
+      return await heardBy("sarvam", transcribeSarvam(input));
     } catch (err) {
       // Never fail a dictation because one provider blipped — fall back to the
       // Whisper path rather than handing the user an error toast.
       console.error("[stt] sarvam failed, falling back:", (err as Error).message);
-      return transcribeGeneralist(input);
+      return transcribeGeneralist(input, true);
     }
   }
   if (cfg.STT_PROVIDER === "groq") {
     try {
-      return await transcribeGroq(input);
+      return await heardBy("groq", transcribeGroq(input));
     } catch (err) {
       // GROQ DOWN, OR REFUSING THE ACCOUNT, IS NOT THE END OF A DICTATION: the same clip to OpenAI's recogniser (through
       // OpenRouter, the key Ask's own hearing uses), as the Sarvam path falls back above.
       console.error("[stt] groq failed, falling back:", (err as Error)?.message);
-      return transcribeOpenAI(input);
+      return heardBy("openai", transcribeOpenAI(input), true);
     }
   }
-  return transcribeOpenAI(input);
+  return heardBy("openai", transcribeOpenAI(input));
 }
 
-/**
- * One engine, by name, with no provider selection in the way.
- *
- * `transcribe()` reads STT_PROVIDER and decides for itself, which is right for
- * the product and useless for measuring: you cannot compare two engines through
- * a function whose whole job is to hide which one ran. The bench
- * (scripts/stt-bench.ts) needs to address each leg directly, so the legs are
- * named here rather than reached for through config.
- *
- * "generalist" is whichever of Groq/OpenAI the environment is set up for —
- * the same choice transcribeGeneralist makes for the real path, so the bench
- * measures what production would actually run.
- */
-export const STT_ENGINES = {
-  sarvam: transcribeSarvam,
-  generalist: transcribeGeneralist,
-  deepgram: transcribeDeepgram,
-  openai: transcribeOpenAI,
-  groq: transcribeGroq,
-} as const;
 
-export type SttEngineName = keyof typeof STT_ENGINES;
 
 /**
  * Below this, there is no speech to find and every provider says so with an
@@ -308,7 +300,7 @@ export async function transcribe(input: SttInput): Promise<SttResult> {
   // every dictation, and the gate below was right to keep nothing.
   if (!raw.text.trim() && measure && measure.voicedSeconds >= RETRY_VOICED_S && getConfig().STT_PROVIDER !== "openai") {
     try {
-      const again = await transcribeOpenAI(input);
+      const again = await heardBy("openai", transcribeOpenAI(input), true);
       if (again.text.trim()) { console.info(`[stt] ${raw.engine ?? "stt"} heard nothing in ${measure.voicedSeconds}s of voice; openai did`); raw = again; }
     } catch (err) { console.error("[stt] the second try failed:", (err as Error)?.message); }
   }

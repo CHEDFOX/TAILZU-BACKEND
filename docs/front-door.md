@@ -17,7 +17,7 @@ It is **off unless `FRONT_DOOR=true`**. The guards are on whenever the routes th
 * [9. The decision log and what it learns](#9-the-decision-log-and-what-it-learns)
 * [10. Costs](#10-costs)
 * [11. Configuration](#11-configuration)
-* [12. Tests, and what needs a live check](#12-tests-and-what-needs-a-live-check)
+* [12. What needs a live check](#12-what-needs-a-live-check)
 
 ## 1. The flow
 
@@ -259,9 +259,7 @@ Plus, when the rules are under 0.7 sure, **at most 100 paise** for `front_decide
 
 The breakers' numbers (8 calls, 50%, 60 s, 30 s) and the idempotency window (30 s) are constants in `guard/breaker.ts` and `guard/idempotency.ts`: they are not a deployment's to tune.
 
-## 12. Tests, and what needs a live check
-
-Free tests (no network, no model, no database): `front-decide` (table-driven decisions, including Hinglish and Hindi, voice, visuals off and ask, an image attachment, an unclear message that is costly and asks, and one that is cheap and answers; the small model only below 0.7), `front-dispatch` (each road with fakes, the self-check, streaming, deadlines, the log), `front-handlers`, `front-attachments`, `front-learn` (the log, the habit, the trust, the migration), `front-routes` (the flag, the body, the stream, the double tap, the 429, feedback, the admin view), `guard-limiter` (priority, fairness, bounded queues, 429 with place), `guard-idempotency`, `guard-breaker` (open, half-open, close, and the gateway skipping an open model), `guard-timing`, `guard-sites` (coalescing at the web tools, the kit and the brain), `guard-routes` (the guards on the artifact, job and code routes), `tool-descriptions` (the agent's tool definitions, `docs/principles.md`), and the principles tests for the six new roles and four new principles.
+## 12. What needs a live check
 
 **Needs a live check** (nothing here can know):
 

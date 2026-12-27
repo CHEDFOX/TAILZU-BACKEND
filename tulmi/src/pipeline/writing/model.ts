@@ -7,6 +7,7 @@ import { reasoningFor } from "../../agent/llm.js";
 import {
   EFFORTS, allowedEffort, type Effort, maxTokensWithReasoning, isReasoningRequiredError, reasoningRequired, learnReasoningRequired,
 } from "../../agent/reasoning.js";
+import { failureOf, noteCall, noteIfFails } from "../../insights/calls.js";
 import { addCostUsd, openRouterUsd } from "../../usage/cost.js";
 import { openrouter } from "../openrouter.js";
 
@@ -80,6 +81,7 @@ export async function complete(body0: Record<string, unknown> & { model: string;
   let body = body0;
   const send = async (bigger: boolean): Promise<ChatCompletion> => {
     const reasoning = reasoningOf(body.model);
+    const t0 = Date.now();
     const res = (await openrouter().chat.completions.create({
       ...body,
       ...(reasoning ? { reasoning } : {}),
@@ -87,7 +89,13 @@ export async function complete(body0: Record<string, unknown> & { model: string;
       // OpenRouter's usage accounting: what it charged, in dollars, comes back with the answer, for the usage meter (usage/cost.ts).
       usage: { include: true },
     } as never)) as ChatCompletion;
-    addCostUsd(openRouterUsd(res, { where: "keybot", model: body.model }));
+    addCostUsd(openRouterUsd(res, { where: "keybot", model: body.model, noted: true }));
+    // The team's call log (insights/calls.ts): this model answered, with words or with none. No person and no word of the call.
+    const wrote: unknown = res?.choices?.[0]?.message?.content;
+    noteCall({
+      door: "writer", purpose: "keybot", model: body.model, outcome: typeof wrote === "string" && wrote.trim() ? "ok" : "empty", fallback: body.model !== body0.model,
+      tokensIn: res?.usage?.prompt_tokens, tokensOut: res?.usage?.completion_tokens, usd: (res?.usage as { cost?: number } | undefined)?.cost, ms: Date.now() - t0,
+    });
     return res;
   };
   // ONE MODEL OFF NEVER STOPS THE WRITING. The server's CLEANUP_MODEL was google/gemini-2.5-flash, which OpenRouter retired ("no
@@ -110,6 +118,7 @@ export async function complete(body0: Record<string, unknown> & { model: string;
     } catch (err) {
       last = err;
       const gone = modelGone(err);
+      noteCall({ door: "writer", purpose: "keybot", model, ...failureOf(err), ...(gone ? { outcome: "gone" as const } : {}), fallback: model !== body0.model });
       if (gone) GONE.add(model);
       if (!gone && !modelDown(err)) throw err;
       console.error(`[writing] ${model} ${gone ? "is not served any more" : "did not answer"}: ${String((err as Error)?.message ?? "").slice(0, 160)}`);
@@ -117,7 +126,10 @@ export async function complete(body0: Record<string, unknown> & { model: string;
   }
   if (!res) throw last;
   const choice = res.choices?.[0];
-  if (choice?.finish_reason === "length" && !choice.message?.content?.trim()) res = await send(true);
+  // Asked once more with more room. An answer notes itself (send); a failure here is nobody's to catch, so it is noted as it passes.
+  if (choice?.finish_reason === "length" && !choice.message?.content?.trim()) {
+    res = await noteIfFails(send(true), { door: "writer", purpose: "keybot", model: body.model, fallback: body.model !== body0.model });
+  }
   return res;
 }
 

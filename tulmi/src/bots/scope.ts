@@ -38,12 +38,18 @@ const SAYS: Readonly<Record<SkillName, string>> = {
   web: "look things up on the web", research: "research from several sources", files: "read files", artifacts: "make pages, charts or diagrams", code: "look at your code",
 };
 
+/** Words the rules make nothing of are small talk up to here, and something asked beyond it. */
+const CHAT_WORDS = 5;
+
 export function scopeMessage(bot: Pick<BotDef, "skills">, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode"> = { attachments: [], recent: [], mode: "text" }, o: { filesRead?: boolean } = {}): Scope {
   const rules = readByRules(message, ctx);
   const reasons = [...rules.signals];
   const notes: string[] = [];
   let intent = rules.intent;
   const read = intent;
+  // Nothing the rules know, in more than a few words, is something asked, not small talk: "my AC is leaking and the man says replace it"
+  // was read as a chat, and its answer was held to a few lines.
+  if (intent === "chat" && rules.signals.includes("no_rule") && message.trim().split(/\s+/).length > CHAT_WORDS) { intent = "answer"; reasons.push("no_rule:asked"); }
   // Something attached: the message is about it (the front door's own rule, front/decide.ts).
   if (ctx.attachments.length) { intent = "file_question"; reasons.push("attachment"); }
   // No project, nothing to ask Xode about.

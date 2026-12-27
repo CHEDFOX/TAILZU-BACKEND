@@ -67,7 +67,6 @@ function closeLoop(v: Float64Array, L: number): void {
 
 /** What each fit left over, worst sample first-hand: the tests hold it to a tolerance, so a track that ran out of keys cannot hide. */
 const fitLog: Array<{ name: string; keys: number; left: number; tol: number }> = [];
-export const bakeReport = (): ReadonlyArray<{ name: string; keys: number; left: number; tol: number }> => (baked(), fitLog);
 
 /**
  * Cut a dense signal down to keys.
@@ -581,8 +580,6 @@ const scaled = (v: Float64Array): Float64Array => v.map((x) => x * S);
 
 // ===================================================================== what the tab bar asks for
 
-/** The loop length of each tab's icon, in seconds. */
-export const LOOP_SECONDS: Record<TabId, number> = { talk: XOBE_SECONDS, wall: WALL_SECONDS, activity: BOOK_SECONDS };
 
 /**
  * A tab's icon while it is NOT the tab you are on: 28 x 28, the still glyph's drawing with its pieces moving. The tab you

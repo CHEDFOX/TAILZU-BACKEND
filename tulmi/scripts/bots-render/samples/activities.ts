@@ -16,7 +16,7 @@
 import { boardOf, tabOf, type Board } from "../../../src/botsBots/activityBoard.js";
 import { planFrom, type PlanInput, type PlanTodo } from "../../../src/botsBots/activityPlan.js";
 import { workFrom, type WorkInput, type WorkItem } from "../../../src/botsBots/activityWork.js";
-import { codeOne, taskOne, type WorkOne } from "../../../src/botsBots/activityOne.js";
+import { codeOne, taskOne, videoCallOne, type WorkOne } from "../../../src/botsBots/activityOne.js";
 import { CATALOG } from "../../../src/connectors/catalog.js";
 import { previewOf } from "../../../src/connectors/tasks.js";
 import { FIXED_NOW } from "../../../src/experience/bots/fixtures.js";
@@ -206,6 +206,23 @@ const CHANGE = taskOne({
   title: "Card machine drops the line", description: "It stops after three payments and has to be restarted. Riya saw it twice on Monday.", team: "Indiranagar shop", assignee: "Kiran",
 }), LINEAR.id, { now: N, tz: TZ, look })!;
 
+/** A video call with X0: a tap that drips, looked at twice, and the steps it was put right with. */
+const TAP_VIEW = art("#dfe8ea", "#8fa9b3", '<rect x="0" y="56" width="80" height="24" fill="#c7d3d6"/><path d="M30 20h20v7H43v12h10a7 7 0 0 1 7 7v8h-9v-6H34a8 8 0 0 1-8-8V20z" fill="#6f7f86"/><path d="M55 60c2 3 3 4 3 6a3 3 0 0 1-6 0c0-2 1-3 3-6z" fill="#4a93c7"/>');
+const WASHER_VIEW = art("#f1ddc9", "#c99f7c", '<path d="M8 80c4-24 18-34 34-34s26 12 30 34z" fill="#d9a680"/><circle cx="42" cy="38" r="15" fill="#33302d"/><circle cx="42" cy="38" r="6" fill="#e7cbb1"/>');
+const TALKED = videoCallOne({
+  id: "4f3c1b7e-0000-4000-8000-000000000001", state: "ready", seconds: 402, at: N - 3 * H, updatedAt: N - 3 * H,
+  notes: { headline: "Fixing the dripping kitchen tap", summary: "Your tap drips because the washer inside has worn flat. You took the old one out, boss, so all that's missing is a new one.", next: ["Buy a half-inch washer", "Turn the water back on slowly"] },
+  pics: [{ url: TAP_VIEW, at: 24, shown: true, w: 768, h: 1024 }, { url: WASHER_VIEW, at: 268, shown: false, asked: "The washer in your hand", w: 768, h: 1024 }],
+  beats: [
+    { at: 8, who: "me", text: "My kitchen tap keeps dripping, can you help me fix it?" }, { at: 24, pic: 0 },
+    { at: 30, who: "x0", text: "That's a washer tap, and it drips from the spout, so the washer inside is worn. Turn the water off under the sink first." },
+    { at: 62, guide: { title: "Stop the drip", steps: ["Turn the water off under the sink", "Unscrew the handle and lift it off", "Take the old washer out", "Put the new one in, handle back on"] } },
+    { at: 255, who: "me", text: "Okay, I've got it out. What size is this?" }, { at: 268, pic: 1 },
+    { at: 273, who: "x0", text: "Half an inch, and flat as a coin. No wonder it dripped." },
+    { at: 340, who: "me", text: "Will any shop have it?" }, { at: 344, who: "x0", text: "Any hardware shop, boss. Take the old one along and they'll match it." },
+  ],
+}, { now: N, tz: TZ, look })!;
+
 /** Each kind's own page: the params it opens with, and what the server answers. */
 export const ACTIVITY_ONE: Record<string, { params: { id: string }; api: Record<string, unknown> }> = {
   run: { params: { id: RUN.id }, api: one({
@@ -216,6 +233,7 @@ export const ACTIVITY_ONE: Record<string, { params: { id: string }; api: Record<
   held: { params: { id: "computer:c1" }, api: one({ item: rowIn(HOME, "computer:c1") }) },
   lost: { params: { id: LOST.id }, api: one({ item: LOST, text: "The printer on this computer is offline.", again: "On my computer, Print the salon price list" }) },
   picture: { params: { id: "picture:p1" }, api: { ...one({ item: rowIn(HOME, "picture:p1"), picture: CARD }), "GET /v1/cinema/scenes": { scenes: [], render: { ok: true } } } },
+  videocall: { params: { id: TALKED.item.id }, api: one(TALKED) },
   site: { params: { id: SITE.id }, api: one({
     item: SITE, text: "With the courier in Indiranagar. Expected today by 7 pm.", link: "https://www.bluedart.com/tracking", stages: [{ name: "Picked up in Jaipur", when: "Mon, 5:40 pm" }, { name: "Reached Bengaluru", when: "Wed, 6:10 am" }, { name: "Out for delivery" }],
   }) },

@@ -95,6 +95,8 @@ export interface FrontCtx {
   xode?: true;
   /** Xobe's router read it and named no bot, Xode included: not about their code, so no project is picked for it. */
   notCode?: true;
+  /** Xobe's router read it as asking for a page or a screen to look at ("model:page", bots/door.ts): one is made, whatever words asked. */
+  page?: true;
   /** GitHub is set up on this server but this person has not connected it (front/index.ts): a code ask gets the card to connect it. */
   github?: "none";
   /** The start of the chat's last answer: what "it", "that" and "do the same" point at, for the router. */

@@ -45,7 +45,7 @@ export async function transcribeOpenAI(input: SttInput): Promise<SttResult> {
     language: sttLanguage(input.language),
     prompt: sttPrompt(
       input.vocabulary, input.language, input.languages,
-      input.portraitCore, input.portraitWords,
+      input.portraitCore, input.portraitWords, input.near,
     ),
     response_format: "json",
   });

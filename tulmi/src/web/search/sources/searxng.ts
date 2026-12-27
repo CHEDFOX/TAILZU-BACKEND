@@ -21,7 +21,12 @@ import { clip, compact, kindOfUrl, stripTags, toMs } from "./util.js";
 
 interface SearxAnswer {
   results?: Array<{ title?: string; url?: string; content?: string; publishedDate?: string | null; engine?: string; score?: number }>;
+  /** The engines behind it that turned it away or did not answer. */
+  unresponsive_engines?: unknown[];
 }
+
+/** The countries SearXNG knows an English of its own for; anywhere else it is asked in English, as it was. */
+const EN_THERE = new Set(["IN", "US", "GB", "AU", "CA", "NZ", "IE", "ZA", "SG", "PH"]);
 
 export const searxng: Source = {
   id: "searxng",
@@ -34,9 +39,11 @@ export const searxng: Source = {
     try { url = new URL("search", base.endsWith("/") ? base : `${base}/`); } catch { throw new SearchSkip("not_configured"); }
     url.searchParams.set("q", text);
     url.searchParams.set("format", "json");
-    url.searchParams.set("language", "en");
+    url.searchParams.set("language", o.region && EN_THERE.has(o.region) ? `en-${o.region}` : "en");
     if (o.freshness === "month" || o.freshness === "year") url.searchParams.set("time_range", o.freshness);
     const { data } = await getJson<SearxAnswer>(url.href, { fetchFn: o.fetchFn });
+    // Nothing, and its own engines were turned away: that is a search not made, not one that found nothing.
+    if (!data.results?.length && data.unresponsive_engines?.length) throw new SearchSkip("blocked");
     const limit = Math.min(Math.max(o.limit ?? 10, 1), 20);
     const seen = new Set<string>();
     return (data.results ?? []).flatMap((r): Result[] => {

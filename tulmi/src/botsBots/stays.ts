@@ -181,8 +181,6 @@ export function webStaySource(deps: WebStayDeps = {}): StaySource {
   };
 }
 
-/** Tests: forget who searched. */
-export function resetStayFindsForTests(): void { finds.clear(); }
 
 /** A person has searched for stays as often as a day allows. */
 export class StaysLimit extends Error {

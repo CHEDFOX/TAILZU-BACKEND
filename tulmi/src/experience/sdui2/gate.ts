@@ -97,10 +97,6 @@ export function clientVocab(
   };
 }
 
-/** Does this client have that block? */
-export function has(c: ClientVocab, block: BlockName): boolean {
-  return c.blocks.includes(block);
-}
 
 /** The blocks a screen needs that this client did not declare. Empty means it can be drawn. */
 export function missing(c: ClientVocab, needs: readonly BlockName[] | undefined): BlockName[] {
@@ -261,4 +257,3 @@ export function serveScreen(
 
 
 /** Re-exported so a screen builder can ask one question: "may I use the blocks at all?" */
-export { lintScreen } from "./lint.js";

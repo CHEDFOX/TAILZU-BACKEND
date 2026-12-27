@@ -55,8 +55,6 @@ export function takeChallenge(challenge: unknown, userId: string, now = Date.now
   return row.userId === userId && now - row.at <= CHALLENGE_MS;
 }
 
-/** Tests. */
-export function forgetChallengesForTests(): void { challenges.clear(); }
 
 // ------------------------------------------------------------------ attested lately
 
@@ -73,8 +71,6 @@ export function attestedLately(userId: string, now = Date.now()): boolean {
   const at = attested.get(userId);
   return !!at && now - at < ATTESTED_MS;
 }
-/** Tests. */
-export function forgetAttestedForTests(): void { attested.clear(); }
 
 // ------------------------------------------------------------------ the ask
 

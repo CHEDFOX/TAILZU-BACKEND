@@ -50,9 +50,6 @@ const freed = new Set<string>();
 const gaveUp = new Map<string, number>();
 const lastPick = new Map<string, number>();
 
-/** Injectable, as the other brakes in here are (artifacts/limits.ts), so pacing can be tested without waiting a month. */
-let now: () => number = Date.now;
-export function setUsernameClockForTests(fn: () => number): void { now = fn; }
 /** The same list the database holds (migration 0110). Three characters at least, as the shape demands. */
 const RESERVED = new Set([
   "x0bot", "tailzu", "tulmi", "blip", "keybot", "xode", "oracle",
@@ -60,21 +57,7 @@ const RESERVED = new Set([
   "everyone", "here", "all", "you", "null", "undefined", "anonymous", "someone",
 ]);
 
-/** Tests: forget every name taken in memory. */
-export function resetUsernamesForTests(): void {
-  held.clear();
-  freed.clear();
-  gaveUp.clear();
-  lastPick.clear();
-  now = Date.now;
-}
 
-/** What someone typed, as a username: the "@" off, spaces off, lower case. "" when it could never be one. */
-export function cleanUsername(v: unknown): string {
-  if (typeof v !== "string") return "";
-  const s = v.trim().replace(/^@+/, "").toLowerCase();
-  return s.length >= USERNAME_MIN && s.length <= USERNAME_MAX ? s : "";
-}
 
 /**
  * The shape alone: no database, so the card can say what is wrong as it is typed. The lines are what a person reads, so they say
@@ -173,14 +156,14 @@ export async function claim(userId: string, raw: unknown): Promise<ClaimResult> 
   if (!sb) {
     const mine = [...held.entries()].find(([, id]) => id === userId)?.[0];
     const changes = gaveUp.get(userId) ?? 0;
-    if (changes >= 1 && (lastPick.get(userId) ?? 0) > now() - CHANGE_EVERY_MS) return "too_soon";
+    if (changes >= 1 && (lastPick.get(userId) ?? 0) > Date.now() - CHANGE_EVERY_MS) return "too_soon";
     if (held.has(name) || freed.has(name) || RESERVED.has(name)) return "taken";
     if (mine) { held.delete(mine); freed.add(mine); }
     // The first claim stands in for giving up the name they were given at sign-up, which the database's trigger makes and
     // this map does not: so the count reaches 1 here too, and pacing starts at the same change either way.
     held.set(name, userId);
     gaveUp.set(userId, changes + 1);
-    lastPick.set(userId, now());
+    lastPick.set(userId, Date.now());
     return "ok";
   }
 
@@ -198,5 +181,5 @@ async function tooSoon(sb: NonNullable<ReturnType<typeof supabase>>, userId: str
   const { data: p, error: e2 } = await sb.from("profiles").select("username_ms").eq("user_id", userId).maybeSingle();
   if (e2) throw new Error(`usernames: read: ${e2.message}`);
   const at = Number(p?.username_ms ?? 0) || 0;
-  return at > now() - CHANGE_EVERY_MS;
+  return at > Date.now() - CHANGE_EVERY_MS;
 }

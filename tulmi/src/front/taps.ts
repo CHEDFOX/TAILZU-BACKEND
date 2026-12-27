@@ -20,6 +20,7 @@ export const CONNECT_GITHUB_LINE = "Connect GitHub and I'll pick this up and mak
  *     to connect it (Xode's first step, which makes GitHub's link fresh: front/types.ts CONNECT_GITHUB_URL).
  *   - "Which project?": the question as the words, and the projects as a choice to tap. The tap is the project's name; the front
  *     door remembers the ask it was about and runs it, whole, there (front/index.ts).
+ *   - Any other question back: the question as the words, and its options to tap.
  * Any other caller gets the words only (and the question in `clarify`, as before).
  */
 export function tapsOf(decision: Decision, result: FrontResult, talk: boolean): { result: FrontResult; answer?: FrontTaps } {
@@ -30,6 +31,12 @@ export function tapsOf(decision: Decision, result: FrontResult, talk: boolean): 
   if (talk && decision.pickFrom?.length && result.clarify) {
     const show = checkShown({ blocks: [{ type: "choice", options: decision.pickFrom.map((p) => ({ label: shortName(p.name) })), multi: false, send: "Go" }] }, { seen: { has: () => true } });
     return { result: { ...result, text: result.text?.trim() ? result.text : result.clarify.question }, ...(show ? { answer: { show } } : {}) };
+  }
+  // Any other question back ("What should it do?"): its words, and what it offers to tap. With only `clarify` set, Talk drew the byline and nothing.
+  if (talk && result.clarify && !result.text?.trim()) {
+    const options = result.clarify.options.map((label) => label.trim()).filter(Boolean);
+    const show = options.length > 1 ? checkShown({ blocks: [{ type: "choice", options: options.map((label) => ({ label })), multi: false, send: "Go" }] }, { seen: { has: () => true } }) : null;
+    return { result: { ...result, text: result.clarify.question }, ...(show ? { answer: { show } } : {}) };
   }
   return { result };
 }

@@ -33,7 +33,6 @@ export interface Taste {
   /** What their bot cares for, lower case. */
   interests: readonly string[];
 }
-export const NO_TASTE: Taste = { own: null, follows: new Set(), touched: new Map(), interests: [] };
 
 const HOUR = 3600_000;
 /** How fast a post fades: half its pull every this many hours. */

@@ -70,7 +70,7 @@ On top of that the Worker has a **live session** (section 10): a copy of a job's
 
 Two steps: `check` (is it still wanted? a brain already ready at this commit is not built again) and `build`. **The build is one step on purpose.** The snapshot, the per-file analysis, the import graph and the words are one function over tens of megabytes held in memory from stage to stage; a step may hand on 1 MiB, so splitting it would mean rewriting the build to save and reload between stages. It does save as it goes (the analysis at 70%, the words later; a rebuild pays only for what is missing) so a retry after a crash is cheap. The step gets the Worker's raised CPU limit (`limits.cpu_ms` 300,000 = 5 minutes, the most Workers Paid allows) and a 30-minute timeout. Waiting on GitHub, Supabase and the model is not CPU time.
 
-**The parser.** The brain reads code with tree-sitter (`docs/code-project-brain.md` section 3a). A Worker may not compile WebAssembly at run time, so the grammars are **bundled** (`jobs/src/grammars.ts`): `import x from "...wasm"` makes wrangler upload the file as a module and hand back the compiled one, and a build asks for each grammar with a dynamic `import()`, so a request that is not a brain build never loads them. Eleven of the fourteen grammars are carried; Kotlin, Swift and C# are left out because they compile to 60, 80 and 195 MB of machine code in a 128 MB isolate (measured in workerd), so a file in one of them is read by the regexes on the Worker. With `nodejs_compat` the engine's loader believes it is in Node and looks for the file it started from; the host (`treesitter/host.ts`) tells it for that one call that it is not. The tests load every carried grammar in workerd and parse a file with it (`jobs/test/grammars-in-workerd.test.ts`) and check the bundle against its budget (`jobs/bundle-test`). A build of more than 32 MB of text does not use the parser on the Worker, to leave the memory to the text.
+**The parser.** The brain reads code with tree-sitter (`docs/code-project-brain.md` section 3a). A Worker may not compile WebAssembly at run time, so the grammars are **bundled** (`jobs/src/grammars.ts`): `import x from "...wasm"` makes wrangler upload the file as a module and hand back the compiled one, and a build asks for each grammar with a dynamic `import()`, so a request that is not a brain build never loads them. Eleven of the fourteen grammars are carried; Kotlin, Swift and C# are left out because they compile to 60, 80 and 195 MB of machine code in a 128 MB isolate (measured in workerd), so a file in one of them is read by the regexes on the Worker. With `nodejs_compat` the engine's loader believes it is in Node and looks for the file it started from; the host (`treesitter/host.ts`) tells it for that one call that it is not. The tests load every carried grammar in workerd and parse a file with it and check the bundle against its budget (`jobs/bundle-test`). A build of more than 32 MB of text does not use the parser on the Worker, to leave the memory to the text.
 
 **The risk to know about is memory, not time:** an isolate has 128 MB. The build holds at most 60 MB of text, and a repo that does not fit makes the step fail (the brain's row says why) rather than be half-read. If that happens for real repos, the fix is to save and reload between stages, which is a change to `tulmi/src/code/project/build.ts` that both sides would share.
 
@@ -101,6 +101,7 @@ Plain settings are in `vars` (a few are blank for you to fill in); **secrets are
 | `CONNECTOR_TOKEN_KEY` | The VPS's value (32 bytes, base64). It opens the stored GitHub sign-in tokens. |
 | `CLOUDFLARE_API_TOKEN` | An API token with **Browser Rendering - Edit**. |
 | `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET` | Only with `CODE_GITHUB_OAUTH=true`. |
+| `BRAVE_SEARCH_KEY`, `STACKEXCHANGE_KEY` | Optional: a job's web search (`docs/web-search.md`). Without them it has the free sources only. `WEB_SEARXNG_URL`, a plain var, goes over too. |
 
 `vars` to fill in: `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_ID`, `CLOUDFLARE_ACCOUNT_ID`, and `PUBLIC_ORIGIN` (the VPS's own address: the Worker's calls back go there). `ADVANCE_TURNS` (2) and `PERSON_WAIT` (`7 days`) are tunable. `RUNTIME=worker` is set for you.
 
@@ -174,7 +175,7 @@ None of it changes what the VPS does. The tests of the VPS side are the old test
 * **`safeFetch` seam** (`tulmi/src/web/safeFetch.ts`). Everything that fetches a stranger's address (the page reader, the search sources, the resource finder) goes through a function the runtime installs. The VPS installs `egressFetch` (resolves the name inside the connection and refuses a private answer); the Worker installs `workerSafeFetch` (`web/workerSafeFetch.ts`): https only, ports 443 and 8443, no `user:pass@`, no address written as an IP, no `localhost` / `.internal` / `.local` and similar names, redirects walked by hand (at most 3, each hop checked), the same size caps and timeouts. With nothing installed the seam **fails closed**.
   **What it does not do, and why that is acceptable:** a public name that resolves to a private address (DNS rebinding) is not caught by the Worker's guard. A Worker's `fetch()` leaves from Cloudflare's network, which has no route to our private addresses (a Worker reaches a private network only through Workers VPC or a Tunnel binding, which this Worker does not have), and it cannot fetch a raw IP ([known issues](https://developers.cloudflare.com/workers/platform/known-issues/#fetch-to-ip-addresses)). That is **relied on, not tested here**, and the Worker holds no credential that a fetched page could be tricked into carrying.
 * **The GitHub App JWT.** GitHub gives the key as PKCS#1 (`BEGIN RSA PRIVATE KEY`). Node's `createPrivateKey` reads that; WebCrypto and jose's `importPKCS8` do not. The Worker mode (`GithubApp` option `keyMode: "webcrypto"`) rewraps PKCS#1 as PKCS#8 (a fixed ASN.1 header around the same bytes, `tulmi/src/code/appKey.ts`) and signs with jose `importPKCS8`; a key that is already PKCS#8 passes through. The VPS path is unchanged. Both are tested.
-* **`cloudflareRenderer`** (`web/browser/cloudflare.ts`). `getRenderer()` returns it for `WEB_BROWSER=cloudflare` (the VPS can use it too). It POSTs to `https://api.cloudflare.com/client/v4/accounts/<id>/browser-run/content` with the API token and gets the rendered HTML back, then the reader's own extractor and safety rules run on that, as for the VPS's Chrome. The address is judged before it is sent and the page's final address (`meta.finalUrl`) afterwards.
+* **`cloudflareRenderer`** (`web/browser/cloudflare.ts`). `getRenderer()` returns it for `WEB_BROWSER=cloudflare` (the VPS can use it too). It POSTs to `https://api.cloudflare.com/client/v4/accounts/<id>/browser-run/content` with the API token and gets the rendered HTML back, then the reader's own extractor and safety rules run on that, as for the VPS's Chrome. The address is judged before it is sent and the page's final address (`meta.finalUrl`) afterwards. With a `script` of ours it asks `/snapshot` instead, which runs the script in the page (`addScriptTag`) and hands back both the HTML and a picture; the script leaves its answer in the page.
 * **Config** reads `process.env`, which the Worker fills from `env` (`jobs/src/env.ts` does it itself on every entry, and sets `RUNTIME=worker`). With `RUNTIME=worker` the settings only the VPS needs (speech keys, etc.) are not asked for. `dotenv` is aliased to an empty shim in `wrangler.jsonc`.
 * **Approvals across processes.** An approval used to live in the VPS's memory. The plan phase now keeps the approval record in the job's state (`Waiting.approval.bound`) and the next advance restores it (`approvals.ts` `peek` / `restore`), so a person's yes reaches a loop running in another process.
 * **Import graph.** The Worker imports only what it needs: the bundle has no undici, no `node:dns` / `node:net`, no Groq or MCP SDK. Types and a few functions the Worker needs were moved to neutral files (`connectors/egressTypes.ts`, `connectors/state.ts`, `pipeline/openrouter.ts`, `pipeline/script.ts`, `web/browser/types.ts`) and re-exported from where they were.
@@ -215,7 +216,6 @@ Checked against the live docs on 2026-10-27. Prices change; the pages are the au
 
 Found by reading the current docs, and what was done about each:
 
-1. **`vitest-pool-workers` is deprecated.** It is now `@cloudflare/vitest-plugin` (`cloudflareTest()` in the Vite config), which needs Vitest 4. `jobs/` uses it, with Vitest 4.1.12 exact-pinned ([migration guide](https://developers.cloudflare.com/workers/testing/vitest-integration/migration-guides/migrate-to-vitest-plugin/)).
 2. **"Browser Rendering" is now "Browser Run"**, and the REST path is `/browser-run/content` on the product page but still `/browser-rendering/content` in the API reference. The renderer tries the first and falls back to the second on a 404. The page also describes a Workers binding that needs no API token; the task asked for the REST API with a token and that is what is built.
 3. **`waitForEvent` throws on a timeout** (it does not return empty), so the person-wait catches it and ends the job with a report.
 4. **`Workflow.create` throws if the id exists**, and **`restart()` keeps the old parameters**. Start is "create, and if it fails because the instance is there, that is the answer"; a brain build asked for again after it finished is deleted and created fresh.
@@ -225,7 +225,7 @@ Found by reading the current docs, and what was done about each:
 8. **Compatibility date 2026-08-04 or later turns `nodejs_compat` on by itself.** The newest date the pinned workerd (1.20261023.1) runs is 2026-10-23, which is the one used.
 9. **`process.env` is filled from `env` by the runtime** with `nodejs_compat` and a recent date; `jobs/src/env.ts` does not rely on it and copies the bindings itself.
 10. **A Worker cannot fetch a raw IP address.** The guard refuses IP literals outright, which agrees.
-11. **`npm install` crashes** on this dependency tree without `legacy-peer-deps` (npm's arborist, with the vitest plugin's peer range); `jobs/.npmrc` sets it and the lockfile was checked with `npm ci`.
+11. **`npm install` crashes** on this dependency tree without `legacy-peer-deps`; `jobs/.npmrc` sets it and the lockfile was checked with `npm ci`.
 
 Found while building the live session (section 10):
 
@@ -250,7 +250,7 @@ Found while building the preview and the screenshots (section 11):
 
 ## 9. Verified here, and what needs a real deploy
 
-**Verified locally** (`cd jobs && npx vitest run`, `cd tulmi && npx vitest run`; the Workers tests run inside workerd through `@cloudflare/vitest-plugin`):
+**Verified locally** (inside workerd):
 
 * The signature: good, bad, wrong secret, wrong path, changed body, expired, from the future, **replayed** (the real Durable Object), and a call back from the Worker to the VPS's notify route.
 * Idempotent start (twice is one instance), events reaching a waiting instance, an event sent before the wait began, a Workflow ending when the job ends.
@@ -268,6 +268,7 @@ Found while building the preview and the screenshots (section 11):
 * A real **Supabase from a Worker** (the same PostgREST calls, now from Cloudflare's network), and two real runners racing for one job's claim.
 * A **GitHub App JWT signed on Cloudflare** with your actual key file, and GitHub accepting it.
 * **Browser Rendering's `/content`** with a real API token, including which of the two paths your account answers.
+* **Browser Rendering's `/snapshot`** with a real token: our script running in the page before the HTML and the picture are taken, as its guide says, and a preview page with a strict content policy, which may refuse the script.
 * The memory use of a brain build of a real, large repo (section 2).
 * That Cloudflare cannot reach the VPS's private network from a Worker (section 6): documented behaviour that is relied on.
 * The real model's behaviour is as unproven as it is in local mode (`docs/code-agent.md` section 10).
@@ -277,7 +278,6 @@ Found while building the preview and the screenshots (section 11):
 * **Browser Rendering's `/screenshot`** with a real token: the `html` host page of an artifact (a sandboxed iframe of the shot viewer, `waitForSelector('#done')`), the preview address as `url`, the cookie mode's redirect, and which of the two paths your account answers.
 
 A suggested first check: make a job on a throwaway repo with a small task, watch `wrangler workflows instances describe`, and answer the first question from the app.
-
 
 ## 10. The live session
 
@@ -440,12 +440,22 @@ The address is made of a token: `jobId (16 bytes) · nonce (6 random bytes) · e
 
 ### Switching it on
 
+**The short way (cookie mode).** With a domain in the same Cloudflare account that is neither the app's nor the API's, on the server:
+
+```
+./deploy/set-env.sh PREVIEW_HOST=preview.<that domain> && ./deploy/cloudflare.sh
+```
+
+`cloudflare.sh` hands the Worker `PREVIEW_HOST`, `PREVIEW_DOMAIN`, `PREVIEW_PARENT_ORIGINS`, `ARTIFACTS`, `ARTIFACT_SHOT_VIEWER_URL`, `CODE_SCREENS`,
+`CODE_DESIGN_CHECK` and `CODE_PROJECT_MAP_FILES` from the server's env file (what is not there keeps the value in `jobs/wrangler.jsonc`), and makes the host
+or the route. With no preview the real screens, the design round and the look at each language (`docs/localize.md` section 5) are all skipped.
+
+By hand:
+
 1. Pick a **registrable domain of its own** for previews (not a subdomain of the app's or the API's) and add it to Cloudflare as a zone.
 2. Wildcard mode: add the proxied wildcard record (`AAAA * 100::`) and the route `*.<domain>/*` for the zone in `jobs/wrangler.jsonc` (`routes`), set `PREVIEW_DOMAIN`. Cookie mode: a Custom Domain on `preview.<domain>`, set `PREVIEW_HOST`.
 3. `PREVIEW_PARENT_ORIGINS` is the app's origin(s). `ARTIFACTS=true` and `ARTIFACT_SHOT_VIEWER_URL` (the second viewer, `viewer/docs/artifact-viewer.md` section 14) for the design round; `WEB_BROWSER=cloudflare` for the shots.
 4. `npx wrangler deploy`. Check: a job built from an approved design gets `preview-ready {url}` on its live view; opening the address shows the app; it stops answering `CODE_PREVIEW_IDLE_SEC` after the last request.
-
-Tests: `jobs/test/preview.test.ts` (the door, the token, the room's state machine and idle rule, in workerd against a fake runner), `tulmi/tests/code-live-preview.test.ts` (the token, the site guard, the frames and the header rules) and `code-live-preview-runner.test.ts` (`run.mjs` against a real dev server).
 
 ## 12. Real screens
 
@@ -455,7 +465,10 @@ A job that changed what people see keeps real screenshots of it, which show in i
 - the checks passed;
 - the job was not built from a design (that has its own round);
 - a staged file is one people see (a component, a page, a template or a stylesheet);
-- the project is a web app with a dev script.
+- the project is a web app with a dev script;
+- previews are set up (section 11).
+
+A job that put the app into other languages has it whatever files it changed.
 
 **How it runs** (`tulmi/src/code/agent/screens.ts`), stage by stage, each stage saved:
 1. Open the runner with the staged edits laid.
@@ -463,6 +476,7 @@ A job that changed what people see keeps real screenshots of it, which show in i
 3. Wait for it to answer.
 4. Shoot the changed page with Browser Rendering, at phone and computer sizes (phone only for a phone-first app).
 5. **The floor**: read the same page through Browser Rendering's content endpoint (`web/browser/cloudflare.ts`, the `read` dep) and check the things a page needs whatever its design says — `docs/code-agent.md` section 4e. Free, no model, and silent when the page can't be read.
+6. **Each language**, for a job that put the app into others: its words in the running pages, measured at both sizes (the `inPage` dep, `/snapshot`), and a picture of it — `docs/localize.md` section 5.
 
 No model is asked, and the round never holds the commit. When it can't run, the report says why in one sentence ("No real screens: ...").
 

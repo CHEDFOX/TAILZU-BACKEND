@@ -128,7 +128,7 @@ export const MIC_MARK = {
  * for every shape an expression for where it is, how it is turned, scaled,
  * faded and coloured this frame, plus what to draw around it. A change here
  * is a deploy, not a build; `motion` below stays for builds that predate
- * the program. Checked by tests/catalog.test.ts with the same evaluator.
+ * the program.
  */
 /*
  * NOTHING COMPUTED THAT IS NOT SEEN. At rest the 42 lines of the sea are
@@ -138,7 +138,7 @@ export const MIC_MARK = {
  * counted only while it shows (q > 0.0005), the link's bars skip the sea's
  * crest when there is no sea, and the parts' turbulence is skipped when a
  * part is home. The picture is the same to well under a thousandth of the
- * mark (tests/catalog.test.ts compares the two frame by frame).
+ * mark.
  */
 export const MIC_PROGRAM = {
   "version": 1,

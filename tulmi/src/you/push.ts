@@ -43,7 +43,7 @@ const MAIL = new Set(["mail_needs_you", "mail_urgent", "mail_paused", "room_wait
 /** The meeting bot's (push/defaults.ts): a call is waiting or its notes are ready, so they go, quietly in quiet hours; not with the meeting bot off. */
 const MEET = new Set(["meet_ready", "meet_waiting", "meet_failed", "inperson_ready", "inperson_failed"]);
 /** The cinema bot's (push/defaults.ts): a storyboard to approve, a film waiting, a film ready; quietly in quiet hours; not with the bot off. */
-const CINEMA = new Set(["cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready", "cinema_subs_ready"]);
+const CINEMA = new Set(["cinema_board", "cinema_hold", "cinema_ready", "cinema_dub_ready", "cinema_subs_ready", "cinema_edit_ready"]);
 /** What they sent from the phone to be done on their computer (src/computer). */
 const COMPUTER = new Set(["computer_task_done", "computer_task_failed", "computer_task_needs"]);
 /** From people in a space (push/defaults.ts): quiet hours apply, Keylessbord being off does not. */

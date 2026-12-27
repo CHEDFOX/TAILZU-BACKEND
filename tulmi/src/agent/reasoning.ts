@@ -11,8 +11,8 @@
  *
  *   learned     the model answered that exact 400 in this process (`learnReasoningRequired`): it is never sent "none" again, whatever else says
  *   catalog     OpenRouter's model list says it: `reasoning.mandatory` and `reasoning.supported_efforts` beside `supported_parameters` (which says only that the
- *               model takes a reasoning setting at all). The product has no catalog of its own; the harness (e2e/catalog.ts) and anything that reads the list
- *               hand it in with `registerReasoningCatalog`
+ *               model takes a reasoning setting at all). The product has no catalog of its own; anything that reads the list hands it in with
+ *               `registerReasoningCatalog`
  *   known       the short list below, for the models the first real test found refusing, and the Gemini rule (3 and later, and 2.5 Pro, cannot think "none")
  *
  * A model that requires reasoning is sent its LOWEST allowed effort: the lowest of the efforts the catalog lists for it, else "low" (a model that lists no
@@ -70,40 +70,13 @@ const geminiMandatory = (model: string): boolean => !GEMINI_CAN_BE_OFF.has(model
 const fromCatalog = new Map<string, ReasoningFacts>();
 const learned = new Set<string>();
 
-/** What OpenRouter's model list says about one model's reasoning (the `supported_parameters` and `reasoning` fields of its entry). */
-export function reasoningFactsOf(raw: { supported_parameters?: readonly string[] | null; reasoning?: { mandatory?: unknown; supported_efforts?: unknown } | null }): ReasoningFacts {
-  const params = raw.supported_parameters ?? [];
-  const r = raw.reasoning ?? null;
-  const listed = Array.isArray(r?.supported_efforts) ? (r!.supported_efforts as unknown[]) : [];
-  const efforts = listed.filter(isEffort);
-  return {
-    supported: params.includes("reasoning") || params.includes("reasoning_effort") || params.includes("include_reasoning") || r !== null,
-    ...(r && typeof r.mandatory === "boolean" ? { mandatory: r.mandatory } : {}),
-    ...(efforts.length ? { efforts } : {}),
-    ...(listed.includes("none") ? { canBeOff: true } : {}),
-  };
-}
 
-/** Takes what a model list says (see reasoningFactsOf) for the models in it. Returns how many were taken. */
-export function registerReasoningCatalog(models: Iterable<{ id: string; supported_parameters?: readonly string[] | null; reasoning?: { mandatory?: unknown; supported_efforts?: unknown } | null }>): number {
-  let n = 0;
-  for (const m of models) {
-    if (!m || typeof m.id !== "string") continue;
-    fromCatalog.set(m.id, reasoningFactsOf(m));
-    n += 1;
-  }
-  return n;
-}
 
 /** The model answered "Reasoning is mandatory": it is never sent "none" again in this process. */
 export function learnReasoningRequired(model: string): void {
   learned.add(model);
 }
 
-export function resetReasoningForTests(): void {
-  fromCatalog.clear();
-  learned.clear();
-}
 
 /** What is known about a model: the catalog's, else the short list's. */
 function factsOf(model: string): ReasoningFacts | undefined {
@@ -118,10 +91,6 @@ export function reasoningRequired(model: string): boolean {
   return geminiMandatory(model);
 }
 
-/** Whether the model was learned to require reasoning from a 400 (as opposed to being known to). */
-export function reasoningLearned(model: string): boolean {
-  return learned.has(model);
-}
 
 /** The lowest effort a model allows: the lowest it lists, else "low". */
 export function lowestEffort(model: string): Effort {

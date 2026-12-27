@@ -48,6 +48,5 @@ export class Coalescer {
 }
 
 /** The process's one coalescer, for the cheap reads of the web layer, the kit and the brain. */
-let shared = new Coalescer();
+const shared = new Coalescer();
 export const coalescer = (): Coalescer => shared;
-export function resetCoalescerForTests(): void { shared = new Coalescer(); }

@@ -29,7 +29,7 @@ const ASK_TAGS = fenceTags("screen|question");
  * ignores the account language). The read-aloud locale is derived from the
  * answer afterwards, by the route, the way /v1/train/converse derives it.
  *
- * Exported so it can be read (`npm run prompts`) and tested like the others.
+ * Exported so it can be read and tested like the others.
  */
 export function answerAboutContext(personality?: Personality): string {
   const nick = nicknameOf(personality);

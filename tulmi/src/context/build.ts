@@ -8,13 +8,15 @@
  *
  *   You             stable facts: their name (the name card: confirmed), their language setting and the device's time zone (found), what
  *                   they told their bots (bots/shared.ts: confirmed), the script they ask in when nothing says (guessed)
+ *   How they like things, Today, Their X0 Bot   only for a caller that asks for more of them (`more`: Ask's steps, context/more.ts):
+ *                   how they write and what they call X0, their next event and to-dos, their plan and connected apps
  *   People          who they message and through what, learned from their sends (keep.ts), most messaged lately first
  *   This conversation  the last asks in full, oldest first, after a short line of the ones before them
  *   Open work       read live: routines that are on or need them, Xode's questions, connected apps' calls waiting for a yes
  *   Recent results  what X0 did lately: an Ask run's last words on the ask it came from, a routine's last run
  *
- * THE CAP IS HARD (CONTEXT_MAX_CHARS, about 2,000 characters). Over it, in this order: the summary goes, then the older asks (the newest
- * two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
+ * THE CAP IS HARD (CONTEXT_MAX_CHARS, about 2,000 characters). Over it, in this order: the facts about them furthest from
+ * what they asked go (YOU_FEW stay), then the summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
  *
  * NEVER THROWS. Each source is read on its own, within CONTEXT_WAIT_MS; one that fails or is slow leaves its section out.
  *
@@ -35,8 +37,16 @@ import { contextStore, type ContextStore, type KeptTurn, type Person } from "./s
 export type FactStatus = "confirmed" | "found" | "guessed";
 export interface YouFact { text: string; status: FactStatus; source: "profile" | "settings" | "device" | "bots" | "asks" }
 
+/** The rest of what X0 holds about them, read live (context/more.ts). `learned` and `today` go when the switch is off; the settings they chose stay. */
+export interface MoreOfThem { likes: string[]; learned: string[]; today: string[]; app: string[] }
+const NO_MORE: MoreOfThem = { likes: [], learned: [], today: [], app: [] };
+
 export interface ContextParts {
   you: YouFact[];
+  /** How they like things, their day, and their X0 Bot: empty unless the caller asked for more. */
+  likes?: string[];
+  today?: string[];
+  app?: string[];
   people: Person[];
   /** The summary of the asks before `turns`. */
   summary: string;
@@ -49,7 +59,7 @@ export interface BuiltContext {
   /** Empty when there is nothing to say. */
   text: string;
   parts: ContextParts;
-  /** What the cap cut, in the order it was cut: summary, older_turns, guessed_facts, people, lines. */
+  /** What the cap cut, in the order it was cut: far_facts, summary, older_turns, guessed_facts, people, lines. */
   trimmed: string[];
   /** Asks the server kept (before any trim): the client's own last asks are only a fallback when this is 0. */
   turns: number;
@@ -75,6 +85,8 @@ export interface ContextSources {
   facts?: (about: string) => Promise<string[]>;
   /** Open work; the person's routines when not given. */
   open?: () => Promise<OpenWork>;
+  /** More of them than the default: how they write, their day, their plan and apps. Not read when not given. */
+  more?: () => Promise<MoreOfThem>;
   /** Is the switch on (privacy.personalise)? Off: nothing learned is shown. */
   on?: (userId: string) => Promise<boolean>;
   /** How long one source may take, in ms. */
@@ -113,6 +125,10 @@ export const forBudget = (n: number, budget = configuredBudget()): number =>
   Math.max(n, Math.round(n * Math.min(BUDGET_LIFT_MAX, Math.max(1, budget / BUDGET_BASELINE))));
 
 const YOU_SHOWN = 8;
+/** Learned facts asked for. A bot's prompt takes the six nearest the words (bots/shared.ts); this block has room of its own to fill, and is cut to it. */
+const FACTS_ASKED = 20;
+/** Facts about them kept when the cap must cut: name, language, time zone and the nearest few. */
+const YOU_FEW = 8;
 const PEOPLE_SHOWN = 8;
 /** People kept when the cap cuts them. */
 const PEOPLE_FEW = 3;
@@ -202,6 +218,9 @@ function turnLine(t: KeptTurn, now: number): string {
 export function renderContext(p: ContextParts, now: number): string {
   const out: string[] = [];
   if (p.you.length) out.push("You:", ...p.you.map((f) => `- ${f.text} (${STATUS_WORDS[f.status]})`));
+  for (const [head, lines] of [["How they like things:", p.likes], ["Today:", p.today], ["Their X0 Bot:", p.app]] as const) {
+    if (lines?.length) out.push(head, ...lines.map((l) => `- ${l}`));
+  }
   if (p.people.length) {
     out.push("People they message:", ...p.people.map((x) => `- ${clean(x.name, 60)}${x.via ? `, on ${clean(x.via, 30)}` : ""}: ${x.count} time${x.count === 1 ? "" : "s"}, last ${ago(x.lastAt, now)}`));
   }
@@ -224,12 +243,13 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   const about = o.about ?? "";
 
   // All at once, so the slowest source is the wait; what was learned is dropped after when the switch is off (or cannot be read).
-  const [on, keptRead, profile, factsRead, work] = await Promise.all([
+  const [on, keptRead, profile, factsRead, work, more] = await Promise.all([
     within(() => switchOn(userId, s), false, wait),
     within(() => (s.store ?? contextStore()).get(userId), null, wait),
     within(s.profile, null, wait),
-    within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a)))(about), [] as string[], wait),
+    within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a, {}, FACTS_ASKED)))(about), [] as string[], wait),
     within(s.open ?? defaultOpen(userId, now, tz ?? 330), { open: [], results: [] } as OpenWork, wait),
+    within(s.more, NO_MORE, wait),
   ]);
   const kept = on ? keptRead : null;
   const facts = on ? factsRead : [];
@@ -251,7 +271,10 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   ].sort((a, b) => b.at - a.at).slice(0, forBudget(RESULTS_SHOWN)).map((r) => r.text);
 
   const parts: ContextParts = {
-    you: you.slice(0, forBudget(YOU_SHOWN)),
+    you: you.slice(0, Math.max(forBudget(YOU_SHOWN), FACTS_ASKED)),
+    likes: [...more.likes, ...(on ? more.learned : [])],
+    today: on ? more.today : [],
+    app: more.app,
     people: rankPeople(kept?.people ?? [], now).slice(0, forBudget(PEOPLE_SHOWN)),
     summary: kept?.summary ?? "",
     turns: [...turnsAll],
@@ -264,6 +287,12 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   let text = renderContext(parts, now);
   const over = () => text.length > max;
   const redo = () => { text = renderContext(parts, now); };
+  // The facts furthest from what they asked fill spare room: they go before anything the person said, the folded asks included.
+  if (over() && parts.you.length > YOU_FEW) {
+    trimmed.push("far_facts");
+    // The script they ask in, a guess, is last and has its own turn below.
+    while (over() && parts.you.length > YOU_FEW) { parts.you.splice(parts.you.length - (parts.you[parts.you.length - 1]!.status === "guessed" ? 2 : 1), 1); redo(); }
+  }
   if (over() && parts.summary) { parts.summary = ""; trimmed.push("summary"); redo(); }
   if (over() && parts.turns.length > TURNS_FEW) {
     trimmed.push("older_turns");

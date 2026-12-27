@@ -17,6 +17,8 @@
  * Nobody asks for those and everybody wants them, so they are checked rather than hoped for. Free (no model, no second run), and like the pictures it
  * never blocks anything: a server with no renderer, or a page that will not answer, and the floor is simply not checked and not mentioned.
  *
+ * A JOB THAT PUT THE APP INTO OTHER LANGUAGES is looked at in each of them here, with its words in the running pages (fit.ts), whatever files it changed.
+ *
  * NO MODEL IS ASKED and nothing is compared: these are the pictures, not a judgement. IT NEVER BLOCKS THE COMMIT: no runner, no dev script, a dev server
  * that will not start, no browser or a failed shot, and the round ends with one sentence the report says ("No real screens: ..."), so the person knows
  * to ask for a drawn one, clearly marked as drawn. Each stage is saved, so a restart or a wait picks it up where it was and nothing is shot twice.
@@ -29,6 +31,9 @@ import { checkFloor, floorLines, seenByPeople } from "./floor.js";
 import { runProbe } from "./probe.js";
 import { fingerprint } from "./sameness.js";
 import { REPAIR_ROUNDS_MAX, coherenceLines, repairBrief, repairDelta, worthRepairing } from "./coherence.js";
+import { fitLines } from "../localize/fit.js";
+import { nameOf } from "../localize/langs.js";
+import { fitAgain, fitRepair, fitUnseen, theFit } from "./fit.js";
 import { LostClaim, Yield, type Run } from "./run.js";
 import { RunPending } from "./runner.js";
 import { DESIGN_START_MS, type ScreenShot, type ScreensState } from "./types.js";
@@ -47,7 +52,7 @@ export function screensDue(r: Run): boolean {
   if (s.spec || !getConfig().CODE_SCREENS) return false;
   // "done" normally means the round is over — unless a repair round sent the job back to work, which reopens it to measure the fix.
   if (s.screens?.stage === "done") return false;
-  return seenFiles(r.tools.changes.paths()).length > 0;
+  return !!s.localized || seenFiles(r.tools.changes.paths()).length > 0;
 }
 
 /** What a repair round needs left in the budget before it is worth starting, in paise. */
@@ -61,6 +66,7 @@ async function finish(r: Run, why?: string): Promise<void> {
     sc.skipped = oneLine(why, 300);
     await r.log.note(`Screens: ${sc.skipped}`);
   }
+  fitUnseen(r, why ?? "the page was not reached.");
   // What this page came out as, for the question only a product that builds many apps can ask: have we made this one before (sameness.ts).
   if (sc.probe && !sc.fingerprint) sc.fingerprint = fingerprint(sc.probe);
   sc.stage = "done";
@@ -72,21 +78,23 @@ async function finish(r: Run, why?: string): Promise<void> {
 /** The report's words for the screens: where they were taken, or why there are none. Links are added by whoever shows them. */
 export function screensLines(sc: ScreensState | undefined, link?: (shotId: string) => string | null): string[] {
   if (!sc) return [];
-  const floor = [
+  const fit = sc.fit && (sc.fit.pages.length || !sc.skipped) ? fitLines(sc.fit) : [];
+  const page = [
     ...floorLines(sc.floor ?? []),
     ...(sc.probe ? coherenceLines(sc.probe) : []),
     ...(sc.first && sc.probe ? ["", ...repairDelta(sc.first as never, worthRepairing(sc.probe))] : []),
   ];
+  const floor = [...fit, ...(fit.length && page.length ? [""] : []), ...page];
   // No pictures: say why, and still say what the floor found, because a page that would not photograph may still have been read.
   if (!sc.shots.length) {
     const why = sc.skipped ? [`No real screens: ${sc.skipped} Ask for a drawn one if a picture helps; it will say it is drawn.`] : [];
     return floor.length ? [...why, ...(why.length ? [""] : []), ...floor] : why;
   }
-  const sizes = [...new Set(sc.shots.map((s) => (s.viewport === "mobile" ? "a phone" : "a computer")))].join(" and ");
-  const out = [`Real screens: ${sc.route ?? "/"} on ${sizes}, taken from the running app.`];
+  const sizes = [...new Set(sc.shots.filter((s) => !s.language).map((s) => (s.viewport === "mobile" ? "a phone" : "a computer")))].join(" and ");
+  const out = [sizes ? `Real screens: ${sc.route ?? "/"} on ${sizes}, taken from the running app.` : "Real screens, taken from the running app."];
   for (const s of sc.shots) {
     const url = link?.(s.id);
-    if (url) out.push(`- ${s.viewport === "mobile" ? "Phone" : "Computer"}: ${url}`);
+    if (url) out.push(`- ${s.viewport === "mobile" ? "Phone" : "Computer"}${s.language ? `, ${s.route} with its words in ${nameOf(s.language)}` : ""}: ${url}`);
   }
   if (floor.length) out.push("", ...floor);
   return out;
@@ -107,7 +115,8 @@ export async function screensPhase(r: Run): Promise<void> {
     if (!isWebProject(frameworks)) return finish(r, `this is not a web app (${frameworks.slice(0, 3).join(", ")}), so there is no page to open.`);
     if (!plan) return finish(r, "I found no dev script (dev, serve or start) to run the app with.");
     const seen = seenFiles(r.tools.changes.paths()).map((path) => ({ path }));
-    const found = await targetRoute(r, seen).catch(() => ({ route: "/", note: "no page was found for it, so the home page was used" }));
+    const [first] = s.localized?.pages ?? [];
+    const found = !seen.length && first ? { route: first, note: "a page of the app" } : await targetRoute(r, seen).catch(() => ({ route: "/", note: "no page was found for it, so the home page was used" }));
     s.screens.route = found.route;
     s.screens.routeNote = found.note;
     await r.log.note(`Screens: running the app to take real screenshots of ${found.route} (${found.note}).`);
@@ -173,7 +182,7 @@ export async function screensPhase(r: Run): Promise<void> {
   if (sc.stage === "shoot") {
     const st = await preview.status(r.jobId).catch(() => null);
     if (!st || st.state !== "ready" || !st.url) return finish(r, "the app stopped before it could be looked at.");
-    const todo = sc.viewports.filter((v) => !sc.shots.some((x) => x.viewport === v));
+    const todo = sc.viewports.filter((v) => !sc.shots.some((x) => x.viewport === v && !x.language));
     let failed = "";
     for (const [i, viewport] of todo.entries()) {
       if (r.signal.aborted) throw new LostClaim();
@@ -194,6 +203,7 @@ export async function screensPhase(r: Run): Promise<void> {
     const page = new URL(sc.route ?? "/", st.url).href;
     await theFloor(r, page);
     await theMeasure(r, page);
+    await theFit(r, st.url);
     if (await theRepair(r)) return;
     return finish(r, failed || undefined);
   }
@@ -261,6 +271,13 @@ async function theMeasure(r: Run, url: string): Promise<void> {
 async function theRepair(r: Run): Promise<boolean> {
   const s = r.state;
   const sc = s.screens!;
+  // A job for other languages mends what they do to the layout, and leaves what was wrong with the page before to its report.
+  if (s.localized) {
+    const n = (sc.round ?? 0) + 1;
+    const fit = n > REPAIR_ROUNDS_MAX ? null : fitRepair(r, n, REPAIR_ROUNDS_MAX);
+    if (!fit) return false;
+    return backToWork(r, n, fit.brief, `${fit.places} place${fit.places === 1 ? "" : "s"} that do${fit.places === 1 ? "es" : ""} not hold the new languages`);
+  }
   if (!sc.probe) return false;
   const found = worthRepairing(sc.probe);
   // The first measurement is kept whatever happens, so the report can show what it was even when nothing could be fixed.
@@ -268,17 +285,24 @@ async function theRepair(r: Run): Promise<boolean> {
   const round = (sc.round ?? 0) + 1;
   if (!found.length || round > REPAIR_ROUNDS_MAX) return false;
 
+  return backToWork(r, round, repairBrief(found, round), `what the page measured wrong: ${found.map((d) => d.rule).join(", ")}`);
+}
+
+/** Sends the job back to mend what the look found, and has the pages looked at again after the checks. False when there is no money for it. */
+async function backToWork(r: Run, round: number, brief: string, what: string): Promise<boolean> {
+  const s = r.state;
+  const sc = s.screens!;
   // A round costs model turns, so a job that cannot pay for one keeps its measurements and reports them instead.
   const money = await r.money();
   if (money.remaining < REPAIR_PAISE_MIN) {
-    await r.log.note(`The page measured ${found.length} thing(s) wrong by any standard, but there is not enough budget left to fix them, so they are in the report.`);
+    await r.log.note(`There is not enough budget left to fix ${what}. It is in the report.`);
     return false;
   }
 
   sc.round = round;
   const w = s.work;
-  w.pageFeedback = repairBrief(found, round);
-  await r.log.note(`Fixing what the page measured wrong (round ${round} of ${REPAIR_ROUNDS_MAX}): ${found.map((d) => d.rule).join(", ")}.`);
+  w.pageFeedback = brief;
+  await r.log.note(`Fixing ${what} (round ${round} of ${REPAIR_ROUNDS_MAX}).`);
   // A fresh work round, as the design round starts one: nothing of the last one's state carries over.
   w.feedback = undefined;
   w.finished = false;
@@ -293,6 +317,7 @@ async function theRepair(r: Run): Promise<boolean> {
   delete sc.probe;
   delete sc.floor;
   delete sc.skipped;
+  fitAgain(r);
   s.phase = "work";
   try { await r.deps.live?.preview?.stop(r.jobId, "repair"); } catch { /* the room closes it when it has had no request for a while */ }
   await r.save();

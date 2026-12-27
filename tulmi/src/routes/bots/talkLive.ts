@@ -6,6 +6,8 @@
  *   POST /v1/botsapp/talk/live/:who/:tz { sdp, resume? }  -> { sdp, maxSec } the SDP exchange, as the shipped phone sends it
  *   POST /v1/botsapp/talk/live/:who/:tz/ready         -> { ok }             the phone is connected: a hello of a few words
  *   POST /v1/botsapp/talk/live/:who/:tz/stop          -> { ok }             parked: the app went behind, the screen went, or a pause
+ *   GET    /v1/botsapp/talk/calls/pic/<key>?exp=&sig=   a picture kept of a video call (botsBots/callKeep.ts), by its signed link
+ *   DELETE /v1/botsapp/talk/calls/:id                   -> { ok }   a video call and its pictures. It is read through Activities (GET …/activities/item)
  *   POST /v1/botsapp/talk/live { sdp, resume?, in?, tz? }, /live/ready, /live/stop   the same, for a caller that can send a body
  *
  * WHY WHO AND THE CLOCK ARE IN THE PATH. The phone's voiceCall (app/src/sdui/voice/callRealtime.ts, shipped in 8.9.3) posts exactly
@@ -20,7 +22,9 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
+import { CALL_PIC_PATH, callKeep, TALK_CALLS } from "../../botsBots/callKeep.js";
 import type { BotChat } from "../../botsBots/chat.js";
+import { isCallPicKey, verifyMedia } from "../../cinema/media.js";
 import { onAiConsentOff } from "../../botsBots/planCallSeam.js";
 import { talkLive, talkRealtimeFor, type Door } from "../../botsBots/talkLive.js";
 import { TALK_ASK_HEADER, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, wakeOf, whoOfPath } from "../../botsBots/talkLiveWords.js";
@@ -229,6 +233,27 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
     if ("status" in out) return reply.code(out.status).send({ code: out.code, message: out.message });
     return reply.send({ ok: true });
   });
+  // WHAT IS KEPT OF A VIDEO CALL. Whether or not live talking is still on: what is theirs can always be seen and deleted.
+  app.get(`${CALL_PIC_PATH}*`, RL, async (req, reply) => {
+    const key = String((req.params as { "*"?: unknown })["*"] ?? "");
+    const q = req.query as { exp?: string; sig?: string };
+    if (!isCallPicKey(key) || !verifyMedia(key, q.exp, q.sig)) return reply.code(403).send({ code: "bad_link", message: "This link has expired. Open it again from the app." });
+    const bytes = await callKeep().file(key).catch(() => null);
+    if (!bytes) return reply.code(404).send({ code: "not_found", message: "That picture is gone." });
+    return reply.header("content-type", "image/jpeg").header("cache-control", "private, max-age=3600").header("x-content-type-options", "nosniff").send(bytes);
+  });
+  app.delete(`${TALK_CALLS}/:id`, RL, async (req, reply) => {
+    const user = await who(req, reply);
+    if (!user) return reply;
+    try {
+      return (await callKeep().remove(user.id, String((req.params as { id?: unknown }).id ?? ""))) ? reply.send({ ok: true }) : reply.code(404).send({ code: "not_found", message: "No such call." });
+    } catch (err) { return fail(req, reply, err); }
+  });
+  // Those past their thirty days go: now, and once a day.
+  const sweep = (): void => { void callKeep().sweep().catch((err: unknown) => app.log.warn({ err: (err as Error)?.name }, "[talk] old video calls could not be swept")); };
+  const first = setTimeout(sweep, 60_000), daily = setInterval(sweep, 86_400_000);
+  first.unref?.(); daily.unref?.();
+  app.addHook("onClose", async () => { clearTimeout(first); clearInterval(daily); });
   app.post(`${TALK_LIVE}/:who/:tz/stop`, RL, async (req, reply) => (pathWhere(req) ? stop(req, reply) : notFound(reply)));
 }
 

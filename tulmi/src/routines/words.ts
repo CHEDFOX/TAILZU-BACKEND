@@ -198,6 +198,9 @@ export function readRoutine(words: string, now: number, tz: number): ReadRoutine
   const t0 = findTime(e.rest, part);
   const t = partSaid && t0.minute !== null ? { ...t0, rest: t0.rest.replace(/\b(?:in the )?(?:morning|afternoon|evening|night)\b/i, " ") } : t0;
   const task = cleanTask(t.rest);
+  // "Pay rent on the 5th every month", "add standup every weekday at 10": a bill and a repeating event, which are Nudj's to keep. No bot
+  // pays, and a job that adds the same standup each morning is not what was asked.
+  if (/^pay\b/i.test(task) || /^(?:please\s+)?(?:add|schedule|put|block)\s+(?!\d|rs\b|₹)/i.test(said) && !/\b(?:to|in|into)\s+(?:my\s+)?(?!calendar|plan\b|day|schedule)\w+/i.test(task)) return null;
   // A schedule with nothing to do ("every day at 8"), or only a word or two ("daily stuff"), is not a routine.
   if (task.split(/\s+/).filter((w) => /\p{L}/u.test(w)).length < 2) return null;
   const minute = t.minute ?? part ?? DEFAULT_MINUTE;

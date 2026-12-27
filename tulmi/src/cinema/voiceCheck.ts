@@ -17,7 +17,7 @@
  *   SPELLING. Hinglish has no settled spelling: kahani, kahaani, kahānī. Within one script the words are compared by similarity, never
  *   exactly, for the same reason.
  *
- * `compareSaid` is pure, so every rule above is a test (tests/cinema-voice.test.ts). The recogniser is a port the service fills with the
+ * `compareSaid` is pure, so every rule reads on its own. The recogniser is a port the service fills with the
  * server's own speech-to-text (pipeline/stt.ts), so this costs no new service and no model of its own.
  */
 

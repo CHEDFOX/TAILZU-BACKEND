@@ -6,7 +6,7 @@
  *
  * ISO/IEC 18004 in byte mode at error correction level M (or H, which still reads with about 30% of the symbol covered: a face
  * drawn over its middle, shell/qrFace.ts), versions 1 to 10 (up to 213 bytes at M: a UPI link is about 120), the mask with the
- * lowest penalty. Small and dependency-free; tests/bots-shell.test.ts checks it against the standard's own sample.
+ * lowest penalty. Small and dependency-free.
  */
 
 /** Level M: per version, the error-correction codewords per block, and the blocks as [count, data codewords]. */

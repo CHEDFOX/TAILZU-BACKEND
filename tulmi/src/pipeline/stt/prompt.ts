@@ -140,6 +140,8 @@ export function sttPrompt(
   languages?: string[],
   portraitCore?: string,
   portraitWords?: Array<{ term: string }>,
+  /** Names off the screen (near.ts): last, and only those nothing before them already says. */
+  near?: string[],
 ): string | undefined {
   // The user's own set leads; the single hint is the fallback for anyone who
   // has not answered the Languages card. Capped at three: the prompt is a
@@ -163,5 +165,8 @@ export function sttPrompt(
   // told us to spell correctly; these are what they were observed to say.
   const learned = portraitTerms(portraitCore, portraitWords);
   if (learned) parts.push(learned);
+  const told = parts.join(" ").toLowerCase();
+  const names = (near ?? []).filter((n) => !told.includes(n.toLowerCase())).slice(0, 6);
+  if (names.length) parts.push(names.join(", "));
   return parts.length ? parts.join(" ") : undefined;
 }

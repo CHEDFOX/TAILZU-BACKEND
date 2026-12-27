@@ -10,7 +10,7 @@
  * one person and good for 30 minutes (a key derived from the server's service key, so it exists only where data does).
  *
  * Deleting takes chats, notes and files: dictation history, what the bots remember and their chat summaries, Xode's conversations, meeting
- * notes, and files (their bytes first). The account, the plan, the bots themselves and the projects stay. Like DELETE /v1/account it needs the
+ * notes, video calls, and files (their bytes first). The account, the plan, the bots themselves and the projects stay. Like DELETE /v1/account it needs the
  * service key, and says so when it is missing.
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
@@ -28,6 +28,7 @@ import { getPersonality } from "../personality/store.js";
 import { getProfile } from "../profile/store.js";
 import type { YouStore } from "./store.js";
 import type { Book } from "../book/index.js";
+import { callKeep } from "../botsBots/callKeep.js";
 import { planBusy } from "../botsBots/planBusy.js";
 import { remindersGone } from "../calendar/remindersGone.js";
 
@@ -117,6 +118,10 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
     const blocks = await planBusy().inRange(user.id, now - 31 * 86_400_000, now + 31 * 86_400_000);
     return blocks.map((b) => ({ startsAt: new Date(b.s).toISOString(), endsAt: new Date(b.e).toISOString(), allDay: b.allDay, syncedAt: new Date(b.syncedAt).toISOString() }));
   });
+  // Video calls with X0: what was said, the steps and the write-up. How many pictures there are; the pictures themselves are saved from the call's own page.
+  const calls = await read("video calls", async () => (await callKeep().list(user.id, 200)).map((c) => ({
+    at: c.at, seconds: c.seconds, ...(c.notes ? { notes: c.notes } : {}), beats: c.beats, pictures: c.pics.map((p) => ({ at: p.at, shown: p.shown, ...(p.asked ? { asked: p.asked } : {}) })),
+  })));
   return {
     about: "Everything X0 Bot holds for you, as of exportedAt. Times are milliseconds since 1970 (UTC) unless written as a date.",
     exportedAt: new Date(now).toISOString(),
@@ -125,6 +130,7 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
     budgetAndSettings: you,
     ...(book?.length ? { book } : {}),
     ...(busy?.length ? { calendarBusyTimes: busy } : {}),
+    ...(calls?.length ? { videoCalls: calls } : {}),
     ...(missing.length ? { missing } : {}),
   };
 }
@@ -141,6 +147,8 @@ export async function deleteMyData(userId: string, d: Pick<DataDeps, "media">, l
   const cleared: string[] = [];
   // The bytes are in a bucket, not in the database: they go first, then the rows below.
   try { await d.media?.forAccountDelete(userId); } catch (err) { log?.error({ err }, "you: delete file bytes"); }
+  // So are the pictures kept of their video calls with X0: they go with the calls (botsBots/callKeep.ts).
+  try { await callKeep().forAccountDelete(userId); cleared.push("video_calls"); } catch (err) { log?.error({ err: (err as Error)?.message }, "you: delete video calls"); }
   // `plan_busy` (0094): the busy times read from the phone's own calendars go with the chats and the notes, and the switch
   // behind them is turned off below, so nothing starts reading again by itself (docs: perms2 §2.4).
   for (const table of ["cleanup_history", "bot_facts", "bot_threads", "bot_records", "bot_health_days", "oracle_people", "oracle_shares", "oracle_reels", "code_chat_threads", "notes", "media_items", "plan_busy"]) {

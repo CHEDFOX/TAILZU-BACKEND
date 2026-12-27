@@ -9,8 +9,7 @@ turns it off; `PLAN_CALL_JUDGE_ALLOW` can narrow it to some people (comma-separa
 
 Code: `tulmi/src/botsBots/planCallJudge.ts` (the service), `planCallJudgeWords.ts` (the prompt, the answer, the timing: pure),
 `planCallJudgeStore.ts` (the table), `routes/bots/planCallJudge.ts` (boot wiring, no routes), migration
-`tulmi/supabase/migrations/0086_plan_call_judge.sql`, tests `tests/plan-call-judge-words.test.ts` and `tests/plan-call-judge.test.ts`,
-the eval `tulmi/scripts/plan-call-judge-eval.ts`. The one file the judge and the call service share is `botsBots/planCallSeam.ts`.
+`tulmi/supabase/migrations/0086_plan_call_judge.sql`. The one file the judge and the call service share is `botsBots/planCallSeam.ts`.
 
 ## There is no money limit
 
@@ -120,6 +119,6 @@ as always. Failure never costs a call the rules would make.
 2. `PLAN_CALL_JUDGE=true` and `PLAN_CALL_JUDGE_ALLOW=<team ids>` for a week.
 3. Watch the `[judge]` lines: the share of judged items that get `call` (expected 5 to 20 percent), judged rings per person per day
    (median 2 or fewer), the `none` mix, `failed` under 2 percent, and `usd` per judgement.
-4. Run `npx tsx scripts/plan-call-judge-eval.ts` on a dev box with the key in `.env` after any prompt change: it passes at 28 of 30
-   clear items right and 13 of 15 call times inside their window, with every answer parsing. It prints counts only.
+4. After any prompt change, try it on a dev box with the key in `.env` on 30 clear items and 15 call times: the bar is 28 of 30 clear
+   items right and 13 of 15 call times inside their window, with every answer parsing. Keep counts only.
 5. Then `PLAN_CALL_JUDGE_ALLOW=*`.

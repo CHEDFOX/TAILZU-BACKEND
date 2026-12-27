@@ -106,15 +106,13 @@ Skip, disable, delete or weaken a test or a check; push an empty commit, or clos
 3. **One API server.** The queue that keeps two events for one pull request apart is in the server's memory, as the desktop presence is (`docs/code-router.md`). Two servers each receiving an event for the same pull request in the same second could each start a job; the daily cap, the checks and the policy make that harmless, but run one server (or keep a project's webhooks on one).
 4. PR care needs the Code bot's agent (`CODE_GITHUB`, `CODE_PROJECT_BRAIN`). It starts with the server; with `CODE_JOBS_MODE=cloudflare` the care engine still runs on the VPS (it receives the webhook), and the jobs it makes run on the Worker like any other. Nothing else to configure; a job PR care makes has the router's default budget (`CODE_JOB_DEFAULT_BUDGET_PAISE`), and one reading of a comment may cost 60 paise.
 
-## 10. Tests, and what needs a live check
-
-`code-pr-care-ci.test.ts` (whose pull requests, red CI read through the redirect, not-ours failures and nothing pushed, the daily cap, the status comment), `-review` (small, large, question, instructions in comments, the test-skipping rule, once each), `-conflict` (the two-parent merge commit, the person's choice, once per pair, a protected branch's refusal and what the status says), `-routes` (hand over, release, the webhook), over `tests/care-rig.ts` and the fake GitHub (check runs, statuses, Actions logs behind a redirect, review threads, comments). The `care_review` and `care_conflict` roles' fixtures are `evals/care_*.jsonl`.
+## 10. What needs a live check
 
 **Needs a live check** (nothing here can know):
 
 * **`git merge --no-commit` on a real runner**, on GitHub's free computers and on the desktop app (a shallow checkout, a repo with submodules, Windows line endings): the runner commands are exactly `mergeCommands`; the tests answer them from a script.
 * **GitHub's real log redirect** (`/actions/jobs/:id/logs` answers 302 with an address on another host) and the App's real **Checks / Statuses / Actions** read permissions on an install that has accepted them.
 * **Webhook delivery**: that the App is subscribed to the seven events and the deliveries reach `/v1/code/github/webhook` (the App's Advanced tab shows them).
-* **A real model reading comments**: whether the cheap tier tells a small ask from a larger one the way a person would (`scripts/eval-prompts.ts`), and whether the fix jobs find the cause from a real log.
+* **A real model reading comments**: whether the cheap tier tells a small ask from a larger one the way a person would, and whether the fix jobs find the cause from a real log.
 * **Resolving a thread** (GraphQL) on a real pull request, and replying under the first comment of a thread (GitHub does not take a reply to a reply).
 * **A protected branch** refusing a real push: GitHub's actual words and link are what the status shows.

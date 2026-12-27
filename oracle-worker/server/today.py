@@ -24,6 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from pydantic import BaseModel, Field
 
 from .answer import Birth
+from .principles import lines
 
 # Plutto's guard words (features/notifications.py _BANNED, _INVENTED), copied: a line that says any of these is not used.
 BANNED = (
@@ -114,6 +115,16 @@ def receipt(f: Dict[str, Any]) -> List[str]:
     ]
 
 
+# How the line is written (principles.py). guard_ok checks the words after.
+TODAY_PRINCIPLES = (
+    "Say in plain words what kind of day it is, then one thing to do or not to do today.",
+    "Be oddly specific, never vague.",
+    "What you know is yours to know: never name it, its tradition or any word that would need explaining.",
+    "Never invent something that happened to them.",
+    "Do not flatter, and do not frighten.",
+)
+
+
 def prompt(f: Dict[str, Any], language: str) -> str:
     p, d = f["panch"], f["dasha"] or {}
     nak, tithi, vara = p.get("nakshatra") or {}, p.get("tithi") or {}, p.get("vara") or {}
@@ -125,14 +136,10 @@ def prompt(f: Dict[str, Any], language: str) -> str:
         f"Their Moon sits in house {f['moon_house']} ({ROOMS.get(f['moon_house'])}); their Sun in house {f['sun_house']}.",
     ])
     return (
-        f"Write in the language whose code is '{language}'; English when that is 'en'.\n\n"
-        "Write TODAY's line for this one person: two or three short sentences, under 45 words.\n\n"
-        f"WHAT YOU KNOW (yours to know, NEVER to name):\n{known}\n\n"
-        "RULES. Say what kind of day it is in plain words, then ONE thing to do or not do today. "
-        "Be oddly specific, never vague. Never use a technical word: no planet, sign, star, house, "
-        "period, horoscope, chart, or tradition names — if a word would need explaining, don't use it. "
-        "Do not invent events in their day (no 'that message', no 'yesterday'). Do not flatter. Do not "
-        "frighten. Talk to one person, like someone who knows them. No emoji, no title, no quotes."
+        "You know this one person well, and you write today's line for them.\n\n"
+        f"{lines(TODAY_PRINCIPLES)}\n\n"
+        f"Two or three short sentences, under 45 words, no emoji, no title, no quotes, in the language whose code is '{language}'.\n\n"
+        f"WHAT YOU KNOW:\n{known}"
     )
 
 

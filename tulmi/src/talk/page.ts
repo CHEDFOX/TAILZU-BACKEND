@@ -10,7 +10,8 @@
  *   1. the outline (its headings), at most a quarter of the cap
  *   2. the part around `where`, when it is found in the text
  *   3. the parts whose words match what the person said, best first, shown in page order
- *   4. with room left and nothing matched, the start of the page
+ *   4. with room left, the rest of the page in its own order, from the start: a judgement ("should I sign this?") shares no word with the
+ *      clause it turns on, so what is left of the cap is never left empty
  *
  * A page that fits whole is shown whole. The cap is hard. Pure; the caller fences the text (it is data, written by whoever made the page).
  */
@@ -191,13 +192,23 @@ export function reducePage(page: PageText | null | undefined, words: string, max
     parts.matches = picked.length;
   }
 
-  // 4. Nothing matched and nothing found around them: the start of the page.
-  if (!picked.length && !near) {
-    const left = max - used() - "The start of the page:\n".length - 1;
-    if (left > 100) {
-      sections.push(`The start of the page:\n${clip(text, left)}`);
-      parts.start = true;
+  // 4. The rest of the page, in its own order, for as long as there is room.
+  const chosen = new Set(picked);
+  const rest: Chunk[] = [];
+  let left = max - used() - "The start of the page:\n".length - 1;
+  if (left > 100) {
+    for (const c of chunks) {
+      if (chosen.has(c)) continue;
+      if (c.text.length + 3 > left) break;
+      rest.push(c);
+      left -= c.text.length + 3;
     }
+  }
+  if (rest.length) {
+    // Side by side in the page, they read on; a gap is marked.
+    const joined = rest.map((c, i) => `${i > 0 && rest[i - 1]!.end !== c.at ? "…\n" : ""}${c.text}`).join("\n");
+    sections.push(`${!picked.length && !near ? "The start of the page" : "The rest of the page, from its start"}:\n${joined}`);
+    parts.start = true;
   }
   return { text: clip(sections.join("\n"), max), parts, cut };
 }

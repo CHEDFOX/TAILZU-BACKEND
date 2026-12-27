@@ -27,7 +27,8 @@
 import type { ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { ASSISTANT_NAME } from "../../../assistantName.js";
 import { type BotsCtx, botCard, canMove, call, col, C, icon, labelled, row, seq, text, when } from "../../kit.js";
-import { type About, CARD_BOT, GENDERS, line, nameField, permitStep, setState, toast } from "./parts.js";
+import { cardSays } from "../../cardSays.js";
+import { type About, CARD_BOT, GENDERS, line, nameField, permitStep, setState } from "./parts.js";
 
 /** The card's read. */
 export const ABOUT_PATH = "/v1/bots/first-run/about";
@@ -66,7 +67,9 @@ export function aboutCard(ctx: BotsCtx, about: About | undefined): Node[] {
   // now" behind it, is the one thing this card must never be (docs/username.md).
   if (!about?.due || !about.username?.trim()) return [];
   const desk = ctx.client === "desktop";
-  const saved = { ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(SAVED, true)), fail: toast("Couldn't save that. Try again.") };
+  // Over Home, so what went wrong is a line in the card (cardSays.ts).
+  const says = cardSays("aboutSaid");
+  const saved = { ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(SAVED, true)), fail: says.say("Couldn't save that. Try again.") };
   // The assistant's-name step was left, by its Not now or by finishing it with nothing typed. It does not decide whether the
   // card comes back any more — the username step's own flag does (the rules at the top).
   const skip = call("PUT", ABOUT_PATH, { skip: true });
@@ -78,8 +81,8 @@ export function aboutCard(ctx: BotsCtx, about: About | undefined): Node[] {
   // Save: the username first, because it is the one that can be refused; then the gender, which the route simply writes (and
   // ignores when it is empty, which is how "nothing is required" survives having no Not now).
   const save = call("PUT", "/v1/profile/username", { username: `$state.${UNAME}` }, {
-    ok: call("PUT", "/v1/profile", { gender: `$state.${GENDER}` }, { ok: done, fail: toast("Couldn't save that. Try again.") }),
-    fail: toast("That username is taken, or you changed it recently. Try another."),
+    ok: call("PUT", "/v1/profile", { gender: `$state.${GENDER}` }, { ok: done, fail: says.say("Couldn't save that. Try again.") }),
+    fail: says.say("That username is taken, or you changed it recently. Try another."),
   });
   // The keyboard's Done only puts the keyboard away: there may be nothing to save at all, which is fine.
   const typed = { kind: "haptic", style: "selection" } as ActionSpec;
@@ -88,17 +91,18 @@ export function aboutCard(ctx: BotsCtx, about: About | undefined): Node[] {
     title: "Your username",
     lines: [line("Your username is your identity on the app. It's how friends and communities add you.")],
     extra: [
-      nameField(UNAME, "Your username", typed, desk, { lower: true, label: "your username", height: 44 }),
+      nameField(UNAME, "Your username", typed, desk, { lower: true, label: "your username", height: 44, onChange: says.clear }),
       genderChips(desk),
+      says.line,
     ],
     // No quiet way out: Save is always tappable, because the username is already filled and the gender is not required.
-    cta: { label: "Save", onPress: save },
+    cta: { label: "Save", onPress: says.fresh(save) },
   });
   // The second step: a name for the assistant, worded so it can never be read as asking theirs. Optional: X0 stays its name.
   const named = seq({ kind: "haptic", style: "success" } as ActionSpec, setState(NAMED, true));
   const saveName: ActionSpec = {
     kind: "condition", if: { truthy: BOT },
-    then: call("PUT", "/v1/personality", { assistantName: `$state.${BOT}` }, { ok: seq(named, skip), fail: toast("A name is letters, spaces, ' and -, up to 24 characters.") }),
+    then: call("PUT", "/v1/personality", { assistantName: `$state.${BOT}` }, { ok: seq(named, skip), fail: says.say("A name is letters, spaces, ' and -, up to 24 characters.") }),
     // Nothing typed: nothing to save, and the card is done.
     else: seq(named, skip),
   } as ActionSpec;
@@ -106,8 +110,8 @@ export function aboutCard(ctx: BotsCtx, about: About | undefined): Node[] {
     when: { all: [{ truthy: SAVED }, { falsy: NAMED }] },
     title: `Give ${ASSISTANT_NAME} a name of its own`,
     lines: [line(`${ASSISTANT_NAME} always works. Call it by your own name for it too: “Zara, make it formal.”`)],
-    extra: [nameField(BOT, `A name for ${ASSISTANT_NAME}`, typed, desk, { capitalize: true, label: `a name for ${ASSISTANT_NAME}`, height: 44 })],
-    cta: { label: "Save name", onPress: saveName },
+    extra: [nameField(BOT, `A name for ${ASSISTANT_NAME}`, typed, desk, { capitalize: true, label: `a name for ${ASSISTANT_NAME}`, height: 44, onChange: says.clear }), says.line],
+    cta: { label: "Save name", onPress: says.fresh(saveName) },
     quiet: { label: "Not now", onPress: notNow },
   });
   const thanks = when({ truthy: NAMED }, row([text("Got it. Thanks!", { size: 22, weight: 600, tracking: -0.3, lineHeight: 28 })], { justifyContent: "center", paddingTop: 18, paddingBottom: 26 }));

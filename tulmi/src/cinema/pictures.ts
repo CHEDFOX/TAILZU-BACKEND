@@ -31,7 +31,7 @@ import type { Character, Tier } from "./types.js";
 /** The most one ask may cost, all tries and looks together. */
 /**
  * What reading and checking a picture's words may cost, in paise: each at least its call's worst case on its tier (what the gateway holds a call
- * to before it is made; tests/call-ceilings.test.ts). At 60 and 10 every one of these calls was refused before it was asked.
+ * to before it is made). At 60 and 10 every one of these calls was refused before it was asked.
  */
 export const PICTURE_READ_CAP_PAISE = 120;
 export const PICTURE_CHECK_CAP_PAISE = 70;
@@ -100,6 +100,7 @@ export function picturePrompt(a: ReadAsk, refs: { role: string }[]): string {
   if (lock) parts.push(lock);
   refs.forEach((r, i) => parts.push(`Reference image ${i + 1}: ${r.role}.`));
   if (a.text) parts.push(`The words "${a.text}" appear exactly as written, spelled correctly, clearly readable; no other text.`);
+  else if (a.kind === "edit") parts.push("Any words already in the picture stay exactly as they are; add no new text.");
   else if (a.kind !== "logo") parts.push("No text, captions, logos or watermarks.");
   return plain(parts.join(" "));
 }

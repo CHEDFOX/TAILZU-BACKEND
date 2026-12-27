@@ -23,7 +23,7 @@ export const LINK_TTL_MS = 24 * 3_600_000;
 export const MEDIA_PATH = "/v1/cinema/media/";
 
 const EXT: Record<string, string> = {
-  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv", "model/gltf-binary": "glb", "image/x-exr": "exr",
+  "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "video/mp4": "mp4", "audio/mpeg": "mp3", "audio/flac": "flac", "text/plain": "srt", "application/x-subrip": "srt", "text/vtt": "vtt", "video/x-matroska": "mkv", "model/gltf-binary": "glb", "image/x-exr": "exr", "application/json": "json",
 };
 export const extOf = (type: string): string => EXT[type] ?? "bin";
 export const typeOfKey = (key: string): string => {
@@ -41,10 +41,17 @@ export const castKey = (userId: string, key: string, n: string, type: string): s
 /** One file of a subtitle job (cinema/subs): the sound the recogniser heard, the subtitle files, the subtitled videos. */
 export const subsKey = (userId: string, jobId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/subtitles/${safe(jobId)}/${safe(name)}.${extOf(type)}`;
 
+/** One file of an edit project (cinema/edit): each version, and the work between two edits. */
+export const editKey = (userId: string, editId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/edits/${safe(editId)}/${safe(name)}.${extOf(type)}`;
+
 export const dubKey = (userId: string, dubId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/dubs/${safe(dubId)}/${safe(name)}.${extOf(type)}`;
 
 /** One stretch's small picture in a watch check's filmstrip (cinema/watch). */
 export const watchKey = (userId: string, checkId: string, k: number): string => `u/${safe(userId)}/cinema/watch/${safe(checkId)}/w${Math.max(0, Math.floor(k))}.jpg`;
+
+/** A picture kept of a video call (botsBots/callKeep.ts). It is under this folder because the signed links and the bucket's rules are this folder's. */
+export const callPicKey = (userId: string, callId: string, n: number): string => `u/${safe(userId)}/cinema/calls/${safe(callId)}/p${Math.max(0, Math.floor(n))}.jpg`;
+export const isCallPicKey = (key: string): boolean => /^u\/[A-Za-z0-9_-]{1,80}\/cinema\/calls\/[A-Za-z0-9_-]{1,80}\/p\d{1,4}\.jpg$/.test(key);
 
 export const isCinemaKey = (key: string): boolean => KEY_RE.test(key) && !key.includes("..");
 /** Whose folder a key is in. */

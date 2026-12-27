@@ -117,6 +117,8 @@ export async function buildPhoneBundle(entry = path.join(HERE, "phone/entry.jsx"
     "expo-image": path.join(HERE, "phone/expo-image.jsx"),
     "expo-linear-gradient": path.join(HERE, "phone/views.jsx"),
     "expo-blur": path.join(HERE, "phone/views.jsx"),
+    // A LiveView's page, running in a frame (live-frame.js).
+    "react-native-webview": path.join(HERE, "phone/webview.jsx"),
     "@supabase/supabase-js": path.join(HERE, "phone/supabase.js"),
     // The microphone's prompt, answered yes (the preview's stand-in for the system's).
     "expo-audio": path.join(HERE, "phone/expo-audio.js"),
@@ -246,13 +248,22 @@ export function withState<T>(screen: T, state: Record<string, unknown>): T {
   return { ...s, state: { ...(s.state ?? {}), ...state } };
 }
 
-/** Fonts, Blip and the app and site logos, from tulmi/fonts, tulmi/blip and tulmi/icons, for https://api.local; a site's own logo from what this process holds. */
+const LIVE_FRAME = fs.readFileSync(path.join(HERE, "live-frame.js"), "utf8");
+
+/** Fonts, Blip, the app and site logos, and the bots photographed, from tulmi/fonts, blip, icons and faces, for https://api.local; a site's own logo from what this process holds. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function serveAssets(route: any): Promise<void> {
   const u = new URL(route.request().url());
   const file = path.join(TULMI, u.pathname);
-  if (/^\/(fonts|blip|icons)\//.test(u.pathname) && !u.pathname.includes("..") && fs.existsSync(file)) {
+  if (/^\/(fonts|blip|icons|faces)\//.test(u.pathname) && !u.pathname.includes("..") && fs.existsSync(file)) {
     return route.fulfill({ body: fs.readFileSync(file), contentType: file.endsWith(".png") ? "image/png" : file.endsWith(".webp") ? "image/webp" : "font/ttf" });
+  }
+  // A sample's picture under an address of ours (samples/cinemaEdit.ts): a page to touch is told addresses, never a whole picture.
+  const drawn = /^\/v1\/cinema\/media\/still-(\d)-(\d+:\d+)\.svg$/.exec(decodeURIComponent(u.pathname));
+  if (drawn) {
+    const { still } = await import("./samples/cinema.js");
+    const uri = still(Number(drawn[1]), drawn[2] as "16:9");
+    return route.fulfill({ contentType: "image/svg+xml", body: /;base64,/.test(uri) ? Buffer.from(uri.slice(uri.indexOf(",") + 1), "base64") : decodeURIComponent(uri.slice(uri.indexOf(",") + 1)) });
   }
   if (u.pathname.startsWith("/v1/site-icon/")) {
     const { readSiteIcon } = await import("../../src/sites/icon.js");
@@ -331,7 +342,7 @@ async function renderPhone(browser: any, screen: unknown, file: string, motion: 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await page.route("https://phone.local/**", (r: any) => new URL(r.request().url()).pathname === "/bundle.js"
       ? r.fulfill({ body: bundle, contentType: "text/javascript" })
-      : r.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><meta charset="utf-8"><style>html,body,#root{margin:0;height:100%;overflow:hidden}${faces}</style></head><body><div id="root"></div><script>window.__SCREEN__=${JSON.stringify(screen).replace(/</g, "\\u003c")};window.__INSETS__={top:12,bottom:0,left:0,right:0};</script><script src="/bundle.js"></script></body></html>` }));
+      : r.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><meta charset="utf-8"><style>html,body,#root{margin:0;height:100%;overflow:hidden}${faces}</style></head><body><div id="root"></div><script>${LIVE_FRAME}</script><script>window.__SCREEN__=${JSON.stringify(screen).replace(/</g, "\\u003c")};window.__INSETS__={top:12,bottom:0,left:0,right:0};</script><script src="/bundle.js"></script></body></html>` }));
     await page.route("https://api.local/**", serveAssets);
     await page.goto("https://phone.local/index.html");
     try {
@@ -369,6 +380,7 @@ async function renderDesktop(browser: any, screenId: string, params: Params, bui
       };
       window.tailzuApp = new Proxy(known, { get: (t, k) => (k in t ? t[k] : noop) });
     })();` });
+    await page.addInitScript({ content: `if (location.host === "desk.local") { ${LIVE_FRAME} }` });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await page.route("https://desk.local/**", (r: any) => {
       const f = path.join(DESKTOP, new URL(r.request().url()).pathname);
@@ -516,6 +528,13 @@ export async function renderClient(browser: any, o: RenderOptions): Promise<Rend
 
 // ------------------------------------------------------------------ the command
 
+const { lintTree } = await import("../../src/experience/bots/lint.js");
+
+/** What the screen breaks of the kit's rules (lint.ts): nothing, for a screen that can ship. */
+function rules(screen: any): string[] {
+  return screen?.root ? lintTree(screen.root, { needs: screen.needs }) : [];
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   const flag = (name: string): string | undefined => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
@@ -556,6 +575,7 @@ async function main(): Promise<void> {
     for (const client of clients) {
       const r = await renderClient(browser, { ...data, screenId, client, params, out, board: boards[client], motion: has("motion"), design: flag("design") ?? DEFAULT_DESIGN });
       for (const sp of r.spills) console.log(`  ${client}: spill: ${sp}`);
+      for (const fault of rules(r.screen)) console.log(`  ${client}: rule: ${fault}`);
       for (const e of r.errors) { failed = true; console.error(`  ${client}: page error: ${e}`); }
       console.log(`${r.errors.length ? "ERRORS " : "OK     "} ${client}: ${path.relative(process.cwd(), r.compare!)}`);
     }

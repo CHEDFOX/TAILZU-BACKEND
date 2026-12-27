@@ -113,5 +113,3 @@ Only with the jobs on Cloudflare (`docs/cloudflare-jobs.md` section 10); the rou
 * **95%**: placement no longer chooses GitHub: the step goes to the next place, or waits (`waiting_for_compute`, `compute_paused`) with the reason "free GitHub minutes are used up", and it goes on when a place frees up or the month turns over.
 * The count placement uses is the larger of this ledger and `code_compute_usage.github_minutes`, so turning the ledger on mid-month gives no fresh allowance. Without `actions`, the older rule (a tenth kept back) applies and `GET /v1/code/settings/compute` says `headroomPercent: 10`; with it, `5`.
 * The new notification kind is `minutes_low`; the VPS's internal notify route and the Worker's hand-off take eight kinds now.
-
-Tests: `tests/code-live-minutes.test.ts` (the lines, the store's one-call crossing, the migration, the router at 80% and 95% and a public repo, a session step's offer to a PC and to GitHub), `tests/code-live-workflow.test.ts` (the session workflow as a golden file and step.json), `tests/code-live-runner.test.ts` (`run.mjs`'s session mode).

@@ -58,7 +58,7 @@ export interface RunSpec {
 export type RunOutcome =
   | { status: "done"; exitCode: number; outputTail: string; minutes: number; stepIdx: number; /** How long it ran, when it is known to the millisecond (a live session). */ ms?: number; /** A `capture` step's changes (the files as the commands left them). */ changes?: OverlayFile[] }
   /** No place took the step in time (no PC online, no free minutes, paid compute off or asking). */
-  | { status: "no_runner"; reason: string }
+  | { status: "no_runner"; reason: string; /** It was not even asked for, and `reason` says why in words for the model (code/safety/quiet.ts). */ refused?: true }
   | { status: "timeout"; reason: string }
   /** The job was stopped, or the caller's signal went. */
   | { status: "cancelled"; reason: string };

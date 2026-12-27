@@ -99,20 +99,6 @@ export class SupabasePushTokens implements PushTokenStore {
   }
 }
 
-/** For tests: the same two rules over an array. */
-export class MemoryPushTokens implements PushTokenStore {
-  rows: Array<{ userId: string; platform: string; token: string; appVersion: string | null; caps: PushCap[] }> = [];
-
-  async register(row: PushTokenRow): Promise<void> {
-    this.rows = this.rows.filter((r) => r.token !== row.token || r.userId === row.userId);
-    this.rows = this.rows.filter((r) => !(r.userId === row.userId && r.platform === row.platform));
-    this.rows.push({ userId: row.userId, platform: row.platform, token: row.token, appVersion: row.appVersion ?? null, caps: pushCapsOf(row.caps) });
-  }
-
-  async unregister(userId: string, token: string): Promise<void> {
-    this.rows = this.rows.filter((r) => !(r.userId === userId && r.token === token));
-  }
-}
 
 const registerSchema = z.object({
   token: z.string().min(4).max(256),

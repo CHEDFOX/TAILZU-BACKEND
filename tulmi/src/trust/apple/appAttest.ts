@@ -56,8 +56,6 @@ export function appleRoot(pem: string = APPLE_APP_ATTEST_ROOT_PEM): X509Certific
   return cert;
 }
 
-/** Tests. */
-export function resetRootForTests(): void { rootHeld = null; }
 
 export interface AuthData {
   rpIdHash: Buffer;

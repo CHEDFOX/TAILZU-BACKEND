@@ -31,7 +31,3 @@ Not a tab. Under an answer (flights with times, stops and a booking link; hotels
 ## Settings
 
 `EVERYDAY=false` turns them all off; `EVERYDAY_OFF=stays,flights` leaves some out; `EVERYDAY_DAILY`; `EVERYDAY_FLIGHTS_URL`, `EVERYDAY_STAYS_URL`, `EVERYDAY_RATES_URL` point at another server.
-
-## Tests
-
-`tests/everyday.test.ts`: reading what the services send, airport codes and dates, the allowance and memory, who gets which tool, the cards on both clients, the route.

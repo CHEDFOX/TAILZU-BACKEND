@@ -77,61 +77,7 @@ export function withoutAmounts(line: string): string {
   return kept.length && kept.length < parts.length ? kept.join(" · ") : line;
 }
 
-export interface CalEvent {
-  /** Minutes after the day's midnight; null for an all-day event. */
-  start: number | null;
-  end: number | null;
-  title: string;
-  /** "with Rohan and Meera". */
-  with?: string;
-  /** "10:00–10:30", "All day". */
-  when: string;
-}
 
-const HM = /(\d{1,2}):(\d{2})/g;
 
-/** The events of a list_events answer, in order. Lines that do not read as an event are left out. */
-export function calendarOf(text: string): CalEvent[] {
-  const out: CalEvent[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line.startsWith("- ")) continue;
-    const body = line.slice(2).replace(/\s*\(id:[^)]*\)\s*$/, "");
-    const comma = body.indexOf(", ");
-    if (comma < 0) continue;
-    const whenPart = body.slice(0, comma);
-    let rest = body.slice(comma + 2).trim();
-    if (rest.toLowerCase().startsWith("all day")) rest = rest.replace(/^all day,?\s*/i, "");
-    const times = [...whenPart.matchAll(HM)].map((m) => Number(m[1]) * 60 + Number(m[2]));
-    const w = / with (.+)$/.exec(rest);
-    const title = (w ? rest.slice(0, w.index) : rest).trim();
-    if (!title) continue;
-    const pad = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-    out.push({
-      start: times[0] ?? null, end: times[1] ?? (times[0] !== undefined ? times[0] + 30 : null), title: title.slice(0, 120),
-      ...(w ? { with: `with ${w[1]!.trim()}`.slice(0, 120) } : {}),
-      when: times.length ? times.map(pad).join("–") : "All day",
-    });
-  }
-  return out;
-}
 
-export interface GoogleTodo { title: string; due?: string; overdue?: boolean; notes?: string }
 
-/** The to-dos of a list_tasks answer. */
-export function googleTasksOf(text: string): GoogleTodo[] {
-  const out: GoogleTodo[] = [];
-  for (const raw of text.split("\n")) {
-    const line = raw.trim();
-    if (!line.startsWith("- ")) continue;
-    let body = line.slice(2).replace(/\s*\(id:[^)]*\)\s*$/, "");
-    let notes: string | undefined;
-    const dash = body.indexOf(" — ");
-    if (dash >= 0) { notes = body.slice(dash + 3).trim(); body = body.slice(0, dash); }
-    const m = /, (due|overdue since) (.+)$/.exec(body);
-    const title = (m ? body.slice(0, m.index) : body).trim();
-    if (!title) continue;
-    out.push({ title: title.slice(0, 120), ...(m ? { due: m[2]!.trim(), ...(m[1] === "overdue since" ? { overdue: true } : {}) } : {}), ...(notes ? { notes } : {}) });
-  }
-  return out;
-}

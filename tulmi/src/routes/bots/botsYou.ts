@@ -53,6 +53,8 @@ import { setPlanSummary } from "../../botsBots/planEase.js";
 import { clearShared, dropSharedCache } from "../../bots/shared.js";
 import { forgetAll as forgetContext } from "../../context/index.js";
 import { talkSessions } from "../../talk/session.js";
+import { forgetRecent } from "../../agent/recent.js";
+import { forgetDid } from "../../shell/events.js";
 import { applyPatch, clock } from "../../you/settings.js";
 import { ASSISTANT_NAME, nicknameOf } from "../../experience/assistantName.js";
 import { getPersonality } from "../../personality/store.js";
@@ -93,6 +95,7 @@ const APP_WORDS: Record<string, { can: string[]; cant: string[] }> = {
   "google-sheets": { can: ["Make sheets and add rows to them"], cant: ["Open sheets X0 Bot didn't make"] },
   "google-forms": { can: ["Make forms and read who answered"], cant: ["Open your other Drive files"] },
   "google-classroom": { can: ["Read classes, homework and due dates"], cant: ["Turn in or change anything"] },
+  "my-servers": { can: ["Look at health, logs, files and services", "Run commands, change files and restart services, asking you every time"], cant: ["Open files that hold keys or passwords", "Change anything without your yes"] },
   github: { can: ["Read code and issues you can see", "Open pull requests, asking you first"], cant: ["Merge anything by itself"] },
 };
 
@@ -316,6 +319,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       const cleared = await clearShared(user.id);
       await forgetContext(user.id).catch(() => undefined);
       talkSessions().forget(user.id);
+      forgetRecent(user.id);
+      await forgetDid(user.id);
       return reply.send({ ok: true, cleared });
     } catch (err) { return fail(reply, err); }
   });
@@ -451,6 +456,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       const r = await deleteMyData(user.id, { media: deps.media }, app.log);
       // What every bot read of them (and their space's marks) is gone with the facts, not half a minute later.
       dropSharedCache(user.id);
+      // Nor what X0 keeps of their asks, and the copy of those on Activities: they are what they said, as the chats are.
+      if (r.ok) { await forgetContext(user.id).catch(() => undefined); talkSessions().forget(user.id); forgetRecent(user.id); await forgetDid(user.id).catch(() => undefined); }
       if (!r.ok) return reply.code(503).send({ code: "delete_unavailable", message: "Deleting isn't available right now. Try again shortly." });
       return reply.send({ ok: true, cleared: r.cleared });
     } catch (err) { return fail(reply, err); }
