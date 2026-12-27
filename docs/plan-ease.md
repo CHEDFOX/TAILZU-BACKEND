@@ -699,13 +699,6 @@ PersonBot; setState, toggleInArray, condition, callEndpoint with `assignTo` and 
 toast). Desktop 0.4.7, with no KitExtras and no PersonBot, keeps the week page and the old form. No migration (if one is ever needed, it
 takes the next free number).
 
-**Render samples**: `scripts/bots-render/samples/planMake.ts` (the home today, tomorrow, an empty day, after Done, an older build and no
-walking bot; the card empty and filled, the check face looking good, with notes, with a stop, with two drafts, who is Nani,
-the What words still messy ("Read it with AI"), a bill's preview, a day's answer, follow-through off, an older build). Every answer in them is the real service's, worked out when the file
-loads over one calendar in memory: the home's from `PlanEase.day`, the card's from `PlanMake.setup`, `.draft` and `.check` (each check
-face is the state the screen's own ON_FILL or ON_CHECK leaves after that answer). A sample may start in a state (`Sample.state`,
-`render.ts --state`).
-
 **Tests**: `plan-make-words`, `plan-make`, `plan-make-service`, `plan-make-routes`, `plan-thread` (the rules, the service, the routes);
 `plan-home-screens`, `plan-make-screens` (the trees); and `plan-make-join`, which builds both screens as the server serves them and
 drives them the way the apps run them (the phone's rules and the window's: strict and `String()` compares, an empty list false), every

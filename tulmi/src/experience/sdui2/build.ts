@@ -20,7 +20,7 @@
  *     takes numbers only.
  *
  * `lintScreen` (sdui2/lint.ts) refuses anything these helpers let through, with the device's own compiler. Run it
- * on a new screen, as the render check runs `lintTree`.
+ * on a new screen.
  */
 import type {
   ActionRef, ActionSpec, BlockName, Defs, EachProps, ExprCondition,

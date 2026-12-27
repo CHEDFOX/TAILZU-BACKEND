@@ -7,8 +7,7 @@
  * is served as usual. Only four things refuse a whole design, because each one would be a key in a file path, a loop at render time or
  * a tree no phone can hold: a bad id, a fallback cycle, more nodes than the cap, and more bytes than the cap.
  *
- * Every verdict here is a case in shared/native/fixtures/designs.json and activity.json. If this file and a fixture disagree, the
- * fixture is the referee (fixtures/index.json).
+ * The phone's cleaner and the native planners keep the same verdicts: change them together.
  */
 import {
   BIND_CLOSE, BIND_OPEN, BIND_PATHS, CONDITION_KEYS, EACH_ITEM_PREFIX, IMAGE_FITS, IMAGE_SRC_PREFIXES, KIT_NAMES, LINK_ALLOW,

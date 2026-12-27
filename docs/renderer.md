@@ -6,8 +6,8 @@ The short version: **the phone and the desktop are renderers.** They draw trees 
 everything you want to build is server data, so it ships with a deploy. Adding client code is the exception, and it
 needs a reason.
 
-Related docs, each the truth about its own catalog: `docs/bots-app.md` §3 (adding a screen), §5 (the kit), §7 (the
-render check), §10 (live updates), `docs/native-looks.md` (widgets, Live Activity, Android notice, key faces),
+Related docs, each the truth about its own catalog: `docs/bots-app.md` §3 (adding a screen), §5 (the kit),
+§10 (live updates), `docs/native-looks.md` (widgets, Live Activity, Android notice, key faces),
 `docs/bots-app.md` §13 (bot animation), `docs/launch.md` (the opening animation), `docs/perms.md` (location,
 contacts, workouts).
 
@@ -54,7 +54,7 @@ this against `app/native-inputs.lock`; run it with `--write` after an addition.
 | I want to build | Do this | Where it lives |
 |---|---|---|
 | **A new screen or flow** | write `screen({ id, load, build })` and list it in `BOTS_SCREENS` | `screens/<area>.ts`; `experience/bots/index.ts`; see `docs/bots-app.md` §3 |
-| **A new card or visual** | compose `col` / `row` / `text` / `picture` / `SVG` from the kit; `lintTree` must return `[]` | `experience/bots/kit.ts`, `lint.ts` |
+| **A new card or visual** | compose `col` / `row` / `text` / `picture` / `SVG` from the kit | `experience/bots/kit.ts` |
 | **Show/hide** | `visibleIf` with today's `Condition` shapes | `shared/types/sdui.ts` `Condition` |
 | **Live updates** | `page(ctx, { live: ["space:<id>"] })`; the screen reloads when `live.publish` names the topic | `kit.ts` `page()`, `live/bus.ts`, `docs/bots-app.md` §10 |
 | **A new bot look or animation** | edit the catalog; a scene is a `scenes` entry played by a moment's `scene` track | `shared/bots/looks.json`; `PUT /v1/admin/bots/looks` |
@@ -93,7 +93,7 @@ version has not moved since `af74cd7` landed, so a build carrying the blocks has
 them up. Where the text below says "not built" or "V1/S1", read it as
 built and switched off.
 
-None of the 13 blocks below is reachable from a screen yet: no client declares `blocks`, and `lintTree`'s `KIT_TYPES`
+None of the 13 blocks below is reachable from a screen yet: no client declares `blocks`, and the kit
 rejects `List`, `Each`, `Input`, `Video`, `Audio`, `Camera`, `Use` and `Slot`. **Do not send any of this syntax.**
 
 | Block | What it will do | Gate |
@@ -332,12 +332,11 @@ In this order:
    baseline is reached only by an optional require there; a function added to an existing local module only through a
    `typeof mod.fn === "function"` check. That is what lets the runtime label stay put.
 3. **Declare it in the handshake.** A new node type goes in `src/sdui/components/index.ts` and `src/sdui/registry.ts`,
-   plus `shared/types/sdui.ts`, `KIT_TYPES` in `tulmi/src/experience/bots/lint.ts` (or the render check reports it) and a
+   plus `shared/types/sdui.ts` and a
    kit `can*()` gate on `ctx.can`. Never add it to `VOCAB1_TYPES` in `src/sdui/safetyCore.ts`: safe mode must keep
    drawing only what the oldest player could. Block node types are added by `registerListsInputsMedia`, never by
    `REGISTRY`. The list is a promise: never name something that does not work.
-4. **Server lint.** `lintTree` must return `[]` for every screen (`tulmi/src/experience/bots/lint.ts`); the render check runs it.
-5. **Desktop copy.** The window draws from the same JSON (`TAILZU-DESKTOP/src/app/sdui/core.js`, `nodes.js`). It draws
+4. **Desktop copy.** The window draws from the same JSON (`TAILZU-DESKTOP/src/app/sdui/core.js`, `nodes.js`). It draws
    more node types than the phone does today, so the phone registry is the narrow contract.
 
 Checks to run before you commit:
@@ -350,7 +349,6 @@ Checks to run before you commit:
 | Server knobs current | `node scripts/sync-knobs.mjs ../../TAILZU-FRONTEND/tools/knobs/app-knobs.json` | TAILZU-BACKEND/tulmi |
 | Phone typecheck | `npx tsc --noEmit` | TAILZU-FRONTEND/app |
 | Server typecheck and build | `npm run typecheck`, `npm run build` | TAILZU-BACKEND/tulmi |
-| Renders, and look at them | `npx tsx scripts/bots-render/render.ts <screen id>` | TAILZU-BACKEND/tulmi |
 
 ---
 

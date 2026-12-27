@@ -717,9 +717,6 @@ not even the app's traffic carries them. A shot that cannot be made says what to
 never which models there are; a provider's own error text is never shown. The bot's chat is told never to name the models either. The
 prompts are our craft, and the models are ours to change from one day to the next.
 
-The render check draws the whole flow on both clients, Home to the finished film, from `scripts/bots-render/samples/cinema.ts`:
-`cd tulmi && npx tsx scripts/bots-render/showcase.ts --only cinema`.
-
 **Pushes** (`push/defaults.ts`): `cinema_board` (the storyboard is ready), `cinema_hold` (the film waits for you), `cinema_ready` (the film is
 ready), each opening the film's page; quiet in quiet hours, none with the bot turned off; never a word of the film but its title.
 

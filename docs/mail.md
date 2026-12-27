@@ -187,8 +187,8 @@ answered.
 
 A built-in bot (`slug` "mail", the name "Mail" a placeholder until it is given one, colour sand, the envelope icon), listed only where
 `MAIL_WORKER_URL` and `MAIL_WORKER_SECRET` are set (`bots/builtin.ts`). Its pages are the app's own, built on the server from the kit, so
-they change with no release, and both apps draw them: the phone (TAILZU-FRONTEND) and the window (TAILZU-DESKTOP), each checked with its own
-renderer (`tulmi/scripts/bots-render`). It is on Home's grid beside the first three, with the Oracle (`shell/home.ts homeShown`), on the phone
+they change with no release, and both apps draw them: the phone (TAILZU-FRONTEND) and the window (TAILZU-DESKTOP).
+ It is on Home's grid beside the first three, with the Oracle (`shell/home.ts homeShown`), on the phone
 and in the window; in the window's sidebar ("Your bots"); in Ask's list of bots; and by @mail.
 
 **Its look** (`shared/bots/looks.json`, played by the apps' own engine, so it needs no release): **the postie**, in a navy cap, a postal-red

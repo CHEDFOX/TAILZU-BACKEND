@@ -18,8 +18,7 @@
  * (`shown.blip`), stands beside the first picture: on the newest answer a living bot of the engine's own physics (BotBuddy), in
  * ink; on an older answer, or a build without him alive, his pose's picture.
  *
- * Every node is the kit's Stack, Text, SVG, Image, Grid, TextField and Rise, or BotBuddy for the builds that say it (lint.ts holds it
- * to that), so no app needs anything new (docs/renderer.md section 2). Every Rise and BotBuddy carries a `fallback` (the same dots
+ * Every node is the kit's Stack, Text, SVG, Image, Grid, TextField and Rise, or BotBuddy for the builds that say it, so no app needs anything new (docs/renderer.md section 2). Every Rise and BotBuddy carries a `fallback` (the same dots
  * still, his pose), so a client that lacks one or has it switched off (`sdui.off`) still draws the picture. A chat screen hands its
  * turns one dot budget (`budget`, newest answer first) and a picture is thinned to what is left, so a long chat stays inside the
  * screen limits (512 KB). A box hands its children the room it has (`room`, points), so a picture fits its box.
