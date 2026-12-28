@@ -18,7 +18,7 @@ import {
   type BotsCtx, C, back, box, canRealtimeCall, col, icon, labelled, page, primaryButton, row, seq, text,
   voiceCall, voiceCallSet, voiceStop, when, meta, emptyState, grow, hasBlock, open, SCREENS,
 } from "../../kit.js";
-import { pickCall, type CallLoop, type CallPicture } from "../../callXobe.js";
+import { CALL_LOOPS, pickCall, type CallLoop, type CallPicture } from "../../callXobe.js";
 import { setState, toast } from "./parts.js";
 import { sayWhyItFell } from "./talkVoice.js";
 import { botTopic } from "../../../../live/topics.js";
@@ -50,6 +50,16 @@ export async function loadVideoCall(deps: Pick<BotsDeps, "api">, on: boolean): P
   return { view, on, ...(mine?.bot?.look ? { own: mine.bot.look } : {}) };
 }
 
+/**
+ * ONE BOT FOR THE WHOLE CALL. Every reload of this screen draws a new pair from the hat (`c.pic`, `c.next`), and a quiet one, which comes
+ * whenever the call's view changes, writes the server's new values over any the phone has not changed itself: the bot and the room changed
+ * every few moments of a call. So Start copies who is on the page to `c.held`, which the server never sends, and the call shows that one
+ * until the page is left; `c.then` is who a second call on it has. Copied key by key: the reload writes into the pair it follows, so a
+ * copy that was the same object would change with it.
+ */
+const hold = (to: "held" | "then", from: "pic" | "next" | "then"): ActionSpec =>
+  setState(P(to), Object.fromEntries((["back", "rest", ...CALL_LOOPS] as const).map((k) => [k, `$state.${P(from)}.${k}`])));
+
 function actions(ctx: BotsCtx): Record<string, ActionSpec> {
   const path = `${VIDEO}/${Math.round(Number.isFinite(ctx.tzOffsetMinutes) ? ctx.tzOffsetMinutes : 330)}`;
   const stopIt: ActionSpec = { kind: "callEndpoint", method: "POST", path: `${path}/stop`, body: {}, stay: true } as ActionSpec;
@@ -61,8 +71,8 @@ function actions(ctx: BotsCtx): Record<string, ActionSpec> {
       onDenied: toast("X0 can't hear you yet. Allow the microphone to talk."),
       onBlocked: setState(P("blocked"), true),
     } as ActionSpec,
-    // A second call on the same page is another bot, in another room.
-    cGo: seq({ kind: "condition", if: { eq: [PHASE, "ended"] }, then: setState(P("pic"), `$state.${P("next")}`) } as ActionSpec, setState(PHASE, "connecting"), voiceCall({
+    // Who is on this call is settled here (HELD). A second call on the same page is another bot, in another room.
+    cGo: seq({ kind: "condition", if: { eq: [PHASE, "ended"] }, then: hold("held", "then"), else: hold("held", "pic") } as ActionSpec, hold("then", "next"), setState(PHASE, "connecting"), voiceCall({
       path, viewPath: LIVE_VIEW, statePath: P("rt"), phasePath: PHASE, saidPath: P("said"), heardPath: P("heard"), whyPath: P("why"),
       // Why it could not start or hold, in the phone's own plain words (a build that writes it); else the old line.
       onEnded: ended, onIdle: ended, onFallback: seq(ended, sayWhyItFell("c", "The video call couldn't start:")),
@@ -90,8 +100,7 @@ export const MOOD_LOOP: Readonly<Record<Mood, CallLoop>> = {
 
 /**
  * XOBE, THE WHOLE SCREEN: a room, and in front of it a living creature on nothing, the loop of what he is doing now (callXobe.ts): another bot and
- * another room each call. Where the pictures are is the page's own state (c.pic): drawn from a hat when the page opened, and a quiet
- * reload in the middle of a call keeps the state, and so who is seen, and where.
+ * another room each call. Before a call it is the pair the server drew (c.pic); from Start on, the one the phone holds (c.held, `hold`).
  *
  * ONE PICTURE WHOSE ADDRESS CHANGES, where the build can work an address out (`expr`): the phone keeps showing the loop it has until the next
  * one is read, so nothing is ever blank. Nothing may lie under him instead: he is on nothing, and it would show round him. Any other
@@ -99,20 +108,26 @@ export const MOOD_LOOP: Readonly<Record<Mood, CallLoop>> = {
  */
 function xobe(mood: Mood | undefined, bound: boolean): Node[] {
   const fill = { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, width: "100%", height: "100%", borderRadius: 0 };
-  const one = (what: CallPicture | "back"): Node => ({ type: "Image", props: { contentFit: "cover", radius: 0 }, bind: { source: P(`pic.${what}`) }, style: fill }) as Node;
+  type What = CallPicture | "back";
+  const image = (source: unknown, style: Record<string, unknown> = fill): Node => ({ type: "Image", props: { contentFit: "cover", radius: 0 }, bind: { source }, style }) as unknown as Node;
+  const who = `(state.${P("held")} ?? state.${P("pic")})`;
+  /** One picture of whoever is on: an address worked out, or, on a build that cannot, the held one's and the drawn one's by turns. */
+  const one = (what: What, on?: Condition, style?: Record<string, unknown>): Node[] => (bound
+    ? [image(value(`${who}.${what}`), style)]
+    : (["held", "pic"] as const).map((k) => when({ all: [k === "held" ? { truthy: P("held") } : { falsy: P("held") }, ...(on ? [on] : [])] }, image(P(`${k}.${what}`), style))));
   const says = MOOD_LOOP[mood ?? "talk"];
-  const pic = `state.${P("pic")}`, phase = `state.${PHASE}`;
+  const phase = `state.${PHASE}`;
   const ahead: Node = box(
-    (["listen", "think", "talk"] as const).map((w) => ({ ...one(w), style: { width: 2, height: 2, borderRadius: 0 } }) as Node),
+    (["listen", "think", "talk"] as const).flatMap((w) => one(w, undefined, { width: 2, height: 2, borderRadius: 0 })),
     { position: "absolute", left: 0, bottom: 0, opacity: 0.01 },
   );
   const now: Node[] = bound
-    ? [{ ...one("rest"), bind: { source: value(`${phase} == "listening" ? ${pic}.listen : ${phase} == "thinking" ? ${pic}.think : ${phase} == "speaking" ? ${pic}.${says} : ${phase} == "ended" ? ${pic}.rest : ${pic}.hello`) } } as unknown as Node]
+    ? [image(value(`${who}[${phase} == "listening" ? "listen" : ${phase} == "thinking" ? "think" : ${phase} == "speaking" ? "${says}" : ${phase} == "ended" ? "rest" : "hello"]`))]
     : [
-      when({ in: [PHASE, ["off", "connecting"]] }, one("hello")), when({ eq: [PHASE, "listening"] }, one("listen")),
-      when({ eq: [PHASE, "thinking"] }, one("think")), when({ eq: [PHASE, "speaking"] }, one(says)), when({ eq: [PHASE, "ended"] }, one("rest")),
+      ...one("hello", { in: [PHASE, ["off", "connecting"]] }), ...one("listen", { eq: [PHASE, "listening"] }),
+      ...one("think", { eq: [PHASE, "thinking"] }), ...one(says, { eq: [PHASE, "speaking"] }), ...one("rest", { eq: [PHASE, "ended"] }),
     ];
-  return [one("back"), ahead, ...now];
+  return [...one("back"), ahead, ...now];
 }
 
 /**

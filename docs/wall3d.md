@@ -128,8 +128,9 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
 * **He is on nothing**, 512 × 1024, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with
   `expr` has one Image whose address is worked out from what the call is doing: the phone keeps showing the loop it has until the
   next is read. An older one draws the loop that is wanted, read ahead of time.
-* **Who is seen, and where, is the page's state** (`c.pic`, the addresses). A quiet reload in the middle of a call keeps the state, and so both.
-  `c.next` is the pair for a second call on the same page.
+* **Who is seen, and where, is settled when the call starts.** The server draws a new pair every time the page is asked for (`c.pic`, and `c.next` for a second
+  call on it), and a quiet reload in the middle of a call writes them over the old. So Start copies the pair to `c.held`, which only the phone writes, and the
+  call shows that one until the page is left (`hold` in `videoCall.ts`).
 * **His mouth moves as he talks but does not follow the sounds.** That needs a block in the app that is given the voice's level
   (`voice/voiceBus.ts` has it already) and picks the shape of the mouth.
 * **Show uses the camera already on the page** where the build has one (`cSnap`). It used to open the phone's own camera over the call; on Android
