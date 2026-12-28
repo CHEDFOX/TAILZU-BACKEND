@@ -108,6 +108,7 @@ export type PlanTier = "free" | "lite" | "elite";
  */
 export const PLAN_USES: Record<PlanTier, { who: string; can: string[] }> = {
   free: { who: "To try it out", can: [
+    "Limited access to everything.",
     "Your day planned, with reminders.",
     "A letter, a question or a picture now and then.",
   ] },
@@ -138,8 +139,8 @@ export function planRoom(tier: Exclude<PlanTier, "free">): string {
   return times ? `${num(times)}× Free, every month` : "More than Free, every month";
 }
 
-/** Someone a listed plan does not fit: the pricing page's last card, and the FAQ. */
-export const TEAM_EMAIL = "support@x0bot.com";
+/** Someone a listed plan does not fit: the pricing page's last card, and the FAQ. An address of X0 Bot's in Xooteq Mail. */
+export const TEAM_EMAIL = "customplan@x0bot.com";
 
 // ---------------------------------------------------------------- questions
 
@@ -221,7 +222,7 @@ export function faqGroups(): QAGroup[] {
         { q: "Is X0 Bot free?", a: "Yes. Every word, in every language, on iPhone, Android, Windows and Mac, with no word limit and nothing to pay." },
         { q: "How much does X0 Bot cost?", a: "Nothing. X0 Bot is free, and there is no paid plan to pick." },
       ] : [
-        { q: "Is X0 Bot free?", a: `Yes, to start: ${num(p.freeWords)} words a month, free.` },
+        { q: "Is X0 Bot free?", a: `Yes, to start. The free plan has limited access to everything, with ${num(p.freeWords)} words a month.` },
         { q: "How much does X0 Bot cost?", a: `${prices}. ${[p.lite && planTimes("lite") ? `${p.lite.name} holds ${num(planTimes("lite"))} times as much as Free every month` : "", p.elite && planTimes("elite") ? `${p.elite.name} ${num(planTimes("elite"))} times` : ""].filter(Boolean).join(", and ") || "Both hold far more than Free every month"}.` },
         { q: "Is there a limit on what X0 Bot does?", a: "Yes. Every plan has a monthly allowance, shared by everything X0 Bot does: typing, writing, meetings, code, pictures and films. The app shows how much of the month you have used and when it starts again, and nothing extra is charged." },
         { q: "Which X0 Bot plan is right for me?", a: "Free is for trying it. Lite is for your own everyday work: talking instead of typing, meeting notes, letters, plans and small code fixes. Elite is for serious creators and small businesses that make pictures and films or work on code every day." },
@@ -261,7 +262,7 @@ export function langFaq(l: Lang): QA[] {
 export function appLd() {
   const p = plans();
   const offers: object[] = [
-    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "No word limit." : `${num(p.freeWords)} words a month.` },
+    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "No word limit." : `Limited access to everything, with ${num(p.freeWords)} words a month.` },
   ];
   for (const [tier, plan] of [["lite", p.lite], ["elite", p.elite]] as const) if (plan) offers.push({
     "@type": "Offer", name: plan.name, price: plan.amount.toFixed(2), priceCurrency: "USD",

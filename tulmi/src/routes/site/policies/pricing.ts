@@ -106,7 +106,7 @@ export function pricingHtml(opts: {
   // on a page: the reward only works if it is not a known price.
   const free = card({
     name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: "One dot is a month of Free",
-    can: [`${n(opts.freeWords)} words a month, spoken into any app.`, ...PLAN_USES.free.can], cta: ["Get X0 Bot", "/download"], quiet: true,
+    can: [PLAN_USES.free.can[0]!, `${n(opts.freeWords)} words a month, spoken into any app.`, ...PLAN_USES.free.can.slice(1)], cta: ["Get X0 Bot", "/download"], quiet: true,
   });
   const paidCards = paid.map((p) => {
     const tier = p.id === "elite" ? "elite" as const : "lite" as const;
@@ -120,7 +120,7 @@ export function pricingHtml(opts: {
   });
   const custom = card({
     name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: "As much as you need",
-    can: ["Tell us how many people you are, and what you want done.", "We work out the size and the price with you.", "For anything the other plans don’t fit."],
+    can: ["Tell us how many people you are, and what you want done.", "We work out the size and the price with you.", `Or write to ${TEAM_EMAIL}.`],
     cta: ["Contact the team", `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent("A custom X0 Bot plan")}`], quiet: true,
   });
 
