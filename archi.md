@@ -278,6 +278,7 @@ shell/             the Bots app's shell: the activity feed, search, events, sent
 keybot/            Keybot (the keyboard as a bot): its preferences, stats and views
 you/               the You area: settings, limits, spend, usage meter, billing, data export, account deletion sweep;
                    your space: what bots know about you, in sections, pinned, moved, switched off (docs/user-space.md)
+                   updateMail/ the day by email, for who turned it on: what it says, how it looks, when it goes, its way out (docs/update-mail.md)
 calendar/          the person's own calendar and to-dos
 notes/             meeting notes: speakers, organising, extraction, store
 connectors/        connected apps over MCP: catalog, OAuth, egress guard, routing, tasks; google/ (native Google apps), handoffs/
@@ -325,6 +326,7 @@ ads/               Meta and Google Tag Manager events
 | Xode in the terminal's sign-in (`xode login`) | `auth/deviceTokens.ts`, `auth/deviceLink.ts` (kind cli), `routes/account/devices.ts`, `http/deviceScope.ts`, `routes/site/devicePage.ts`, screens `bots/screens/link.ts` and `bots/screens/you/devicesPage.ts`, migration 0066 (docs/xode-cli.md) |
 | Payments | `tulmi/src/routes/billing/`, `tulmi/src/billing/`, `tulmi/src/you/billing.ts`; plans `experience/phone/paywall.ts` |
 | Usage and limits | `tulmi/src/usage/`, `tulmi/src/you/` |
+| The update mail (a person's day by email, from activity@x0bot.com, off until they turn it on) | `tulmi/src/you/updateMail/` (`mail.ts` what it says, `look.ts` how it looks, `send.ts` when it goes, `off.ts` its sender and its way out), sent by the outbox `botsBots/mail.ts`, its pages in a browser `routes/bots/updateMail.ts`, its switch on What pings you `experience/bots/screens/you/notifyDesk.ts`, `UPDATE_MAIL_FROM` (docs/update-mail.md) |
 | The writing pipeline | `tulmi/src/pipeline/cleanup.ts` → `pipeline/writing/`; speech `pipeline/stt.ts` → `pipeline/stt/` |
 | Prompts | `tulmi/src/principles/roles.ts` (docs/principles.md) |
 | Model gateway | Xode and the bots: `tulmi/src/code/brain/gateway.ts`; the writer: `pipeline/writing/model.ts`; Ask: `agent/llm.ts`; client `pipeline/openrouter.ts` |
@@ -463,4 +465,4 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,
 `docs/owner-8.9.1.md` (the owner's checklist for build 8.9.1), `docs/plan-call-judge.md`, `docs/plan-ease-people.md`, `docs/plan-ease.md`,
 `docs/plan-share.md`, `docs/renderer.md`, `docs/screen-draw.md`, `docs/sign-in.md`, `docs/site-portrait.md`, `docs/sites.md`, `docs/trust.md`, `docs/user-space.md`,
-`docs/window-setup.md`, `viewer/docs/artifact-viewer.md`.
+`docs/update-mail.md`, `docs/window-setup.md`, `viewer/docs/artifact-viewer.md`.

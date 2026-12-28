@@ -10,6 +10,7 @@
  *                     Tell my family (the next person on it hears when they don't answer), how many louder pings a day (3, 6 or 10), and
  *                     the people whose must-not-miss items may ring them louder and call them (their own yes, asked once), and
  *                     whether X0 may call their own phone for real when they miss something important (off unless they turn it on).
+ *                     The update mail (you/updateMail): the day by email, at the summary's hour; off unless they turn it on.
  *                     The defaults are what the pushes did before the screen existed: done pings, no summary, no quiet hours.
  *   privacy           the screen-picture choice they made on the desktop ("ask" first, or "allow"), so the screens show it back; and whether
  *                     what they told their bots personalises every answer (personalise, on unless they turn it off: src/bots/shared.ts)
@@ -22,6 +23,8 @@ export interface NotifySettings {
   summary: boolean;
   /** Minutes after the person's midnight: 1260 is 9:00 pm. */
   summaryAt: number;
+  /** The day by email too, at the same hour (you/updateMail). Off until they turn it on. */
+  mail: boolean;
   quiet: boolean;
   quietFrom: number;
   quietTo: number;
@@ -73,7 +76,7 @@ export const DEFAULT_SETTINGS: YouSettings = {
   monthLimitPaise: DEFAULT_MONTH_BUDGET_PAISE,
   stopAtLimit: false,
   notify: {
-    done: "ping", summary: false, summaryAt: 21 * 60, quiet: false, quietFrom: 23 * 60, quietTo: 7 * 60, botsOff: [], calls: true,
+    done: "ping", summary: false, summaryAt: 21 * 60, mail: false, quiet: false, quietFrom: 23 * 60, quietTo: 7 * 60, botsOff: [], calls: true,
     follow: true, followTell: true, ringMax: 6, followFrom: [], phoneCall: false, focusHold: false, driveWait: false, addSure: true,
   },
   privacy: { personalise: true },
@@ -110,6 +113,7 @@ export function cleanSettings(raw: unknown): YouSettings {
       done: n.done === "quiet" ? "quiet" : "ping",
       summary: n.summary === true,
       summaryAt: minuteOfDay(n.summaryAt, d.notify.summaryAt),
+      mail: n.mail === true,
       quiet: n.quiet === true,
       quietFrom: minuteOfDay(n.quietFrom, d.notify.quietFrom),
       quietTo: minuteOfDay(n.quietTo, d.notify.quietTo),
@@ -178,7 +182,7 @@ export function applyPatch(cur: YouSettings, raw: unknown): Patched {
     if (n.done !== "quiet" && n.done !== "ping") return { ok: false, message: 'done is "quiet" or "ping".' };
     next.notify.done = n.done;
   }
-  for (const k of ["summary", "quiet", "calls", "follow", "followTell", "phoneCall", "focusHold", "driveWait", "addSure"] as const) {
+  for (const k of ["summary", "mail", "quiet", "calls", "follow", "followTell", "phoneCall", "focusHold", "driveWait", "addSure"] as const) {
     if (n[k] !== undefined) {
       if (typeof n[k] !== "boolean") return { ok: false, message: `${k} is true or false.` };
       next.notify[k] = n[k] as boolean;
