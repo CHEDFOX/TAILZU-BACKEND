@@ -15,6 +15,7 @@
  * Logs carry counts and outcomes only: never words, titles, names, ids of others or places.
  */
 import { randomUUID } from "node:crypto";
+import { tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/types.js";
 import type { Calendar } from "../calendar/index.js";
 import { dayOf, isDayKey, shiftDay, startOfDay, weekdayOf } from "../calendar/words.js";
@@ -44,12 +45,6 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const hhmm = (minute: number): string => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const objOf = (b: unknown): Body => (b && typeof b === "object" && !Array.isArray(b) ? (b as Body) : {});
-
-/** An offset that can be true: −720 to 840, else India's. */
-export function tzIn(v: unknown): number {
-  const n = typeof v === "string" && v.trim() ? Number(v) : typeof v === "number" ? v : NaN;
-  return Number.isFinite(n) && n >= -720 && n <= 840 ? Math.round(n) : 330;
-}
 
 /** "0".."2" (or 0..2), within `len` (+1 when it may append). */
 function slotOf(v: unknown, len: number, o: { append?: boolean } = {}): number {
@@ -174,7 +169,7 @@ export class PlanMake {
   // ------------------------------------------------------------------ setup
 
   async setup(userId: string, tzRaw: unknown): Promise<MakeSetup> {
-    const tz = tzIn(tzRaw);
+    const tz = tzOr(tzRaw);
     const today = dayOf(this.now(), tz);
     const follow = followOn();
     let people: MakeSetup["people"] = [];
@@ -221,7 +216,7 @@ export class PlanMake {
     const said = typeof b.words === "string" ? b.words.replace(/\r/g, "").trim() : "";
     if (!said) throw bad("Say what to plan, like Dentist Fri 5 pm.");
     if (said.length > WORDS_MAX) throw new BotError("too_large", "That's a lot of words. Try a shorter one.", 413);
-    const tz = tzIn(b.tz);
+    const tz = tzOr(b.tz);
     const list = cleanList(b.list);
     const d = b.d === undefined ? null : cleanCard(b.d);
     const at = b.at === undefined ? 0 : slotOf(b.at, list.length, { append: true });
@@ -320,7 +315,7 @@ export class PlanMake {
 
   async check(userId: string, raw: unknown): Promise<MakeCheckReply> {
     const b = objOf(raw);
-    const tz = tzIn(b.tz);
+    const tz = tzOr(b.tz);
     const list = cleanList(b.list);
     const d = b.d === undefined ? null : cleanCard(b.d);
     const at = b.at === undefined ? 0 : slotOf(b.at, list.length, { append: !!d });
@@ -358,7 +353,7 @@ export class PlanMake {
     if (typeof b.key !== "string" || !UUID_V4.test(b.key)) throw bad();
     const list = cleanList(b.list);
     if (!list.length) throw bad();
-    const tz = tzIn(b.tz);
+    const tz = tzOr(b.tz);
     const key = b.key.toLowerCase();
     const k = `${userId}:${key}`;
     const running = this.doing.get(k);

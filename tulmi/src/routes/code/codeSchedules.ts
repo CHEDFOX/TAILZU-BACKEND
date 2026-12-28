@@ -18,7 +18,7 @@
  * when it runs, so nothing here is attended: a job that needs the person parks and pushes them, as any job does.
  */
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { calendar } from "../../calendar/index.js";
+import { tzOr } from "../../clock/clock.js";
 import { ConnectorError } from "../../connectors/state.js";
 import { CodeSchedules, ScheduleError, type ScheduleDeps } from "../../code/schedule/index.js";
 import { createWorkBranch, ownProject, type ProjectDeps } from "../../code/projects.js";
@@ -91,7 +91,7 @@ export function registerCodeScheduleRoutes(app: FastifyInstance, d: CodeSchedule
     const b = (req.body ?? {}) as Record<string, unknown>;
     if (typeof b.projectId !== "string" || !b.projectId) return reply.code(400).send({ code: "bad_request", message: "projectId is needed." });
     try {
-      return reply.send({ schedule: await s.create(user.id, { projectId: b.projectId, task: b.task, schedule: b.schedule, when: b.when, tz: await calendar().tzFrom(user.id, b.tz), budgetPaise: b.budgetPaise ?? (b.budget === undefined ? undefined : Number(b.budget)) }) });
+      return reply.send({ schedule: await s.create(user.id, { projectId: b.projectId, task: b.task, schedule: b.schedule, when: b.when, tz: tzOr(b.tz), budgetPaise: b.budgetPaise ?? (b.budget === undefined ? undefined : Number(b.budget)) }) });
     } catch (err) { return fail(reply, err); }
   });
 

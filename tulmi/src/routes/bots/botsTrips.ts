@@ -16,6 +16,7 @@
  * Nothing books or pays. Everything is the signed-in person's own; another's trip is "not found". Bodies and places are never logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
 import type { BotsAreaParts } from "../../botsBots/index.js";
@@ -45,9 +46,8 @@ export function registerBotsTripRoutes(app: FastifyInstance, deps: Pick<BotsArea
     };
 
   app.get(`${AREA}/trip/:id/extras`, RL, run(async (user, req) => {
-    const tz = Number((req.query as Record<string, unknown> | undefined)?.tz ?? 330);
     const trip = await parts.trips.get(user.id, param(req, "id"));
-    return { extras: await parts.tripExtras.read(user.id, trip, { tz: Number.isFinite(tz) ? tz : 330 }) };
+    return { extras: await parts.tripExtras.read(user.id, trip, { tz: myTz() }) };
   }));
 
   app.post(`${AREA}/trip/:id/spots`, RL, run(async (user, req) => ({ trip: await parts.trips.addSpot(user.id, param(req, "id"), bodyOf(req.body).text) })));

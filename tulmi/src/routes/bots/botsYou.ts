@@ -30,6 +30,7 @@
  * notes really cost (usage/cost.ts setCostSink), the push engine's gate for
  * "What pings you", the daily summary and the update mail (src/you/updateMail, its pages in updateMail.ts), and the tab ring's numbers (live.ts setSpendSource).
  */
+import { myDay, myTz } from "../../clock/clock.js";
 import { tokenRequest, tokenSummary, tokenTask } from "../../usage/tokens.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -64,7 +65,6 @@ import { doneToday } from "../../botsBots/activityBoard.js";
 import { readActivity } from "../../botsBots/activityRead.js";
 import { callsOn, followOn } from "../../botsBots/planSwitch.js";
 import { talkChat } from "../../botsBots/chat.js";
-import { calendar } from "../../calendar/service.js";
 import { planFollows } from "../../botsBots/planFollow.js";
 import { followChannels, phoneReady } from "../../botsBots/planFollowChannels.js";
 import { youStore } from "../../you/store.js";
@@ -107,7 +107,7 @@ const APP_WORDS: Record<string, { can: string[]; cant: string[] }> = {
 export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps): { spending: Spending } {
   const RL = { config: deps.rateLimit };
   const store = youStore();
-  const spending = new Spending({ store, jobs: deps.jobs, keptTz: (userId) => calendar().tzKnown(userId) });
+  const spending = new Spending({ store, jobs: deps.jobs });
 
   // ------------------------------------------------------------ plugged in
 
@@ -135,7 +135,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     return { done: doneToday(work, now, tz, cleared), needs: board.needs.filter((x) => x.kind !== "late").length, ...(missing.length ? { part: true as const } : {}) };
   };
   const stopSummaries = startSummaries({ spending, count, log: app.log });
-  const stopUpdateMails = startUpdateMails({ store, read: activityOf, tzOf: (userId) => spending.tzOf(userId), log: app.log });
+  const stopUpdateMails = startUpdateMails({ store, read: activityOf, log: app.log });
   registerUpdateMailRoutes(app, deps, { store, changed: (userId) => spending.forget(userId) });
   // The Daily summary rides in Nudj's evening note (botsBots/planEase.ts): its line, for a person who has it on, and how it goes
   // alone on an evening with no note.
@@ -161,7 +161,6 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     app.log.error({ err: (err as Error)?.message }, "you: route failed");
     return reply.code(500).send({ code: "internal", message: "That didn't work. Try again." });
   };
-  const tzOf = (userId: string, q: unknown) => spending.noteTz(userId, (q as { tz?: unknown } | undefined)?.tz);
   /** The meter as the screens get it: fractions used and when each resets, the plan's name. None of our amounts. */
   const meterOf = (u: UsageNow) => ({ plan: u.plan, stretch: u.stretch, month: u.month, state: u.state });
   const liveOf = (u: UsageNow): LiveUsage => ({ used: u.stretch.used, month: u.month.used, state: u.state, resetsAt: u.stretch.resetsAt, windows: u.plan.windows });
@@ -209,7 +208,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = await tzOf(user.id, req.query);
+      const tz = myTz();
       const [{ report, settings }, usage, ent, apps, profile] = await Promise.all([
         spending.report(user.id, tz),
         spending.usage(user.id, { tz, fresh: true }).catch(() => null),
@@ -235,7 +234,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   app.get("/v1/you/live", RL, async (req, reply) => {
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
-    const tz = await tzOf(user.id, req.query);
+    const tz = myTz();
     try {
       const [{ report, settings }, usage] = await Promise.all([spending.month(user.id, tz), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.send({ limitPaise: settings.monthLimitPaise, monthPaise: report.monthPaise, ...(usage ? { usage: liveOf(usage) } : {}) });
@@ -248,7 +247,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = await tzOf(user.id, req.query);
+      const tz = myTz();
       const u = await spending.usage(user.id, { tz, fresh: true });
       const now = spending.now();
       return reply.header("cache-control", "no-store").send({
@@ -263,7 +262,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, await tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, myTz()));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -273,7 +272,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const key = String((req.query as { key?: unknown }).key ?? "");
     if (!/^(job|f):[A-Za-z0-9_-]{1,64}$/.test(key)) return reply.code(400).send({ code: "bad_request", message: "Which task?" });
     try {
-      const t = await tokenTask(user.id, key, await tzOf(user.id, req.query));
+      const t = await tokenTask(user.id, key, myTz());
       return t ? reply.header("cache-control", "no-store").send(t) : reply.code(404).send({ code: "not_found", message: "No tokens for that this month." });
     } catch (err) { return fail(reply, err); }
   });
@@ -295,7 +294,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await spending.report(user.id, await tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await spending.report(user.id, myTz()));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -336,7 +335,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = await tzOf(user.id, req.query);
+      const tz = myTz();
       const [settings, today, personality] = await Promise.all([
         store.getSettings(user.id),
         // Every bot's records are read for it: a slow one holds the count back, never the page.
@@ -368,7 +367,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = await tzOf(user.id, req.query);
+      const tz = myTz();
       const [view, usage] = await Promise.all([billingView(user), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.header("cache-control", "no-store").send({ ...view, usage: usage ? meterOf(usage) : null, email: user.email ?? null });
     } catch (err) { return fail(reply, err); }
@@ -437,7 +436,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store, book: getConfig().BOOK ? bookService() : null };
   const sendExport = async (user: AuthedUser, reply: FastifyReply) => {
     const body = await gatherExport(user, dataDeps, Date.now());
-    const day = new Date().toISOString().slice(0, 10);
+    const day = myDay();
     return reply.header("cache-control", "no-store").header("content-type", "application/json; charset=utf-8")
       .header("content-disposition", `attachment; filename="tailzu-data-${day}.json"`).send(JSON.stringify(body, null, 2));
   };

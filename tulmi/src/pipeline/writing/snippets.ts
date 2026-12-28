@@ -2,6 +2,7 @@
  * The person's snippets: a short trigger said, its text written, with {date}-style variables filled in.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import type { CleanupOptions } from "../../../../shared/types/api.js";
 
 // --- Snippets (text expansion) ---------------------------------------------
@@ -123,6 +124,6 @@ export function ctxFromOpts(opts: CleanupOptions, recipient?: string): SnippetCo
     targetApp: opts.targetApp,
     recipient,
     // {date}, {time} and {day} are theirs, not the server's. India's when no offset came.
-    now: new Date(Date.now() + (opts.tzOffsetMinutes ?? 330) * 60_000),
+    now: new Date(Date.now() + tzOr(opts.tzOffsetMinutes) * 60_000),
   };
 }

@@ -69,6 +69,7 @@ export class Everyday {
 
   /** What one kind costs a person's day: a search 1, rates and weather a tenth. */
   private spend(userId: string, kind: EverydayKind): void {
+    // clock: a cap turns over at one moment for everybody, so nothing an app says about its clock moves it
     const day = new Date(this.now()).toISOString().slice(0, 10);
     const u = this.used.get(userId);
     const n = u && u.day === day ? u.n : 0;

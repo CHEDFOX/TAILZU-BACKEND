@@ -25,6 +25,7 @@
  * row (unique follow, n, rung, person), claimed before it is sent, so nothing is sent twice. Never throws into the calendar or the door.
  */
 import { randomUUID } from "node:crypto";
+import { knownTz, theirTz, tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/types.js";
 import { calendar as ownCalendar, type Calendar, type CalTask, type FollowCandidate } from "../calendar/index.js";
 import { clockAt, dayOf, minuteOf } from "../calendar/words.js";
@@ -64,7 +65,6 @@ import type { NeedsCard, NeedsType } from "./planNeeds.js";
 import { capGive, capTakeAll } from "./planReach.js";
 import { addPlanSource } from "./planSources.js";
 import { followOn, planOn } from "./planSwitch.js";
-import { planPrefs } from "./planPrefs.js";
 import { spacesOn } from "./spacesSwitch.js";
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -119,8 +119,6 @@ export interface PlanFollowsDeps {
   spaceDone?: (userId: string, spaceId: string, taskId: string) => Promise<void>;
   /** Nudj's six a day (PlanEase.policy.spend). */
   spend?: (userId: string, day: string) => Promise<boolean>;
-  /** The person's own offset (plan_prefs.tz_min), for "never 10 pm to 7 am in their time". */
-  tzOfUser?: (userId: string) => Promise<number | null>;
   log?: Log;
 }
 
@@ -215,7 +213,6 @@ export class PlanFollows {
   private muted: ((userId: string, otherId: string) => Promise<boolean>) | null;
   private spaceDone: ((userId: string, spaceId: string, taskId: string) => Promise<void>) | null;
   private spend: ((userId: string, day: string) => Promise<boolean>) | null;
-  private tzOfUser: (userId: string) => Promise<number | null>;
   private log: Log;
   private cleaned = 0;
 
@@ -231,7 +228,6 @@ export class PlanFollows {
     this.muted = d.muted ?? null;
     this.spaceDone = d.spaceDone ?? null;
     this.spend = d.spend ?? null;
-    this.tzOfUser = d.tzOfUser ?? (async (u) => (await planPrefs().get(u).catch(() => null))?.tz_min ?? null);
     this.log = d.log ?? SILENT;
     this.people = new FollowPeople({
       stores: this.stores, calendar: this.calendar, now: this.now, contacts: (u) => this.peopleOrBusy(u), follows: () => this,
@@ -239,14 +235,13 @@ export class PlanFollows {
   }
 
   /** The server's parts, wired at boot (routes/bots/planFollows.ts). */
-  wire(o: Partial<Pick<PlanFollowsDeps, "contacts" | "muted" | "spaceDone" | "spend" | "settingsOf" | "saveSettings" | "tzOfUser" | "log">>): void {
+  wire(o: Partial<Pick<PlanFollowsDeps, "contacts" | "muted" | "spaceDone" | "spend" | "settingsOf" | "saveSettings" | "log">>): void {
     if (o.contacts !== undefined) this.contacts = o.contacts;
     if (o.muted !== undefined) this.muted = o.muted;
     if (o.spaceDone !== undefined) this.spaceDone = o.spaceDone;
     if (o.spend !== undefined) this.spend = o.spend;
     if (o.settingsOf) this.settingsOf = o.settingsOf;
     if (o.saveSettings) this.saveSettings = o.saveSettings;
-    if (o.tzOfUser) this.tzOfUser = o.tzOfUser;
     if (o.log) this.log = o.log;
   }
 
@@ -391,7 +386,7 @@ export class PlanFollows {
 
   /** The clock of the person it is said to: the asker's is on the row, anyone else's is their own. */
   private async tzFor(userId: string, f: FollowRow): Promise<number> {
-    return isAskerOf(f, userId) ? f.tz_min : (await this.tzOfUser(userId).catch(() => null)) ?? f.tz_min;
+    return isAskerOf(f, userId) ? f.tz_min : (await knownTz(userId)) ?? f.tz_min;
   }
   private when(f: FollowRow, now: number, tz = f.tz_min): string { return whenWords({ dueMs: f.due_ms, day: f.day, tz, now }); }
   /** The same, for a row in Activities (planNeeds.ts CardRow). */
@@ -467,7 +462,7 @@ export class PlanFollows {
     const r = await asks.store.one(spaceId, taskId);
     const now = this.now();
     if (!r || r.kind !== "ask" || r.taken_by !== userId) return false;
-    const tz = Number.isFinite(Number(r.ask?.tz)) ? Number(r.ask!.tz) : 330;
+    const tz = tzOr(r.ask?.tz);
     const why = autoMust({ kind: "ask", title: r.title, timed: !r.all_day && r.at_ms !== null, dueDay: null, today: dayOf(now, tz) });
     if (!why) return false;
     const asker = r.set_by;
@@ -715,7 +710,7 @@ export class PlanFollows {
     if (isAskerOf(f, holder.id)) return null;
     if (!s.notify.followFrom.includes(f.user_id)) return "no_optin";
     if (!s.notify.quiet) {
-      const m = minuteOf(now, (await this.tzOfUser(holder.id).catch(() => null)) ?? f.tz_min);
+      const m = minuteOf(now, (await knownTz(holder.id)) ?? f.tz_min);
       if (m >= NIGHT_FROM || m < NIGHT_TO) return "quiet";
     }
     return null;
@@ -827,7 +822,7 @@ export class PlanFollows {
     if (s.notify.follow === false) { await skip("off"); return; }
     const member = await this.memberLouder(f, holder, s, now);
     if (member) { await skip(member); return; }
-    const tz = (await this.tzOfUser(holder.id).catch(() => null)) ?? f.tz_min;
+    const tz = (await knownTz(holder.id)) ?? f.tz_min;
     const can = await ph.canCall(holder.id, now, tz).catch(() => "off" as const);
     if (can !== "ok") { await skip(can); return; }
     const day = capDay(now, f.tz_min);
@@ -1388,7 +1383,7 @@ export class PlanFollows {
       if (!t) return null;
       if (t.fixed || t.kind === "wait") return { allowed: false, importance: null, must: false, why: null, people: [], open: null };
       stored = t.importance ?? null; refs = t.people ?? [];
-      why = autoMust({ kind: t.kind === "due" ? "due" : "todo", title: t.title, timed: t.at !== null, dueDay: t.due, today: dayOf(now, await this.calendar.tzOf(userId)) });
+      why = autoMust({ kind: t.kind === "due" ? "due" : "todo", title: t.title, timed: t.at !== null, dueDay: t.due, today: dayOf(now, await theirTz(userId)) });
       item = `pt:${t.id}`;
     } else {
       const e = await this.calendar.event(userId, id).catch(() => null);

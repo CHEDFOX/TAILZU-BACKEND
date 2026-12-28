@@ -4,6 +4,7 @@
 
 import type { FastifyRequest, FastifyInstance } from "fastify";
 import { randomBytes } from "node:crypto";
+import { myTz } from "../../clock/clock.js";
 import { reportSubscribe } from "../../ads/meta.js";
 import { sameSecret } from "../../auth/secret.js";
 import { type AuthedUser, resolveUser } from "../../auth/supabase.js";
@@ -14,7 +15,6 @@ import {
   testMode as razorpayTestMode, webhookSignatureOk,
 } from "../../billing/razorpay.js";
 import type { AppConfig } from "../../config.js";
-import { calendar } from "../../calendar/index.js";
 import { PAYWALL_CONFIG } from "../../experience/phone/paywall.js";
 import { longDate } from "../../experience/phone/subscription.js";
 import { POLICY } from "../../experience/policy.js";
@@ -157,7 +157,7 @@ export function registerBillingRoutes(app: FastifyInstance, deps: BillingRouteDe
         ok: true,
         until: until?.toISOString() ?? null,
         message: until
-          ? `Cancelled. Unlimited stays on until ${longDate(until.getTime(), await calendar().tzOf(user.id))}.`
+          ? `Cancelled. Unlimited stays on until ${longDate(until.getTime(), myTz())}.`
           : "Cancelled. Unlimited stays on until the end of the period you paid for.",
       });
     } catch (err) {

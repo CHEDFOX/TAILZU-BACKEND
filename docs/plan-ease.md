@@ -163,7 +163,7 @@ title, and only when the words hold exactly that number.
 | `botsBots/planKinds.ts` | The push kinds, their buttons and Android channels (`PLAN_PUSH_KINDS`, `PLAN_CATEGORIES`, `PLAN_CHANNELS`) |
 | `botsBots/planSafe.ts` | The one lock-safe word function |
 | `botsBots/planPrefs.ts` | The person's row (`plan_prefs`): offset, note times and memory, the move last shown, leave-bys, the day's count |
-| `calendar/service.ts` | The reminder sweep (`remindPlan`), Later (`later`), the offset kept beside the person (`tzOf`, `tzKnown`, `tzFrom`, `keepTz`) and who hears it change (`onTz`) |
+| `calendar/service.ts` | The reminder sweep (`remindPlan`), Later (`later`), and who hears that a person's days are used (`onUsed`). Their clock is `clock/clock.ts` (docs/clock.md) |
 
 **Routes** (`routes/bots/botsBots.ts`): `GET .../plan/today`, `GET .../plan/week`, `GET .../plan/line`, `GET .../plan/details`,
 `POST .../plan/box`. Every

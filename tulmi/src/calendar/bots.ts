@@ -10,6 +10,7 @@
  * The person's words are their yes: "add dentist Friday 5 pm" adds it, and the answer says so. Nothing here leaves Tailzu, and
  * someone else's plan or task (a space's) can't be changed or taken out by a bot.
  */
+import { theirTz } from "../clock/clock.js";
 import type { BotConnectors, ConnectorStatus, ConnectorToolInfo } from "../bots/ports.js";
 import type { UseOutcome } from "../connectors/tasks.js";
 import type { Calendar, CalEvent, CalTask } from "./service.js";
@@ -115,7 +116,7 @@ function taskBody(a: Record<string, unknown>, tz: number): Record<string, unknow
 
 /** One tool call on the person's own days: the words the bot reads back. */
 async function runOwnTool(cal: Calendar, userId: string, app: OwnApp, tool: string, args: Record<string, unknown>, botName: string): Promise<UseOutcome> {
-  const tz = await cal.tzOf(userId);
+  const tz = await theirTz(userId);
   const today = dayOf(Date.now(), tz);
   const by = { kind: "bot" as const, name: botName.replace(/\s+bot\s+bot$/i, " bot").replace(/\s+/g, " ").trim().slice(0, 40) || "A bot" };
   const day = (v: unknown, fallback: string): string => { const t = str(v); return t && isDayKey(t) ? t : fallback; };
@@ -203,7 +204,7 @@ export function withOwnDays(base: BotConnectors | null, cal: Calendar): BotConne
     async tools(userId, id) {
       const o = ownAppOf(id);
       if (!o) return base ? base.tools(userId, id) : [];
-      const today = dayOf(Date.now(), await cal.tzOf(userId));
+      const today = dayOf(Date.now(), await theirTz(userId));
       return o === "calendar" ? calendarTools(today) : taskTools(today);
     },
     async use(userId, runId, said, line, opts) {

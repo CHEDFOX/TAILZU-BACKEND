@@ -7,6 +7,7 @@
  * A key is told apart by its masked prefix (what GET /v1/bots/:slug/keys shows), never by the key. Counted after the answer went out;
  * a count that fails to write is lost, never the answer.
  */
+import { myTz } from "../clock/clock.js";
 import { table, type Table } from "./rows.js";
 
 export interface UsageRow {
@@ -29,9 +30,6 @@ export interface MonthUsage {
   days: Array<{ day: string; requests: number }>;
 }
 
-/** India's, for an owner whose offset nobody has said. */
-const HOME_OFFSET_MIN = 330;
-
 const dayKey = (ms: number, offsetMin: number): string => new Date(ms + offsetMin * 60_000).toISOString().slice(0, 10);
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -39,7 +37,7 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export class KeyUsage {
   constructor(private readonly now: () => number = Date.now, private readonly rows: Table<UsageRow> = table<UsageRow>("bot_key_usage")) {}
 
-  async record(userId: string, slug: string, masked: string, paise: number, offsetMin = HOME_OFFSET_MIN): Promise<void> {
+  async record(userId: string, slug: string, masked: string, paise: number, offsetMin = myTz()): Promise<void> {
     const at = this.now();
     const day = dayKey(at, offsetMin);
     const [cur] = await this.rows.select({ user_id: userId, slug, masked, day }, { limit: 1 });
@@ -48,7 +46,7 @@ export class KeyUsage {
     }, ["user_id", "slug", "masked", "day"]);
   }
 
-  async month(userId: string, slug: string, offsetMin = HOME_OFFSET_MIN): Promise<MonthUsage> {
+  async month(userId: string, slug: string, offsetMin = myTz()): Promise<MonthUsage> {
     const today = dayKey(this.now(), offsetMin);
     const prefix = today.slice(0, 7);
     const rows = (await this.rows.select({ user_id: userId, slug }, { limit: 5000 })).filter((r) => r.day.startsWith(prefix));

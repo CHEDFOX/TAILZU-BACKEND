@@ -41,6 +41,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # No feature brings a clock of its own: every day and hour is the person's (docs/clock.md).
+      - name: The person's clock is the only one
+        run: npm run check:clock
+
       - name: Build
         run: npm run build
 

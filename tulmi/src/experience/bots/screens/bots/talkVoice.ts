@@ -40,6 +40,7 @@
  *
  * A build without the pieces (canTalkVoice), and the window, never see any of this: Talk is exactly what it was for them.
  */
+import { tzOr } from "../../../../clock/clock.js";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import {
   type BotsCtx, C, box, canCall, canRealtimeCall, canVoice, card, col, icon, labelled, liveWords, mark, movingMark, primaryButton, row, seq, canGlyphMotion,
@@ -71,7 +72,7 @@ export function sayWhyItFell(base: string, lead: string, after = ""): ActionSpec
         t("it never reached Xobe: something on this phone (the microphone or the network) stopped it."))));
   return { kind: "callEndpoint", method: "GET", path: LIVE_VIEW, assignTo: `${base}.lv`, onSuccess: explain, onError: t("it couldn't start just now.") } as ActionSpec;
 }
-const livePath = (w: Who, tz: number): string => `${LIVE_VIEW}/${whoSegment(w.in)}/${Math.round(Number.isFinite(tz) ? tz : 330)}`;
+const livePath = (w: Who, tz: number): string => `${LIVE_VIEW}/${whoSegment(w.in)}/${tzOr(tz)}`;
 
 /** Where the conversation keeps everything: one object in Talk's state (see the top of this file). */
 export const VOICE = "v";

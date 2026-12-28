@@ -27,10 +27,10 @@
  * Request bodies are never logged: what a person or an app asks a bot is theirs.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { type Bots, BotError, isBotError, PALETTE, LIMITS, type BotAnswer, type BotEvent } from "../../bots/index.js";
 import { looksLikeKey } from "../../bots/keys.js";
-import { calendar } from "../../calendar/index.js";
 import { defaultGuard, type Guard } from "../../guard/index.js";
 import { failCode } from "../code/code.js";
 import { guarded, idempotencyHeader, planOf } from "../../http/guarded.js";
@@ -173,7 +173,7 @@ export function registerBotRoutes(app: FastifyInstance, deps: BotRoutesDeps): vo
     const s = await begin(req, reply);
     if (!s) return reply;
     const b = bodyOf(req.body);
-    try { return reply.send(await s.b.madeJob(s.user.id, slugOf(req), req.params.key, b.on, await calendar().tzFrom(s.user.id, b.tz))); } catch (err) { return fail(req, reply, err); }
+    try { return reply.send(await s.b.madeJob(s.user.id, slugOf(req), req.params.key, b.on, tzOr(b.tz))); } catch (err) { return fail(req, reply, err); }
   });
 
   app.post("/v1/bots/approve", RL, async (req, reply) => {

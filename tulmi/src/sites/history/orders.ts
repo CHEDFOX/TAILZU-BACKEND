@@ -16,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { myTz } from "../../clock/clock.js";
 import { askJson } from "../../code/work/model.js";
 import { fenced } from "../../agent/prompt.js";
 import { catalogFor } from "../catalog.js";
@@ -159,7 +160,7 @@ export function mergeOrders(had: readonly SiteOrder[], fresh: readonly SiteOrder
 }
 
 /** What the model is told: the page, fenced, and the year, so "Sun, Nov 23" becomes a date and not a guess. */
-export function ordersUser(page: { title: string; text: string; finalUrl: string }, now: number, tz = 330): string {
+export function ordersUser(page: { title: string; text: string; finalUrl: string }, now: number, tz = myTz()): string {
   let host = "";
   try { host = new URL(page.finalUrl).host; } catch { /* no host is still a page */ }
   return [
@@ -179,7 +180,7 @@ export interface OrdersDeps {
 
 /** The orders on a page. Never throws: a read that gives nothing leaves the history as it was. */
 export async function readOrders(
-  userId: string, site: string, page: { title: string; text: string; finalUrl: string }, d: OrdersDeps, now = Date.now(), tz = 330,
+  userId: string, site: string, page: { title: string; text: string; finalUrl: string }, d: OrdersDeps, now = Date.now(), tz = myTz(),
 ): Promise<SiteOrder[] | null> {
   const { text: words, links } = splitLinks(page.text);
   const { text, images } = splitImages(words, site);

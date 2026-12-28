@@ -50,6 +50,7 @@
  * the picture reader, five more for the connected apps and two for "This computer")
  * are gone from them: they were paid for on every step.
  */
+import { nowLine } from "../clock/now.js";
 import { VOICE_NOTE } from "./voiceTags.js";
 import { beganLately } from "./openers.js";
 import { languageNow } from "./theirLanguage.js";
@@ -607,24 +608,6 @@ export function jobLines(job: NonNullable<AgentStepRequest["job"]>): string[] {
     ...job.plan.map((step, i) => `${i + 1}. ${done.has(i) ? "[done] " : i === next ? "[now] " : ""}${fenced(step)}`),
     ...(job.notes.length ? ["Kept:", ...job.notes.map((n) => `- ${fenced(n)}`)] : []),
   ];
-}
-
-/** When the device sends no offset: India's, where most people using Tailzu are. */
-const DEFAULT_TZ_OFFSET_MINUTES = 330;
-
-/**
- * The person's date and time, so "tomorrow", "tonight" and "next Friday" mean
- * something: "Now: Thursday 22 October 2026, 19:45 (UTC+05:30)." To the minute.
- */
-export function nowLine(tzOffsetMinutes: number | undefined, nowMs = Date.now()): string {
-  const known = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes) && Math.abs(tzOffsetMinutes) <= 14 * 60;
-  const off = known ? Math.round(tzOffsetMinutes) : DEFAULT_TZ_OFFSET_MINUTES;
-  const d = new Date(nowMs + off * 60_000);
-  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d).replace(",", "");
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const a = Math.abs(off);
-  // An assumed zone is said to be one, so a time is never stated as theirs when it may not be.
-  return `Now: ${day}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} (UTC${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}${known ? "" : ", assumed: their time zone was not sent"}).`;
 }
 
 /** The screen as the list both paths fence: the field, the elements, the

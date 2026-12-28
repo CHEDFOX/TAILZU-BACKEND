@@ -9,6 +9,7 @@
  * The screens live in screens/*.ts, one file per area, each a list this module joins. Add a screen to the file of
  * its area; this file does not change.
  */
+import { tzOr } from "../../clock/clock.js";
 import { vocab2 } from "../sdui2/build.js";
 import { gateScreen } from "../sdui2/gate.js";
 import { noteWhere } from "../../sites/whereabouts.js";
@@ -197,7 +198,7 @@ export interface BotsRequest {
  * "on its way" page, so a link to it is never a dead end. A failed read draws the screen without it.
  */
 export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?: BotsTiming): Promise<ScreenResponse> {
-  const tz = req.tzOffsetMinutes ?? 0;
+  const tz = tzOr(req.tzOffsetMinutes);
   // Spaces switched off: a link, a widget row or a notification into one of its screens opens the app's landing
   // (Talk), with none of its params. It used to open Home, which is no longer a tab.
   const spaces = req.spaces ?? spacesOn();
@@ -221,7 +222,7 @@ export async function buildBotsScreen(req: BotsRequest, deps: BotsDeps, timing?:
     ...(req.viewport ? { viewport: req.viewport } : {}),
     ...(req.locale ? { locale: req.locale } : {}),
   } as BotsCtx;
-  noteWhere(req.user?.id, { ...(req.locale ? { locale: req.locale } : {}), ...(req.tzOffsetMinutes !== undefined ? { tz: req.tzOffsetMinutes } : {}) });
+  noteWhere(req.user?.id, req.locale ? { locale: req.locale } : {});
   // Whether the `load` reached for ctx.live before it was in (a screen that should be marked usesLive): then its result is not
   // trusted, even where the load caught the throw itself, and it runs again the old way, after the live reads.
   let early = false;

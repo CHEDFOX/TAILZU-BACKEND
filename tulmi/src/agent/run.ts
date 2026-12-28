@@ -53,6 +53,7 @@
  * twice is not going to the third time, and every try is a model call.
  */
 import { randomUUID } from "node:crypto";
+import { withNow } from "../clock/now.js";
 import type { AgentElement, AgentFlow, AgentStepRequest, AgentThreadTurn, AgentTurn } from "../../../shared/types/api.js";
 import { emitLook, mightBeLook, parseLook, type LookRead } from "./look.js";
 import { aboutTheText, asksForReply, cardAnswered, commandText, grammar, grammarLine, modeOf, onlyUiCommands, uiCommands, wantsCard, wantsDetail, wantsWords, type AskMoment, type GrammarAction, type UiCommand } from "./grammar.js";
@@ -320,7 +321,7 @@ const UI_ACK: Record<string, string[]> = {
 async function readLook(deps: StepDeps, said: string): Promise<(LookRead & { model?: string }) | null> {
   try {
     let buf = "", model = "";
-    for await (const chunk of deps.plan(stableBlock("ask_look"), `Said:\n<<<\n${said.replace(/\s+/g, " ").slice(0, 240)}\n>>>`, deps.signal, undefined, "low", 300)) {
+    for await (const chunk of deps.plan(stableBlock("ask_look"), withNow(`Said:\n<<<\n${said.replace(/\s+/g, " ").slice(0, 240)}\n>>>`), deps.signal, undefined, "low", 300)) {
       model = chunk.model || model;
       buf += chunk.delta;
     }

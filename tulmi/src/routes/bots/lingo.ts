@@ -17,9 +17,9 @@
  * Nothing a person typed is logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { lingoOn } from "../../bots/builtin.js";
-import { calendar } from "../../calendar/index.js";
 import { gradeChips, gradeChoice, gradeSpoken, gradeText, gradeUsed } from "../../lingo/grade.js";
 import { blendMs, thinkingTime, workedForIt } from "../../lingo/portrait.js";
 import { after, canDo, FIRST_UNIT, placeOf, unitDone, unitOf } from "../../lingo/course.js";
@@ -651,8 +651,8 @@ export function registerLingoRoutes(app: FastifyInstance, deps: LingoRouteDeps):
     await store().save(user.id, target, [next], at);
 
     // A session that got anywhere counts for the day. The streak is the person's own day, not the server's.
-    const tz = num(b["tzOffsetMinutes"]) ?? await calendar().tzOf(user.id);
-    const today = dayOf(at, Math.max(-840, Math.min(840, tz)));
+    const tz = myTz();
+    const today = dayOf(at, tz);
     const streak = streakAfter(course, today);
     // Per kind: asked, right, and the middle time. The portrait's rates are built from these, and they are counted
     // here because this is the only place that knows what was actually asked and how it went.

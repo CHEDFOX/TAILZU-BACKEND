@@ -22,6 +22,7 @@
  * a UPI ID opens only when the person said it themselves (`recipientSaid`,
  * asked by connectors/index.ts).
  */
+import { homeZone } from "../google/zone.js";
 import { ConnectorError } from "../oauth.js";
 import type { Args, HandoffWords, NativeConnector, NativeTool } from "../native.js";
 import { en, type WordKey } from "../words.js";
@@ -33,7 +34,7 @@ import {
 
 export interface HandoffOptions {
   now?: () => number;
-  /** The zone "tomorrow" is read in for this person, for hotel dates (google/zone.ts homeZone). India's when absent. */
+  /** The zone "tomorrow" is read in for this person, for hotel dates (google/zone.ts homeZone, unless a test says). */
   zone?: (userId: string) => Promise<string>;
 }
 
@@ -357,7 +358,7 @@ export function handoffApp(id: string, options: HandoffOptions = {}): NativeConn
     async call(userId: string, name: string, args: Args) {
       const spec = app.specs.find((s) => s.tool.name === name);
       if (!spec) throw rejected(`${app.name} doesn't have an action called ${name.slice(0, 40)}.`);
-      const made = spec.make(args ?? {}, { now: options.now ?? Date.now, tz: await options.zone?.(userId) ?? "Asia/Kolkata" });
+      const made = spec.make(args ?? {}, { now: options.now ?? Date.now, tz: await (options.zone ?? homeZone)(userId) });
       // Every tool keeps within its link's limit; one that did not is said as too long, never failed later as a bug.
       if (tooLong(made.url)) throw rejected(`That's too long for me to open in ${app.name}. Ask me for a shorter one.`);
       return { ok: true, text: en(made.words.say, made.words.vars), open: { url: made.url, label: en(made.words.open), words: made.words } };

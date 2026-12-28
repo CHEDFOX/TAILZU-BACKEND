@@ -17,6 +17,7 @@
  *
  * Nothing here can press, type or spend. Ordering is somewhere else (screens/sites/order.ts), and starts with a person's tap.
  */
+import { theirTz } from "../../clock/clock.js";
 import { keepMap } from "../mapKeep.js";
 import { createHash } from "node:crypto";
 import { catalogFor } from "../catalog.js";
@@ -93,8 +94,6 @@ export interface HistoryDeps {
   taste?: TasteDeps;
   /** The web, for new places (taste/discover.ts). Absent: nothing new is looked for. */
   discover?: DiscoverDeps;
-  /** Their offset, for "Ready for you": what they order at this hour of their day (calendar/service.ts tzOf). India's when absent. */
-  tzOf?: (userId: string) => Promise<number>;
   now?: () => number;
 }
 
@@ -246,7 +245,7 @@ export class SiteHistories {
       await this.store.setMark(userId, site, { readAt: now, hash, outcome: mark.outcome === "learned" ? "learned" : "same" });
       return { outcome: "same", added: 0 };
     }
-    const fresh = this.d.read ? await readOrders(userId, site, page, this.d.read, now, await this.d.tzOf?.(userId)) : null;
+    const fresh = this.d.read ? await readOrders(userId, site, page, this.d.read, now, await theirTz(userId)) : null;
     if (!fresh) {
       // Read, and nothing usable: the floor still holds, and the hash is not kept, so the next read tries again.
       await this.store.setMark(userId, site, { readAt: soon, outcome: "failed", ...(mark.hash ? { hash: mark.hash } : {}) });
@@ -264,7 +263,7 @@ export class SiteHistories {
   async portrait(userId: string, rawSite: string): Promise<SitePortrait> {
     const site = siteOf(rawSite);
     await this.allowed(userId, site);
-    const [orders, mark, ins, tz] = await Promise.all([this.store.ordersOf(userId, site), this.store.mark(userId, site), this.store.insight(userId, site), this.d.tzOf?.(userId)]);
+    const [orders, mark, ins, tz] = await Promise.all([this.store.ordersOf(userId, site), this.store.mark(userId, site), this.store.insight(userId, site), theirTz(userId)]);
     const p = portraitOf(site, orders, this.now(), mark.readAt);
     // A taste that is missing or older than the orders is worked out again, behind the page; the page shows what there is.
     if (this.stale(orders, ins)) void this.refresh(userId, site);
@@ -314,6 +313,7 @@ export class SiteHistories {
         if (fresh.length) {
           const k = kindOf(site);
           await this.store.addDid(userId, site, {
+            // clock: a key for what was done once, not a day anybody is told
             ref: `found:${new Date(this.now()).toISOString().slice(0, 10)}`, kind: "found", at: this.now(),
             title: fresh.length === 1 ? `Found you something new: ${fresh[0]!.item}` : `Found ${fresh.length} new ${k.kind === "food" ? "places" : "things"} you'd like`,
             line: fresh.map((p) => `${p.item} ${k.kind === "food" ? "at" : "from"} ${p.place}`).join(", ").slice(0, 160),

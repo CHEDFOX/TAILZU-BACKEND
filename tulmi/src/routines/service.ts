@@ -16,6 +16,7 @@
  * worked out from now. Three failed runs in a row pause it, with why; so does its bot being deleted.
  */
 import { randomUUID } from "node:crypto";
+import { offsetOf, tzOr } from "../clock/clock.js";
 import { AI_CONSENT_TEXT, aiAllowedFor, asPerson } from "../privacy/aiGate.js";
 import { BotError } from "../bots/types.js";
 import type { BotAnswer, BotDef } from "../bots/types.js";
@@ -132,7 +133,7 @@ export function openDraft(token: unknown): { task: string; schedule: Schedule; t
     const o = JSON.parse(Buffer.from(token, "base64url").toString("utf8")) as { t?: unknown; s?: unknown; z?: unknown; b?: unknown };
     const schedule = cleanSchedule(o.s);
     if (!schedule || typeof o.t !== "string") return null;
-    return { task: o.t, schedule, tz: Number.isFinite(Number(o.z)) ? Number(o.z) : 330, bot: typeof o.b === "string" ? o.b : null };
+    return { task: o.t, schedule, tz: tzOr(o.z), bot: typeof o.b === "string" ? o.b : null };
   } catch {
     return null;
   }
@@ -216,8 +217,7 @@ export class Routines {
     const task = this.taskOf(sealed?.task ?? body.task);
     const schedule = sealed?.schedule ?? cleanSchedule(body.schedule);
     if (!schedule) throw new RoutineError("bad_schedule", "Say when it should run: every day, weekdays, a day of the week or a day of the month, at a time.");
-    const tzRaw = Number(body.tz ?? sealed?.tz ?? 330);
-    const tz = Number.isFinite(tzRaw) ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : 330;
+    const tz = tzOr(body.tz ?? sealed?.tz);
     const bot = await this.botFor(userId, typeof body.bot === "string" && body.bot ? body.bot : sealed?.bot);
     const mine = await this.store.list(userId);
     if (mine.length >= this.max) throw new RoutineError("routines_full", `You have ${this.max} routines, the most there can be. Delete one first.`, 409);
@@ -254,7 +254,8 @@ export class Routines {
     const patch: RoutinePatch = {};
     if (body.task !== undefined) patch.task = this.taskOf(body.task);
     if (body.bot !== undefined) { const b = await this.botFor(userId, body.bot); patch.bot = b.slug; patch.botName = b.name; }
-    if (body.tz !== undefined && Number.isFinite(Number(body.tz))) patch.tz = Math.max(-720, Math.min(840, Math.round(Number(body.tz))));
+    const tz = offsetOf(body.tz);
+    if (tz !== undefined) patch.tz = tz;
     if (body.schedule !== undefined) {
       const s = cleanSchedule(body.schedule);
       if (!s) throw new RoutineError("bad_schedule", "That schedule could not be read.");
@@ -285,8 +286,7 @@ export class Routines {
     const r = await this.store.get(userId, id);
     if (!r) throw new RoutineError("not_found", "There is no such routine.", 404);
     const task = typeof body.task === "string" && body.task.trim() ? this.taskOf(body.task) : r.task;
-    const tzRaw = Number(body.tz);
-    const tz = Number.isFinite(tzRaw) && body.tz !== "" && body.tz !== null ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : r.tz;
+    const tz = offsetOf(body.tz) ?? r.tz;
     const patch: { task?: string; schedule?: Schedule; tz?: number } = {};
     if (task !== r.task) patch.task = task;
     const said = typeof body.when === "string" ? oneLine(body.when, 200) : "";
@@ -306,7 +306,7 @@ export class Routines {
     this.tell(userId);
   }
 
-  /** Their clock is another one now (calendar/service.ts onTz): each routine keeps the hour they gave it, on the clock they have. */
+  /** Their clock is another one now (clock/clock.ts onClock): each routine keeps the hour they gave it, on the clock they have. */
   async clockMoved(userId: string, tz: number): Promise<void> {
     const now = this.now();
     let moved = false;

@@ -9,10 +9,11 @@
  *   DELETE /v1/bots/you/book/entry/:id          -> BookSaid                 forgotten
  *   DELETE /v1/bots/you/book                    -> { ok, forgotten }        the whole book
  *
- * Every route takes the person's offset as `tz` (a query on a read, the body on a write), 330 when not given. While BOOK is off every
+ * Every route takes the person's offset as `tz` (a query on a read, the body on a write), their own when not given. While BOOK is off every
  * route answers 404 book_off. The checks (no secrets, the limits, the amounts) are the service's, the same ones a bot's tool meets.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { BOOK_KINDS, type Book, type BookKind, type KeepArgs } from "../../book/index.js";
 import type { BotsAreaDeps } from "./botsArea.js";
@@ -29,12 +30,6 @@ const WHO = /^[a-z0-9 ._'-]{1,60}$/;
 class Refuse extends Error {
   constructor(readonly status: number, readonly code: string, message: string) { super(message); }
 }
-
-/** The person's offset from UTC in minutes, from `tz` (a number or a numeric string), clamped to the world's; India's when not given. */
-const tzOf = (v: unknown): number => {
-  const n = typeof v === "string" && v.trim() ? Number(v) : v;
-  return typeof n === "number" && Number.isFinite(n) ? Math.max(-720, Math.min(840, Math.round(n))) : 330;
-};
 
 /** A string field, trimmed and held to a cap; undefined when absent. A value of the wrong kind is a 400, not dropped. */
 function text(b: Body, k: string, max: number): string | undefined {
@@ -73,7 +68,7 @@ export function registerYouBookRoutes(app: FastifyInstance, deps: BotsAreaDeps, 
     if (!ID.test(id)) throw new Refuse(404, "not_found", "That isn't in your book any more.");
     return id;
   };
-  const clock = (v: unknown) => ({ now: Date.now(), tz: tzOf(v) });
+  const clock = (v: unknown) => ({ now: Date.now(), tz: tzOr(v) });
   const queryTz = (req: FastifyRequest) => clock((req.query as Record<string, unknown> | undefined)?.tz);
 
   app.get(BOOK_PATH, RL, run((user, book, req) => book.overview(user.id, queryTz(req))));

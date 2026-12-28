@@ -9,15 +9,15 @@
  *   2. the zone on their Google calendar, when Google Calendar is switched on
  *      here and they have it connected: read with Calendar's own connection,
  *      at most once an hour, and only that one value (calendarZone below);
- *   3. the offset their X0 apps last said (calendar/service.ts tzOf), which is India's until one has. The hand-offs use this one too.
+ *   3. their own clock, as their X0 apps say it (clock/clock.ts). The hand-offs use this one too.
  *
  * A failed read is never the tool's failure: it falls through to the next.
  */
+import { theirTz } from "../../clock/clock.js";
 import type { Args } from "../native.js";
 import type { GoogleSession } from "./oauth.js";
 import { MIN, offsetZone, validZone } from "./time.js";
 
-const HOME_ZONE = "Asia/Kolkata";
 const CALENDAR = "google-calendar";
 /**
  * Where the zone on their Google calendar is read: the `timeZone` Google puts
@@ -34,11 +34,8 @@ const MISS_MS = 10 * MIN;
 
 export type ZoneOf = (userId: string, args: Args) => Promise<string>;
 
-/** The zone their X0 apps are in, from the offset kept for them. */
-export const homeZone = (tzOf?: (userId: string) => Promise<number>) => async (userId: string): Promise<string> => {
-  const min = await tzOf?.(userId).catch(() => null);
-  return typeof min === "number" && min !== 330 ? offsetZone(min) ?? HOME_ZONE : HOME_ZONE;
-};
+/** The zone their X0 apps are in: their clock's offset (clock/clock.ts). */
+export const homeZone = async (userId: string): Promise<string> => offsetZone(await theirTz(userId)) ?? "UTC";
 
 /** The zone set on their Google calendar, or null when Google gives none we know. Throws what the call throws. */
 export async function calendarZone(session: GoogleSession, userId: string): Promise<string | null> {

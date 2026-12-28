@@ -21,6 +21,7 @@
  * own title, and no "gave you a task" push). Its Done and "Can't do it" are heard there too (onAnswer).
  */
 import { randomUUID } from "node:crypto";
+import { knownTz, tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/index.js";
 import { live } from "../live/bus.js";
 import { spaceTable, type PagedTable } from "./spaceRows.js";
@@ -29,7 +30,7 @@ import type { Spaces } from "./spaces.js";
 import { calendar, type Calendar } from "../calendar/index.js";
 
 /** Where a space's task lands for each person it's for (the calendar; tests hand in their own). */
-export type SpaceDays = Pick<Calendar, "landSpace" | "unlandSpace" | "tzKnown">;
+export type SpaceDays = Pick<Calendar, "landSpace" | "unlandSpace">;
 
 export type TaskKind = "task" | "plan";
 export type TaskState = "todo" | "done" | "cant";
@@ -186,7 +187,7 @@ export class SpaceTasks {
     const picked = pickedIds(b.people);
     if (!picked.length) throw new BotError("bad_request", "Pick who it's for.");
     if (picked.some((p) => !names.has(p))) throw new BotError("not_found", `Everyone it's for has to be in ${a.s.name}.`, 404);
-    const tz = Math.max(-720, Math.min(840, Math.round(Number(b.tz)) || 0));
+    const tz = tzOr(b.tz);
     const when = b.day ? whenOf(b.day, b.time, tz) : null;
     if (b.day && !when) throw new BotError("bad_request", "That day or time doesn't look right.");
     if (kind === "plan" && (!when || when.allDay)) throw new BotError("bad_request", "Give it a day and a time.");
@@ -213,7 +214,7 @@ export class SpaceTasks {
     for (const p of picked) {
       if (p === userId) continue;
       // A time is said on the clock of who reads it; a day with no time is that day for everyone.
-      const theirs = r.all_day ? tz : await this.days?.tzKnown(p) ?? tz;
+      const theirs = r.all_day ? tz : await knownTz(p) ?? tz;
       await this.notify(p, {
         kind: kind === "plan" ? "space_plan" : "space_task", key: `${r.id}:${p}`,
         vars: { name: a.me.name, title, due: dueWords(r.at_ms, r.all_day, theirs) }, data: { spaceId, taskId: r.id },

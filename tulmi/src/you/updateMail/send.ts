@@ -1,8 +1,8 @@
 /**
  * THE UPDATE MAIL: WHEN IT GOES (docs/update-mail.md; what it says is mail.ts).
  *
- *   startUpdateMails({ store, read, tzOf })   every five minutes, the people whose hour has come; returns the way to stop
- *   sendUpdates(o, looked)                    one such look
+ *   startUpdateMails({ store, read })   every five minutes, the people whose hour has come; returns the way to stop
+ *   sendUpdates(o, looked)              one such look
  *
  * It goes to who turned Email update on, at the hour of their daily summary ("What pings you"), and only when something happened that day: a
  * quiet day sends nothing. It is put in the mail outbox (botsBots/mail.ts), which sends it from UPDATE_MAIL_FROM and tries again when it fails.
@@ -14,6 +14,7 @@
  *
  * Nothing is queued while there is no mail service: a day's news sent a week late is no news. Addresses and words are never logged.
  */
+import { theirTz } from "../../clock/clock.js";
 import { doneToday } from "../../botsBots/activityBoard.js";
 import type { ActivityData } from "../../botsBots/activityRead.js";
 import { mailerFromEnv, MailOutbox } from "../../botsBots/mail.js";
@@ -35,8 +36,6 @@ export interface UpdateMails {
   store: Pick<YouStore, "peopleWith">;
   /** Their Activities as of a moment (botsBots/activityRead.ts). */
   read: (userId: string, at: { now: number; tz: number }) => Promise<Pick<ActivityData, "work" | "board" | "missing" | "cleared">>;
-  /** Their offset from UTC, from where it is kept: this runs when no screen of theirs has said it. */
-  tzOf: (userId: string) => Promise<number>;
   addressOf?: (userId: string) => Promise<string | null>;
   outbox?: Pick<MailOutbox, "byRef" | "queue">;
   now?: () => number;
@@ -59,7 +58,7 @@ export async function sendUpdates(o: UpdateMails, looked: Map<string, string>): 
   for (const { userId, settings } of await o.store.peopleWith("mail", PEOPLE_MAX)) {
     // One person's trouble is not the next one's: theirs is looked at again in five minutes.
     try {
-      const tz = await o.tzOf(userId);
+      const tz = await theirTz(userId);
       const due = summaryDue(now, tz, settings.notify.summaryAt);
       if (!due || looked.get(userId) === due.day) continue;
       const ref = `${userId}:${due.day}`;

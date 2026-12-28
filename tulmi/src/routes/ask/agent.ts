@@ -37,6 +37,7 @@
  * the context read for it too, but nothing of it is kept.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import { computerTasks } from "../../computer/index.js";
 import { quietly } from "../../computer/quiet.js";
 import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
@@ -76,7 +77,7 @@ import { shownText } from "../../agent/voiceTags.js";
 import { fixedLine, readyLines, spokenCode } from "../../agent/theirLanguage.js";
 import { createHash } from "node:crypto";
 import { takeDecision, type Kept } from "../../askDecide/kept.js";
-import { countryFor, noteWhere } from "../../sites/whereabouts.js";
+import { countryFor } from "../../sites/whereabouts.js";
 import type { PageText } from "../../talk/page.js";
 import type { Intent } from "../../agent/intent.js";
 
@@ -346,7 +347,6 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       const before = await goesOn("desk", user.id, { id: step.runId, step: step.step });
       if (before.length) { step.thread = before; step.threadKept = true; }
     }
-    noteWhere(user.id, { ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) });
 
     const t0 = Date.now();
     let result: StepResult | undefined;
@@ -432,7 +432,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           // goes to a food site and not to Amazon. Not for a static bearer.
           ...(!user.id.startsWith("static-") ? {
             sites: sitesDoor({
-              userId: user.id, run: contextKey, tz: step.tzOffsetMinutes ?? 330,
+              userId: user.id, run: contextKey, tz: tzOr(step.tzOffsetMinutes),
               logins: () => deps.sites?.()?.logins(user.id) ?? null, planner: () => deps.orders?.() ?? null,
               ...((cc) => (cc ? { country: cc } : {}))(countryFor(user.id, step.tzOffsetMinutes)),
             }),

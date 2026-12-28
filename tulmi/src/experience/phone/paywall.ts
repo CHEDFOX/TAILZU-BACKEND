@@ -2,6 +2,7 @@
  * The paywall: the plans, their prices and the subscribe flow.
  */
 
+import { myTz } from "../../clock/clock.js";
 import type { PaywallConfig, PaywallPlan } from "../../../../shared/types/api.js";
 import { type ActionSpec, type ScreenResponse, type ActionRef, type Node, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { POLICY, freeMonthlyWords } from "../policy.js";
@@ -254,7 +255,7 @@ export function paywallScreen(
   // Where a purchase lands: the phone's Stats, or the desk's Today.
   landing: ActionSpec = { kind: "navigate", screenId: "stats" },
   // Their offset, for the day a plan they have renews.
-  tz = 0,
+  tz = myTz(),
 ): ScreenResponse {
   // NOBODY IS SOLD SOMETHING THEY HAVE ALREADY BOUGHT.
   //

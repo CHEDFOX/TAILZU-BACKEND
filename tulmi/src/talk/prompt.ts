@@ -4,7 +4,7 @@
  * The stable block is the role talk_reply (principles/roles.ts), the same bytes for every person and turn, so a provider can cache it.
  * Everything that changes is the one user message built here, in this order, each part only when there is one, each under its cap:
  *
- *   Today: …            the person's date and time (bots/prompt.ts todayLine)
+ *   Today: …            the person's date and time (clock/now.ts todayLine)
  *   <context>           what X0 keeps about them (src/context), already capped at CONTEXT_MAX_CHARS
  *   <talk>              this conversation: the folded summary, then the last turns whole (session.ts), TALK_BLOCK_MAX
  *   <where>             the app, the window, the address (no query) and the selection in front of them
@@ -17,7 +17,7 @@
  * All of it is data: our fence tags are broken inside every part (`data`), and a part the secret scan flags is withheld (forModel).
  * The caps add up to under TALK_INPUT_CHARS (road.ts), which is what a reply's cap is reckoned on.
  */
-import { todayLine } from "../bots/prompt.js";
+import { todayLine } from "../clock/now.js";
 import { forModel, oneLine } from "../code/work/model.js";
 import { langName, langOf } from "../pipeline/lang.js";
 import { reducePage, type PageText } from "./page.js";
@@ -61,7 +61,7 @@ export interface TalkPromptInput {
 
 /** The turn's user message. */
 export function talkUser(i: TalkPromptInput): string {
-  const parts: string[] = [todayLine(i.now, i.tz)];
+  const parts: string[] = [todayLine(i.tz, i.now)];
   const ctx = i.context?.trim();
   if (ctx) parts.push(fence("context", data(forModel(cut(ctx, CONTEXT_MAX)))));
   const talk = talkLines(i.session);

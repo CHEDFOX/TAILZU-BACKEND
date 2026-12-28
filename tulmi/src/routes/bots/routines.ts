@@ -19,8 +19,8 @@
  * ROUTINES=false): 404 routines_off.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { calendar } from "../../calendar/index.js";
 import { takeDecision } from "../../askDecide/kept.js";
 import { RoutineError, type Routines } from "../../routines/index.js";
 
@@ -73,7 +73,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     const message = typeof b.message === "string" ? b.message.trim().slice(0, MESSAGE_MAX) : "";
     if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
     try {
-      const draft = await w.r.draft(w.user.id, message, await calendar().tzFrom(w.user.id, b.tz), typeof b.bot === "string" ? b.bot : undefined, takeDecision(w.user.id, message)?.repeat);
+      const draft = await w.r.draft(w.user.id, message, tzOr(b.tz), typeof b.bot === "string" ? b.bot : undefined, takeDecision(w.user.id, message)?.repeat);
       if (!draft) return reply.code(422).send({ code: "not_a_routine", message: "Say how often, like “every morning at 8” or “every Friday”." });
       return reply.send({ draft });
     } catch (err) { return fail(req, reply, err); }
@@ -85,7 +85,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     try {
       const b = (req.body ?? {}) as Record<string, unknown>;
       // A draft's token carries the offset it was read in; parts sent with none are on the clock kept for them.
-      const routine = await w.r.create(w.user.id, b.token === undefined ? { ...b, tz: await calendar().tzFrom(w.user.id, b.tz) } : b);
+      const routine = await w.r.create(w.user.id, b.token === undefined ? { ...b, tz: tzOr(b.tz) } : b);
       return reply.code(201).send({ routine });
     } catch (err) { return fail(req, reply, err); }
   });

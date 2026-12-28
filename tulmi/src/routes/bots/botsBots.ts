@@ -51,10 +51,10 @@
  * With BOTS off the routes that need it answer 404 bots_off. Everything is the signed-in person's own. Bodies are never logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz, theirTz, tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { BotError, isBotError, type Bots } from "../../bots/index.js";
 import { bearerKey, looksLikeKey, maskKey, prefixOf } from "../../bots/keys.js";
-import { calendar } from "../../calendar/index.js";
 import { getConfig } from "../../config.js";
 import { refFromBody } from "../../front/attachments.js";
 import type { AttachmentRef } from "../../front/types.js";
@@ -439,9 +439,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   app.get(`${AREA}/keys/:slug/usage`, RL, run(true, async (user, req) => {
     const slug = param(req, "slug").toLowerCase();
     await deps.bots!.listKeys(user.id, slug); // yours, or a 404 / 403
-    const tz = Number(query(req, "tz"));
     return {
-      usage: await parts.usage.month(user.id, slug, Number.isFinite(tz) ? tz : await calendar().tzOf(user.id)),
+      usage: await parts.usage.month(user.id, slug, myTz()),
       ratePerMin: deps.bots!.limits.keyRatePerMin, dayCapPaise: deps.bots!.limits.keyDailyPaise, endpoint: `${apiOrigin()}/v1/bots/${slug}/ask`,
     };
   }));
@@ -461,7 +460,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       const b = deps.bots;
       void (async () => {
         const bot = await b.store.getBySlug(slug).catch(() => null);
-        if (bot?.ownerId) await parts.usage.record(bot.ownerId, slug, maskKey(prefixOf(key)), paise, await calendar().tzOf(bot.ownerId));
+        if (bot?.ownerId) await parts.usage.record(bot.ownerId, slug, maskKey(prefixOf(key)), paise, await theirTz(bot.ownerId));
       })().catch(() => undefined);
     } catch { /* counting never breaks an answer */ }
     done(null, payload);
@@ -472,9 +471,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   // ------------------------------------------------------------------ the plan bot's days
 
   app.get(`${AREA}/plan`, RL, run(false, async (user, req) => {
-    const tz = Number(query(req, "tz") ?? 330);
     const week = Number(query(req, "week") ?? 0);
-    return parts.plan.read(user.id, { tz: Number.isFinite(tz) ? tz : 330, week: Number.isFinite(week) ? week : 0 });
+    return parts.plan.read(user.id, { tz: myTz(), week: Number.isFinite(week) ? week : 0 });
   }));
 
   app.post(`${AREA}/plan/move`, tight(20), run(false, async (user, req, reply) => {
@@ -504,23 +502,22 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       if (!planOn("page")) { reply.code(404); return { code: "plan_v2_off", message: "That isn't switched on here." }; }
       return fn(user, req, reply);
     });
-  const tzQ = (req: FastifyRequest) => { const t = Number(query(req, "tz") ?? 330); return Number.isFinite(t) ? t : 330; };
 
-  app.get(`${AREA}/plan/today`, RL, v2(async (user, req) => parts.ease.read(user.id, tzQ(req))));
+  app.get(`${AREA}/plan/today`, RL, v2(async (user) => parts.ease.read(user.id, myTz())));
   // The threaded home (PLAN_V2_HOME; planThread.ts): one day as a thread. The query holds only tz, day, week, made (a uuid) and n.
   app.get(`${AREA}/plan/day`, RL, v2(async (user, req, reply) => {
     void reply.header("cache-control", "no-store");
     // `weeks`: how many weeks of days the strip carries. One unless the screen asked for more, which it does for a
     // phone that can scroll the strip sideways (experience/bots/kit.ts canScrollX).
     const weeks = Math.max(1, Math.min(8, Math.round(Number(query(req, "weeks")) || 1)));
-    return parts.ease.day(user.id, tzQ(req), query(req, "day"), { week: query(req, "week"), made: query(req, "made"), n: query(req, "n"), weeks });
+    return parts.ease.day(user.id, myTz(), query(req, "day"), { week: query(req, "week"), made: query(req, "made"), n: query(req, "n"), weeks });
   }));
-  app.get(`${AREA}/plan/week`, RL, v2(async (user, req) => parts.ease.week(user.id, tzQ(req))));
-  app.get(`${AREA}/plan/line`, RL, v2(async (user, req) => parts.ease.line(user.id, tzQ(req))));
+  app.get(`${AREA}/plan/week`, RL, v2(async (user) => parts.ease.week(user.id, myTz())));
+  app.get(`${AREA}/plan/line`, RL, v2(async (user) => parts.ease.line(user.id, myTz())));
   // An item's details beyond the item (design A3): its before steps, the leave-by, a note on it, Move's 3 times (planEase.ts details).
-  app.get(`${AREA}/plan/details`, RL, v2(async (user, req) => parts.ease.details(user.id, query(req, "kind"), query(req, "id"), tzQ(req))));
+  app.get(`${AREA}/plan/details`, RL, v2(async (user, req) => parts.ease.details(user.id, query(req, "kind"), query(req, "id"), myTz())));
   // A desktop's "add this" adds `seen` (what was on its screen, up to 12k characters), only from a build the bootstrap told it may.
-  app.post(`${AREA}/plan/box`, tight(30), v2(async (user, req) => { const b = bodyOf(req.body); return parts.ease.box(user.id, b.words, b.tz ?? 330, b.seen); }));
+  app.post(`${AREA}/plan/box`, tight(30), v2(async (user, req) => { const b = bodyOf(req.body); return parts.ease.box(user.id, b.words, tzOr(b.tz), b.seen); }));
   // Waiting on someone and family asks (steps 4 and 5): their jobs, pushes and the wait's hand-off (routes/bots/botsPlanPeople.ts).
   registerPlanPeopleRoutes(app, deps, { spaces: spacesArea, ease: parts.ease });
   // "X0 is calling" (botsBots/planCall.ts): a leave-by or a bill due today rings a phone that takes calls; the call's doors and sweep.

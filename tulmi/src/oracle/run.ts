@@ -20,6 +20,7 @@
  * THE MONEY: one answer is a few rupees (the reply on Sonnet 5.5 at low thinking, and the small calls before it); the service reports it in
  * dollars and it is turned into paise here. A request whose cap cannot cover one answer is refused before anything is asked (402).
  */
+import { tzOr } from "../clock/clock.js";
 import { goLink } from "../bots/cards.js";
 import { createHash } from "node:crypto";
 import { DEFAULT_USD_INR, usdToPaise } from "../code/brain/money.js";
@@ -82,7 +83,7 @@ export const whichDate = (s: Sky): string =>
 
 /** "10:42 am" at the asker's clock (India's when the device sent no offset, as everywhere else). */
 export function clockAt(ms: number, tzOffsetMinutes?: number): string {
-  const tz = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes : 330;
+  const tz = tzOr(tzOffsetMinutes);
   const d = new Date(ms + tz * 60_000);
   const h = d.getUTCHours(), m = d.getUTCMinutes();
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;

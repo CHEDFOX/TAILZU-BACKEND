@@ -29,16 +29,13 @@ export interface NativeOptions {
   youtubeKey?: string | null;
   /** The fetch YouTube's search uses. The Google apps use the one in `google`. */
   fetchFn?: typeof fetch;
-  /** The person's offset, as their X0 apps last said it (calendar/service.ts tzOf). */
-  tzOf?: (userId: string) => Promise<number>;
   now?: () => number;
 }
 
 export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions): NativeSet {
   const session = new GoogleSession({ store: o.store, google: o.google, now: o.now });
   // Tasks, Classroom and Forms say days in the person's zone: their Google calendar's, else the one their X0 apps are in (zone.ts).
-  const home = homeZone(o.tzOf);
-  const zone = personZone({ session, calendarOn: catalog.some((d) => d.id === "google-calendar"), home, now: o.now });
+  const zone = personZone({ session, calendarOn: catalog.some((d) => d.id === "google-calendar"), home: homeZone, now: o.now });
   const ours: Record<string, () => NativeConnector> = {
     "google-calendar": () => googleCalendar({ session, now: o.now }),
     "google-docs": () => googleDocs({ session, notes: o.notes }),
@@ -54,7 +51,7 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
   const out: NativeSet = {};
   for (const def of catalog) {
     if (def.kind !== "native") continue;
-    const made = ours[def.id]?.() ?? handoffConnector(def.id, { now: o.now, zone: home });
+    const made = ours[def.id]?.() ?? handoffConnector(def.id, { now: o.now, zone: homeZone });
     if (made) out[def.id] = made;
   }
   return out;

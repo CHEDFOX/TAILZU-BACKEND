@@ -28,6 +28,7 @@
  *
  * A person who never opened the screen has the defaults (settings.ts), which are what the pushes did before it: nothing changes for them.
  */
+import { theirTz } from "../clock/clock.js";
 import type { PushVerdict } from "../push/engine.js";
 import { pushEngine } from "../push/index.js";
 import { clock, inQuietHours, type YouSettings } from "./settings.js";
@@ -114,7 +115,7 @@ export function verdict(s: YouSettings, kind: string, minute: number, bot?: stri
 export function pushGate(spending: Spending) {
   return async (p: { userId: string; kind: string; data?: Record<string, string>; tzOffsetMin: number | null; now: number }): Promise<PushVerdict> => {
     const s = await spending.store.getSettings(p.userId);
-    const tz = p.tzOffsetMin ?? await spending.tzOf(p.userId);
+    const tz = p.tzOffsetMin ?? await theirTz(p.userId);
     // A bot's push says which bot it is (data.slug), so the one the person turned off stays off — unless it is a routine's answer
     // (data.routineId), which they asked for at that time and which went before the reply box existed.
     return verdict(s, p.kind, minuteOf(p.now, tz), p.data?.slug, p.data?.routineId);
@@ -175,7 +176,7 @@ export function startSummaries(o: { spending: Spending; count: DayCount; log?: {
     try {
       const now = o.spending.now();
       for (const p of await o.spending.store.peopleWith("summary", 2000)) {
-        const tz = await o.spending.tzOf(p.userId);
+        const tz = await theirTz(p.userId);
         const due = summaryDue(now, tz, p.settings.notify.summaryAt);
         if (!due) continue;
         const local = due.day;

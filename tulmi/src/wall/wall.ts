@@ -632,7 +632,7 @@ export class Wall {
     const key = { id: f.id } as Partial<FriendRow>;
     // A house bot is nobody's: there is no owner to ask, to wait for, to learn from or to tell, and its call is nobody's.
     const owner = f.owner_id;
-    const mine = <T>(work: () => T): T => (owner ? asPerson(owner, work) : work());
+    const mine = <T>(work: () => T | Promise<T>): T | Promise<T> => (owner ? asPerson(owner, work) : work());
     // Moved on before anything else, so a pass that dies half-way does not make the same visit again and again.
     await this.friends.update(key, { next_ms: at + RETRY_MS });
     // Its owner has not been by for a week: it rests, and is woken by their next look at the Wall (read()).

@@ -3,6 +3,7 @@
  */
 
 import type { FastifyInstance } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import type { DraftRequest, DraftResponse, Personality } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
@@ -11,7 +12,7 @@ import { resolvePersonality } from "../../personality/store.js";
 import { draftReply } from "../../pipeline/cleanup.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
-import { unauthorized, reqTz, countWords } from "../../http/helpers.js";
+import { unauthorized, countWords } from "../../http/helpers.js";
 
 export interface DraftRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -52,7 +53,7 @@ export function registerDraftRoutes(app: FastifyInstance, deps: DraftRouteDeps):
           language: lang,
           personality,
           variables: { email: user.email, phone: user.phone },
-          tzOffsetMinutes: reqTz(body.tzOffsetMinutes, personality.stylePortrait?.tzOffsetMinutes),
+          tzOffsetMinutes: myTz(),
         },
         body.recipient,
       );

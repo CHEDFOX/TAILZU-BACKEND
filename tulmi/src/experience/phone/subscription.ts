@@ -2,6 +2,7 @@
  * A subscription once bought: the subscribed screen, managing and cancelling it.
  */
 
+import { myTz, tzOr } from "../../clock/clock.js";
 import { type ScreenResponse, SDUI_SCHEMA_VERSION, type Node, type ActionRef } from "../../../../shared/types/sdui.js";
 import type { ScreenContext } from "../screens.js";
 import { blipBox } from "../touches.js";
@@ -14,7 +15,7 @@ import { blipBox } from "../touches.js";
  * that guesses "Monthly" at somebody on the annual plan is worse than one
  * that says nothing about it.
  */
-export function subscribedScreen(store?: string, expiresAt?: string, renewing?: boolean, tz = 0): ScreenResponse {
+export function subscribedScreen(store?: string, expiresAt?: string, renewing?: boolean, tz = myTz()): ScreenResponse {
   const where = MANAGE_AT.find(([, stores]) => stores.includes(String(store ?? "").toLowerCase()));
   const razorpay = String(store ?? "").toLowerCase() === "razorpay";
   // WHO IS CHARGING, AND WHEN NEXT. The one thing the big subscriptions put on
@@ -150,7 +151,7 @@ export function cancelSubscriptionScreen(ctx: ScreenContext): ScreenResponse {
   const ent = ctx.entitlement;
   const ours = String(ent?.store ?? "").toLowerCase() === "razorpay";
   const end = ent?.expiresAt ? Date.parse(ent.expiresAt) : NaN;
-  const until = Number.isFinite(end) && end > Date.now() ? longDate(end, ctx.tzOffsetMinutes ?? 0) : null;
+  const until = Number.isFinite(end) && end > Date.now() ? longDate(end, tzOr(ctx.tzOffsetMinutes)) : null;
   const done = `Cancelled. Unlimited stays on until ${until ?? "the end of the period you paid for"}.`;
   // The cancel call is on the screen only when there is something to cancel.
   const say = (heading: string, body: string, buttons: Node[], offersCancel = false): ScreenResponse => ({

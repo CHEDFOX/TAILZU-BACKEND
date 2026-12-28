@@ -42,6 +42,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { FastifyInstance } from "fastify";
+import { offsetOf } from "../../clock/clock.js";
 import type { AgentEvent, AgentTurn, AssistantAskResponse } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -149,7 +150,7 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantRou
       ...(pending ? { follows: pending.runId, title: history.find((t) => t.said)?.said ?? text } : {}),
     });
 
-    const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) && Math.abs(body.tzOffsetMinutes) <= 14 * 60 ? Math.round(body.tzOffsetMinutes) : undefined;
+    const tz = offsetOf(body.tzOffsetMinutes);
     const search = deps.search?.(user, tz) ?? null;
     const context = deps.context;
     const events: AgentEvent[] = [];

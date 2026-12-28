@@ -27,6 +27,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { deleteHistoryEntry, listHistory } from "../../history/store.js";
 import { statsForUser } from "../../history/stats.js";
@@ -40,14 +41,6 @@ import { getEntitlement } from "../../billing/entitlements.js";
 import { getConfig } from "../../config.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 import { registerVoiceSampleRoute } from "../writing/voiceSample.js";
-
-/** The clock the person reads their day by: the app sends it (x-tz-offset or ?tz), else their portrait's. */
-function tzOf(req: FastifyRequest, fallback: number | undefined): number {
-  const raw = (req.query as { tz?: unknown } | undefined)?.tz ?? req.headers["x-tz-offset"];
-  const n = Number(raw);
-  const v = Number.isFinite(n) && String(raw ?? "").trim() !== "" ? n : (fallback ?? 0);
-  return Math.max(-840, Math.min(840, Math.round(v)));
-}
 
 const toneSchema = z.object({
   group: z.enum(TONE_GROUPS),
@@ -83,7 +76,7 @@ export function registerBotsKeybotRoutes(app: FastifyInstance, deps: BotsAreaDep
     if (!user) return reply;
     try {
       const [personality, prefs] = await Promise.all([getPersonality(user), getPrefs(user)]);
-      const tz = tzOf(req, personality.stylePortrait?.tzOffsetMinutes);
+      const tz = myTz();
       const stats = await statsForUser(user, "week", tz).catch(() => undefined);
       return reply.send(homeView({ stats, personality, prefs, now: Date.now(), tzOffsetMinutes: tz }));
     } catch (err) { return failed(req, reply, err, "Couldn't read your week"); }
@@ -96,7 +89,7 @@ export function registerBotsKeybotRoutes(app: FastifyInstance, deps: BotsAreaDep
     if (!user) return reply;
     try {
       const personality = await getPersonality(user);
-      const tz = tzOf(req, personality.stylePortrait?.tzOffsetMinutes);
+      const tz = myTz();
       // The reads the old Stats screen made (routes/app/appScreens.ts, screen "stats"), each with its own failure: a figure not read
       // is left out of the view, never shown as a zero.
       const saved = String(personality.vocabulary ?? "").split(/\r?\n/).map((w) => w.trim()).filter(Boolean).slice(0, 500);
@@ -106,10 +99,6 @@ export function registerBotsKeybotRoutes(app: FastifyInstance, deps: BotsAreaDep
         allowanceFor(user).catch(() => null),
         getEntitlement(user).catch(() => null),
       ]);
-      // The old Stats tab was where the app told us its clock; the portrait keeps it so the hours read true.
-      if (personality.stylePortrait?.tzOffsetMinutes !== tz && (req.query as { tz?: unknown } | undefined)?.tz !== undefined) {
-        void updatePersonality(user, (p) => ({ ...p, stylePortrait: { ...p.stylePortrait, tzOffsetMinutes: tz } })).catch(() => undefined);
-      }
       return reply.send(statsView({
         stats, usage, allowance, paid: !!entitlement, free: getConfig().FREE_FOR_ALL === true,
         personality, now: Date.now(), tzOffsetMinutes: tz,
@@ -153,7 +142,7 @@ export function registerBotsKeybotRoutes(app: FastifyInstance, deps: BotsAreaDep
       const personality = await getPersonality(user);
       const saved = String(personality.vocabulary ?? "").split(/\r?\n/).map((w) => w.trim()).filter(Boolean).slice(0, 500);
       const [stats, history] = await Promise.all([
-        statsForUser(user, "month", tzOf(req, personality.stylePortrait?.tzOffsetMinutes), saved).catch(() => undefined),
+        statsForUser(user, "month", myTz(), saved).catch(() => undefined),
         listHistory(user, { limit: 200 }).then((h) => h.entries).catch(() => []),
       ]);
       return reply.send(wordsView({ personality, dictionary: stats?.dictionary, history, q: String((req.query as { q?: unknown }).q ?? "") }));

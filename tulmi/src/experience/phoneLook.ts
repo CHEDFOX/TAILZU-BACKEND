@@ -17,6 +17,7 @@
  * its face and sets fontWeight "normal", or the phone falls back to the system
  * font looking for a weight the family does not have.
  */
+import { myTz, tzOr } from "../clock/clock.js";
 import type { ActionRef, Node } from "../../../shared/types/sdui.js";
 import type { UsageSummary } from "../../../shared/types/api.js";
 import type { Allowance } from "../usage/allowance.js";
@@ -244,8 +245,8 @@ export interface StatsDay {
  * The date of each day bucket in the stats (oldest first, today last), in
  * the user's own day — the same buckets history/stats.ts counts into.
  */
-export function statsDays(count: number, tzOffsetMinutes = 0): StatsDay[] {
-  const tz = Math.max(-840, Math.min(840, Math.round(tzOffsetMinutes)));
+export function statsDays(count: number, tzOffsetMinutes = myTz()): StatsDay[] {
+  const tz = tzOr(tzOffsetMinutes);
   const now = Date.now() + tz * 60_000;
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(now - (count - 1 - i) * 86_400_000);
@@ -264,7 +265,7 @@ export function statsDays(count: number, tzOffsetMinutes = 0): StatsDay[] {
  * each block its date, filled by how much was written that day. Each opens
  * that day in the one day card — a quiet day too, which the card names.
  */
-function dayBlocks(perDay: number[], days: StatsDay[], streakLive: boolean, tzMinutes = 0): Node {
+function dayBlocks(perDay: number[], days: StatsDay[], streakLive: boolean, tzMinutes = myTz()): Node {
   const L = PHONE_LOOK;
   const max = Math.max(1, ...perDay);
   const FILL = ["transparent", "rgba(243,226,198,0.24)", "rgba(243,226,198,0.58)", L.ink];
@@ -430,7 +431,7 @@ export function phoneStatsBody(
     bestStreak?: number;
     days?: Array<{ hours: number[]; saidSeconds: number }>;
   };
-  const tz = Math.max(-840, Math.min(840, Math.round(ctx.tzOffsetMinutes ?? 0)));
+  const tz = tzOr(ctx.tzOffsetMinutes);
   const now = new Date(Date.now() + tz * 60_000);
   const month = monthFigures(ctx, s);
 
