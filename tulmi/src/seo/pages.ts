@@ -138,7 +138,7 @@ export function languagesHubHtml(): string {
   const india = [INDIA[0], hinglish, ...INDIA.slice(1)];
   const total = INDIA.length + WORLD.length;
   const title = `Voice Typing in ${total} Languages, All 22 Indian Languages — X0 Bot`;
-  const description = `AI keyboard and voice typing in ${total} languages: all 22 of India, Hinglish, English and ${WORLD.length - 1} more. Speak, and clean text lands in any app.`;
+  const description = `Talk to X0 Bot in ${total} languages: all 22 of India, Hinglish, English and ${WORLD.length - 1} more. Speak, and clean text lands in any app.`;
   return siteShell({
     title: "Languages",
     headTitle: title,
@@ -164,7 +164,7 @@ ${crumbs([["X0 Bot", "/"], ["Languages", path]])}
 <p class="eye">Voice typing</p>
 <h1>Every language you speak.</h1>
 <p class="lede">All 22 languages of India, Hinglish, English and ${WORLD.length - 1} more. It writes the way you type.</p>
-<p class="lede" style="margin-top:14px"><a href="/ai-keyboard">What the AI keyboard does</a> · <a href="/voice-typing">How voice typing works</a></p>
+<p class="lede" style="margin-top:14px"><a href="/ai-assistant">What X0 Bot does</a> · <a href="/voice-typing">How voice typing works</a></p>
 
 <h2 class="label">India · ${india.length}</h2>
 <div class="langs">${india.map(card).join("")}</div>
@@ -188,7 +188,7 @@ export function languagePageHtml(slug: string): string | null {
   // THE NATIVE NAME IN THE TITLE: someone searching in their own language
   // types "தமிழ்", not "Tamil", and a title is the strongest thing a page says.
   const latin = l.script === "Latin";
-  const title = `${l.name} Voice Typing & AI Keyboard${l.native !== l.name && !hinglish ? ` (${l.native})` : ""} — X0 Bot`;
+  const title = `${l.name} Voice Typing${l.native !== l.name && !hinglish ? ` (${l.native})` : ""} — X0 Bot`;
   const description = hinglish
     ? "Hinglish voice typing that keeps both languages. Speak Hindi and English in one breath; clean text lands in WhatsApp, Gmail or any app, spelled your way."
     : `${l.name} voice typing that writes what you meant. Speak ${l.name}${l.mix ? ` or ${l.mix}` : ""}, and clean text lands in WhatsApp, Gmail or any app${latin ? "." : `, in ${l.script} or English letters.`}`;
@@ -246,7 +246,7 @@ ${qaList(faq)}
 
 ${GETS}
 
-<p class="lede" style="margin-top:28px"><a href="/ai-keyboard">${esc(l.name)} AI keyboard</a> · <a href="/voice-typing">Voice typing in every app</a></p>
+<p class="lede" style="margin-top:28px"><a href="/ai-assistant">What X0 Bot does</a> · <a href="/voice-typing">Voice typing in every app</a></p>
 
 <h2 class="label">More languages</h2>
 <div class="chips">${siblings.map((o) => `<a class="chip" href="/languages/${o.slug}">${esc(o.name)}</a>`).join("")}<a class="chip" href="/languages">All ${INDIA.length + WORLD.length}</a></div>`,
@@ -265,9 +265,9 @@ const LANG_LINKS = `<div class="chips" style="margin-top:34px">${
     .map((l) => `<a class="chip" href="/languages/${l.slug}">${esc(l.name)}</a>`).join("")
 }<a class="chip" href="/languages">All ${INDIA.length + WORLD.length} languages</a></div>`;
 
-/** The search pages, one tap from the FAQ the footer links to. */
+/** The search pages, one tap from the FAQ the footer links to; the assistant first. */
 const DEVICE_LINKS = `<div class="chips" style="margin-top:34px">${[
-  ["/ai-keyboard", "AI keyboard"], ["/voice-typing", "Voice typing"],
+  ["/ai-assistant", "AI assistant"], ["/ai-keyboard", "The keyboard"], ["/voice-typing", "Voice typing"],
   ["/ai-keyboard/android", "Android"], ["/ai-keyboard/iphone", "iPhone"],
   ["/voice-typing/windows", "Windows"], ["/voice-typing/mac", "Mac"],
   ["/voice-typing/chatgpt", "ChatGPT, Claude and Grok"],

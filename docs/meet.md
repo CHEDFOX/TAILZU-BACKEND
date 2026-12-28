@@ -102,16 +102,19 @@ and decisions (`notes/organise.ts`). The meeting page opens it with "Open the no
 Events of one meeting are handled in order; the route answers Recall at once and does the work after.
 
 **Being spoken to.** The bot answers to "X0" as people say it and as speech-to-text writes it ("x zero", "ex oh", "x oh"…), and to the first
-word of the name it was given ("Nova" for "Nova from Leaf & Co"). `words.ts` `addressed` decides, so a line about it is not taken for a line to it:
+word of the name it was given ("Nova" for "Nova from Leaf & Co"). `words.ts` `addressed` finds the name, anywhere in the line; whether the line is
+to it or about it is its brain's to say (`meet/brain.ts`, intent `none`), in the call that would answer it. A list of first words used to decide,
+and "X0 start a poll" was not on it.
 
-| Said | Taken as |
+| Said | What happens |
 | --- | --- |
-| "X0, what did Ravi say?" | to it: its name is first and set off |
-| "Hey X0, summarise that" | to it: greeted |
-| "X0 what did Ravi say" | to it: its name, then a question or a request |
-| "What do you think, X0?" | to it: its name ends a question |
-| "X0?" | to it, with nothing asked yet |
-| "X0 is slow on Android" | not to it: it is talked about |
+| "X0, what did Ravi say?", "Hey X0 summarise that", "Can you note that, X0?" | plainly called: "Thinking…", then the answer |
+| "X0 write that down", "X0 start a poll", "We ship Friday. X0, write that down" | its brain reads the line and answers |
+| "X0 is slow on Android" | its brain reads the line and says nothing: no "Thinking…", nothing in the chat, no apology if the model is down |
+| "X0?" | to it, with nothing asked yet: their next line is the question |
+
+So a line with its name in it costs one model call even when it is only about it. One is read at a time, two may wait, and a line that may only be
+about it gives its place to a question.
 
 **Answering.** An answer is one model call (section 6) over this meeting's transcript and the people in it (`meet/brain.ts`).
 

@@ -426,7 +426,7 @@ export const SITE_UI = {
     // the world's" became the languages it means, and the page now says in
     // its own words what the product is.
     items: [
-      { q: "What is X0 Bot?", a: "A voice keyboard. Talk in any language, send clean text." },
+      { q: "What is X0 Bot?", a: "One assistant on your phone and your computer. Say it, and it’s done." },
       { q: "Does it work in WhatsApp?", a: "Yes. It's a keyboard, so every app." },
       { q: "Which languages?", a: "All 22 Indian languages, Hinglish, English and 50+ more." },
       { q: "Hinglish?", a: "Native. Two languages stay two." },

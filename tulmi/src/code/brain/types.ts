@@ -65,8 +65,12 @@ export interface Classification {
   language: Language;
   /** 0 to 1: how sure the type is. */
   confidence: number;
-  /** Why, as short ids ("kw:fix", "error_text", "script:devanagari"): the rules' hits, and the model's own reasons cut down to ids. Never the request itself. */
+  /** Why, as short ids ("kw:fix", "error_text", "script:devanagari"): the model's own reasons cut down to ids, or the rules' hits when it did not answer. Never the request itself. */
   signals: string[];
+  /** The model's reading: the work puts the software into other languages. Absent when it did not say, and the words are gone by (localize/brief.ts localizes). */
+  localizes?: boolean;
+  /** The model's reading: something other code uses is asked to go or be renamed. Absent as above (agent/phases.ts lostOnBranch). */
+  removes?: boolean;
 }
 
 export const STEP_NAMES = [

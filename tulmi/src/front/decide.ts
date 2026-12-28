@@ -3,12 +3,10 @@
  *
  *   decide(message, ctx) -> Decision { intent, shape: { length, visual }, route, tier, budgetPaise, confidence, clarify? }
  *
- * RULES FIRST, FOR NOTHING (rules.ts): Xode's free classifier for the code signals, plus the project, the attachments, the earlier turns
- * and the wording of a design, a plan, a piece of research or small talk. When the rules are sure (0.7 or more, after the person's own
- * history has been allowed to cut their confidence: learn.ts) that is the answer, and no model was asked. Below 0.7 the SMALL model is
- * asked once (role front_decide, the tiny tier, a few hundred tokens): it wins on the intent, the length and the clarifying question, and
- * its view of the visual is one more piece of evidence. A model that cannot be reached, or is over its budget, costs nothing but the
- * rules' own, less certain answer: decide never throws for that.
+ * READ ONCE, BY A MODEL. In Talk the router has read it already and says so (ctx.road, ctx.notCode): nothing is asked again. Any other message
+ * the SMALL model reads once (role front_decide, the tiny tier, a few hundred tokens): the intent, the length, the visual and the clarifying
+ * question are its. A reaction ("??"), a hand-off ("ok, change it") and a file sent along are known without it. THE RULES (rules.ts) STAND IN when
+ * it cannot be reached or is over its budget: a less certain answer, for nothing. decide never throws for that.
  *
  * THE SHAPE of the answer (visual.ts): how long, and which visual explains it fastest, if any, the cheapest rung of the ladder.
  *
@@ -36,7 +34,7 @@ import { clarifyFor, langOf, type ClarifyKind } from "./words.js";
 import { deepCodeQuestion } from "../code/chat/question.js";
 import { INTENTS, LENGTHS, VISUAL_KINDS, type Clarify, type Decision, type FrontCtx, type Intent, type Length, type RouteName, type Via, type VisualKind } from "./types.js";
 
-/** The rules are trusted alone at or above this. */
+/** What is known without a model (a reaction, a hand-off) is trusted at or above this. */
 export const RULES_SURE = 0.7;
 /** Under this, and with a costly road, the front door asks before it goes. */
 export const CLARIFY_BELOW = 0.45;
@@ -259,7 +257,7 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
     reasons.push(`trust:${trust.why}`);
   }
 
-  // 2. The small model, only when they are not sure.
+  // 2. The small model, unless it was read already.
   let via: Via = "rules";
   let intent = rules.intent;
   let length: Length | undefined;
@@ -276,10 +274,11 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
   // Xobe already read it and named nobody, Xode included (ctx.notCode): no project is picked for it, and no model is asked to.
   const pickable = !ctx.projectId && !!ctx.projects?.length && !ctx.notCode;
   const codeAsk = pickable && (rules.signals.includes("answer:code_no_project") || !!ctx.xode || namesProject(text, ctx.projects ?? []));
-  const always = (!!ctx.projectId || pickable) && !rules.reaction && !rules.handoff;
-  if (ctx.page) {
-    // Xobe's own model read it as asking for a page: one reading, not two that disagree.
-    intent = "design"; confidence = Math.max(confidence, RULES_SURE); via = "model"; reasons.push("xobe:page");
+  // And whatever nobody has read yet: the rules stand in for a model that cannot be asked, and never instead of one that can.
+  const always = (!!ctx.projectId || pickable || (!ctx.notCode && !ctx.attachments.length)) && !rules.reaction && !rules.handoff;
+  if (ctx.road) {
+    // The router's own model read it and named the road: one reading, not two that disagree.
+    intent = ctx.road === "page" ? "design" : ctx.road === "research" ? "research" : "chat"; confidence = Math.max(confidence, RULES_SURE); via = "model"; reasons.push(`xobe:${ctx.road}`);
   } else if ((always || confidence < (deps.threshold ?? RULES_SURE)) && text) {
     const got = await askModel(text, ctx, always ? null : rules, confidence, deps);
     if ("read" in got) {
@@ -295,6 +294,9 @@ async function decideRequest(message: string, ctx: FrontCtx, deps: DecideDeps): 
       reasons.push(`model:skipped:${got.skipped}`);
     }
   }
+
+  // The router read it and named no page and no code: a word here ("screen", "menu") does not make it one.
+  if (ctx.notCode && via === "rules" && (intent === "design" || intent === "code_task" || intent === "code_question")) { intent = "answer"; reasons.push("xobe:not_page"); }
 
   // 3b. WHICH OF THEIR PROJECTS, when the message came from none. The router answered with names it was shown;
   // they are matched back to ids here, exactly and case-blind, so a name it invented picks nothing rather than

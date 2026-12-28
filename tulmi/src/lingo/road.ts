@@ -2,16 +2,17 @@
  * BABBL IN XOBE: ITS OWN FLOW, REACHED FROM THE ONE CHAT (docs/lingo.md section 8c).
  *
  *   lessonFor(store, userId, o) -> { card, line }     the way into a lesson: the course they are on, a new one, or the picker
- *   lingoRoad(d).answer(userId, words)                "teach me Spanish", "my next lesson", "how do you say thank you in Tamil"
+ *   sayIn(d, userId, { target, words }, now)          "how do you say thank you in Tamil": Babbl's own one small call, the card, and the word into
+ *                                                     their course
+ *   readLessonAsk(words)                              "teach me Spanish" by the old rules: only when no model can be asked (bots/act.ts ruleAct)
  *
  * Babbl teaches on its own screens: what a language is for, the first unit, a set at a time, marked on the server. In Xobe it could
  * only talk, so "teach me Spanish" got a paragraph about Spanish and no lesson. Now the answer holds the way in, as a card
  * (bots/cards.ts), and the card opens the very screen the flow begins on: a language not started goes through its one question and
  * its first unit exactly as it does from the picker, so nothing of the flow is written twice.
  *
- * TWO ASKS ARE ANSWERED WITHOUT CHOOSING A BOT, because the whole of the message is one of them: a lesson (no model at all) and "how
- * do you say X in Y" (Babbl's own one small call, the card, and the word into their course). Anything else goes to Xobe, which picks
- * Babbl for it as ever, and Babbl's chat has the same card as a tool (tool.ts).
+ * BOTH ARE BABBL'S TOOLS (tool.ts), and the model that reads each message in Xobe names them as the first step (bots/act.ts), so a lesson
+ * asked for in any words or language opens with no second model call.
  */
 import { cardLink, type LearnCard, type LessonCard, type PickCard, type SaidCard } from "../bots/cards.js";
 import type { ModelCtx } from "../code/work/model.js";
@@ -77,7 +78,6 @@ export async function lessonFor(store: LingoStore, userId: string, ask: LessonAs
 
 /** One or two words that may name a language ("spanish", "brazilian portuguese"): looked up, never guessed. */
 const NAMES = String.raw`[\p{L}\p{M}]+(?:\s[\p{L}\p{M}]+)??`;
-const L = `(${NAMES})`;
 /** The language to learn, and "in Hindi" after it: the one to teach it in. */
 const WHAT = `(?<what>${NAMES})`;
 const IN = String.raw`(?:\s+(?:in|through|via|using)\s+(?<in>${NAMES}))?`;
@@ -94,12 +94,6 @@ const TEACH: readonly RegExp[] = [
 ].map((s) => new RegExp(s, "iu"));
 /** A lesson with no language named: only for somebody who is on a course, since a lesson could be of anything. */
 const NEXT = new RegExp(String.raw`^${PLEASE}(?:(?:start|open|begin|continue|resume|do|give me|take|let'?s (?:do|start|continue))\s+)?(?:(?:my|a|the|today'?s|next|another|language)\s+)*(?:lesson|language\s+${LESSON})${END}`, "iu");
-/** "How do you say thank you in Spanish", whole, and the same in Hinglish. */
-const SAY: readonly RegExp[] = [
-  new RegExp(String.raw`^${PLEASE}how\s+(?:do|would|can|should|to)\s*(?:you|i|we|they|one)?\s+say\s+(.{1,160}?)\s+in\s+${L}[\s.!?]*$`, "iu"),
-  new RegExp(String.raw`^(.{1,160}?)\s+ko\s+${L}\s+(?:me|mein|mai)\s+(?:kya|kaise)\s+(?:bol|keh|kah)te(?:\s+(?:hai|hain|h))?[\s.!?]*$`, "iu"),
-];
-
 export function readLessonAsk(words: string): (LessonAsk & { target: string }) | { next: true } | null {
   const w = words.replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
   if (!w || w.length > 120) return null;
@@ -115,28 +109,12 @@ export function readLessonAsk(words: string): (LessonAsk & { target: string }) |
   return NEXT.test(w) ? { next: true } : null;
 }
 
-export function readSayAsk(words: string): { target: string; said: string; hindi: boolean } | null {
-  const w = words.replace(/[’‘]/g, "'").replace(/\s+/g, " ").trim();
-  for (const [i, re] of SAY.entries()) {
-    const m = re.exec(w);
-    const l = languageNamed(m?.[2] ?? "");
-    if (m && l) return { target: l.tag, said: m[1]!.replace(/^["“]|["”]$/g, "").trim(), hindi: i === 1 };
-  }
-  return null;
-}
-
 // ------------------------------------------------------------------ the road
 
 /** What one "how do you say" may cost: one small call on the cheap tier (ask.ts). */
 export const SAY_PAISE = 60;
 
-export interface LingoRoadDeps {
-  store: () => LingoStore;
-  /** The model door `askLingo` goes through, held to a small budget (ask.ts). Null: "how do you say" goes to Xobe like anything else. */
-  ctx: ((userId: string) => ModelCtx) | null;
-  now?: () => number;
-}
-
+export interface SayAsk { /** The language, by its tag. */ target: string; words: string }
 export interface LingoAnswer { text: string; opens: Array<{ label: string; url: string }> }
 
 /** The card for a word just answered, and the word in their course when they are on one: what they went looking for is asked first. */
@@ -148,30 +126,18 @@ export async function saidCard(store: LingoStore, userId: string, target: string
   return { k: "said", target, name: languageOf(target)?.name ?? target, say: said.say, means: said.means, ...(said.note ? { note: said.note } : {}), kept };
 }
 
-export function lingoRoad(d: LingoRoadDeps): { answer(userId: string, words: string): Promise<LingoAnswer | null> } {
-  const now = d.now ?? Date.now;
-  return {
-    async answer(userId, words) {
-      const lesson = readLessonAsk(words);
-      if (lesson) {
-        const store = d.store();
-        if ("next" in lesson && !(await store.courses(userId).catch(() => [])).length) return null;
-        const r = await lessonFor(store, userId, "target" in lesson ? lesson : {}, now());
-        return { text: r.line, opens: [r.link] };
-      }
-      const say = d.ctx ? readSayAsk(words) : null;
-      if (!say || !d.ctx || words.length > ASK_MAX) return null;
-      const store = d.store();
-      const courses = await store.courses(userId).catch(() => [] as Learner[]);
-      const course = courses.find((c) => c.target === say.target);
-      const from = course?.from ?? courses[0]?.from ?? (say.hindi ? "hi" : "en");
-      if (from === say.target) return null;
-      const said = await askLingo(d.ctx(userId), {
-        target: say.target, from, question: words, level: course?.level ?? "a1", ...(course?.whyNote ? { why: course.whyNote } : {}),
-      }).catch(() => null);
-      if (!said) return null;
-      const card = await saidCard(store, userId, say.target, said, now());
-      return { text: `${enOf(say.target)}: “${said.say}”`, opens: [cardLink(card, said.say)] };
-    },
-  };
+/** How something is said: Babbl's one small call, its card, and the word into their course. Null when it is their own language, or no answer came. */
+export async function sayIn(d: { store: LingoStore; ctx: (userId: string) => ModelCtx }, userId: string, ask: SayAsk, now: number): Promise<LingoAnswer | null> {
+  if (!ask.words || ask.words.length > ASK_MAX) return null;
+  const courses = await d.store.courses(userId).catch(() => [] as Learner[]);
+  const course = courses.find((c) => c.target === ask.target);
+  // Explained in the language their courses are taught in, else their phone's, else English.
+  const from = course?.from ?? courses[0]?.from ?? taughtIn([whereOf(userId).locale], [ask.target], 1)[0]?.tag ?? "en";
+  if (from === ask.target) return null;
+  const said = await askLingo(d.ctx(userId), {
+    target: ask.target, from, question: `How do you say this in ${enOf(ask.target)}: ${ask.words}`, level: course?.level ?? "a1", ...(course?.whyNote ? { why: course.whyNote } : {}),
+  }).catch(() => null);
+  if (!said) return null;
+  const card = await saidCard(d.store, userId, ask.target, said, now);
+  return { text: `${enOf(ask.target)}: “${said.say}”`, opens: [cardLink(card, said.say)] };
 }

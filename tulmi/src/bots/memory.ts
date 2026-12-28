@@ -11,7 +11,8 @@
  * The owner reads them and forgets one, or all of it, on the memory routes. What a bot learns is kept for all of the owner's bots too (shared.ts), unless
  * it touches a sensitive topic or the owner turned that off.
  *
- * RULES FIRST. "Remember that I train at six" / "yaad rakhna ki ..." keeps the sentence as a fact with no model at all. Otherwise the small model
+ * "Remember that I train at six" / "yaad rakhna ki ..." is read by the small model at once: "remember to buy milk" opens the same way and is no
+ * fact about them. Kept as it was said only when the model cannot be asked. Otherwise the small model
  * (the tiny tier, at most 40 paise) is asked only when the owner's words sound like they were about themselves (I am, my X is, I prefer, mera ... hai)
  * or when four turns have piled up to be folded into the summary. A turn that is neither is only written down, shortened, in the thread.
  * A model that is down or over budget costs nothing but the update: the turns wait for the next time.
@@ -133,20 +134,17 @@ export async function rememberTurn(d: MemoryDeps, t: Turn): Promise<Remembered> 
   thread.turns += 1;
   thread.updatedAt = now;
 
-  // 1. Said in so many words: kept for nothing.
+  // The small model, now and then, and at once when they ask for something to be remembered.
   const asked = saidToRemember(t.said);
-  if (asked) {
-    out.learned.push(...(await d.store.addFacts(t.userId, t.botId, [asked], LIMITS.facts.perBot, now)).map((f) => f.text));
-  }
-
-  // 2. The small model, now and then.
-  const aboutMe = !asked && ABOUT_ME.test(t.said);
+  let read = false;
+  const aboutMe = !!asked || ABOUT_ME.test(t.said);
   const fold = unfolded(thread.buffer).length >= FOLD_EVERY;
   if ((aboutMe || fold) && t.leftPaise >= 5 && !t.signal?.aborted) {
     const facts = await d.store.listFacts(t.userId, t.botId);
     const ctx: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId: t.userId, budget: { maxPaise: Math.min(MEMORY_CAP_PAISE, t.leftPaise) }, ...(t.signal ? { signal: t.signal } : {}) };
     const r = await askJson(ctx, { tier: "tiny", purpose: "bot.memory", role: "bot_memory", user: memoryUser(facts, thread), schema: BotMemoryReply, maxTokens: MEMORY_TOKENS });
     if (r.ok) {
+      read = true;
       out.paise += r.paise;
       const drop = [...new Set(r.value.drop)].map((n) => facts[n - 1]).filter((f): f is Fact => !!f);
       for (const f of drop) if (await d.store.dropFact(t.userId, t.botId, f.id)) out.dropped += 1;
@@ -158,6 +156,7 @@ export async function rememberTurn(d: MemoryDeps, t: Turn): Promise<Remembered> 
       out.folded = true;
     }
   }
+  if (asked && !read) out.learned.push(...(await d.store.addFacts(t.userId, t.botId, [asked], LIMITS.facts.perBot, now)).map((f) => f.text));
   await d.store.putThread(t.userId, t.botId, thread);
   if (out.learned.length) await learnShared(t.userId, out.learned, now, { store: d.store, ...d.shared }).catch(() => []);
   return out;

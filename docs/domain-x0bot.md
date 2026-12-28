@@ -9,7 +9,7 @@ each one needs the ones before it. Nothing here prints a secret.
 | the site | `https://x0bot.com` (`www.x0bot.com` redirects to it) | the same VPS, behind its nginx (moved off Vercel 2026-11; the site repo's README, Publishing) |
 | the API | `https://api.x0bot.com` | the VPS, `root@91.108.104.168`, code in `~/tulmi` |
 | app links | `https://app.x0bot.com` (`/s/*`, the AASA, `assetlinks.json`) | the same VPS |
-| mail | `support@`, `privacy@`, `legal@`, `security@`, `hello@x0bot.com` | not set up yet (step 17) |
+| mail | `support@`, `privacy@`, `legal@`, `security@`, `hello@`, and `customplan@x0bot.com` (the pricing page's Custom card) | Xooteq Mail (`mx.mail.xooteq.online`); each address is made there, under the company's Addresses |
 
 **tailzu.space keeps working** for the apps already installed: `api.tailzu.space`
 and `app.tailzu.space` are the same server under their old names (never

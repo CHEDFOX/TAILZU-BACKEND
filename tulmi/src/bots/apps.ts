@@ -13,11 +13,21 @@
  * same way. When that says nothing either, the answer is every connected app, as before: no rule knows better, so the
  * model chooses, and tools.ts shares the room between the apps so one long list cannot crowd the rest out.
  *
+ * ONLY WHERE NOBODY READ IT. For a message the router read, its one call names the apps too (door.ts `apps`), and idsOf below turns those
+ * names into ids; the words are read here for a bot the person chose themselves, and when the model is down.
+ *
  * Pure: no model, no store, the same answer every time.
  */
 import { JOB_APPS, JOB_HUBS, readIntent, type Intent } from "../connectors/intent.js";
 
 export interface ConnectedApp { id: string; name: string }
+
+/** The ids of the apps a model named, by name or by id, among the ones there are (connected or not). One it made up is none. */
+export function idsOf(names: readonly string[], apps: readonly ConnectedApp[]): string[] {
+  const k = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const said = new Set(names.map(k).filter(Boolean));
+  return apps.filter((a) => said.has(k(a.id)) || said.has(k(a.name))).map((a) => a.id);
+}
 
 const flat = (i: Intent): Intent[] => [i, ...(i.more ?? []).flatMap(flat)];
 

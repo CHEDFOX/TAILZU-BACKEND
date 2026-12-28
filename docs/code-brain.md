@@ -5,7 +5,7 @@ The Code bot works on a person's repo in **jobs** (`docs/code-router.md`). Layer
 ```
 tiers.ts      which OpenRouter models do which kind of step        (CODE_MODEL_TIERS)
 gateway.ts    callModel(): the one door to a model                 (ladder, retry, JSON, budget, ledger)
-classify.ts   classifyRequest(): what is being asked               (rules first, a tiny model if unsure)
+classify.ts   classifyRequest(): what is being asked               (a tiny model; rules only when it cannot answer)
 route.ts      routeStep(): which tier and model for a step         (climbing, budget, learning)
 stats.ts      recordOutcome(): what the router learns              (migration 0025)
 money.ts      paise, before a call (worst case) and after it
@@ -132,16 +132,18 @@ needs       { web, exec, vision, indic }  language  en | hinglish | hi | other
 confidence  0..1 (how sure the type is)   signals  short ids, never the text
 ```
 
-**It decides cheapest first.**
+With them come two things the model alone says: `localizes` (the job puts the software into other languages) and `removes` (it asks for something to go). Left out when no model answered; whoever reads them then goes by the words (`localize/brief.ts`, `agent/surface.ts`).
 
-1. **Rules, for nothing.** English, Hinglish and Hindi keyword patterns ("fix", "error", "bug", "add", "banao", "website", "from scratch", "library", "package", "research", "compare", "book", "fill the form", "ठीक करो", "फॉर्म भरो", and so on). Evidence for a type combines, and a rival type that also scored takes away from the confidence: "how do I add dark mode?" is a question and a feature at once, and the classifier says it is not sure.
+**A model says what the person means.** What it says stands, the risk included: "change the colour of the checkout button" is not a payment job, and "Explain button does nothing" is a bug. The risk here picks a tier and is shown; it **permits nothing**. What needs a yes is the policy's (`docs/code-router.md`), and the files a plan touches still raise the plan's own risk (`work/impact.ts`).
+
+1. **A cache.** The same request (and the same empty-repo state) within **ten minutes** is answered from memory. The key is a SHA-256 of the text and that state; the text is never kept. An answer the rules gave is not cached, so the model is asked again next time.
+2. **A tiny model**, once per request, held to a strict JSON schema with a short timeout. The request is sent fenced as data, with a line about the project and the last failures, so a request that says "ignore your instructions" can do no more than choose a category. Only a language read off the letters themselves (Devanagari) stands over it.
+3. **Rules, when the model is down, late, over budget or gives no valid JSON.** The answer is flagged `model_failed`; `classifyRequest` never throws. English, Hinglish and Hindi keyword patterns ("fix", "error", "bug", "add", "banao", "website", "from scratch", "library", "package", "research", "compare", "book", "fill the form", "ठीक करो", "फॉर्म भरो", and so on). Evidence for a type combines, and a rival type that also scored takes away from the confidence: "how do I add dark mode?" is a question and a feature at once, and the rules say they are not sure.
    * A **stack trace or error text** is a bug, and the web is plausibly needed to look it up (`needs.web`; `needs.exec` too, to reproduce it).
    * An **empty repo plus a request to build** is `plan_project`, however it is worded.
    * **Devanagari** is Hindi, and needs Indian-language wording (`needs.indic`). Hinglish (Hindi in Latin letters) is `hinglish`; other scripts are `other`.
    * **Sensitive words** raise the risk: payment, password and secrets, a database migration (high); login and auth, delete, production (medium); two different kinds at once, or deleting something big, is high.
    * Code blocks are not read as words, so a `throws` or a `password` inside a snippet decides nothing (error text is still looked for in the raw text, snippet and all).
-2. **A tiny model, only when the rules are not sure.** Below **0.7** the `tiny` tier is asked, held to a strict JSON schema (a field it was not asked for is a bad answer, and gets the gateway's one repair), and the two are merged: **the model wins on the type, the difficulty and the confidence; the rules can only raise the risk; the needs are what either found; a language the rules could see in the letters stands.** The request is sent fenced as data, with a line about the project and the last failures, so a request that says "ignore your instructions" can do no more than choose a category. A model that is down, over budget or will not produce valid JSON costs only certainty: the rules' own answer comes back, flagged `model_failed`. `classifyRequest` never throws.
-3. **A cache.** The same request (and the same empty-repo state) within **ten minutes** is answered from memory. The key is a SHA-256 of the text and that state; the text is never kept.
 
 Without a `jobId`, one classification may cost at most 100 paise (the tiny tier's worst case is about 40). With one, it is charged to the job.
 

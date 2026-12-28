@@ -3,6 +3,7 @@
  *
  *   lingo_note_words   the words this person reached for, into the course they are on
  *   lingo_lesson       the card that opens their next lesson, or starts a language (road.ts)
+ *   lingo_say          how something is said in a language, as a card to hear it (road.ts sayIn)
  *
  * NOTING. Babbl's own rules already say "their own words, the ones they reached for, come before anything off a list", and
  * the scheduler already puts those words first (`unseen` orders said, asked, heard, then seed). Until this existed
@@ -28,7 +29,8 @@
 import { cardLink } from "../bots/cards.js";
 import { gradeUsed } from "./grade.js";
 import { languageNamed, languageOf } from "./languages.js";
-import { lessonFor, type LessonAsk, type Lesson } from "./road.js";
+import type { ModelCtx } from "../code/work/model.js";
+import { lessonFor, sayIn, type LessonAsk, type Lesson, type LingoAnswer, type SayAsk } from "./road.js";
 import { answered } from "./session.js";
 import { keyOf, lingoStore, type LingoStore, type NewItem } from "./store.js";
 import type { ItemKind, ItemSource } from "./types.js";
@@ -46,9 +48,11 @@ export interface LingoWords {
   used(userId: string, words: readonly string[], wrote: string, now: number): Promise<string[]>;
   /** The way into a lesson (road.ts). */
   lesson(userId: string, ask: LessonAsk, now: number): Promise<Lesson>;
+  /** How something is said in a language, by its tag (road.ts sayIn); absent without a model to ask. */
+  say?(userId: string, ask: SayAsk, now: number): Promise<LingoAnswer | null>;
 }
 
-export function lingoWords(store?: LingoStore): LingoWords {
+export function lingoWords(store?: LingoStore, ctx?: (userId: string) => ModelCtx): LingoWords {
   return {
     async note(userId, items, now) {
       const s = store ?? lingoStore();
@@ -73,6 +77,7 @@ export function lingoWords(store?: LingoStore): LingoWords {
       return moved.map((i) => i.item);
     },
     lesson: (userId, ask, now) => lessonFor(store ?? lingoStore(), userId, ask, now),
+    ...(ctx ? { say: (userId: string, ask: SayAsk, now: number) => sayIn({ store: store ?? lingoStore(), ctx }, userId, ask, now) } : {}),
   };
 }
 
@@ -114,8 +119,28 @@ export const LINGO_LESSON_TOOL = {
   },
 };
 
-/** What a call leaves: the words for the model, and the card for the answer. */
-export interface LingoRan { content: string; ok: boolean; link?: { label: string; url: string } }
+export const LINGO_SAY_TOOL = {
+  name: "lingo_say",
+  description: "How a word or a sentence is said in another language, as a card they can hear. Call it when that is what they ask; not for a text of theirs to be translated and sent.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["language", "words"],
+    properties: {
+      language: { type: "string", maxLength: 40, description: "the language to say it in, by its English name" },
+      words: { type: "string", maxLength: 160, description: "what is to be said, as they put it" },
+    },
+  },
+};
+
+/** What a call leaves: the words for the model, the card for the answer, and the line that goes over it when nobody else says one. */
+export interface LingoRan { content: string; ok: boolean; link?: { label: string; url: string }; line?: string }
+
+export async function runLingoSay(port: LingoWords, userId: string, args: Record<string, unknown>, now: number): Promise<LingoRan> {
+  const name = typeof args["language"] === "string" ? args["language"].trim() : "", words = typeof args["words"] === "string" ? args["words"].trim().slice(0, 160) : "";
+  const target = name ? languageNamed(name) ?? languageOf(name) : null;
+  const r = target && words ? await port.say?.(userId, { target: target.tag, words }, now) : null;
+  if (!r) return { content: "No card for that one: tell them how it is said yourself.", ok: false };
+  return { content: `The card is under your answer, with the words to hear. ${r.text}. Add only how it is used, in one short line.`, ok: true, link: r.opens[0]!, line: r.text };
+}
 
 export async function runLingoLesson(port: LingoWords, userId: string, args: Record<string, unknown>, now: number): Promise<LingoRan> {
   const named = (v: unknown) => (typeof v === "string" && v.trim() ? languageNamed(v) ?? languageOf(v) : undefined);
@@ -123,7 +148,7 @@ export async function runLingoLesson(port: LingoWords, userId: string, args: Rec
   if (target === null) return { content: "That is not a language Babbl teaches by that name. Ask which one they mean, or call this without one to let them pick.", ok: false };
   const r = await port.lesson(userId, { ...(target ? { target: target.tag } : {}), ...(from ? { from: from.tag } : {}) }, now);
   const what = r.card.k === "lesson" ? "opens their next lesson, and lets them change what it is taught in" : r.card.k === "learn" ? (r.card.from ? `starts ${r.card.name}; nothing has been started yet` : `asks what to teach ${r.card.name} in, then starts it`) : "lets them pick a language";
-  return { content: `The card is under your answer: it ${what}. Say so in one short line and stop.`, ok: true, link: r.link };
+  return { content: `The card is under your answer: it ${what}. Say so in one short line and stop.`, ok: true, link: r.link, line: r.line };
 }
 
 const KINDS: Record<string, ItemKind> = { word: "word", phrase: "phrase" };

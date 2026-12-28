@@ -5,7 +5,8 @@
 import type { CleanupOptions } from "../../../../shared/types/api.js";
 import { getConfig } from "../../config.js";
 import { compose } from "../../principles/roles.js";
-import { stripFenceTags, readSend } from "../assistPrompt.js";
+import { stripFenceTags, readAnswer } from "../assistPrompt.js";
+import { heardAs, withoutEcho } from "../commands.js";
 import { continuesSentence, shapeForJoin, joinPauseStops } from "../join.js";
 import { detectScript, transliterated } from "../stt.js";
 import { complete, TEMPERATURE, MAX_TOKENS_CLEANUP } from "./model.js";
@@ -13,7 +14,7 @@ import {
   countWords, wordCount, PIECE_WORDS, opensList, runaway, quotesPrompt, stripEchoedContext, stripEdgeFiller, stripAddedGreeting,
   stripAddedClosing, finalizeCompletion,
 } from "./output.js";
-import { OPENS_A_QUESTION, type Slip, slipIn, REDO } from "./slips.js";
+import { OPENS_A_QUESTION, type Slip, slipIn, REDO, MAYBE_A_PIECE } from "./slips.js";
 import { expandSnippets, ctxFromOpts } from "./snippets.js";
 import { type WriterExtras, writerRequest } from "./writerRequest.js";
 
@@ -108,7 +109,9 @@ export function stripPlaceholders(out: string, said: string): string {
  * Takes the user's MESSAGE (spoken or typed, possibly with an embedded
  * instruction like "…make it short and in bullet points"), optional CONTEXT
  * (what's already in the field), and the active tone, and returns the finished
- * text. The model separates message from instruction, applies the tone, and
+ * text. The model separates message from instruction and says which words it
+ * took as meant for it (`<asked>`), or that what it wrote is a piece they asked
+ * for (`<piece>`); the checks after go by that. It applies the tone, and
  * continues/answers the context when present.
  */
 export async function assist(
@@ -116,9 +119,9 @@ export async function assist(
   opts: CleanupOptions & WriterExtras = {},
 ): Promise<string> {
   if (!input.trim()) return "";
-  const { message, context, askedLanguage, instructed, piece, toAnAi, tooBig, field, told, userContent } = writerRequest(input, opts);
-  const checks = { askedLanguage, instructed, piece, toAnAi, field };
-  const write = async (after: Array<{ role: "assistant" | "user"; content: string }> = []) => {
+  const { said, context, toAnAi, field, told, userContent } = writerRequest(input, opts);
+  /** One answer: the text, and what of theirs it answers. `before` is what the first answer said of that, for a second that says nothing. */
+  const write = async (after: Array<{ role: "assistant" | "user"; content: string }> = [], before = { asked: "", piece: false }) => {
     const res = await complete({
       model: getConfig().CLEANUP_MODEL,
       temperature: TEMPERATURE,
@@ -126,9 +129,16 @@ export async function assist(
       messages: compose("writer", [{ role: "user" as const, content: userContent }, ...after]),
     });
     // The intent line is the writer's thinking, never the message: only
-    // what it put in <send> goes on (assistPrompt.readSend).
-    return stripFenceTags(readSend(res.choices[0]?.message?.content ?? "")).trim();
+    // what it put in <send> or <piece> goes on (assistPrompt.readAnswer).
+    const a = readAnswer(res.choices[0]?.message?.content ?? "");
+    // In an AI's box what they say is their prompt: nothing there is a piece this keyboard was asked for.
+    const answer = { text: stripFenceTags(a.text).trim(), asked: a.asked || before.asked, piece: !toAnAi && (a.piece || before.piece) };
+    const heard = heardAs(said, answer);
+    const piece = heard.piece && !toAnAi;
+    return { text: piece ? answer.text : withoutEcho(answer.text, heard.asked), heard: { ...heard, piece }, answer };
   };
+  const slipOf = (w: Awaited<ReturnType<typeof write>>): Slip | null =>
+    slipIn(w.heard.message, w.text, { language: w.heard.language, instructed: !!w.heard.asked, piece: w.heard.piece, toAnAi, field });
   let wrote = await write();
   // CHECKED, AND ASKED ONCE MORE WHEN IT BROKE A RULE (see slipIn). Once: a
   // rule the model breaks twice in a row is not won by a third ask, and every
@@ -139,43 +149,46 @@ export async function assist(
   //
   // Nothing written for words they really said is a slip too: the writer took
   // a question or an order as aimed at itself and wrote nothing.
-  const slip: Slip | null = !wrote && wordCount(message) >= 2 ? "empty"
-    : piece && countWords(wrote) > PIECE_WORDS ? "long"
-    : slipIn(message, wrote, checks);
+  const slip: Slip | null = !wrote.text && wordCount(wrote.heard.message) >= 2 ? "empty"
+    : wrote.heard.piece && countWords(wrote.text) > PIECE_WORDS ? "long"
+    : slipOf(wrote);
   if (slip) {
     try {
       const again = await write([
-        { role: "assistant", content: wrote },
-        { role: "user", content: `${REDO[slip]} Return only the text.` },
-      ]);
-      const still = again ? slipIn(message, again, checks) : slip;
+        { role: "assistant", content: wrote.text },
+        // Whether it was a piece they asked for is the writer's to say here too, in the ask that is being made anyway.
+        { role: "user", content: `${REDO[slip]} Return only the text${MAYBE_A_PIECE.has(slip) && !toAnAi ? "; if it is a piece they asked you to write for them, return it whole inside <piece>" : ""}.` },
+      ], wrote.answer);
+      const still = again.text ? slipOf(again) : slip;
       // Kept when it is clean, or, for an addition or a long piece, when it at
       // least added less. A second answer that swapped one slip for another is
       // not kept.
-      const shorter = !!again && wordCount(again) < wordCount(wrote);
-      const asSaid = tidyRaw(message, continuesSentence(context));
-      if (again && slip === "long" && still === null && shorter) wrote = again;
-      else if (again && slip !== "long" && still === null) wrote = again;
+      const shorter = !!again.text && wordCount(again.text) < wordCount(wrote.text);
+      const asSaid = { ...wrote, text: tidyRaw(wrote.heard.message, continuesSentence(context)) };
+      if (again.text && slip === "long" && still === null && shorter) wrote = again;
+      else if (again.text && slip !== "long" && still === null) wrote = again;
       // Still in English after being told it was a translation: their own
       // words, unwritten, are closer to what they said than someone else's.
-      else if (slip === "translated" && detectScript(message) === "latin") wrote = asSaid;
+      else if (slip === "translated" && detectScript(wrote.heard.message) === "latin") wrote = asSaid;
       // Carried out twice in an AI app: what they said IS the prompt. A
       // question lost twice: their question, as they asked it, is closer
       // than search words or an answer. Words added twice, nothing asked:
       // the writer is answering or offering ("I can write a letter of
       // recommendation. Who is it for…?"), and none of it is theirs. Words a
       // pause cut, left out twice: their sentence with the stop joined
-      // (joinPauseStops, below) keeps what the answer lost.
-      else if (slip === "carried" || slip === "question" || slip === "added" || slip === "cut") wrote = asSaid;
+      // (joinPauseStops, below) keeps what the answer lost. The asking written
+      // out twice instead of done: their message without it.
+      else if (slip === "carried" || slip === "question" || slip === "added" || slip === "cut" || slip === "undone") wrote = asSaid;
       // Almost nothing kept, twice, and what is left is a lone address or
       // number: the message it was in goes out. Anything longer is the
       // writer's reading of a long ramble, and stays.
-      else if (slip === "dropped" && countWords(wrote) <= 2) wrote = asSaid;
+      else if (slip === "dropped" && countWords(wrote.text) <= 2) wrote = asSaid;
     } catch {
       // The first answer stands; the guards below still apply to it.
     }
   }
-  const out = expandSnippets(stripPlaceholders(wrote, message), opts.personality?.snippets, ctxFromOpts(opts));
+  const { message, asked, language, piece } = wrote.heard;
+  const out = expandSnippets(stripPlaceholders(wrote.text, message), opts.personality?.snippets, ctxFromOpts(opts));
   // What they said, as it goes out when the writer's answer cannot (below).
   const theirs = tidyRaw(message, continuesSentence(context));
   // Whatever goes out is pasted AFTER their own text (`context`), so every
@@ -201,13 +214,6 @@ export async function assist(
   // Not for a piece they asked for: its length was bounded above, and their
   // request is the one thing that must not be pasted in its place.
   if (!piece && runaway(out, message)) return joined(theirs);
-  // MORE THAN A KEYBOARD WRITES IS WHAT THEY ARE SAYING, so the request goes
-  // out as the request, and that has a size: theirs. Asked for an essay, the
-  // writer explained itself instead, 39 words of "I can help you write
-  // messages… you would need to provide me with more specific details", too
-  // long for a refusal pattern to be trusted with and every word of it the
-  // writer's. Anything past their own words and a few more is not theirs.
-  if (tooBig && wordCount(out) > wordCount(message) + 4) return joined(theirs);
   // The instructions are never the message. Falling back to what they said is
   // the same policy as a refusal: a request that happened to address the model
   // goes out as the message it always was.
@@ -218,7 +224,7 @@ export async function assist(
   // Checked here for the same reason the prompt leak is: an instruction the
   // model keeps losing is not an instruction, it is a hope.
   // Not when they asked for a language: then another script is the request.
-  if (!askedLanguage && transliterated(message, out)) return joined(theirs);
+  if (!language && transliterated(message, out)) return joined(theirs);
   // Their own prior text stays in the field either way, so an echo of it here
   // is a second copy on screen.
   // A closing line is theirs to have in a piece they asked for ("Thanks!" at
@@ -228,12 +234,12 @@ export async function assist(
   const trimmed = stripEdgeFiller(piece ? unechoed : stripAddedGreeting(stripAddedClosing(unechoed, message), message), continuesSentence(context));
   // Discard a meta/refusal reply ("speak again"…); else keep the completion,
   // falling back to the input on an empty one so we never wipe the field.
-  const final = finalizeCompletion(trimmed, theirs);
+  const final = finalizeCompletion(trimmed, theirs, language || piece);
   // Never out looking unwritten (finishUnwritten), and never without the
   // please they said (keepPlease). Neither where they asked for something
   // about the writing ("make it lowercase", "keep it short"), or asked for a
   // piece: then the shape and the tone are the request's.
-  if (instructed || piece) return joined(final);
+  if (asked || piece) return joined(final);
   const finished = field || writesLowercase(opts) ? final : finishUnwritten(final, continuesSentence(context));
   return joined(keepPlease(finished, message));
 }

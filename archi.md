@@ -301,7 +301,7 @@ usage/             metering, the allowance, request cost, keyboard telemetry
 history/           what was written (store.ts) and the numbers from it (stats.ts)
 personality/       the person's style profile (store.ts) and learning from use (learn.ts)
 profile/           the profile row and the language a request is written in; username.ts the name a person is reached by (docs/username.md)
-seo/               the website's pages and facts (also written into TAILZU-WEB by scripts/sync-site.mts)
+seo/               the website's search pages, FAQ, languages, sitemap and llms.txt, all from facts.ts (the home page and /day are TAILZU-WEB's own)
 ads/               Meta and Google Tag Manager events
 ```
 
@@ -381,7 +381,7 @@ ads/               Meta and Google Tag Manager events
 | The map of each connected site: where their cart, addresses, returns, help and the rest are, read off the site's own links, and told to the bot (`site_places`) | `tulmi/src/sites/map.ts`, gathered in `sites/history/phone.ts` and `sites/ordersPage.ts`, kept by `sites/store.ts` (migration 0128), told in `bots/run.ts` reachOf (docs/sites.md "The map of a site") |
 | When a site changes its pages: each read's shape (its controls' words, hashed; never its content) against the site's usual one, a kept address that now lands elsewhere, and a reader that gets nothing; moved pages taken off the person's map at once, a redesign kept up with, a broken page rested for everybody until probed, and listed for operators | `tulmi/src/sites/changes.ts` (`ChangeWatch`, `shapeOf`), noted from `sites/dossier/service.ts` pageRead and `sites/history/service.ts` phoneRead/serverRead, kept in `site_changes` (migration 0134), `GET /v1/admin/sites/changes` in `routes/admin/sites.ts` (docs/sites.md "When a site changes") |
 | Everyday tools (flights, hotels, currency, weather) | `tulmi/src/everyday/`, the bot tools in `bots/tools.ts`, `routes/bots/everyday.ts`, cards `experience/bots/screens/finds.ts` (docs/everyday.md) |
-| The website's own pages (privacy, terms, support, pricing, delete account) | `tulmi/src/routes/site/policies/` (their look in `policies/shell.ts`); the pay page `routes/billing/pay.ts` |
+| The website's own pages (privacy, terms, support, pricing, delete account) | `tulmi/src/routes/site/policies/` (their look in `policies/shell.ts`); the pay page `routes/billing/pay.ts`; what each plan is for, on both: `PLAN_USES` in `seo/facts.ts` |
 | Xode | `tulmi/src/code/` and `routes/code/`; jobs on Cloudflare in `jobs/` (docs/code-*.md, docs/cloudflare-jobs.md, docs/github-app.md) |
 | The safety check of a project (`/safety`): what it reads, its findings, fixing the picked ones, what was not covered | `tulmi/src/code/safety/`; its door `routes/bots/botsCodeSafety.ts`, its screens `experience/bots/screens/code/safety.ts`; migration 0146; off unless `CODE_SAFETY` (docs/code-safety.md) |
 | Connected apps | `tulmi/src/connectors/` |
@@ -426,8 +426,6 @@ with signed calls both ways (`code/jobs/handoff/`).
   writes `experience/appKnobsData.ts` and `experience/keyboardKnobsData.ts`.
 - **The bots' looks and sounds**: TAILZU-FRONTEND and TAILZU-DESKTOP read `shared/bots/looks.json` and
   `shared/bots/sounds.json`.
-- **The website's head**: `tulmi/scripts/sync-site.mts` writes the SEO head of TAILZU-WEB's `index.html` from
-  `src/seo/`.
 - **Desktop releases**: TAILZU-DESKTOP's build workflow posts installers to `deploy/receive-download.sh`.
 - **The team's dashboard** (Xooteq-Mail): it reads the database's `insight_manifest` and `insight_calls` read only, keeps a copy
   of `src/insights/types.ts` (`dashboard/server/insights/types.ts`), and ships a copy of the map written by

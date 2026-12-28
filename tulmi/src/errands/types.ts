@@ -28,6 +28,8 @@ export interface Step {
   /** The steps whose answers it is given. */
   after: string[];
   does: Does;
+  /** Food or a thing to buy, as the planner understood it: its card is got ready (sites/history/orderTool.ts), and the last tap is theirs. */
+  buys?: { kind: "food" | "shopping"; what?: string };
   /** Not before this time, when they said one. */
   at?: number;
   state: StepState;

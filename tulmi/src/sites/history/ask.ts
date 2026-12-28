@@ -23,13 +23,13 @@
  * name myntra.com: by the first label of its host, or by the catalog's name for it. A site they are not signed in to is
  * never heard this way, so a shop's name in an ordinary sentence names nothing.
  *
- * AND THE OTHER WAY ROUND. A bot answering in Talk opens the same card itself (orderTool.ts): what it understood is written as
- * words by orderWords, which readOrderAsk reads back, so there is one planner and one way in, whoever worked out the ask.
+ * THESE RULES ARE THE WAY IN ONLY WHEN NO MODEL CAN BE ASKED (bots/act.ts ruleAct). Otherwise the model that read the message says what the
+ * order is, in fields (OrderWish), and they go to the planner as they are.
  *
- *   readOrderAsk(words)      the ask the words make, or null
- *   orderWords(wish)         the words for an ask somebody already understood
- *   onto(base, said)         a short reply ("anything veg") read onto the order it answers
- *   carriesOn(base, said)    whether a short reply is about that order at all, as far as rules can be sure of it
+ *   askOf(wish)              an order as it was understood, as the planner takes one
+ *   orderWords(wish)         the words a turn keeps of it, for the thread to show and the next message to go on from
+ *   askOfKept(words)         those words, read back
+ *   readOrderAsk(words)      the ask a person's own words make, by the rules, or null
  *   noPlaceIn(said)          whether a reply to "which area?" names no area ("anything veg", "leave it")
  *   thingWords / dietOf      of the words that narrow it, which name a thing and which only say veg or not
  */
@@ -165,15 +165,8 @@ export const slotIn = (words: string): Slot | undefined => SLOT_WORDS.find(([r])
 /** Words that ask for the best of something: research compares what the site has with what buyers say (sites/research). */
 export const ASKS_FOR_BEST = /\b(?:best|top[\s-]?rated|highest[\s-]rated|compare|which\s+is\s+(?:the\s+)?best|recommend|sabse\s+(?:accha|achha|acha|badhiya|best))\b/i;
 
-export function asksForBest(words: string): boolean {
-  return ASKS_FOR_BEST.test(String(words ?? ""));
-}
-
 /** Words that want only what is open at this hour: said of the time, never part of the thing ("open shelf" is a thing). */
 const OPEN_NOW = /\b(?:(?:that(?:'s|\s+is|\s+are)|still|who(?:'s|\s+is))\s+)?(?:open\s+(?:right\s+)?(?:now|late|tonight|at\s+this\s+(?:hour|time))|(?:taking|accepting)\s+orders(?:\s+(?:right\s+)?now)?|(?:still\s+)?delivering\s+(?:right\s+)?now)\b/gi;
-export function asksWhatsOpen(words: string): boolean {
-  return new RegExp(OPEN_NOW.source, "i").test(String(words ?? ""));
-}
 
 /** Meat, fish and egg, as a dish's name says them. */
 export const MEAT = /\b(?:chicken|mutton|lamb|goat|egg|eggs|fish|prawns?|shrimp|crab|beef|pork|keema|gosht|murg|seafood)\b/i;
@@ -214,7 +207,6 @@ const DOWN = new Set(("no nope nah nahi nahin mat not don dont cancel stop leave
 /** Words that only nod at what was shown. */
 const NODS = new Set(("ok okay okey kk yes yeah yep yup sure haan han haa theek thik sahi cool great perfect awesome wow hmm lol haha fine right thanks thank you shukriya "
   + "हाँ हां ठीक अच्छा धन्यवाद").split(" "));
-const AMOUNT = /^\d+k?$|^(?:under|below|within|less|than|max|budget|rupees|rupee|inr)$/, PRICE = /^(?:cheap(?:er|est)?|sast[aei]|budget|\d+k?)$/;
 const DISH = new RegExp(String.raw`^${FOOD}$`, "i");
 
 /**
@@ -229,41 +221,6 @@ export function noPlaceIn(said: string): boolean {
 const DIET_SAID = /\b(?:pure\s+)?(?:non[\s-]?)?veg(?:etarian)?\b|\bvegan\b|\bjain\b/i;
 /** Veg or not, said in Hindi, as the one word everything after this reads (the search, the budget, the ranking). */
 const dietInEnglish = (said: string): string => said.replace(/नॉन[\s-]*वेज|मांसाहारी|\bmansahari\b/giu, "non veg").replace(/वेज|शाकाहारी|\bshakahari\b/giu, "veg");
-
-/**
- * WHETHER A SHORT REPLY AFTER AN ORDER IS ABOUT THAT ORDER, said only when the rules are sure: it says veg or not, leaves the choice to
- * X0, or names a part of the day or a dish they know. "Cheaper", "under 200" and "spicy" only when a thing was named and the card came
- * from comparing it on the site (`compared`), which compares again; their own orders would come back the same. Everything else is the
- * bot's to read, which can open another card: read onto the order as a dish, "no thanks", "cancel" and "near me" each came back as a
- * card for the best "thanks", "cancel" and "near". For a product any other word may be part of it ("in black"), so there only a no and
- * a nod are left to the bot.
- */
-export function carriesOn(base: string, reply: string, compared = false): boolean {
-  const said = dietInEnglish(reply), all = wordsIn(said);
-  if (all.some((w) => DOWN.has(w))) return false;
-  const ws = all.filter((w) => !NODS.has(w));
-  if (!ws.length) return false;
-  const ask = readOrderAsk(base);
-  if (ask?.kind === "shopping") return true;
-  if (ws.some((w) => DISH.test(w))) return true;
-  if (!ws.every((w) => narrows(w) || PLACES.has(w) || AMOUNT.test(w))) return false;
-  return DIET_SAID.test(said) || ws.some((w) => LEFT_TO_US.has(w)) || SLOT_WORDS.some(([r]) => r.test(said)) || new RegExp(String.raw`\b${USUAL}\b`, "i").test(said)
-    || (compared && !!ask && thingWords(ask).length > 0 && ws.some((w) => DIET.has(w) || PRICE.test(w)));
-}
-/**
- * A SHORT REPLY, READ ONTO THE ORDER IT ANSWERS ("order biryani" then "veg"). The newest word on veg or not is the one that
- * counts: "veg" after "order chicken biryani" is a veg biryani, not a search for both.
- */
-export function onto(base: string, reply: string): string {
-  let kept = base;
-  const said = dietInEnglish(reply);
-  if (DIET_SAID.test(said)) {
-    kept = kept.replace(new RegExp(DIET_SAID.source, "gi"), " ");
-    if (!/\bnon[\s-]?veg/i.test(said)) kept = kept.replace(new RegExp(MEAT.source, "gi"), " ");
-    kept = kept.replace(/\s+/g, " ").replace(/\s+([,.])/g, "$1").trim();
-  }
-  return `${kept.slice(0, 300)}. ${said}`;
-}
 
 /** An order somebody has already understood, in parts (orderTool.ts). */
 export interface OrderWish {
@@ -292,6 +249,39 @@ export function orderWords(o: OrderWish): string {
   const thing = [o.veg && !DIET_SAID.test(what) ? "veg" : "", what].filter(Boolean).join(" ");
   return `order ${best}${thing}${thing && new RegExp(String.raw`\b${FOOD}\b`, "i").test(thing) ? "" : `${thing ? " " : ""}food`}`
     + `${from}${o.slot ? ` for ${SLOT_SAID[o.slot]}` : ""}${o.open ? ", open now" : ""}`;
+}
+
+/** Words inside a name that name nothing: "a", "of". Everything else a model wrote in `what` is part of the thing ("cake without egg", "toy train"). */
+const LITTLE = new Set("a an the of for some any".split(" "));
+
+/**
+ * AN ORDER SOMEBODY HAS ALREADY UNDERSTOOD, AS THE PLANNER READS ONE. The fields are taken as they are: written out as a sentence and read
+ * back by the rules below, "toy train", "hotel slippers" and "cake without egg" came back as no order at all.
+ */
+export function askOf(o: OrderWish): OrderAsk {
+  const what = dietInEnglish((o.what ?? "").normalize("NFKC")).toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const last = /^(?:(?:the|my) )?(?:last|previous)(?: order)?$/.test(what), usual = !last && /^(?:(?:the|my) )?usual$/.test(what);
+  const words = usual || last ? [] : what.split(" ").filter((w) => w && !LITTLE.has(w));
+  if (o.kind === "food" && o.veg && !DIET_SAID.test(what)) words.unshift("veg");
+  return {
+    usual, last, want: [...new Set(words)].slice(0, 8), kind: o.kind,
+    ...(o.slot && o.kind === "food" ? { slot: o.slot } : {}), ...(o.site ? { site: o.site } : {}),
+  };
+}
+
+/**
+ * AN ORDER'S WORDS AS A TURN KEEPS THEM (orderWords wrote them, so they begin with its "order" or "buy"), read back. What the rules know is
+ * read by the rules; for the rest the thing is what is left without orderWords' own words: never "no order", which drew their usual under
+ * "toy train". Words of any other shape are the person's own message, and say nothing here.
+ */
+export function askOfKept(words: string, o: { sites?: readonly string[] } = {}): OrderAsk {
+  const read = readOrderAsk(words, o);
+  if (read) return read;
+  const w = words.replace(/\s+/g, " ").trim(), shop = /^buy\b/i.test(w);
+  if (!shop && !/^order\b/i.test(w)) return { usual: false, last: false, want: [] };
+  const named = siteNamed(w.toLowerCase(), (o.sites ?? []).map((x) => x.trim().toLowerCase()).filter(Boolean));
+  const what = (named?.rest ?? w).replace(/^\s*(?:buy|order)\s+(?:the best\s+)?/i, "").replace(/,\s*(?:not|open now)\b.*$/i, "").replace(shop ? /$^/ : /\s*\bfood\b.*$/i, "").trim();
+  return askOf({ kind: shop ? "shopping" : "food", ...(what ? { what } : {}), ...(named ? { site: named.site } : {}) });
 }
 
 const esc = (v: string): string => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

@@ -107,7 +107,7 @@ export function registerAskDecideRoutes(app: FastifyInstance, deps: AskDecideRou
     if (deps.context) void deps.context.keepAsk(user.id, input, d).catch((err) => req.log.warn({ err: (err as Error)?.message }, "context: ask not kept"));
     // Ask is asked next, in the same words: it is told what they were read as (askDecide/kept.ts). Not words that are typed, nor a guess
     // no model made, nor anything of a private window.
-    if (!input.privateWindow && d.do !== "write" && (d.by === "model" || d.by === "cache")) keepDecision(user.id, { words: input.words, goal: d.goal, do: d.do, screen: d.screen, depth: d.depth, web: d.web, ...(other ? { other } : {}) });
+    if (!input.privateWindow && d.do !== "write" && (d.by === "model" || d.by === "cache")) keepDecision(user.id, { words: input.words, goal: d.goal, do: d.do, screen: d.screen, depth: d.depth, web: d.web, ...(other ? { other } : {}), ...(d.repeat ? { repeat: d.repeat } : {}) });
     // NO MODEL ANSWERED: the app's own word lists know more than "typed, or Ask" (its name said first, take notes, a bot, a question),
     // and it uses them when `do` is not a word. `by` and `reasons` say why.
     return reply.send(d.by === "fallback" ? { ...d, do: null } : d);

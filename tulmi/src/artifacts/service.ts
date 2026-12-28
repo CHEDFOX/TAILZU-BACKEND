@@ -407,7 +407,7 @@ export class ArtifactService implements Docs {
     if (request.length > 8000) throw new ArtifactError("too_large", "The request is over 8,000 characters.");
     const type: ArtifactType = o.type && ARTIFACT_TYPES.includes(o.type) ? o.type : "html";
     this.rate("edit", userId);
-    // The classifier is rules first and a tiny model only when unsure; what it costs is counted.
+    // How hard it is, read by the tiny model (the words alone when it is down): it picks the tier. What it costs is counted.
     let classifierPaise = 0;
     const counting: CallFn = (async (input, deps) => {
       const r = await (this.call ?? (callModel as CallFn))(input, deps);

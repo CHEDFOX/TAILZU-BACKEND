@@ -439,31 +439,6 @@ export interface Personality {
 }
 
 /**
- * "Command mode" — a trailing verbal (or typed) instruction the user tacks
- * on to alter the cleanup for this one run. E.g. "…MAKE IT SHORTER".
- *
- * See pipeline/commands.ts for the detector; the transcript minus the command
- * is what gets cleaned, and the command shapes the cleanup prompt as an
- * ephemeral, "for this run only" override that never touches saved personality.
- */
-export type Command =
-  | { kind: "shorter" }
-  | { kind: "longer" }
-  | { kind: "formal" }
-  | { kind: "casual" }
-  | { kind: "translate"; lang: string }
-  /** "write this in Hindi" — compose in that language rather than carry a
-   *  finished English text across into it. The two end in the same place
-   *  and people say both, so both are heard. */
-  | { kind: "language"; lang: string }
-  | { kind: "bulletpoints" }
-  | { kind: "emojiOff" }
-  | { kind: "emojiOn" }
-  /** "…make it sweet", "…say it politely", "…in a funny way": how it should
-   *  sound, for this message only. The word they used, as they said it. */
-  | { kind: "style"; style: string };
-
-/**
  * The kind of field they are writing in, as the client reads it: Android's
  * input type and IME action, iOS's keyboard traits, the desktop's
  * accessibility role. Never sent for a password field.
@@ -539,12 +514,6 @@ export interface CleanupOptions {
    * user's saved personality (resolved from their account).
    */
   personality?: Personality;
-  /**
-   * One-shot command override detected from the tail of the input
-   * (e.g. "…make it shorter"). Applied as an addendum to the cleanup prompt
-   * for THIS run only — never persisted, never merged into personality.
-   */
-  command?: Command;
   /**
    * Values the snippet expander can interpolate into user snippets — e.g.
    * `sig = — {name}` becomes `— Alex` when variables.name === "Alex". Every

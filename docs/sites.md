@@ -628,6 +628,36 @@ written down). Not the phone's location.
 Connecting is a need like any other (`x0-need:site:<host>`, docs/talk-door.md 6g): after the sign-in the screen goes back, and the ask is
 picked up by itself. Any of the sites offered will do. A job that needs one waits up to a day and then goes on (docs/errands.md 2).
 
+## In Ask on the computer
+
+The owner, signed in to Swiggy, told Ask to order food (28 Dec). Ask answered with Amazon, then with "Ask me as a command and I'll
+open it in Shopping", said that Swiggy was not connected, asked Talk, and described a card that was only ever in Talk. Ask had never been
+told of the sites, and an order for food matched one tool, Amazon's search. Now (`tulmi/src/agent/sites.ts`):
+
+* **Ask knows the sites.** Each step on a computer carries `<sites>`: the names they are signed in to, and which have to be signed in to
+  again. A read that failed says nothing, and is never told as "not connected". What it can do lists them too.
+* **The model asks for an order; no word rule does.** On a computer Ask has a line of its own, `ORDER {"kind","what","ideas","site","veg"}`,
+  with the parts a bot in Talk gives `order_options`. It writes it when it understands that they want something to eat or to buy, however
+  they put it, and for "show me" or "the veg one" said after such an ask. What can be ordered comes back as `<order>`, each with its
+  address, and Ask goes on from it. Whether they told it to order (it opens the best one and works the site to the cart) or are only
+  hungry (it says two or three and offers) is its own reading, and so is the dish when they named none (`ideas`): their real past orders
+  come first, and the fixed table of dishes by the hour (`history/plan.ts` STARTERS) is not used here.
+* **Amazon is not the answer to "order".** Where `ORDER` is there, the Shopping hand-off is not shown to the planner (`cards(…, { without })`).
+  The rules in `connectors/intent.ts` gave it every "order …", an uber to the airport included. Everywhere else, the phone included, the rules' pick is now told as a guess beside the names of the person's other connected apps, and the model picks.
+* **Asked or told.** When the rules and the brain that heard it disagree (`agent/intent.ts` `either`), Ask was told "they did not order it".
+  It is now told to settle that from their words. A send, a buy or a delete in such a run still asks.
+* **No card, no other app.** Ask is told that only what it says and opens reaches them, that an order is never a bot's, and a bot's answer
+  comes back marked as words alone.
+* **The browser may want its own sign-in.** The sign-in here is X0 Bot's, on the phone or the server. Where the site asks on the
+  computer, that part is handed to the person.
+* **What the desktop app opens.** The app opens only a site they named, so that a page cannot send them anywhere. From the version with the
+  capability `SiteLinks` it also opens where an order starts on the known food and shopping sites (`run/openLink.js` ORDER_PAGES,
+  `run/apps.js` SITES; `SITE_LINKS` in `sites.ts` is the same list, and the two change together). An older app is given a web search for
+  the site and the dish, and the site's result is pressed there.
+
+What stays fixed: which pages the app may open by itself, and paying, which is always the person's. The phone's Ask is as it was: an order
+there is Talk's. Where words are still read by rules in the other pipelines: docs/word-rules.md.
+
 ## The sign-in is the account's
 
 A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. (It used to

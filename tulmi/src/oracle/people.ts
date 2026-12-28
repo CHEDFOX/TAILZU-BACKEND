@@ -118,10 +118,14 @@ const NOT_NAMES = new Set([
 const firstOf = (name: string): string => name.trim().split(/\s+/)[0]!.toLowerCase();
 const word = (w: string): RegExp => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu");
 
+const TAG = /\(This is for (.{1,60}?)\.\)/;
+/** Picked with Talk's "@": exactly who it is for, and nothing for a model to read. */
+export const isTagged = (message: string): boolean => TAG.test(message);
+
 /**
- * WHO A QUESTION NAMES, when it names someone (Talk's "@", which adds "(This is for Rahul.)", or "Rahul's career", "what about
- * Priya"): one they added, by their name or first name; or a name that is none of theirs (`name`), so Chamen can say so and
- * offer to add them rather than read the picked chart as if it were theirs. Nothing named: neither. Never their own name.
+ * WHO A QUESTION NAMES, when it names someone: Talk's "@", which adds "(This is for Rahul.)", always; and, WHEN NO MODEL COULD READ IT (who.ts), the words
+ * themselves ("Rahul's career", "what about Priya"): one they added, by their name or first name; or a name that is none of theirs (`name`), so Chamen can
+ * say so and offer to add them rather than read the picked chart as if it were theirs. Nothing named: neither. Never their own name.
  */
 export function namedIn(message: string, others: readonly OtherPerson[], own?: string | null): { person?: OtherPerson; name?: string } {
   const mine = (own ?? "").trim().toLowerCase();
@@ -130,7 +134,7 @@ export function namedIn(message: string, others: readonly OtherPerson[], own?: s
     const l = n.trim().toLowerCase();
     return others.find((o) => o.name.trim().toLowerCase() === l) ?? others.find((o) => firstOf(o.name) === firstOf(l));
   };
-  const tagged = /\(This is for (.{1,60}?)\.\)/.exec(message)?.[1]?.trim();
+  const tagged = TAG.exec(message)?.[1]?.trim();
   if (tagged) {
     if (isOwn(tagged)) return {};
     const p = byName(tagged);

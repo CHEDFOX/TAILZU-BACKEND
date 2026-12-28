@@ -9,11 +9,27 @@ const ABOUT = /\b(?:locali[sz](?:e[ds]?|ing|ation|able)|internationali[sz]\w*|i1
 /** "Translate", in the languages people most ask in, and not CSS's translate(…). */
 const TRANSLATE = /\btranslat(?:e[ds]?|ing|ions?)\b(?!\s*\(|-)|\b(?:traduc\w*|traduz\w*|tradui\w*|anuvad)|übersetz|अनुवाद/iu;
 
-/** Whether what was asked is to put the software into other languages. A "translate" counts beside a language or a word for one: code translates all sorts of things. */
+/** The words alone, for when no model read them. A "translate" counts beside a language or a word for one: code translates all sorts of things. */
 export function isLocalizing(text: string): boolean {
   if (ABOUT.test(text)) return true;
   return TRANSLATE.test(text) && (/\blanguages?\b|\blocales?\b|\bidiomas?\b|\blangues?\b|\bSprachen?\b|भाषा/iu.test(text) || languagesIn(text).languages.length > 0);
 }
+
+interface LocalizingJob { task: string; classification?: { localizes?: boolean }; localized?: unknown; work: { localizing?: boolean; said?: readonly unknown[] } }
+
+/** What the job was asked for from the start. */
+export const taskLocalizes = (s: LocalizingJob): boolean => s.classification?.localizes ?? isLocalizing(s.task);
+
+/**
+ * WHETHER A JOB PUTS THE SOFTWARE INTO OTHER LANGUAGES. The model that read the request says so (brain/classify.ts), and a job that has used the tool plainly
+ * does; the words are gone by only when no model answered.
+ */
+export function localizes(s: LocalizingJob): boolean {
+  return !!s.localized || !!s.work.localizing || taskLocalizes(s);
+}
+
+/** Whether the job is given the tool: or the person has said something since it began, and whether that asks for another language is the working model's to read. */
+export const mayLocalize = (s: LocalizingJob): boolean => localizes(s) || !!s.work.said?.length;
 
 export const LOCALIZE_TOOL: ToolDef = {
   name: "localize",
@@ -34,8 +50,7 @@ export const LOCALIZE_TOOL: ToolDef = {
   },
 };
 
-export function localizeBrief(task: string): string {
-  if (!isLocalizing(task)) return "";
+export function localizeBrief(): string {
   return [
     "This job puts the software into other languages, so that a person there would take it for made there: their words, their formats, and components that fit them.",
     "- Start with localize survey, which reads the whole project, and take its word for where the texts are.",

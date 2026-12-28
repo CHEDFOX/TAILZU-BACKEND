@@ -98,10 +98,10 @@ export function localizePlan(was: ProjectPlan, ask: LocalizeAsk, seen: Seen | nu
   const room = STEPS_MAX - was.steps.length;
   const plan: ProjectPlan = o.during
     ? {
-      ...was, v: was.v + 1, status: "proposed", change: into, at: o.now ?? Date.now(), goal: `${was.goal}. Then: ${goal}`.slice(0, 200),
+      ...was, v: was.v + 1, status: "proposed", change: into, at: o.now ?? Date.now(), goal: `${was.goal}. Then: ${goal}`.slice(0, 200), localizes: true,
       steps: room >= steps.length ? [...was.steps, ...steps] : [...was.steps.slice(0, STEPS_MAX - 1), [...was.steps.slice(STEPS_MAX - 1), goal].join(". Then: ")],
     }
-    : { ...was, v: was.v + 1, status: "proposed", goal: goal.length > 200 ? into.slice(0, 200) : goal, steps, change: undefined, mockup: undefined, jobId: undefined, at: o.now ?? Date.now() };
+    : { ...was, v: was.v + 1, status: "proposed", goal: goal.length > 200 ? into.slice(0, 200) : goal, steps, change: undefined, mockup: undefined, localizes: true, jobId: undefined, at: o.now ?? Date.now() };
 
   const found = !seen ? "I couldn't look through the project just now, so the plan starts with that."
     : !seen.catalogs.length ? `The app's words are written in its code${count ? ` (${count})` : ""}. They have to be in one place before they can be translated.`

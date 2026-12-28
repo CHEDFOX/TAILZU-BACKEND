@@ -16,6 +16,7 @@
  * Served with a Content-Security-Policy that allows Razorpay (*.razorpay.com)
  * and the page's own script by nonce, and nothing else that runs.
  */
+import { PLAN_USES, planRoom } from "../../seo/facts.js";
 import { SELLER, esc } from "../site/policies/pricing.js";
 import { siteShell } from "../site/policies/shell.js";
 
@@ -82,7 +83,8 @@ const CSS = `
   .plan .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
   .plan h2 { margin: 0; font-family: var(--mono); font-weight: 400; font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--grey); }
   .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--grey); border: 1px solid var(--hair-strong); border-radius: 999px; padding: 3px 10px; }
-  .price { margin: 30px 0 4px; font-family: var(--serif); font-weight: 700; font-size: 52px; line-height: 1; letter-spacing: -.03em; color: var(--white); font-variant-numeric: tabular-nums lining-nums; }
+  .who { margin: 8px 0 0; color: var(--grey); font-size: 15px; }
+  .price { margin: 24px 0 4px; font-family: var(--serif); font-weight: 700; font-size: 52px; line-height: 1; letter-spacing: -.03em; color: var(--white); font-variant-numeric: tabular-nums lining-nums; }
   .per { margin: 0 0 30px; color: var(--dim); font-size: 14px; }
   .plan .btn { margin-top: auto; width: 100%; min-height: 48px; font-size: 14px; background: transparent; color: var(--white); border: 1px solid var(--hair-strong); transition: background .2s, border-color .2s, opacity .2s; }
   .plan .btn:hover { opacity: 1; background: var(--raise); border-color: var(--white); }
@@ -130,8 +132,9 @@ export function payHtml(opts: {
   const cards = opts.offers.map((o) => `
     <section class="plan${o.lead ? " lead" : ""}" data-market="${o.market}">
       <div class="top"><h2>${esc(o.label)}</h2>${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ""}</div>
+      <p class="who">${esc(PLAN_USES[o.tier].who)}</p>
       <p class="price">${esc(o.price)}</p>
-      <p class="per">${esc(o.per)}</p>
+      <p class="per">${esc(o.per)} · ${esc(planRoom(o.tier))}</p>
       ${o.buyable ? `<button type="button" class="btn" data-market="${o.market}" data-plan="${o.tier}" data-label="${esc(o.label)}" disabled>Choose ${esc(o.label)}</button>` : ""}
     </section>`).join("");
 
@@ -147,15 +150,15 @@ export function payHtml(opts: {
 <div id="pay" data-state="${ready ? "loading" : "off"}" data-market="world">
 <p class="eye">Subscribe</p>
 <h1>Choose your plan.</h1>
-<p class="lede">Unlimited words on every device you sign in to.</p>
-<ul class="perks"><li>Unlimited words</li><li>Phone and computer</li><li>Cancel any time</li></ul>
+<p class="lede">More of X0 every month, on every device you sign in to.</p>
+<ul class="perks"><li>All of X0</li><li>Phone and computer</li><li>Cancel any time</li></ul>
 
 ${cards ? `<div class="plans">${cards}\n</div>` : ""}
 
 <p class="note nouser">Open this page from X0 Bot: Settings, then Subscribe. That is how your payment reaches your account.</p>
 <p class="note opening">Opening checkout…</p>
 <p class="note done">Paid. Go back to X0 Bot; it unlocks in a moment, on every device you sign in to.</p>
-<p class="note subscribed">This account already has Unlimited. To cancel it, open X0 Bot: Settings, then Cancel subscription.</p>
+<p class="note subscribed">This account already has a plan. To cancel it, open X0 Bot: Settings, then Cancel subscription.</p>
 <p class="note error">Checkout could not load. Check your connection and reload this page.</p>
 <p class="note failed">The payment did not go through. Try again, or write to support@x0bot.com with this code: <code></code></p>
 <p class="note off">Web checkout is not open yet. Subscribe in the X0 Bot app on iPhone or Android.</p>

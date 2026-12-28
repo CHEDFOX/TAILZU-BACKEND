@@ -21,8 +21,11 @@
  * When the audio cannot be measured, the same phrases on a short clip need a
  * second engine that heard the same thing.
  *
- * A person who really says "thank you" or "धन्यवाद" keeps it: the gate is on
- * the measured voice, not on the words.
+ * A person who really says "thank you", "धन्यवाद" or "See you next time" keeps
+ * it: the gate is on the measured voice, not on the words. Where the sound
+ * cannot say (a goodbye at the end of a real message, before a long quiet), it
+ * is left out and handed to the writer as a doubt, for it can read whether it
+ * belongs (GateResult.doubted).
  */
 import type { SpeechMeasure } from "./speechPresence.js";
 
@@ -74,34 +77,38 @@ const NOISE_PHRASES: string[] = [
 ];
 
 /**
- * Nobody dictates these into a keyboard: video outros and subtitle credits
- * from the recognisers' training data. Removed whole or as a trailing clause
- * on every path, whatever the audio says.
+ * How videos end, which recognisers write over silence. People say these too: "It was lovely having you over. See you next
+ * time." lost its goodbye with six seconds of voice in the clip, when they came off whatever the audio said.
  */
-const BOILERPLATE_PHRASES: string[] = [
+const OUTRO_PHRASES: string[] = [
   "thanks for watching", "thank you for watching", "please subscribe", "subscribe to my channel",
-  "don't forget to subscribe", "don't forget to like and subscribe", "like and subscribe",
-  "see you next time", "see you in the next video", "subtitles by the amara org community",
+  "don't forget to subscribe", "like and subscribe",
+  "don't forget to like and subscribe", "see you next time", "see you in the next video", "outro",
   "देखने के लिए धन्यवाद", "चैनल को सब्सक्राइब करें", "हमारे चैनल को सब्सक्राइब करें",
   "वीडियो को लाइक करें", "সাবস্ক্রাইব করুন", "আমাদের চ্যানেলটি সাবস্ক্রাইব করুন", "سبسکرائب کریں",
-  "subtítulos realizados por la comunidad de amara org", "gracias por ver", "gracias por ver el video",
-  "sous titres réalisés par la communauté d'amara org", "merci d'avoir regardé",
-  "untertitel im auftrag des zdf", "untertitel der amara org community", "ご視聴ありがとうございました",
-  "시청해주셔서 감사합니다", "시청해 주셔서 감사합니다", "谢谢观看", "字幕由amara org社区提供",
-  "спасибо за просмотр", "продолжение следует", "субтитры сделал dimatorzok", "اشتركوا في القناة",
+  "gracias por ver", "gracias por ver el video", "merci d'avoir regardé", "ご視聴ありがとうございました",
+  "시청해주셔서 감사합니다", "시청해 주셔서 감사합니다", "谢谢观看", "спасибо за просмотр", "продолжение следует", "اشتركوا في القناة",
+];
+
+/** Who made a video's subtitles: a credit out of the recognisers' training data, never words anyone said, like "[Music]". */
+const CREDITS: string[] = [
+  "subtitles by the amara org community", "subtítulos realizados por la comunidad de amara org",
+  "sous titres réalisés par la communauté d'amara org", "untertitel im auftrag des zdf", "untertitel der amara org community",
+  "字幕由amara org社区提供", "субтитры сделал dimatorzok",
 ];
 
 const NOISE = new Set(NOISE_PHRASES.map(phraseKey));
-const BOILERPLATE = new Set(BOILERPLATE_PHRASES.map(phraseKey));
+const OUTRO = new Set(OUTRO_PHRASES.map(phraseKey));
+const CREDIT = new Set(CREDITS.map(phraseKey));
 
 /** The sounds that are never words, in the alphabets they get written in.
  *  음 and 嗯 too: the quality run's "mm" came back from the recogniser as a
  *  Korean "음." and went into the field as that. */
 const FILLER_WORD = /^(?:h+m+|m+h*m+|u+m+|u+h+|e+r+m*|a+h+|हु?म्म+|हुं+|उम्म+|ह्म+|হু+ম+|হুঁ+|উ+ম+|হ্ম+|음+|嗯+)$/u;
 
-/** Sentences, split after their closing mark (any script). */
+/** Sentences, split after their closing mark (any script); the dot in "amara.org" or "3.5" closes nothing. */
 function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?…।॥。！？])\s*/u).map((s) => s.trim()).filter(Boolean);
+  return text.split(/(?<=[.!?…।॥。！？])(?![a-z0-9])\s*/u).map((s) => s.trim()).filter(Boolean);
 }
 
 /**
@@ -112,7 +119,7 @@ export function isKnownHallucination(text: string): boolean {
   const parts = sentences(text);
   return parts.length > 0 && parts.every((s) => {
     const k = phraseKey(s);
-    return !!k && (NOISE.has(k) || BOILERPLATE.has(k));
+    return !!k && (NOISE.has(k) || OUTRO.has(k) || CREDIT.has(k));
   });
 }
 
@@ -128,18 +135,18 @@ export function isFillerOnly(text: string): boolean {
  */
 const ANNOTATION = /\[[^\]\n]{1,40}\]|\((?:[^)\n]{0,20}\b)?(?:music|applause|laughs?|laughter|sighs?|coughs?|silence|inaudible|noise|blank[_ ]audio)\b[^)\n]{0,20}\)|[♪♫]+/giu;
 
-/**
- * Remove what is never speech: annotations anywhere, boilerplate as the whole
- * text or as its trailing sentences.
- */
-export function stripBoilerplate(text: string): string {
-  let t = (text ?? "").replace(ANNOTATION, " ").replace(/[^\S\n]+/g, " ").trim();
-  if (!t) return "";
-  if (BOILERPLATE.has(phraseKey(t))) return "";
-  const parts = sentences(t);
-  while (parts.length > 1 && BOILERPLATE.has(phraseKey(parts[parts.length - 1]!))) parts.pop();
-  if (parts.length && BOILERPLATE.has(phraseKey(parts[parts.length - 1]!))) return "";
-  t = parts.join(" ");
+/** The sentences at the end of `text` that are phrases of `set`, and what is before them. The whole text can be one. */
+function splitTail(text: string, set: ReadonlySet<string>): { rest: string; tail: string } {
+  if (set.has(phraseKey(text))) return { rest: "", tail: text };
+  const parts = sentences(text);
+  let n = parts.length;
+  while (n > 0 && set.has(phraseKey(parts[n - 1]!))) n--;
+  return n === parts.length ? { rest: text, tail: "" } : { rest: parts.slice(0, n).join(" "), tail: parts.slice(n).join(" ") };
+}
+
+/** Remove what is never speech: annotations anywhere, a subtitle credit as the whole text or as its last sentences. */
+function stripNeverSpeech(text: string): string {
+  const t = splitTail((text ?? "").replace(ANNOTATION, " ").replace(/[^\S\n]+/g, " ").trim(), CREDIT).rest;
   return /^[\s\p{P}\p{S}]*$/u.test(t) ? "" : t;
 }
 
@@ -179,16 +186,19 @@ const BREATH_MAX_S = 1.0;
  *  heard: Whisper drops a real short "haan ji" as no-speech now and then,
  *  and that must not cost the other engine's correct reading. */
 const CLEAR_VOICE_S = 0.35;
-/** Voice needed to have really said one of the NOISE phrases. */
+/** Voice needed to have really said one of the NOISE phrases, or an outro, which is longer. */
 function knownPhraseMinVoice(text: string): number {
-  return spokenWords(text) >= 2 ? 0.3 : 0.2;
+  const words = spokenWords(text);
+  return Math.max(words >= 2 ? 0.3 : 0.2, 0.1 * words);
 }
+/** Someone who is done talking stops the recording sooner than this. */
+const QUIET_END_S = 1.2;
 /** Without a measurement, a clip this short (or this small) could be only a breath. */
 const SHORT_CLIP_S = 3;
 const SHORT_CLIP_BYTES = 64_000;
 
 export type GateReason =
-  | "boilerplate"      // outro / subtitle credit / annotation only
+  | "boilerplate"      // subtitle credit / annotation only, or an outro where nothing could be measured
   | "filler"           // only hesitation sounds
   | "no-speech"        // the audio holds no voice
   | "hallucination"    // a phrase recognisers invent, without the voice to have said it
@@ -212,6 +222,8 @@ export interface GateResult {
   text: string;
   /** Why text that came back was withheld; absent when it was kept. */
   dropped?: GateReason;
+  /** An outro left off the end of `text` that the sound can neither confirm nor rule out. The writer is told of it. */
+  doubted?: string;
 }
 
 function sameReading(a: string, b: string): boolean {
@@ -251,7 +263,7 @@ function stripUnsupportedTail(text: string, capacity: number): string {
 export function gateTranscript(raw: string, ev: SpeechEvidence = {}): GateResult {
   const original = (raw ?? "").trim();
   if (!original) return { text: "" };
-  let text = stripBoilerplate(original);
+  let text = stripNeverSpeech(original);
   if (!text) return { text: "", dropped: "boilerplate" };
   // A hesitation is not a message, however clearly it was voiced.
   if (isFillerOnly(text)) return { text: "", dropped: "filler" };
@@ -265,6 +277,17 @@ export function gateTranscript(raw: string, ev: SpeechEvidence = {}): GateResult
   // about the rest, so it is not used.
   const m = ev.measure && !ev.measure.truncated ? ev.measure : null;
 
+  // AN OUTRO IS JUDGED BY THE VOICE. As the whole text it is a known phrase like the rest, below. At the end of a real
+  // message it is kept when they talked right to the end of the recording, or another engine heard it too; after a long
+  // quiet, against another engine, or with nothing measured, it is in doubt.
+  const { rest, tail } = splitTail(text, OUTRO);
+  let doubted: string | undefined;
+  if (tail && !others.some((o) => ` ${phraseKey(o)}`.endsWith(` ${phraseKey(tail)}`))) {
+    if (!rest && !m) return { text: "", dropped: "boilerplate" };
+    if (rest && (!m || m.quietEndSeconds >= QUIET_END_S || others.some((o) => o.trim()))) { text = rest; doubted = tail; }
+  }
+  const kept = (t: string): GateResult => (doubted ? { text: t, doubted } : { text: t });
+
   if (m) {
     if (m.voicedSeconds < NO_VOICE_S && m.activeSeconds < BREATH_MAX_S) return { text: "", dropped: "no-speech" };
     if (known && m.voicedSeconds < knownPhraseMinVoice(text)) return { text: "", dropped: "hallucination" };
@@ -277,7 +300,7 @@ export function gateTranscript(raw: string, ev: SpeechEvidence = {}): GateResult
     // the worst thing this can do).
     if (words > capacity && (words <= 4 || words > 2 * capacity)) return { text: "", dropped: "too-many-words" };
     if (contradicted && words <= 3 && m.voicedSeconds < CLEAR_VOICE_S) return { text: "", dropped: "uncorroborated" };
-    return { text };
+    return kept(text);
   }
 
   // No measurement (no ffmpeg, an unreadable clip, a long one). Lean on the
@@ -286,5 +309,5 @@ export function gateTranscript(raw: string, ev: SpeechEvidence = {}): GateResult
   const short = secs > 0 ? secs <= SHORT_CLIP_S : (ev.clipBytes ?? 0) > 0 && (ev.clipBytes ?? 0) <= SHORT_CLIP_BYTES;
   if (known && (ev.confidence === "low" || (short && !corroborated))) return { text: "", dropped: "hallucination" };
   if (short && contradicted && spokenWords(text) <= 3) return { text: "", dropped: "uncorroborated" };
-  return { text };
+  return kept(text);
 }

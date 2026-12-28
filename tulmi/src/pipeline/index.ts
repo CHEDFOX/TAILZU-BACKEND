@@ -147,6 +147,8 @@ export async function runPipeline(
     // mishearing can still be repaired, and it was never told there might be
     // one.
     speechConfidence: stt.speechConfidence,
+    // The goodbye the sound could not vouch for: whether it belongs is read, not measured.
+    doubted: stt.doubted,
   });
 
   return {

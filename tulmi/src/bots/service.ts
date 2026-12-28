@@ -39,18 +39,20 @@ import { compose } from "../principles/index.js";
 import { getConfig } from "../config.js";
 import type { Guard } from "../guard/index.js";
 import type { FrontCtx } from "../front/types.js";
-import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug } from "./builtin.js";
+import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug, lingoOn, meetOn } from "./builtin.js";
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
+import { OWNED, type Act, type Can } from "./act.js";
+import { idsOf } from "./apps.js";
 import { pickBot, roadOf } from "./door.js";
 import type { OrderPlanner } from "../sites/history/orderTool.js";
-import { asksAbilities } from "../abilities/list.js";
-import type { MomentDeps } from "./moment.js";
+import { computerLinked, type MomentDeps } from "./moment.js";
+import type { TalkCards } from "./talkTools.js";
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
 import { memoryFor, recentTurnsOf } from "./memory.js";
 import { Meter } from "./meter.js";
-import { runBot, type RunRequest } from "./run.js";
+import { runBot, type RunDeps, type RunRequest } from "./run.js";
 import type { BotPorts } from "./ports.js";
 import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
@@ -163,8 +165,17 @@ export interface AskInput {
   tz?: number;
   /** Xobe's router judged the answer needs careful thought (bots/door.ts BotPickReply.deep): it is written on a tier that thinks first. */
   deep?: boolean;
-  /** Answered in Talk's own thread, which keeps and draws what a bot opens (run.ts cards). Set by the front door for Talk alone. */
-  cards?: boolean;
+  /** What to do first, as the router named it (act.ts): done before any model is asked, and the whole answer when it stands on its own. */
+  act?: Act;
+  /** The apps it needs, as the router said (apps.ts). Absent: the words are read. */
+  apps?: string[] | "all";
+  /**
+   * Answered in Talk's own thread, which keeps and draws what a bot opens (run.ts cards). Set by the front door for Talk alone. "routine":
+   * an ask from elsewhere in the app, which draws only the card to save something on a schedule.
+   */
+  cards?: boolean | "routine";
+  /** A look at a site that waits for their area (Talk): the id its card was drawn by. */
+  area?: string;
 }
 
 /**
@@ -182,11 +193,14 @@ export interface KeyAnswer {
 
 /** Where "Ask any bot" sends a message. */
 export type Target =
-  | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean }
-  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean };
+  | { kind: "front"; bot: BotDef | null; by: "name" | "rules" | "model" | "chosen" | "none"; message: string; confidence: number; reasons: string[]; paise: number; /** Xobe's router judged it needs careful thought (bots/door.ts). */ deep?: boolean; act?: undefined }
+  | { kind: "bot"; bot: BotDef; by: "name" | "rules" | "model" | "chosen"; message: string; confidence: number; reasons: string[]; paise: number; /** As for "front": the bot thinks harder (run.ts). */ deep?: boolean; /** The apps it needs, by id, as the router said; "all": Talk's own bot, for whatever is in them. */ apps?: string[] | "all"; /** The first step, named in the same reading (bots/act.ts). */ act?: Act };
 
 /** Xobe's own bot. */
 const TALK_SLUG = "talk";
+
+/** What a caller knows of the turn that says what can be done on it at once. `only`: outside Talk, where one card is all that can be drawn. */
+export interface TurnCan { tz?: number; device?: string; photos?: number; area?: string; only?: "routine" }
 
 const notFound = (): BotError => new BotError("not_found", "There is no such bot.", 404);
 
@@ -281,6 +295,12 @@ export class Bots {
   private orders: () => OrderPlanner | null = () => null;
   /** The planner behind Talk's order card (routes/bots/botsTalk.ts), asked for at each run: the server builds it after the bots. */
   useOrders(get: () => OrderPlanner | null): void { this.orders = get; }
+  private join: TalkCards["join"] = null;
+  /** Going into a call that is on now (meet/now.ts), for Talk's own bot. */
+  useJoin(join: TalkCards["join"]): void { this.join = join; }
+  private errands: RunDeps["errands"] = null;
+  /** Taking on a job of several parts (src/errands), for Talk's own bot. */
+  useErrands(take: RunDeps["errands"]): void { this.errands = take; }
 
   /** Nothing runs for a person whose bots are stopped (their account waits to be deleted). */
   /** Set by `useHealth`. Absent only in a test that made `Bots` by hand; then there are no days to drop either. */
@@ -689,7 +709,7 @@ export class Bots {
   // ------------------------------------------------------------------ asking
 
   private runDeps() {
-    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(this.moment ? { moment: this.moment } : {}), now: this.now, orders: this.orders(), routines: this.routines };
+    return { store: this.store, ports: this.ports, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(this.moment ? { moment: this.moment } : {}), now: this.now, orders: this.orders(), routines: this.routines, join: this.join, errands: this.errands };
   }
 
   private rest(i: AskInput) {
@@ -698,7 +718,7 @@ export class Bots {
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
       ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
-      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: true } : {}),
+      ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: i.cards } : {}), ...(i.act ? { act: i.act } : {}), ...(i.apps ? { apps: i.apps } : {}), ...(i.area ? { area: i.area } : {}),
       ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
       ...(i.work ? { work: { runId: i.work.runId, background: i.work.background } } : {}),
     };
@@ -840,48 +860,71 @@ export class Bots {
   // ------------------------------------------------------------------ the front door
 
   /** "Ask any bot" (`bot` is "any"), or a bot the person chose: where the message goes. */
-  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean; /** The front door is off here: it has no roads to send anything down. */ noRoads?: boolean } = {}): Promise<Target> {
+  async target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, signal?: AbortSignal, o: { everyApp?: boolean; own?: boolean; /** The front door is off here: it has no roads to send anything down. */ noRoads?: boolean; /** What this turn could do at once, for the router to name (act.ts). */ turn?: TurnCan } = {}): Promise<Target> {
     if (bot === "any" || bot === "auto") {
       // IN XOBE, WHAT IS NOBODY'S IS TALK'S OWN BOT'S (`own`: the ask itself, never the preview of who would answer). Not once its day is
       // spent, which is when what is left can't hold one whole ask: a smaller rest is refused before the first call (run.ts, 402) and
       // never shrinks, so every ask would be until tomorrow. The front door's plain reply then answers, as it used to, rather than nobody.
       const talk = o.everyApp && o.own ? builtinBot(TALK_SLUG) : null;
       const own = talk && this.dailyLeft(userId, talk) >= talk.budgets.perRequestPaise ? talk : null;
-      // "What can you do?" is about X0, whoever answered last: Talk's bot has the list of what is really on (run.ts), and no model is asked who.
-      if (own && !ctx.attachments.length && !/^\s*@/.test(message) && message.trim().split(/\s+/).length <= 14 && asksAbilities(message)) {
-        return { kind: "bot", bot: own, by: "rules", message, confidence: 1, reasons: ["talk:abilities"], paise: 0 };
-      }
       // Which apps they have connected: a bot given an app they have not connected is no better a fit for it.
       const apps = await this.ports.connectors?.catalog(userId).catch(() => null);
       const connected = apps ? new Set(apps.filter((a) => a.connected).map((a) => a.id)) : undefined;
       const defs = await this.defs(userId);
       if (o.everyApp) this.fillBriefs(userId, defs);
-      // In Talk the picker understands rather than matches (door.ts understand): it is told what Talk's own bot can reach.
-      const logins = o.everyApp ? await this.siteLogins(userId) : [];
+      // The picker is told what Talk's own bot can reach, and what can be done for them on this turn at once.
+      const [logins, can] = await Promise.all([o.everyApp ? this.siteLogins(userId) : [], o.turn ? this.canDo(userId, o.turn, !!own, ctx.attachments.length > 0) : null]);
       const reachParts = [
         ...(apps ?? []).filter((a) => a.connected).length ? [`apps they connected: ${(apps ?? []).filter((a) => a.connected).map((a) => a.name).join(", ")}`] : [],
         ...(logins.length ? [`sites they are signed in to: ${logins.join(", ")}`] : []),
       ];
       const picked = await pickBot({
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
-        ...(o.everyApp ? { understand: { ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), make: true } } : {}),
+        understand: {
+          ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), ...(o.everyApp ? { make: true } : {}),
+          ...(can ? { acts: { can, now: this.now(), tz: o.turn?.tz ?? 330, ...(o.turn?.photos ? { photos: o.turn.photos, ...(ctx.attachments.length ? {} : { earlier: true }) } : {}) } } : {}),
+        },
       }, userId, message, defs, ctx);
+      // Making things is Kutt's; on a day its budget is spent, Talk's own bot has the same tools. The box is Nudj's alone.
+      if (picked.act && own && picked.bot && picked.bot.ownerId === null && this.dailyLeft(userId, picked.bot) <= 0) { picked.bot = own; if (OWNED.has(picked.act.tool)) delete picked.act; }
+      // The apps it named, as ids. Talk's own bot, picked for what is theirs with no app said ("where's my parcel"), looks in all of them.
+      const needs = !picked.apps ? {} : { apps: picked.apps.length || picked.bot?.slug !== TALK_SLUG || picked.bot.ownerId !== null ? idsOf(picked.apps, apps ?? []) : "all" as const };
       // A road that is not there is not taken: a page needs the service that makes pages, and every road needs the front door on. Talk's bot
       // answers in words then, where the person used to be told that something is not switched on.
       const road = roadOf(picked.message, ctx, picked.reasons);
       const there = !o.noRoads && road !== null && (road !== "design" || !!this.ports.artifacts?.service);
       if (!picked.bot && own && !picked.reasons.includes("model:make") && !there) {
-        return { kind: "bot", bot: own, by: picked.reasons.some((x) => x === "model:none" || x === "model:page") ? "model" : "rules", message: picked.message, confidence: 0.6, reasons: [...picked.reasons, "talk:nobody"], paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
+        return { kind: "bot", bot: own, by: picked.reasons.some((x) => x.startsWith("model:") && !x.startsWith("model:down")) ? "model" : "rules", message: picked.message, confidence: 0.6, reasons: [...picked.reasons, "talk:nobody"], paise: picked.paise, ...(picked.deep ? { deep: true } : {}), ...needs };
       }
       if (!picked.bot || picked.bot.slug === CODE_SLUG) {
         return { kind: "front", bot: picked.bot, by: picked.by === "none" ? "none" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
       }
-      return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}) };
+      return { kind: "bot", bot: picked.bot, by: picked.by === "none" ? "rules" : picked.by, message: picked.message, confidence: picked.confidence, reasons: picked.reasons, paise: picked.paise, ...(picked.deep ? { deep: true } : {}), ...(picked.act ? { act: picked.act } : {}), ...needs };
     }
     const found = await this.resolve(userId, bot);
     if (!found) throw notFound();
     if (found.def.slug === CODE_SLUG) return { kind: "front", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
     return { kind: "bot", bot: found.def, by: "chosen", message, confidence: 1, reasons: ["chosen"], paise: 0 };
+  }
+
+  /** What can be done at once on this turn, so the router names nothing that is not there (act.ts). */
+  private async canDo(userId: string, t: TurnCan, own: boolean, files: boolean): Promise<Can | null> {
+    const makes = this.ports.makes?.() ?? null, orders = this.orders();
+    if (t.only === "routine") {
+      const talk = builtinBot(TALK_SLUG);
+      return this.routines && !files && talk && this.dailyLeft(userId, talk) > 0 ? { routine_draft: true } : null;
+    }
+    // Without Talk's own bot (its day is spent) there is nobody to do them.
+    if (!own) return null;
+    const phone = !!t.device && t.device !== "desktop";
+    return {
+      make_picture: !!this.ports.pictures?.(), make_media: !!makes && (makes.can("film") || makes.can("edit")),
+      ...(files ? {} : {
+        order_options: !!orders, order_area: !!orders?.answer && !!t.area, routine_draft: !!this.routines, join_call: !!this.join && meetOn(), errand: !!this.errands, plan_box: !!this.ports.plan,
+        book_keep: !!this.ports.book, book_find: !!this.ports.book, lingo_lesson: !!this.ports.lingo && lingoOn(), lingo_say: !!this.ports.lingo?.say && lingoOn(),
+        computer_task: phone && await computerLinked(userId, this.moment).catch(() => false),
+      }),
+    };
   }
 
   private briefDeps() {

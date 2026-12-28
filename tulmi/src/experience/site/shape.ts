@@ -79,12 +79,11 @@ export const SITE_SHAPE = {
       "questions": "on-paper"
     }
   },
-  // What a search result says. The page sets document.title from this, so it
-  // IS the title a crawler that runs the script reads; the static <head> is
-  // written from the same two lines (scripts/sync-site.mts).
+  // What the site is, in a title and a sentence. The home page's own are
+  // TAILZU-WEB's (js/pages/places.js).
   "meta": {
-    "title": "AI Keyboard & Voice Typing in Hindi, Hinglish & 70+ Languages — X0 Bot",
-    "description": "Talk. X0 Bot writes. An AI keyboard for iPhone, Android, Windows and Mac: speak Hindi, Hinglish, English or any of 74 languages, and clean text lands in any app."
+    "title": "X0 Bot — Just say it, and it’s done",
+    "description": "One assistant on your phone and your computer. Say what you need: X0 plans it, writes it, finds it and fixes it, and anything that matters waits for your yes."
   }
 };
 

@@ -11,30 +11,34 @@
  *   needs       web, exec, vision, indic: what the work will plausibly need
  *   language    en, hinglish (Hindi in Latin letters), hi (Devanagari), other
  *   confidence  0 to 1: how sure the TYPE is
- *   signals     why, as short ids ("kw:fix", "error_text"): the rules' hits and,
- *               when the model was asked, its own reasons cut down to ids
+ *   localizes   the work puts the software into other languages (localize/brief.ts)
+ *   removes     it asks for something other code uses to go or be renamed (agent/surface.ts)
+ *   signals     why, as short ids: the model's own reasons cut down to ids, or
+ *               the rules' hits ("kw:fix", "error_text")
  *
- * IT DECIDES IN THREE STEPS, CHEAPEST FIRST.
+ * THE TINY MODEL DECIDES; THE RULES ARE FOR WHEN IT CANNOT.
  *
- * 1. RULES, FOR NOTHING. Keyword patterns in English, Hinglish and Hindi; a
+ * 1. A CACHE. The same request (and the same repo-empty state) within ten
+ *    minutes is answered from memory, without a second model call. Only a hash
+ *    of the text is kept as the key; the text itself is never stored.
+ * 2. THE TINY MODEL, one short call with a strict JSON schema. Its reading
+ *    stands, the risk included: "change the colour of the payment button" is
+ *    not a payment change, and no keyword can tell. NOTHING IS PERMITTED BY
+ *    THIS RISK. It picks the model tier and is said in the plan; what may be
+ *    committed, pushed, deployed or deleted is code/policy.ts's to say, and the
+ *    risk of a plan is raised by the files it touches (work/impact.ts), neither
+ *    of which reads these words. The letters alone say Hindi or another script,
+ *    so that stands too.
+ * 3. RULES, WHEN NO MODEL ANSWERED. Keyword patterns in English, Hinglish and Hindi; a
  *    stack trace or error text (a bug, and the web is plausibly needed to look
  *    it up); an empty repo plus a request to build something (a new project);
  *    Devanagari (Hindi, so Indian-language wording is needed); and sensitive
  *    words (payment, password, login, a database migration, delete) that raise
  *    the risk. Every hit adds weight to a type, hits on the same type combine
  *    the way independent evidence does, and a rival type that also scored takes
- *    away from the confidence: "how do I add dark mode?" is a question and a
- *    feature at once, and the classifier says it is not sure.
- * 2. A TINY MODEL, ONLY WHEN THE RULES ARE NOT SURE. Below 0.7 the tiny tier is
- *    asked, with a strict JSON schema, and the two are merged: the MODEL WINS
- *    ON THE TYPE (it can read what a keyword cannot), and the rules can only
- *    RAISE the risk (a model that missed the word "password" does not get to
- *    lower the risk the rules saw). The needs are what either found. A model
- *    that cannot be reached, answers badly or is over budget costs nothing but
- *    the rules' own, less certain answer: classifyRequest never throws.
- * 3. A CACHE. The same request (and the same repo-empty state) within ten
- *    minutes is answered from memory, without a second model call. Only a hash
- *    of the text is kept as the key; the text itself is never stored.
+ *    away from the confidence. A model that cannot be reached, answers badly or
+ *    is over budget costs nothing but this less certain answer: classifyRequest
+ *    never throws, and an answer from the rules is not cached.
  *
  * What the model is told is compose("classify") (principles/roles.ts): the principles, who it
  * is and the JSON it answers with. What it is sent is the request, fenced, a line about the
@@ -62,8 +66,6 @@ export interface ClassifyContext {
 
 /** How much of a rival type's score is taken off the leader's confidence. */
 const RIVAL_PENALTY = 0.4;
-/** Below this the rules are not trusted alone. */
-export const RULES_CONFIDENT = 0.7;
 const CACHE_MS = 10 * 60_000;
 const CACHE_MAX = 500;
 /** What the rules read of a request, and what the model is sent of it. */
@@ -72,6 +74,9 @@ const MODEL_HEAD = 2_000;
 const MODEL_TAIL = 1_000;
 /** Without a job to charge, one classification may cost at most this much (the tiny tier's worst case is about 40). */
 const CLASSIFY_CAP_PAISE = 100;
+/** Every request waits for this one, so a stalled model gives way to the next, and then to the rules, soon. */
+const CLASSIFY_TIMEOUT_MS = 8_000;
+const CLASSIFY_TOKENS = 300;
 
 // ------------------------------------------------------------------- rules
 
@@ -321,7 +326,7 @@ export function classifyByRules(text: string, ctx: ClassifyContext): Classificat
   return { type, difficulty: level, risk, needs, language: lang.language, confidence, signals: [...new Set(signals)] };
 }
 
-// ------------------------------------------------------------------- merge
+// --------------------------------------------------------- the model's reading
 
 /** What the tiny model is held to. Strict: a field it was not asked for is a bad answer, and gets one repair. */
 export const ModelClassification = z.object({
@@ -332,32 +337,29 @@ export const ModelClassification = z.object({
   language: z.enum(LANGUAGES),
   confidence: z.number().min(0).max(1),
   signals: z.array(z.string().max(80)).max(8),
+  // Left out, whoever asks goes by the words, as with no model: not worth a repair.
+  localizes: z.boolean().optional(),
+  removes: z.boolean().optional(),
 }).strict();
 export type ModelClassification = z.infer<typeof ModelClassification>;
 
 /** A reason the model gave, as an id: lowercase words joined by underscores, and short. */
 const modelSignal = (s: string): string => `model:${s.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40)}`;
 
-/**
- * The rules and the model, together. The model wins on the type, the difficulty
- * and the confidence. The rules can only raise the risk. The needs are what
- * either found. A language the rules could see in the letters (Hindi, Hinglish,
- * another script) stands; otherwise the model's.
- */
-export function mergeClassification(rules: Classification, model: ModelClassification): Classification {
+/** The model's reading, as it is kept. Only the script is read here: the letters say Hindi, or another, whatever a model makes of them. */
+export function fromModel(text: string, model: ModelClassification): Classification {
+  const { language, indicScript, signal } = languageOf(proseOf(text.slice(0, RULES_CHARS)));
+  const seen = signal?.startsWith("script:");
   return {
     type: model.type,
     difficulty: model.difficulty,
-    risk: maxLevel(rules.risk, model.risk),
-    needs: {
-      web: rules.needs.web || model.needs.web,
-      exec: rules.needs.exec || model.needs.exec,
-      vision: rules.needs.vision || model.needs.vision,
-      indic: rules.needs.indic || model.needs.indic,
-    },
-    language: rules.language !== "en" ? rules.language : model.language,
+    risk: model.risk,
+    needs: { ...model.needs, indic: model.needs.indic || indicScript },
+    language: seen ? language : model.language,
     confidence: model.confidence,
-    signals: [...new Set([...rules.signals, "model:tiny", ...model.signals.map(modelSignal)])],
+    signals: [...new Set([...(seen ? [signal!] : []), "model:tiny", ...model.signals.map(modelSignal)])],
+    ...(model.localizes !== undefined ? { localizes: model.localizes } : {}),
+    ...(model.removes !== undefined ? { removes: model.removes } : {}),
   };
 }
 
@@ -419,8 +421,6 @@ export interface ClassifyOptions {
   userId?: string;
   /** The shared cache by default; false for none. */
   cache?: ClassifierCache | false;
-  /** Instead of RULES_CONFIDENT. */
-  threshold?: number;
 }
 
 /**
@@ -436,27 +436,24 @@ export async function classifyRequest(text: string, ctx: ClassifyContext, opts: 
 
   if (!text.trim()) return { type: "other", difficulty: "low", risk: "low", needs: { web: false, exec: false, vision: false, indic: false }, language: "en", confidence: 0.2, signals: ["empty"] };
 
-  const rules = classifyByRules(text, ctx);
-  if (rules.confidence >= (opts.threshold ?? RULES_CONFIDENT)) {
-    cache?.set(key, rules);
-    return rules;
-  }
-
   const call = opts.call ?? callModel;
   try {
     const res = await call<ModelClassification>({
       tier: "tiny",
       messages: compose("classify", [{ role: "user" as const, content: userMessage(text, ctx) }]),
       json: ModelClassification,
+      maxTokens: CLASSIFY_TOKENS,
+      timeoutMs: CLASSIFY_TIMEOUT_MS,
       purpose: "classify",
       budget: opts.jobId ? "job" : { maxPaise: CLASSIFY_CAP_PAISE },
       ...(opts.jobId ? { jobId: opts.jobId } : {}),
       ...(opts.userId ? { userId: opts.userId } : {}),
     }, opts.deps);
-    const merged = mergeClassification(rules, res.json!);
-    cache?.set(key, merged);
-    return merged;
+    const read = fromModel(text, res.json!);
+    cache?.set(key, read);
+    return read;
   } catch {
+    const rules = classifyByRules(text, ctx);
     return { ...rules, signals: [...rules.signals, "model_failed"] };
   }
 }

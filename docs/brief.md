@@ -40,7 +40,7 @@ Cloudflare sends us the sound itself.
 | who said what | free: the track is theirs, so the words are theirs. Nothing is diarized |
 | what it keeps | every ~25 seconds of sound written down and appended to the note, under that person's name |
 | what it costs | the sound is taken to 16 kHz mono before anything is kept, so a speaker-minute is ~2 MB rather than 11.5; Cloudflare bills it as ordinary egress ($0.05/GB, the first 1,000 GB free) |
-| it answers | a question asked in the call — typed (`POST /v1/rooms/seat/ask`) or **said out loud**: a line that starts with its name ("X0, what did we decide?") is a question, a name in the middle of a sentence is somebody talking about it. From what was said in this call and nothing private, at most one answer every 20 seconds |
+| it answers | a question asked in the call — typed (`POST /v1/rooms/seat/ask`) or **said out loud**: a line with its name anywhere in it ("…we ship Friday. X0, write that down") goes to its brain, which answers it or says nothing when it was only talked about. From what was said in this call and nothing private, at most one answer every 20 seconds; saying nothing does not count as one |
 | it speaks | the answer is read aloud **in the call** as well as written on every screen (`rooms/speaker.ts`) |
 | the last person out | the ears closed, the last pass written, the note organised like any other recording |
 

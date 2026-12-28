@@ -52,7 +52,7 @@ import type { ChatMessage, ToolCall, ToolDef } from "../brain/types.js";
 import { REVIEW_FIX_ROUNDS_MAX } from "../team/types.js";
 import { fromApprovedPlan } from "../flow/plan.js";
 import { askJson, cut, fence, forModel, type ModelCtx } from "../work/model.js";
-import { localizeBrief } from "../localize/brief.js";
+import { localizeBrief, localizes, taskLocalizes } from "../localize/brief.js";
 import { layerNote } from "./layers.js";
 import { floorBrief } from "./floor.js";
 import { HYBRID_EVERY, maskArguments, maskResult, maskText, type ContextStrategy } from "./mask.js";
@@ -433,10 +433,9 @@ function taskParts(i: ContextInput, k: Knobs, o: { transcript: boolean }): { sta
   const brief = floorBrief(uiPaths(s));
   if (brief) add(false, brief);
   // The software into other languages: the order of that work, and the tool that does the words (localize/brief.ts).
-  const words = localizeBrief(s.task);
-  if (words) add(false, words);
-  // Asked for while it was working: said among what changes, so the part a cache holds stays as it was.
-  else add(true, localizeBrief((s.work.said ?? []).map((m) => m.text).join("\n")));
+  if (taskLocalizes(s)) add(false, localizeBrief());
+  // Asked for while it was working, and the model has reached for the tool: said among what changes, so the part a cache holds stays as it was.
+  else if (localizes(s)) add(true, localizeBrief());
   // WHAT THIS PROJECT ALREADY LOOKS LIKE (artifacts/kit.ts, read once at the start of work): its own tokens, fonts and components, so a frontend
   // job BUILDS TO THE PROJECT'S LOOK instead of discovering it by reading files, or inventing one. Stable, and only for work people see.
   // A project with nothing to read gets a DERIVED direction instead (agent/referent.ts): one concrete thing, whose restrictions come with it.

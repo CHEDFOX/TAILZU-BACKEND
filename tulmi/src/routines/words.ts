@@ -208,6 +208,29 @@ export function readRoutine(words: string, now: number, tz: number): ReadRoutine
   return { schedule, task, timeSaid: t.minute !== null || part !== undefined };
 }
 
+/**
+ * A SCHEDULE A MODEL ALREADY UNDERSTOOD, from its fields ("every", "time", "days", "month_day", "hours"): checked here and never read again out
+ * of a sentence, which knew no "every 2 hours" and no other language. Null when it says no schedule. A time that is no time was not said.
+ */
+export function scheduleOf(a: Record<string, unknown>, now: number, tz: number): { schedule: Schedule; timeSaid: boolean } | null {
+  const t = typeof a.time === "string" ? /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(a.time) : null;
+  const said = t && Number(t[1]) < 24 && Number(t[2]) < 60 ? Number(t[1]) * 60 + Number(t[2]) : null;
+  const today = dayOf(now, tz);
+  // "Every week", "every month" with no day named: from today's.
+  const days = Array.isArray(a.days) && a.days.length ? a.days : [weekdayOf(today)];
+  const monthDay = Math.min(28, Number(a.month_day) || Number(today.slice(8, 10)));
+  const schedule = cleanSchedule({ every: a.every, minute: said ?? (a.every === "hours" ? 0 : DEFAULT_MINUTE), ...(a.every === "week" ? { days } : a.every === "month" ? { monthDay } : a.every === "hours" ? { hours: a.hours ?? 1 } : {}) });
+  return schedule ? { schedule, timeSaid: said !== null || a.every === "hours" } : null;
+}
+
+/** The whole routine from a model's fields: the schedule, and `task`, what is done each time. Null when either is missing. */
+export function routineOf(a: unknown, now: number, tz: number): ReadRoutine | null {
+  if (!a || typeof a !== "object") return null;
+  const o = a as Record<string, unknown>, when = scheduleOf(o, now, tz);
+  const task = typeof o.task === "string" ? o.task.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+  return when && task.length >= 3 ? { ...when, task: `${task[0]!.toUpperCase()}${task.slice(1)}` } : null;
+}
+
 /** A schedule that can be kept: the right fields for its kind, in range. Null when it cannot. */
 export function cleanSchedule(v: unknown): Schedule | null {
   if (!v || typeof v !== "object") return null;

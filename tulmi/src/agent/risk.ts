@@ -33,7 +33,10 @@
  *     an account or a whole lot of things deleted, work closed unsaved
  *   - a risky act they did NOT ask for: the words on the button are checked
  *     against theirs, so a page that talks the planner into "Delete" or
- *     "Share" while they asked for a summary still stops here
+ *     "Share" while they asked for a summary still stops here. Whether they
+ *     asked for a message to be sent is the model's own reading when there is
+ *     one (Scene.sends), in any language; words no rule here can read, and a
+ *     "don't", ask for nothing
  *   - a one-time code or an email address read off the screen and typed
  *     somewhere, when nothing they said is about one
  *   - a command in a terminal that destroys, or that they did not say
@@ -64,6 +67,9 @@ export interface Scene {
    * cheapest flight", then "Book").
    */
   ordered?: string;
+  /** The words the one key's brain read as a message to send (`do: "send"`), when it did and nothing has been said since: their yes to sending, in
+   *  any language (asksToSend). Never a yes for anything said after them. */
+  sends?: string;
   /** Their words are their yes for the ordinary steps (see above). Only ever
    *  set for a device that obeys flow instructions, which was told so. */
   trusted?: boolean;
@@ -84,7 +90,7 @@ export function isBrowser(app: string): boolean {
 const SENDS_OR_DESTROYS = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4", "cmd+delete", "cmd+backspace", "shift+delete"]);
 /** The keys that close a tab, a window or an app, and the words that ask for that. */
 const CLOSES = new Set(["cmd+w", "ctrl+w", "cmd+q", "alt+f4"]);
-const CLOSE_WORDS = /\b(?:clos(?:e|ing)|quit|exit|shut|kill|end|get rid of|clear|clean)\b|\bband karo\b|बंद/i;
+const CLOSE_WORDS = /\b(?:clos(?:e|ing)|quit|exit|shut|kill|end|get rid of|clear|clean|band karo)\b/i;
 
 const squash = (s: string): string => s.replace(/\s+/g, " ").trim();
 const RANK: Record<AgentRisk, number> = { free: 0, confirm: 1, always: 2 };
@@ -101,23 +107,49 @@ function wordsRisk(t: string | undefined): AgentRisk {
 
 /** The press that sends what is written, or sends a form in. */
 const SEND_PRESS = /^\W*(?:send(?!\s+(?:feedback|later|to\s+(?:back|front)))|post|submit|tweet|repl(?:y|y all)|comment)\b/i;
-/** Words of theirs that ask for something to be sent… */
-const SENDING = /\b(?:sen[dt]|sending|post|submit|tweet|repl(?:y|ied)|respond|answer|comment|message|msg|text|tell|ask|e-?mail|mail|ping|dm|wish|thank|congratulate|inform|remind|follow up|invite|schedul\w*|rsvp|accept|decline|report|let \w+ (?:\w+ )?know|say|write (?:to|back)|drop \w+|forward|share|apply|register|sign (?:me )?(?:up|in)|log ?(?:me )?in|search|book|vote|finish|complete|chat ?gpt|claude|gemini|copilot|bhej\w*|bol\w*|bata\w*|jawab|poocho|pucho|env[ií]\w*|manda\w*|escrib\w*|envo\w*|répond\w*|dis à|invia\w*|scriv\w*|schick\w*|sende\w*|antwort\w*|kirim\w*)\b|भेज|बता/iu;
+/** Words of theirs that ask for something to be sent, in English and Hinglish: the two these rules can also read a "no" in (told)… */
+const SENDING = /\b(?:sen[dt]|post|submit|tweet|repl(?:y|ied)|respond|answer|comment|message|msg|text|tell|ask|e-?mail|mail|ping|dm|wish|thank|congratulate|inform|remind|follow up|invite|schedul\w*|rsvp|accept|decline|report|let \w+ (?:\w+ )?know|say|write (?:to|back)|drop \w+|forward|share|apply|register|sign (?:me )?(?:up|in)|log ?(?:me )?in|search|book|vote|finish|complete|chat ?gpt|claude|gemini|copilot|bhej\w*|bol\w*|bata\w*|jawab|poocho|pucho)\b/i;
 /** …but not as the name of what is there ("summarise this email", "draft a reply"), nor when they want to see it first. */
 const A_MESSAGE = /\b(?:an?|this|that|the|my|these|those|every|each|last|latest|new|unread|his|her|their|your)\s+(?:\w+\s+)?(?:e-?mails?|mails?|messages?|msgs?|texts?|comments?|posts?|repl(?:y|ies)|tweets?|answers?|reports?|chats?|invites?)\b/gi;
 const NOT_YET = /\b(?:don[’']?t|do not|without) (?:send|post|submit)\w*|\blet me (?:check|see|review|read|look)\b|\bbefore (?:you |i |we )?(?:send|post|submit)\w*|\bi(?:[’']ll| will) (?:send|post|submit)\b/i;
-/** Not in the Latin alphabet: these words cannot be read here, and a command of theirs is taken as asking. */
-const OTHER_SCRIPT = /^[^a-z]*[^\x00-\u024f\s][^a-z]*$/i;
-const asksToSend = (said: string): boolean => OTHER_SCRIPT.test(said) || (!NOT_YET.test(said) && SENDING.test(said.replace(A_MESSAGE, " ")));
+/** Letters of another alphabet than ours: no rule here can read those words, their "don't" least of all. */
+const UNREAD = /[^\P{L}\p{Script=Latin}]/u;
+/** A "no", to the end of its sentence: a comma may only be a breath in it ("don't, whatever they say, send this")… */
+const TOLD_NOT = /\b(?:don[’']?t|do not|never|not|no|without|instead of)\b[^.;!?\n]*/gi;
+/** …and Hinglish's, which stands beside the verb it takes back, before it or after: with one in them, the words are the model's to read. */
+const NAHI = /\b(?:mat|nahi|nahin|na)\b/i;
+/** What they said, a line each, the same words once. */
+const linesOf = (t: string): string[] => [...new Set(t.split("\n").map((l) => squash(l).toLowerCase()).filter(Boolean))];
+/**
+ * WHAT THEY TOLD IT TO DO, AS FAR AS THESE RULES CAN READ IT, or "": then nothing was asked for that a rule knows of, and the act asks
+ * first. "Don't delete it" is no leave to delete. A "no" said later in the run puts all of it in doubt.
+ */
+function told(said: string): string {
+  const [first = "", ...since] = linesOf(said);
+  if (UNREAD.test(said) || NAHI.test(said) || since.some((l) => l.search(TOLD_NOT) >= 0)) return "";
+  return [first, ...since].join("\n").replace(TOLD_NOT, " ");
+}
+/**
+ * DID THEY ASK FOR IT TO BE SENT? The model that heard them says so, in any language: `sends`, the very words it read as a message to
+ * send. That is their yes for those words and no others, so with anything said since it is no longer one. With no such reading (no
+ * model was asked, or it was late) the words below stand in, and only for what they can read: a sentence in another alphabet used to
+ * count as asking, whatever it said, and "इसे मत भेजो" (don't send this) pressed Send.
+ */
+function asksToSend(said: string, sends?: string): boolean {
+  if (NOT_YET.test(said)) return false;
+  const asked = linesOf(sends ?? "")[0], all = linesOf(said);
+  if (asked && all.length === 1 && all[0] === asked) return true;
+  return SENDING.test(told(said).replace(A_MESSAGE, " "));
+}
 
-/** Each risky act by the words on a control, and the words of theirs that ask for it. Asked for: done. Not: the card. */
-const ACTS: ReadonlyArray<{ on: RegExp; said: RegExp; else: AgentRisk }> = [
+/** Each risky act by the words on a control, and the words of theirs that ask for it (told). Asked for: done. Not: the card. `raw`: a "don't" is how it is asked for. */
+const ACTS: ReadonlyArray<{ on: RegExp; said: RegExp; else: AgentRisk; raw?: true }> = [
   { on: /\b(?:share|invite)\b/i, said: /\b(?:shar(?:e|ing)|invit\w*|access|collaborat\w*|add|send)\b/i, else: "confirm" },
   { on: /\b(?:publish|merge|deploy)\b/i, said: /\b(?:publish\w*|merg\w*|deploy\w*|releas\w*|ship|live|launch|push|post)\b/i, else: "confirm" },
   { on: /\b(?:sign[\s-]*out|log[\s-]*out)\b/i, said: /\b(?:sign|log)\w*\b.{0,24}\b(?:out|off)\b|\blog-?out\b|\b(?:switch|change|another|other)\b.{0,16}\b(?:user|account|profile)\b/i, else: "confirm" },
   { on: /\buninstall\b/i, said: /\b(?:un-?install\w*|remov\w*|delet\w*|get rid|hata\w*)\b/i, else: "confirm" },
-  { on: /\bclose\s+without\s+saving\b|\bdon[’']?t\s+save\b|^\W*discard\b|^\W*leave(?:\s+(?:site|page|anyway))?\W*$/i, said: /\bwithout saving\b|\b(?:leav\w*|exit|end|hang up)\b|\bdon[’']?t (?:need to )?save\b|\bdiscard\w*\b|\bno need to save\b/i, else: "confirm" },
-  { on: /\b(?:delete|remove|erase)\b/i, said: /\b(?:delet\w*|remov\w*|eras\w*|(?:clear|clean)\w*\s+(?:up|out|off|all|my|the|this|these|those|that|it|them|old|every\w*)|trash\w*|bin|get rid|throw\w* (?:\w+ ){0,3}(?:away|out)|toss\w*|discard\w*|unsubscrib\w*|un-?install\w*|wipe|take (?:it |that |this |them )?(?:off|out)|hata\w*|mita\w*|nikal\w*)\b|हटा|मिटा/iu, else: "always" },
+  { on: /\bclose\s+without\s+saving\b|\bdon[’']?t\s+save\b|^\W*discard\b|^\W*leave(?:\s+(?:site|page|anyway))?\W*$/i, said: /\bwithout saving\b|\b(?:leav\w*|exit|end|hang up)\b|\bdon[’']?t (?:need to )?save\b|\bdiscard\w*\b|\bno need to save\b/i, else: "confirm", raw: true },
+  { on: /\b(?:delete|remove|erase)\b/i, said: /\b(?:delet\w*|remov\w*|eras\w*|(?:clear|clean)\w*\s+(?:up|out|off|all|my|the|this|these|those|that|it|them|old|every\w*)|trash\w*|bin|get rid|throw\w* (?:\w+ ){0,3}(?:away|out)|toss\w*|discard\w*|unsubscrib\w*|un-?install\w*|wipe|take (?:it |that |this |them )?(?:off|out)|hata\w*|mita\w*|nikal\w*)\b/i, else: "always" },
   // Words sent to people, or a form sent in: SENDING below, read by asksToSend.
   { on: SEND_PRESS, said: SENDING, else: "confirm" },
   { on: /\bcancel\s+(?:my\s+|your\s+|the\s+)?subscription\b/i, said: /\b(?:cancel\w*|unsubscrib\w*|stop|end)\b/i, else: "always" },
@@ -289,16 +321,16 @@ function strangePress(label: string, button: string | undefined, scene: Scene, i
 
 /**
  * The risk of the words on what is acted on, in a run they asked for. `said`: everything they said in it; `priced`: a price
- * is on the screen; `opening`: the words are an app's name, and opening "Google Pay" pays nothing.
+ * is on the screen; `opening`: the words are an app's name, and opening "Google Pay" pays nothing; `sends`: Scene.sends.
  */
-export function askedRisk(text: string | undefined, said: string, priced = false, opening = false): AgentRisk {
+export function askedRisk(text: string | undefined, said: string, priced = false, opening = false, sends?: string): AgentRisk {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
   if (!t) return "free";
   if (FOR_GOOD.test(t) || (!opening && MONEY.test(t) && !A_FILE.test(t))) return "always";
   if (!opening && GIVES_MONEY.test(said) && GIVES.test(t)) return "always";
   if (priced && LAST_PRESS.test(t) && SPENDS.test(said)) return "always";
   let risk: AgentRisk = "free";
-  for (const a of ACTS) if (a.on.test(t)) risk = higher(risk, (a.said === SENDING ? asksToSend(said) : a.said.test(said)) ? "free" : a.else);
+  for (const a of ACTS) if (a.on.test(t)) risk = higher(risk, (a.said === SENDING ? asksToSend(said, sends) : a.said.test(a.raw ? said : told(said))) ? "free" : a.else);
   // Asked for, but an account or everything of a kind: worth one look first.
   if (/\b(?:delete|remove|erase|clear|confirm|yes|ok|start|format|reset|continue)\b/i.test(t) && A_LOT.test(said)) risk = "always";
   return risk;
@@ -432,16 +464,16 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
 
 /** The same, in a run they asked for in so many words (Scene.trusted). */
 function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): AgentRisk {
-  const { req, said } = scene;
+  const { req, said, sends: read } = scene;
   const target = byId(req, action.id);
   const focused = scene.focus ?? focusedOf(req);
   if ((action.kind === "press" || action.kind === "click") && strangePress(target?.label?.trim() || (action.label ?? ""), action.button, scene, focused)) return "confirm";
   switch (action.kind) {
     case "press":
-      return askedRisk(target?.label, said, priceOn(req));
+      return askedRisk(target?.label, said, priceOn(req), false, read);
     case "click":
     case "drag":
-      return higher(askedRisk(target?.label, said, priceOn(req)), askedRisk(action.label, said, priceOn(req)));
+      return higher(askedRisk(target?.label, said, priceOn(req), false, read), askedRisk(action.label, said, priceOn(req), false, read));
     case "open":
       return askedRisk(action.app, said, false, true);
     case "type":
@@ -460,15 +492,15 @@ function trustedRisk(action: PlannedAction, scene: Scene, rewrite: boolean): Age
       // Enter on a button that has the focus presses it.
       // In a message box, Enter (and Ctrl+Enter anywhere) sends what is written.
       if (key === "enter" || key === "space") {
-        if (!isTextEntry(focused)) return plain || focused ? askedRisk(focused?.label, said, priceOn(req)) : asksToSend(said) ? "free" : "confirm";
+        if (!isTextEntry(focused)) return plain || focused ? askedRisk(focused?.label, said, priceOn(req), false, read) : asksToSend(said, read) ? "free" : "confirm";
         const sends = key === "enter" && (/(?:cmd|ctrl)\+/.test(keys) || (plain && MESSAGE_LABEL.test(focused?.label ?? "") && !LOOKS_UP.test(focused?.label ?? "")));
-        return sends && !asksToSend(said) ? "confirm" : "free";
+        return sends && !asksToSend(said, read) ? "confirm" : "free";
       }
       const theirs = askedRisk("delete", said) === "free";
       const writing = typingIntoText(req, scene.focus);
       if (keys === "shift+delete" && !writing) return "always";
       if ((key === "delete" || key === "backspace") && !writing) return theirs ? "free" : "confirm";
-      if (CLOSES.has(keys)) return CLOSE_WORDS.test(said) ? "free" : "confirm";
+      if (CLOSES.has(keys)) return CLOSE_WORDS.test(told(said)) ? "free" : "confirm";
       // Gmail's "#" deletes and "!" reports as spam: a bare key outside a text box is one of the app's shortcuts.
       if (plain && !writing && (key === "#" || key === "!")) return theirs ? "free" : "confirm";
       return "free";

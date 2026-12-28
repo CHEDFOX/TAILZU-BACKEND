@@ -41,6 +41,7 @@
 import type { AgentDraw, AgentDrawKind, AgentEvent, AgentField, AgentFieldKind, AgentHandoverCard, AgentHandoverWhy, AgentSpot, AgentSystemAct, AgentWayIn } from "../../../shared/types/api.js";
 import type { Platform } from "./grammar.js";
 import { parseComputerAct } from "./system.js";
+import { readWish, type AskWish } from "./sites.js";
 
 const SAY_MAX = 240;
 const CAPTION_MAX = 80;
@@ -138,6 +139,8 @@ export type Line =
   | { verb: "GUIDE" }
   /** BOT Nudj | remind me to call mom at 6: the task goes to one of their bots (agent/botDoor.ts), and the planner is asked again with what it answered. */
   | { verb: "BOT"; to: string; message: string }
+  /** ORDER {"kind":"food","what":"masala dosa"}: what they could order, and where, is looked up, and the planner is asked again with it (agent/sites.ts). */
+  | { verb: "ORDER"; wish: AskWish }
   /** CARD: they asked to see it written ("show me the card"): the device opens Ask's card. Display only, like a mark. */
   | { verb: "CARD" }
   /** SKETCH a cat on a skateboard: drawn or written on their screen by Ask's own pen (agent/sketch.ts). The step ends in it. */
@@ -290,7 +293,7 @@ export function siteName(url: string): string {
  * no device opens, an id that is not on the screen) is dropped: it is a command that failed, never words to say out loud.
  */
 export const isCommandLine = (raw: string): boolean =>
-  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|GUIDE|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
+  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|ORDER|GUIDE|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
 
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
@@ -389,6 +392,10 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
     case "SEARCH": {
       const query = clip(unmark(unquote(arg)), SEARCH_MAX);
       return query ? { verb, query } : null;
+    }
+    case "ORDER": {
+      const wish = readWish(arg);
+      return wish ? { verb, wish } : null;
     }
     case "GUIDE":
       return arg.trim() ? null : { verb };
@@ -762,7 +769,7 @@ export function parseDraw(arg: string, opts: ParseOptions = {}): AgentDraw | nul
 }
 
 /** What one line comes to: an event to send now, or the step's action. */
-export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { guide: true } | { bot: { to: string; message: string } }
+export type ReaderOut = { emit: AgentEvent } | { act: ActionLine } | { use: UseLine } | { search: string } | { order: AskWish } | { guide: true } | { bot: { to: string; message: string } }
   /** The person's own words are the drawing's, or a question the planner is to settle itself (ReaderRules.decide). */
   | { sketch: string } | { asked: string }
   /** The answer was about to give up, or send them off to look, before anything was looked up; or to open something on a run that only answers. */
@@ -796,6 +803,8 @@ export interface ReaderRules {
   /** SEARCH lines honoured: the server can look things up on the web this step (agent/webLookup.ts). Off on the last round,
    *  so a step always ends. Without it a SEARCH line is read and ignored. */
   search?: boolean;
+  /** ORDER lines honoured: what they could order can be looked up this step (agent/sites.ts). Off on the last round, as SEARCH is. */
+  order?: boolean;
   /** GUIDE honoured: the step does not carry X0 Bot's guide yet. Off on the last round, as SEARCH is. */
   guide?: boolean;
   /** BOT lines honoured: the person's bots can be handed a task this step (agent/botDoor.ts). Off on the last round, as SEARCH is. */
@@ -1000,6 +1009,7 @@ export class LineReader {
   private readonly places: boolean;
   private readonly connectors: boolean;
   private readonly search: boolean;
+  private readonly order: boolean;
   private readonly guide: boolean;
   private readonly bots: boolean;
   private readonly cardOnDemand: boolean;
@@ -1029,6 +1039,7 @@ export class LineReader {
     this.answers = this.picture && !this.hands;
     this.connectors = rules.connectors === true && !this.answers;
     this.search = rules.search === true;
+    this.order = rules.order === true;
     this.guide = rules.guide === true && !this.answers;
     this.bots = rules.bots === true && !this.answers;
     this.cardOnDemand = rules.cardOnDemand === true;
@@ -1135,6 +1146,10 @@ export class LineReader {
         if (!this.search) return [];
         this.done = true;
         return [{ search: line.query }];
+      case "ORDER":
+        if (!this.order) return [];
+        this.done = true;
+        return [{ order: line.wish }];
       case "GUIDE":
         if (!this.guide) return [];
         this.done = true;

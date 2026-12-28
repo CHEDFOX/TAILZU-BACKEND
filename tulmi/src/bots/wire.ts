@@ -12,6 +12,7 @@
  */
 import type { Artifacts } from "../artifacts/index.js";
 import { lingoWords } from "../lingo/tool.js";
+import { SAY_PAISE } from "../lingo/road.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
 import { CodeChat } from "../code/chat/index.js";
 import type { Code } from "../code/index.js";
@@ -75,7 +76,7 @@ export function botPorts(o: WireOptions): BotPorts {
     // nobody has written yet. The model is handed in so a build can fill its slots.
     discover: discover({ ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) }),
     // Babbl's own: writing down a word somebody reached for, mid-conversation. buildTools gives it to Babbl alone.
-    lingo: lingoWords(),
+    lingo: lingoWords(undefined, (userId) => ({ userId, budget: { maxPaise: SAY_PAISE }, ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) })),
     // The person's book (src/book): handed to a built-in bot on its owner's own turn only (run.ts decides), never to a made bot or an API caller.
     book: o.book !== undefined ? o.book : getConfig().BOOK ? bookService() : null,
     // What a built-in's own page does, for the same ask made in a chat: Nudj's box, Nomaz's trip, Kutt's idea card, and the voice

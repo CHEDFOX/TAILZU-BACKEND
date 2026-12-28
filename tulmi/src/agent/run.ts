@@ -65,7 +65,7 @@ import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
 import { offerTaken } from "./offer.js";
-import { deeper, depthOf, type Depth } from "../askDecide/depth.js";
+import { depthOf, type Depth } from "../askDecide/depth.js";
 import { onPhone } from "../connectors/handoffs/links.js";
 import { DEVICE_ID } from "../connectors/device.js";
 import { stableBlock } from "../principles/roles.js";
@@ -78,6 +78,7 @@ import type { UseOutcome } from "../connectors/tasks.js";
 import { sensitiveApp } from "../pipeline/sensitive.js";
 import type { WebLookup } from "./webLookup.js";
 import { botAnswerBlock, type BotBrief, type BotDoor } from "./botDoor.js";
+import { ORDER_NOTE, SITES_NOTE, orderBlock, sitesBlock, type AskWish, type SitesDoor } from "./sites.js";
 import { imageSize } from "../media/strip.js";
 import { EFFORTS, type Effort } from "./reasoning.js";
 import { POINTS_BACK } from "../talk/followup.js";
@@ -136,6 +137,8 @@ export interface StepDeps {
   search?: WebLookup;
   /** The person's bots, for the planner's BOT line (agent/botDoor.ts). Absent, or no bots: the planner is not taught BOT. */
   bots?: BotDoor;
+  /** The sites they are signed in to, and what they could order, for the planner's ORDER line (agent/sites.ts). Not used on the phone, whose orders are Talk's. */
+  sites?: SitesDoor;
 }
 
 /** What the planner is sent on a step where it may use a connected app. */
@@ -151,12 +154,15 @@ export interface ConnectorPlan {
   message(base: string, results: string[], fix?: string): string;
   /** No tool was picked by the words: the plan only names what there is, and a tool's card is loaded when the planner reaches for it. */
   light?: true;
+  /** The apps whose tools are in it. Any other is only named, and shown once the planner reaches for it. */
+  shown?: readonly string[];
 }
 
 /** The run's door to connected apps, already bound to the person. */
 export interface ConnectorsRuntime {
-  /** The cards for this step, or null when there is nothing to use. `only`: that connector's, whole, once the planner has reached for it. */
-  cards(req: AgentStepRequest, said: string, opts?: { only?: string }): Promise<ConnectorPlan | null>;
+  /** The cards for this step, or null when there is nothing to use. `only`: that connector's, whole, once the planner has reached for it. `without`: connectors
+   *  this step has a better way for, neither shown nor told of as missing. */
+  cards(req: AgentStepRequest, said: string, opts?: { only?: string; without?: readonly string[] }): Promise<ConnectorPlan | null>;
   /**
    * `read`: a tool's result has been read in this step, so the planner has
    * seen another app's text. `words`: everything the person said in the run.
@@ -209,6 +215,8 @@ export function manyParts(said: string): boolean {
 const MAX_USE_ROUNDS = 3;
 /** Searches one step may make before it must answer or act with what it found. */
 const MAX_SEARCH_ROUNDS = 2;
+/** What could be ordered is looked up at most this often in a step: once, and once more when they turned the first ones down. */
+const MAX_ORDERS = 2;
 /** The same for a question that wants weighing up: what it is, what those who have it say, and one more where the first missed. */
 const MAX_DIG_ROUNDS = 3;
 /** Past this long into a step no more is looked up: the person is waiting, and the answer is made of what there is. */
@@ -247,7 +255,7 @@ export function botNote(bots: readonly BotBrief[]): string {
     + bots.map((b) => `- ${fenced(b.name)}: ${fenced(b.does)}`).join("\n");
 }
 /** The step's last call, after a search or a bot's answer: it can do neither again, so it answers or acts with what it has. */
-export const LAST_ROUND_NOTE = "No more SEARCH or BOT this step: answer or act now with what you have.";
+export const LAST_ROUND_NOTE = "No more SEARCH, ORDER or BOT this step: answer or act now with what you have.";
 /** Its own question, back to the planner that asked it: settled by it, unless only they can know. */
 const decideBlock = (asked: string | undefined): string => (asked
   ? `<your_question>\n${fenced(asked)}\n</your_question>\nYou were about to ask them that. Settle it yourself as someone who knows them would, do the next step now, and say what you chose. ASK only what nobody but them can know and nothing here tells.`
@@ -461,8 +469,8 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   const intent = had ?? (offer ? "act" : null) ?? intentOf(first, names, {
     app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did && !SHOWS_TOO.test(t.did)), decided,
   });
-  // How hard it is, by the words of the whole run (the rules cost nothing), and by the brain that heard it when it did.
-  const depth = deeper(depthOf(everythingSaid(req, said)).depth, decided?.depth);
+  // How hard it is: as the brain that heard it said, else by the words of the whole run (the rules cost nothing).
+  const depth = decided?.depth ?? depthOf(everythingSaid(req, said)).depth;
   if (!had) ctx.intent?.keep(first, intent);
   const either = intent === "either";
   const mode = (ctx.image || ctx.video) && !hands ? "show" : intent === "look" ? "show" : "do";
@@ -540,8 +548,9 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // (The hands that see go on below: the free paths read the same screen, and the planner has the same reach, picture or not.)
   if (ctx.image && !(hands && mode === "do")) return answerSeen(ctx, deps, sink, { said, image: ctx.image, audioSeconds, depth, ...(also ? { also } : {}) });
 
-  // Trusted only for a device told so: its own lowering then matches this one.
-  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }], names) } : {}) };
+  // Trusted only for a device told so: its own lowering then matches this one. `sends`: the brain read these words as a message to send, in
+  // whatever language. Only while nothing was said since: a later "don't send it" in a script the rules cannot read must not be missed.
+  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(decided?.do === "send" && first === said ? { sends: first } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }], names) } : {}) };
   const clean = commandText(said, names);
   const acted = history.some((t) => t.did);
   const done = (path: StepPath, extra: Partial<StepResult> = {}): StepResult =>
@@ -749,12 +758,16 @@ async function planWithModel(
 
   // What X0 keeps about them, their apps and their bots: read at the same time.
   const routeBy = s.routeBy ?? s.said;
-  const [context, firstApps, bots] = await Promise.all([
+  const door = onPhone(req.platform) ? undefined : deps.sites;
+  // Something to buy is ORDER's, where the planner says what and from where. The word rules that match an app to a request sent every "order …" to Amazon's search.
+  const without = door ? ["shopping"] : [];
+  const [context, firstApps, bots, sites] = await Promise.all([
     contextOf(ctx, s.said),
     // Connected apps and this computer's files: the ones the words are about, whole; otherwise only named (ConnectorPlan.light).
-    deps.connectors ? deps.connectors.cards(req, routeBy) : null,
+    deps.connectors ? deps.connectors.cards(req, routeBy, { without }) : null,
     // Their bots, where a task can be handed over (not on the phone, whose Ask is X0 Bot's own app).
     deps.bots && s.act !== false ? deps.bots.list().catch(() => [] as BotBrief[]) : [] as BotBrief[],
+    door ? door.list() : null,
   ]);
   let apps = firstApps;
   const cardOnDemand = req.capabilities?.includes("CardOnDemand") === true;
@@ -767,13 +780,15 @@ async function planWithModel(
   const decides = doing && onComputer;
   const guideOn = onComputer && !aboutX0(req, s.said);
   const penOf = { sketch: sketchOn, system: systemOn };
+  const siteLines = door ? sitesBlock(sites) : "";
   const abilities = asksAbilities(s.said)
-    ? `<abilities>\n${abilitiesText(onComputer ? askAbilities(req, { search: !!deps.search, ...(botsOn ? { bots } : {}) }) : { at: "xobe", search: !!deps.search })}\n</abilities>` : "";
+    ? `<abilities>\n${abilitiesText(onComputer ? askAbilities(req, { search: !!deps.search, ...(botsOn ? { bots } : {}), ...(sites?.length ? { sites: sites.map((x) => x.name) } : {}) }) : { at: "xobe", search: !!deps.search })}\n</abilities>` : "";
   const notes = [
     ...(decides && !abilities ? [waysNote({
       system: systemOn, sketch: sketchOn, files: !!deps.connectors && req.capabilities?.includes("DeviceFiles") === true, apps: !!apps,
-      search: !!deps.search, bots: botsOn, look: !s.image && req.capabilities?.includes("PictureHands") === true,
+      search: !!deps.search, bots: botsOn, look: !s.image && req.capabilities?.includes("PictureHands") === true, order: !!door,
     })] : []),
+    ...(siteLines ? [siteLines, SITES_NOTE] : []), ...(door ? [ORDER_NOTE] : []),
     ...(abilities ? [ABILITIES_NOTE, abilities] : asks && (s.act !== false || modeOf(s.said) === "show") ? [ANSWER_NOTE] : []),
     ...(s.offer ? [acceptNote(s.offer)] : []), ...(s.also ? [alsoNote(s.also)] : []),
     ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
@@ -810,7 +825,7 @@ async function planWithModel(
     ...(s.sight ? { sight: s.sight } : {}),
   };
 
-  if (!apps && !deps.search && !botsOn && !decides && !guideOn && !asks) {
+  if (!apps && !deps.search && !botsOn && !decides && !guideOn && !door && !asks) {
     return follow(ctx, deps, sink, { reader: new LineReader(ids, reads, rules), ask: planned((base) => withStepNotes(base, notes, [how, theirs].filter(Boolean).join("\n"))), ...common });
   }
   /**
@@ -819,7 +834,7 @@ async function planWithModel(
    * did not fit its tool is asked again the same way, with what to fix, once; one that reached for an app only named so far, with its tools.
    */
   // A question looks things up in their apps and files, and changes nothing there, until they order it.
-  const hold: UseHold = { said: s.said, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  const hold: UseHold = { said: s.said, words: `${everythingSaid(req, s.said)} ${s.offer ?? ""}`, orders: 0, allowWrite: s.mode === "do" && (!s.either || !!s.scene.ordered), ...(s.scene.ordered !== undefined ? { ordered: s.scene.ordered } : {}), results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
   const rounds = apps ? MAX_USE_ROUNDS : asks && depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
     hold.again = false;
@@ -828,12 +843,13 @@ async function planWithModel(
     const fix = hold.fix;
     hold.fix = undefined;
     hold.light = apps?.light === true;
+    hold.shown = apps?.shown;
     const plan = apps;
     const told = toldBlock(hold, how, (last && round > 0) || !!hold.enough, theirs);
     const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last || hold.enough ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
-    const missed = !hold.gaveUp && !hold.found.length && !last;
+    const missed = !hold.gaveUp && !hold.found.length && !hold.orders && !last;
     await follow(ctx, deps, sink, {
-      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !hold.enough && !!deps.search, guide: !last && guideOn && !hold.guided, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, finds: !!s.offer && !last && !hold.shut && !hold.enough && !!deps.search && !/\b(?:google|browser|open|page|tab)\b/i.test(s.offer), quiet: asks && quietOf(hold, s.said) }),
+      reader: new LineReader(ids, reads, { ...rules, connectors: !last && !!plan, search: !last && !hold.enough && !!deps.search, order: !last && !!door && hold.orders < MAX_ORDERS, guide: !last && guideOn && !hold.guided, bots: !last && botsOn, decide: decides && !last && !hold.asked, dig: asks && missed && !(req.history ?? []).some((t) => t.did && !SHOWS_TOO.test(t.did)), back: asks && s.act !== false && !last && !hold.shut, finds: !!s.offer && !last && !hold.shut && !hold.enough && !!deps.search && !/\b(?:google|browser|open|page|tab)\b/i.test(s.offer), quiet: asks && quietOf(hold, s.said) }),
       ask: planned((base) => (plan ? plan.message(withNotes(base), hold.results, fix) : withNotes(base)), plan?.system, thinkNow(hold.found.length > 0)),
       ...common,
       // On the phone an order that cannot be done there is said to be so, once: it is not a question to be asked again. One that was done, in an
@@ -844,10 +860,10 @@ async function planWithModel(
     });
     if (!hold.again || sink.ended) break;
     if (hold.want && deps.connectors) {
-      const loaded = await deps.connectors.cards(req, routeBy, { only: hold.want }).catch(() => null);
+      const loaded = await deps.connectors.cards(req, routeBy, { only: hold.want, without }).catch(() => null);
       if (loaded) apps = loaded;
       // Not theirs, or not answering: said once, so the rounds are not spent on asking for it again.
-      else hold.fix = `${hold.want} — not there to use now; do it on the screen, or say so`;
+      else hold.fix = `${hold.want} — not there to use now; ${onPhone(req.platform) ? "" : "do it on the screen, or "}say so`;
       hold.want = undefined;
     }
   }
@@ -911,9 +927,15 @@ interface UseHold {
   found: string[];
   /** The step's apps are only named (ConnectorPlan.light): one the planner reaches for is loaded first (`want`). */
   light?: boolean;
+  /** The apps whose tools the step was shown (ConnectorPlan.shown). */
+  shown?: readonly string[];
   want?: string;
   /** What the bots handed a task this step answered (botAnswerBlock), fed back to the next call. */
   handed: string[];
+  /** Everything they said in the run, and the offer they said yes to: a site named in it is one the device opens (sites.ts openLinkFor). */
+  words: string;
+  /** How many ORDER lines this step has had looked up. */
+  orders: number;
   /** X0 Bot's guide has been shown this step: once is enough. */
   guided?: boolean;
   /** The bots handed a task this step, as named (lower case): once each. */
@@ -972,7 +994,7 @@ async function answerSeen(
   const context = await contextOf(ctx, s.said);
   const result: StepResult = { path: video ? "video" : "picture", mode: "show", words: 0, audioSeconds: s.audioSeconds };
   if (deep || weigh) result.deep = true;
-  const hold: UseHold = { said: s.said, allowWrite: false, results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
+  const hold: UseHold = { said: s.said, words: "", orders: 0, allowWrite: false, results: [], found: [], searched: [], handed: [], handedTo: [], spoken: [], again: false, fixed: false };
   // With nothing to look up there is still one more: an answer sent back to be made again (a refusal, or no word at all).
   const rounds = !deps.search ? 1 : weigh || s.depth === "think" ? MAX_DIG_ROUNDS : MAX_SEARCH_ROUNDS;
   for (let round = 0; round <= rounds || closing(hold, round, rounds); round++) {
@@ -1132,6 +1154,7 @@ async function follow(
       }
       else if ("use" in out) await useTool(out.use, req, f.use, deps, sink);
       else if ("search" in out) await lookUp(out.search, f.use, deps);
+      else if ("order" in out) await lookOrder(out.order, req, f.use, deps);
       else if ("guide" in out) { if (f.use) { f.use.handed.push(`${X0_NOTE}\n<x0bot>\n${X0_GUIDE}\n</x0bot>`); f.use.guided = true; f.use.again = true; } }
       else if ("bot" in out) await handBot(out.bot, f.use, deps, sink);
       else if ("asked" in out) { if (f.use) { f.use.asked = out.asked; f.use.again = true; } }
@@ -1270,6 +1293,15 @@ async function lookUp(query: string, hold: UseHold | undefined, deps: StepDeps):
   hold.outside = true;
 }
 
+/** One ORDER line: what they could order goes back into the step, and the planner is asked again (planWithModel's rounds). */
+async function lookOrder(wish: AskWish, req: AgentStepRequest, hold: UseHold | undefined, deps: StepDeps): Promise<void> {
+  if (!hold || !deps.sites) return;
+  hold.again = true;
+  hold.orders += 1;
+  const order = await deps.sites.order(wish).catch(() => ({ words: wish.what ?? "", picks: [], places: [] }));
+  hold.handed.push(orderBlock(order, req, hold.words));
+}
+
 /**
  * Said already: the same line, or, from the calls before this one (`before` of them), the same thing in nearly the same words. Going on after a
  * search, an answer began again from its first sentence, and was heard twice. Another name, another figure, or a "not" is another thing said.
@@ -1330,7 +1362,7 @@ async function handBot(b: { to: string; message: string }, hold: UseHold | undef
 async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | undefined, deps: StepDeps, sink: EventSink): Promise<void> {
   if (!hold || !deps.connectors) return;
   // An app that was only named: its tools are shown, and the planner asked again. (This computer's are all in the light plan.)
-  if (hold.light && line.connector !== DEVICE_ID) {
+  if (line.connector !== DEVICE_ID && (hold.light || line.tool === "show" || (hold.shown && !hold.shown.includes(line.connector)))) {
     hold.want = line.connector;
     hold.again = true;
     return;

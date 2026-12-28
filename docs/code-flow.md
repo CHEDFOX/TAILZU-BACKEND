@@ -26,7 +26,9 @@ Every message after that is answered by Xode as in any chat (it reads the code; 
 is kept or revised (`keepPlan`, role `code_plan_keep`). A question, thanks, or a detail that fits leaves it the same; asking for different
 or more work makes the next version (`v`), with what changed. Only the latest version can be approved.
 
-Asking to see it first ("show me a mockup") makes a mockup in the project's own look (the ask road's design), kept with the plan.
+Asking to see it first makes a mockup in the project's own look (the ask road's design), kept with the plan. The call that keeps the plan says whether they
+asked (`mockup`), so "keep the current design, just fix the prices" makes none; the words decide only when that call could not be made. The plan also says
+whether it puts the software into other languages (`localizes`), as does a change made during the work.
 
 `/localize Hindi, Spanish` is a command: it makes the next version of the plan by itself, with no model (`localizePlan.ts`, `docs/localize.md`).
 
@@ -49,6 +51,7 @@ Every message (and every picture: read first by the vision tier) is judged again
 | stop | the person is asked to confirm; never stopped on a guess | goes on until they confirm |
 | note | thanks, ok: said back to | goes on |
 
+What Xode says is in the language and script the person wrote in, whichever it is: the model that writes it reads it off their message.
 When unsure between addon and change, it is addon: nothing stops on a guess. A model that cannot answer passes the words on to the job.
 The yes to a changed plan tells the same job its new plan; it does not start another.
 

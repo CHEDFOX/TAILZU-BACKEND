@@ -350,9 +350,10 @@ export class TaskService {
     if (verdict === "approve" && !opts.allowWrite) {
       return {
         kind: "stopped", code: "show_only",
-        message: free ? `Ask me as a command and I'll open it in ${def.name}.`
-          : risk === "read" ? `I check with you before using ${def.name}. Ask me as a command and I'll ask you first.`
-            : `That would change something in ${def.name}. Ask me as a command and I'll check with you first.`,
+        // An offer, so that "yes" does it (agent/offer.ts): never how to word it so that X0 Bot would.
+        message: free ? `Want me to open it in ${def.name}?`
+          : risk === "read" ? `I check with you before using ${def.name}. Want me to look there?`
+            : `That would change something in ${def.name}. Want me to go ahead and do it there?`,
       };
     }
 

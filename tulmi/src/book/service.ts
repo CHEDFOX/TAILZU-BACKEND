@@ -1,7 +1,7 @@
 /**
  * THE BOOK SERVICE: THE ONE PLACE A BOOK IS WRITTEN, READ AND ADDED UP.
  *
- * Every way into the book (a bot's tools, Talk's quick road, the screens) comes here, so the checks are in one place: no
+ * Every way into the book (a bot's tools, the screens) comes here, so the checks are in one place: no
  * password, PIN, OTP or card number is ever kept; every text is cut to its limit; money is whole minor units, signed, and what
  * anyone owes is worked out from the entries by ledger.ts, never by a model; the same thing said twice in two minutes is kept once.
  *
@@ -9,7 +9,6 @@
  * the exact money; it is only ever read by the bot of the person whose book it is, in their own turn, because they asked it to look.
  */
 import { balances, resolveWho, settleAmount, totals } from "./ledger.js";
-import { readQuick, type Quick } from "./quick.js";
 import { bookStore } from "./store.js";
 import {
   BOOK_KINDS, LIMITS, MONEY_SIGN, MONEY_WAYS, PROMISE_WAYS, THING_WAYS,
@@ -329,7 +328,7 @@ export function bookService(store?: BookStore): Book {
     return say(true, `Changed: ${sayEntry(kept, o)}.`, [kept.id]);
   }
 
-  // ---------------------------------------------------------------- the quick road
+  // ---------------------------------------------------------------- who owes whom, said in full
 
   const owedLine = (list: Balance[], sign: 1 | -1): string[] => {
     const lines: string[] = [];
@@ -365,34 +364,18 @@ export function bookService(store?: BookStore): Book {
     return say(true, uniqueSquare.join(" "));
   }
 
-  async function runQuick(userId: string, q: Quick, o: BookClock): Promise<BookSaid> {
-    if (q.t === "keep") {
-      const a: KeepArgs = { kind: "money", person: q.person, way: q.way, ...(q.what ? { what: q.what } : {}), ...(q.amount ? { currency: q.amount.currency } : {}) };
-      return keepEntry(userId, a, { ...o, by: "quick" }, q.amount?.minor);
-    }
-    if (q.ask === "with") return askWith(userId, q.person ?? "", o);
-    const bals = balances(await allMoney(userId));
-    const to = owedLine(bals, 1);
-    const owe = owedLine(bals, -1);
-    if (q.ask === "owed_to_me") return say(true, to.length ? to.join(" ") : "Nobody owes you anything in your book.");
-    if (q.ask === "i_owe") return say(true, owe.length ? owe.join(" ") : "You do not owe anyone anything in your book.");
-    const all = [...(to.length ? to : ["Nobody owes you anything in your book."]), ...(owe.length ? owe : ["You do not owe anyone anything in your book."])];
-    return say(true, all.join(" "));
+  async function owedText(userId: string, q: { person?: string; side?: "to_me" | "i_owe" }, o: BookClock): Promise<BookSaid> {
+    if (q.person?.trim()) return askWith(userId, q.person.trim(), o);
+    const bals = balances(await allMoney(userId)), to = owedLine(bals, 1), owe = owedLine(bals, -1);
+    const toMe = to.length ? to : ["Nobody owes you anything in your book."], iOwe = owe.length ? owe : ["You do not owe anyone anything in your book."];
+    return say(true, (q.side === "to_me" ? toMe : q.side === "i_owe" ? iOwe : [...toMe, ...iOwe]).join(" "));
   }
 
   return {
     keep: (userId, a, o) => keepEntry(userId, a, o),
     find: findText,
     change: changeText,
-    async quick(userId, said, o) {
-      const q = readQuick(said);
-      if (!q) return null;
-      try {
-        return await runQuick(userId, q, o);
-      } catch {
-        return null;
-      }
-    },
+    owed: owedText,
     async overview(userId, o): Promise<BookOverview> {
       const all = await db().list(userId, { limit: LIMITS.entries });
       const counts = Object.fromEntries(BOOK_KINDS.map((k) => [k, 0])) as Record<BookKind, number>;

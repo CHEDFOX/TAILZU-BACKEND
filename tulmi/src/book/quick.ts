@@ -1,9 +1,8 @@
 /**
- * TALK'S QUICK ROAD: A WHOLE MESSAGE THAT IS ONE PLAIN MONEY STATEMENT OR QUESTION, READ BY RULES.
+ * A WHOLE MESSAGE THAT IS ONE PLAIN MONEY STATEMENT OR QUESTION, READ BY RULES: ONLY WHEN NO MODEL CAN BE ASKED (bots/act.ts ruleAct).
  *
- * "I lent Rahul 500", "Rahul ne 200 wapas diye", "how much does Rahul owe me?" need no model: the words say exactly one thing.
- * Reading them here makes the answer instant, free and exact, and keeps a person's money line out of any prompt. The rules are
- * strict on purpose. Anything compound ("and", "also", "remind me", "tomorrow"), anything that is two sentences, a keep that is
+ * "I lent Rahul 500", "Rahul ne 200 wapas diye", "how much does Rahul owe me?" say exactly one thing. The model that reads every message
+ * in Talk names it (act book_keep, book_find); when it is down, these still get through. The rules are strict on purpose. Anything compound ("and", "also", "remind me", "tomorrow"), anything that is two sentences, a keep that is
  * a question, a name that is a pronoun or a common word, and anything these patterns do not match whole, is null, and the bot
  * answers as it always did. "gave Rahul 500" is null too: a gift or a loan, and only the person knows which.
  *
@@ -102,7 +101,6 @@ const RULES: Rule[] = [
   { name: "lent A to P", re: rx("(?:i\\s+)?(?:lent|loaned)\\s+{A}\\s+to\\s+{P}{FOR}"), make: keep("lent") },
   { name: "P owes me A", re: rx("{P}\\s+owes\\s+me\\s+{A}{FOR}"), make: keep("lent") },
   { name: "P has to pay me A", re: rx("{P}\\s+(?:has|have|needs|need)\\s+to\\s+pay\\s+me\\s+{A}{FOR}"), make: keep("lent") },
-  { name: "I paid A for P", re: rx("(?:i\\s+)?paid\\s+{A}\\s+for\\s+{P1}(?:['’]s\\s+(?<w>[\\p{L}]+(?:\\s+[\\p{L}]+)?))?"), make: keep("lent") },
   { name: "P ko A udhaar diye", re: rx(`{P}\\s+ko\\s+{A}\\s+${UDHAAR}\\s+${GAVE}`), make: keep("lent") },
   { name: "P se A lene hai", re: rx(`{P}\\s+se\\s+{A}\\s+${LENE}`), make: keep("lent") },
   // ---- borrowed: I owe

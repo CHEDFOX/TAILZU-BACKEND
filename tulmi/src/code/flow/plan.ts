@@ -3,7 +3,8 @@
  *
  *   openingPlan(ctx, i)        the first message: where the project stands, where it is heading (the owner's words, or Xode's suggestion,
  *                              said as one), the next piece of work and its steps
- *   keepPlan(ctx, i)           after a message in the chat: the same plan, or a new version when the message asks for different or more work
+ *   keepPlan(ctx, i)           after a message in the chat: the same plan, or a new version when the message asks for different or more work;
+ *                              and, in the same call, whether they asked to see a design first
  *   planTask(plan, i)          the approved plan as the task a job is given: the goal, the steps, what must not change
  *
  * A plan is versioned (v); only the latest is approved. A model that is down or over budget leaves the plan as it was and says so.
@@ -28,6 +29,8 @@ export interface ProjectPlan {
   change?: string;
   /** A mockup made for this plan (an artifact's id): approving the plan builds it, in the project's own look, and checks the result. */
   mockup?: string;
+  /** The work puts the software into other languages, as the model that wrote the plan read it: its job may spend what its size needs (localizePlan.ts). Absent: the goal's words are gone by. */
+  localizes?: boolean;
   jobId?: string;
   at: number;
 }
@@ -40,6 +43,7 @@ export const PlanOut = z.object({
   suggested: z.boolean(),
   goal: z.string().min(3).max(200),
   steps: z.array(z.string().min(2).max(200)).min(1).max(STEPS_MAX),
+  localizes: z.boolean().optional(),
 });
 /** What code_plan_keep answers. */
 export const KeepOut = z.object({
@@ -47,6 +51,8 @@ export const KeepOut = z.object({
   goal: z.string().max(200).optional(),
   steps: z.array(z.string().min(2).max(200)).max(STEPS_MAX).optional(),
   change: z.string().max(200).optional(),
+  mockup: z.boolean().optional(),
+  localizes: z.boolean().optional(),
 });
 
 export class PlanUnavailable extends Error {
@@ -78,15 +84,16 @@ export async function openingPlan(ctx: ModelCtx, i: PlanInput, now = Date.now())
   const p = r.value;
   return {
     v: 1, goal: oneLine(p.goal, 200), state: oneLine(p.state, 600), direction: oneLine(p.direction, 500), suggested: p.suggested || !i.owner,
-    steps: p.steps.map((s) => oneLine(s, 200)).filter(Boolean).slice(0, STEPS_MAX), status: "proposed", at: now,
+    steps: p.steps.map((s) => oneLine(s, 200)).filter(Boolean).slice(0, STEPS_MAX), status: "proposed", ...(p.localizes !== undefined ? { localizes: p.localizes } : {}), at: now,
   };
 }
 
 /**
  * After a message: the plan as it should now be. `answer` is what Xode said back (so a question answered is not mistaken for new work).
- * The same plan comes back untouched (changed: false) unless the message asks for different or more work.
+ * The same plan comes back untouched (changed: false) unless the message asks for different or more work. `mockup` is whether they asked to see
+ * a design first, and is left out when no model answered.
  */
-export async function keepPlan(ctx: ModelCtx, i: { plan: ProjectPlan; message: string; answer: string; keep?: string }, now = Date.now()): Promise<{ plan: ProjectPlan; changed: boolean }> {
+export async function keepPlan(ctx: ModelCtx, i: { plan: ProjectPlan; message: string; answer: string; keep?: string }, now = Date.now()): Promise<{ plan: ProjectPlan; changed: boolean; mockup?: boolean }> {
   const r = await askJson(ctx, {
     tier: "cheap", purpose: "flow.plan.keep", role: "code_plan_keep", schema: KeepOut, maxTokens: 700,
     user: [
@@ -96,14 +103,16 @@ export async function keepPlan(ctx: ModelCtx, i: { plan: ProjectPlan; message: s
       block("answer", cut(i.answer, 1500)),
     ].join("\n\n"),
   });
-  if (!r.ok || r.value.kind === "same" || !r.value.steps?.length) return { plan: i.plan, changed: false };
+  if (!r.ok) return { plan: i.plan, changed: false };
+  const mockup = r.value.mockup !== undefined ? { mockup: r.value.mockup } : {};
+  if (r.value.kind === "same" || !r.value.steps?.length) return { plan: i.plan, changed: false, ...mockup };
   const steps = r.value.steps.map((s) => oneLine(s, 200)).filter(Boolean).slice(0, STEPS_MAX);
   return {
     plan: {
       ...i.plan, v: i.plan.v + 1, goal: oneLine(r.value.goal || i.plan.goal, 200), steps, status: "proposed",
-      change: oneLine(r.value.change ?? "", 200) || undefined, jobId: undefined, at: now,
+      change: oneLine(r.value.change ?? "", 200) || undefined, localizes: r.value.localizes, jobId: undefined, at: now,
     },
-    changed: true,
+    changed: true, ...mockup,
   };
 }
 

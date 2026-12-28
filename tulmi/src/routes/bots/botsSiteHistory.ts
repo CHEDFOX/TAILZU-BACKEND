@@ -21,7 +21,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../sites/gate.js";
-import { readOrderAsk } from "../../sites/history/ask.js";
+import { askOfKept } from "../../sites/history/ask.js";
 import { planLine, planOrder } from "../../sites/history/plan.js";
 import type { SiteHistories } from "../../sites/history/service.js";
 import { SiteError } from "../../sites/service.js";
@@ -148,12 +148,13 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
     return { ok: true };
   }));
 
-  // What X0 would order now. The same planner Talk uses; words that are no ask to order still get their usual.
+  // What X0 would order now. The same planner Talk uses.
   app.post(`${AREA}/order/plan`, RL, run(async (user, req) => {
     const b = body(req);
     const words = str(b.words, 400);
     const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
-    const ask = readOrderAsk(words) ?? { usual: true, last: false, want: [] };
+    // The words a turn kept of an order (ask.ts orderWords), read back; anything else gets their usual.
+    const kept = askOfKept(words), ask = kept.usual || kept.last || kept.want.length || kept.kind ? kept : { ...kept, usual: true };
     const options = planOrder(await o.histories.histories(user.id), ask, now(), tz);
     return { options, line: planLine(options) };
   }));

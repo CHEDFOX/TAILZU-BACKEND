@@ -51,7 +51,7 @@ import { sttPrompt } from "../../pipeline/stt.js";
 import { vocabularyWithNames } from "../../experience/assistantName.js";
 import { enforceQuota, quotaBody, recordUsage } from "../../usage/metering.js";
 import {
-  sanitizePlainTranscript, transcriptsAgree, isUsableAlternative, readsAsRomanHindi,
+  transcriptsAgree, isUsableAlternative, readsAsRomanHindi,
   detectScript, INDIC_SCRIPTS, leadsOnScript, scrubAndGate,
 } from "../../pipeline/stt.js";
 import { LiveSpeechMeter } from "../../pipeline/speechPresence.js";
@@ -298,7 +298,7 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
        * Deepgram says where that is; for an engine that does not, it is
        * everything since that engine's last final, which can only find MORE
        * voice, never less. With no audio to measure (nothing received yet),
-       * it is trusted as before.
+       * only the phrases recognisers write over silence are held back.
        */
       const judgeFinal = (raw: string, who: "primary" | "shadow", timing?: SegmentTiming): string => {
         const to = timing ? timing.start + timing.duration : meter?.seconds ?? 0;
@@ -309,13 +309,13 @@ async function transcribeStream(fastify: FastifyInstance): Promise<void> {
         lastEnd[who] = Math.max(lastEnd[who], to);
         // Slack either side: an engine's segment edges are not frame-exact.
         const measure = meter?.measure(from - 0.25, to + 0.25) ?? null;
-        if (!measure) return sanitizePlainTranscript(raw, { trustSpeech: true });
         const gate = scrubAndGate(raw, { measure });
         if (gate.dropped) {
           // The reason and the size, never the words.
-          req.log.info({ engine: who, dropped: gate.dropped, voicedSeconds: measure.voicedSeconds }, "live final withheld");
+          req.log.info({ engine: who, dropped: gate.dropped, voicedSeconds: measure?.voicedSeconds ?? null }, "live final withheld");
         }
-        return gate.text;
+        // A quiet end says nothing about a goodbye here: an engine that commits late has the quiet in its window. The voice was there, so it stays.
+        return measure && gate.doubted ? `${gate.text} ${gate.doubted}` : gate.text;
       };
 
       // WHAT THE ENGINE ACTUALLY STREAMED, for the log line at the end.

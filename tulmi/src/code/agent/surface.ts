@@ -44,7 +44,8 @@ export interface Lost extends SurfaceItem {
 export const LOST_SHOWN = 12;
 
 /**
- * The task asked for something to go, so a removal is the point of the job. Deliberately wide: the cost of turning the
+ * The task asked for something to go, so a removal is the point of the job: the classifier reads that (brain/classify.ts `removes`), and
+ * these words stand in when no model answered. Deliberately wide: the cost of turning the
  * check off when it was not wanted is a missed warning in the report, and the cost of leaving it on is a wasted round.
  */
 export const REMOVAL_ASKED = /\b(?:remove|delete|drop|deprecate|rename|replace|retire|strip|prune|unregister|migrate\s+off|get\s+rid\s+of|take\s+out|clean\s*up|dead\s+code|unused)\b/i;

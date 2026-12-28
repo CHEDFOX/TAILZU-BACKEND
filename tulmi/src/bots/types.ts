@@ -190,6 +190,8 @@ export interface BotAnswer {
   order?: Pick<TurnDid, "order" | "orderWait" | "research" | "orderAsk">;
   /** Something to do on a schedule, got ready to save (src/routines): the draft's sealed token. Nothing is kept until they save its card. */
   routine?: { token: string };
+  /** A job of several parts it took on (src/errands): begun once the turn that says so is kept. */
+  errand?: string;
   ms: number;
 }
 
