@@ -54,7 +54,7 @@ const total = () => INDIA.length + WORLD.length;
 const free = () => plans().free;
 const priceQA = (what: string): QA => free()
   ? { q: `Is ${what} free?`, a: `Yes. X0 Bot is free on iPhone, Android, Windows and Mac, in every language, with no word limit.` }
-  : { q: `Is ${what} free?`, a: `Yes, to start: ${plans().freeWords.toLocaleString("en-US")} words a month, free. Paid plans remove the limit.` };
+  : { q: `Is ${what} free?`, a: `Yes, to start: ${plans().freeWords.toLocaleString("en-US")} words a month, free. Paid plans give you far more.` };
 const privacyQA: QA = {
   q: "What happens to my voice?",
   a: "Audio is sent for transcription and deleted right after; it is kept only if you turn on session history. X0 Bot does not use your data to train third-party AI models.",

@@ -22,6 +22,7 @@
 import { SITE_UI } from "../experience/site/copy.js";
 import { PAYWALL_CONFIG } from "../experience/phone/paywall.js";
 import { getConfig } from "../config.js";
+import { timesFree } from "../you/usage.js";
 import { ID, ORIGIN, OG_IMAGE, abs } from "./head.js";
 
 export { ID, crumbsLd, pageLd } from "./head.js";
@@ -97,6 +98,49 @@ export function plans() {
 }
 
 const num = (n: number) => n.toLocaleString("en-US");
+
+export type PlanTier = "free" | "lite" | "elite";
+
+/**
+ * WHO A PLAN IS FOR, AND WHAT THEY CAN DO WITH IT: the pricing page, the pay page, the FAQ and llms.txt all say it from here. Every plan
+ * gets all of X0; what differs is how much of it a month holds, so these are jobs of that size and never a count: a job costs what it
+ * costs. No plan is unlimited (everything draws on one monthly allowance, you/usage.ts), so nothing here may say so.
+ */
+export const PLAN_USES: Record<PlanTier, { who: string; can: string[] }> = {
+  free: { who: "To try it out", can: [
+    "Limited access to everything.",
+    "Your day planned, with reminders.",
+    "A letter, a question or a picture now and then.",
+  ] },
+  lite: { who: "For your own everyday work", can: [
+    "Talk instead of typing, in every app, every day.",
+    "Your meetings written up, with who does what.",
+    "Letters, trips and plans, start to finish.",
+    "Small fixes and features in your code.",
+    "Pictures, and a short film now and then.",
+  ] },
+  elite: { who: "For serious creators and small businesses", can: [
+    "Pictures and films, week after week.",
+    "Code work every day: features, fixes and tests.",
+    "Every meeting written up, every letter drafted.",
+    "Big jobs that run while you do something else.",
+  ] },
+};
+
+/** How many times the free month a paid plan holds, from the limits the server enforces; 0 when it cannot be said. */
+export function planTimes(tier: Exclude<PlanTier, "free">): number {
+  const times = timesFree(tier, getConfig());
+  return times >= 2 ? times : 0;
+}
+
+/** The same in words: "11× Free, every month", as the app's own plans screen has it. */
+export function planRoom(tier: Exclude<PlanTier, "free">): string {
+  const times = planTimes(tier);
+  return times ? `${num(times)}× Free, every month` : "More than Free, every month";
+}
+
+/** Someone a listed plan does not fit: the pricing page's last card, and the FAQ. An address of X0 Bot's in Xooteq Mail. */
+export const TEAM_EMAIL = "customplan@x0bot.com";
 
 // ---------------------------------------------------------------- questions
 
@@ -178,9 +222,12 @@ export function faqGroups(): QAGroup[] {
         { q: "Is X0 Bot free?", a: "Yes. Every word, in every language, on iPhone, Android, Windows and Mac, with no word limit and nothing to pay." },
         { q: "How much does X0 Bot cost?", a: "Nothing. X0 Bot is free, and there is no paid plan to pick." },
       ] : [
-        { q: "Is X0 Bot free?", a: `Yes, to start: ${num(p.freeWords)} words a month, free.` },
-        { q: "How much does X0 Bot cost?", a: `${prices}. Both remove the word limit.` },
-        { q: "Can I cancel any time?", a: "Yes. Cancel from the App Store, Google Play or your receipt email; the plan runs to the end of the period you paid for." },
+        { q: "Is X0 Bot free?", a: `Yes, to start. The free plan has limited access to everything, with ${num(p.freeWords)} words a month.` },
+        { q: "How much does X0 Bot cost?", a: `${prices}. ${[p.lite && planTimes("lite") ? `${p.lite.name} holds ${num(planTimes("lite"))} times as much as Free every month` : "", p.elite && planTimes("elite") ? `${p.elite.name} ${num(planTimes("elite"))} times` : ""].filter(Boolean).join(", and ") || "Both hold far more than Free every month"}.` },
+        { q: "Is there a limit on what X0 Bot does?", a: "Yes. Every plan has a monthly allowance, shared by everything X0 Bot does: typing, writing, meetings, code, pictures and films. The app shows how much of the month you have used and when it starts again, and nothing extra is charged." },
+        { q: "Which X0 Bot plan is right for me?", a: "Free is for trying it. Lite is for your own everyday work: talking instead of typing, meeting notes, letters, plans and small code fixes. Elite is for serious creators and small businesses that make pictures and films or work on code every day." },
+        { q: "Is there an X0 Bot plan for companies?", a: `Yes. For an enterprise, a bigger team or a custom plan, write to ${TEAM_EMAIL} with how many people you are and what you want done.` },
+        { q: "Can I cancel any time?", a: "Yes. Cancel an app purchase in the App Store or Google Play, and a web purchase in X0 Bot's Settings. The plan runs to the end of the period you paid for." },
       ],
     },
   ];
@@ -201,7 +248,7 @@ export function langFaq(l: Lang): QA[] {
     script,
     p.free
       ? { q: `Is ${l.name} voice typing free?`, a: `Yes. ${l.name} voice typing in X0 Bot is free, with no word limit.` }
-      : { q: `Is ${l.name} voice typing free?`, a: `Yes, to start: ${num(p.freeWords)} words a month, free. ${[p.lite?.name, p.elite?.name].filter(Boolean).join(" and ")} remove the limit.` },
+      : { q: `Is ${l.name} voice typing free?`, a: `Yes, to start: ${num(p.freeWords)} words a month, free. ${[p.lite?.name, p.elite?.name].filter(Boolean).join(" and ")} give you far more.` },
   ];
 }
 
@@ -215,12 +262,12 @@ export function langFaq(l: Lang): QA[] {
 export function appLd() {
   const p = plans();
   const offers: object[] = [
-    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "No word limit." : `${num(p.freeWords)} words a month.` },
+    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "No word limit." : `Limited access to everything, with ${num(p.freeWords)} words a month.` },
   ];
-  for (const plan of [p.lite, p.elite]) if (plan) offers.push({
+  for (const [tier, plan] of [["lite", p.lite], ["elite", p.elite]] as const) if (plan) offers.push({
     "@type": "Offer", name: plan.name, price: plan.amount.toFixed(2), priceCurrency: "USD",
     priceSpecification: { "@type": "UnitPriceSpecification", price: plan.amount.toFixed(2), priceCurrency: "USD", billingDuration: "P1M", unitCode: "MON" },
-    description: "Unlimited words, billed monthly.",
+    description: `${PLAN_USES[tier].who}. ${planRoom(tier)}, billed monthly.`,
   });
   return {
     "@type": "SoftwareApplication",

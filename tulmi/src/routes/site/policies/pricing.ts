@@ -8,12 +8,15 @@
  * Built from the paywall's own plan list and the allowance the server
  * enforces, so the site, the app and the meter cannot quote three different
  * numbers. A price change is a change to PAYWALL_CONFIG, and it lands here.
+ * What each plan is for is said in seo/facts.ts (PLAN_USES), and how much
+ * bigger it is than Free comes from the meter's own limits. No plan is
+ * unlimited, and nothing here may say one is.
  * Dressed in the site's own room (shell.ts): the plans sit on the landing
  * page's sun field, as its price section does.
  */
 import type { PaywallConfig } from "../../../../../shared/types/api.js";
 import { siteShell } from "./shell.js";
-import { appLd, crumbsLd, pageLd } from "../../../seo/facts.js";
+import { PLAN_USES, TEAM_EMAIL, appLd, crumbsLd, pageLd, planRoom, planTimes } from "../../../seo/facts.js";
 
 /** HTML-escape for text and attribute values. Shared with the pay page. */
 export const esc = (s: string) =>
@@ -24,24 +27,49 @@ const amount = (price: string | undefined) => Number(String(price ?? "").replace
 
 export const SELLER = "XOOTEQ LAB PRIVATE LIMITED";
 
-/** The plan cards' look, shared with the pay page. */
+/** The plan cards' look. */
 const PLAN_CSS = `
-  .plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
-  .plan { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 20px; padding: 24px; background: #FFFFFF; }
+  .field.tiers { padding: 14px; }
+  .plans { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1000px) { .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) { .plans { grid-template-columns: 1fr; } }
+  .plans.one { grid-template-columns: minmax(0, 420px); }
+  .plan { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 18px; padding: 24px 22px 22px; background: #FFFFFF; }
   .plan.lead { background: var(--ink2); color: var(--sun); border-color: var(--ink2); }
   .plan .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .plan h2 { font-family: var(--sans); font-weight: 600; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; margin: 0; }
+  .plan h2 { font-family: var(--sans); font-weight: 600; font-size: 17px; letter-spacing: -.01em; margin: 0; }
   .badge { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 999px; padding: 3px 10px; opacity: .8; }
-  .price { font-family: var(--serif); font-weight: 700; font-size: 52px; line-height: 1; letter-spacing: -.03em; margin: 22px 0 4px; font-variant-numeric: tabular-nums; }
-  .per { margin: 0 0 18px; color: var(--ink2-soft); font-size: 15px; }
-  .plan.lead .per { color: rgba(245,245,245,.7); }
-  .plan ul { list-style: none; padding: 0; margin: 0 0 4px; }
-  .plan li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .who { margin: 4px 0 0; min-height: 42px; color: var(--ink2-soft); font-size: 14px; line-height: 21px; text-wrap: balance; }
+  .price { font-family: var(--serif); font-weight: 700; font-size: 46px; line-height: 50px; letter-spacing: -.035em; margin: 18px 0 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .price.said { font-size: 32px; }
+  .per { margin: 0; color: var(--ink2-soft); font-size: 14px; }
+  .plan.lead .who, .plan.lead .per { color: rgba(245,245,245,.7); }
+  /* how much a month holds: one dot is a month of Free */
+  .room { margin: 22px 0 18px; }
+  .room svg { display: block; width: 180px; max-width: 100%; height: auto; fill: currentColor; }
+  .room div { display: flex; align-items: flex-end; height: 120px; }
+  .room p { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
+  .plan ul { list-style: none; padding: 0; margin: 0 0 20px; }
+  .plan li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
   .plan.lead li { border-top-color: rgba(245,245,245,.18); }
-  .plan .btn { margin-top: auto; background: var(--ink2); color: var(--sun); }
+  .plan .btn { margin-top: auto; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
   .plan.lead .btn { background: var(--sun); color: var(--ink2); }
-  .plan li + .btn, .plan .per + .btn { margin-top: 18px; }
+  .plan .btn.quiet { background: transparent; color: var(--ink2); border: 1px solid var(--outline); }
+  .under { margin: 16px 0 0; color: var(--dim); font-size: 14px; }
+  @media (max-width: 1000px) { .who { min-height: 0; } }
+  @media (max-width: 600px) { .room div { height: auto; } }
 `;
+
+/** Dots, one for each month of Free a plan holds, fifteen to a row, on one scale across the cards. */
+function dots(count: number, id: string): string {
+  const COLS = 15, STEP = 12, full = Math.floor(count / COLS), rest = count % COLS, rows = full + (rest ? 1 : 0);
+  return `<svg viewBox="0 0 ${COLS * STEP} ${rows * STEP}" aria-hidden="true"><defs><pattern id="${id}" width="${STEP}" height="${STEP}" patternUnits="userSpaceOnUse"><circle cx="4.5" cy="7" r="4"/></pattern></defs>${
+    rest ? `<rect width="${rest * STEP}" height="${STEP}" fill="url(#${id})"/>` : ""}${full ? `<rect y="${rest ? STEP : 0}" width="${COLS * STEP}" height="${full * STEP}" fill="url(#${id})"/>` : ""}</svg>`;
+}
+/** The same field, open: rings that go on past the edge, for a plan whose size is not set yet. */
+const OPEN_DOTS = `<svg viewBox="0 0 180 120" aria-hidden="true"><defs><pattern id="open" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="4.5" cy="7" r="3.4" fill="none" stroke="currentColor"/></pattern><linearGradient id="fade" x1="0" y1="1" x2="1" y2="0"><stop offset=".15" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity=".08"/></linearGradient><mask id="on"><rect width="180" height="120" fill="url(#fade)"/></mask></defs><rect width="180" height="120" fill="url(#open)" mask="url(#on)"/></svg>`;
+/** The most dots a card draws: past it the field would be a grey block, so the words stand alone. */
+const DOTS_MAX = 150;
 
 const CSS = `${PLAN_CSS}
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 56px; margin: 64px 0 0; max-width: 880px; }
@@ -64,25 +92,36 @@ export function pricingHtml(opts: {
   if (opts.free) return freePricingHtml(opts);
   const paid = (opts.plans ?? []).filter((p) => !p.free && p.price)
     .sort((a, b) => amount(a.price) - amount(b.price));
-  const card = (name: string, price: string, per: string, lines: string[], lead = false, badge = "") => `
-    <section class="plan${lead ? " lead" : ""}">
-      <div class="top"><h2>${esc(name)}</h2>${badge ? `<span class="badge">${esc(badge)}</span>` : ""}</div>
-      <p class="price">${esc(price)}</p>
-      <p class="per">${esc(per)}</p>
-      <ul>${lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+  const card = (o: { name: string; who: string; price: string; per: string; room?: string; roomLine?: string; can: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }) => `
+    <section class="plan${o.lead ? " lead" : ""}">
+      <div class="top"><h2>${esc(o.name)}</h2>${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ""}</div>
+      <p class="who">${esc(o.who)}</p>
+      <p class="price${o.said ? " said" : ""}">${esc(o.price)}</p>
+      <p class="per">${esc(o.per)}</p>
+      <div class="room"><div>${o.room ?? ""}</div><p>${esc(o.roomLine ?? "")}</p></div>
+      <ul>${o.can.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+      <a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a>
     </section>`;
-  const free = card("Free", "$0", "Free to start", [
-    `${n(opts.freeWords)} words a month.`,
-    // Words earned by coming back are a surprise in the app, never a promise
-    // on a page: the reward only works if it is not a known price.
-    "Every voice, every language, every app.",
-  ]);
+  // Words earned by coming back are a surprise in the app, never a promise
+  // on a page: the reward only works if it is not a known price.
+  const free = card({
+    name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: "One dot is a month of Free",
+    can: [PLAN_USES.free.can[0]!, `${n(opts.freeWords)} words a month, spoken into any app.`, ...PLAN_USES.free.can.slice(1)], cta: ["Get X0 Bot", "/download"], quiet: true,
+  });
   const paidCards = paid.map((p) => {
+    const tier = p.id === "elite" ? "elite" as const : "lite" as const;
     const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
-    return card(p.label ?? "", p.price ?? "", monthly ? "a month" : "a year", [
-      "Unlimited words.",
-      ...(monthly ? ["Billed monthly. Cancel any time."] : [`${(p.period ?? "").replace(/,?\s*billed yearly/i, "").trim()}, billed once a year.`]),
-    ], p.default === true, p.badge ?? "");
+    const times = planTimes(tier);
+    return card({
+      name: p.label ?? "", who: PLAN_USES[tier].who, price: p.price ?? "", per: monthly ? "a month" : "a year",
+      room: times && times <= DOTS_MAX ? dots(times, `d${tier}`) : "", roomLine: planRoom(tier),
+      can: PLAN_USES[tier].can, cta: [`Get ${p.label ?? "it"} in the app`, "/download"], lead: p.default === true, badge: p.badge ?? "", quiet: p.default !== true,
+    });
+  });
+  const custom = card({
+    name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: "As much as you need",
+    can: ["Tell us how many people you are, and what you want done.", "We work out the size and the price with you.", `Or write to ${TEAM_EMAIL}.`],
+    cta: ["Contact the team", `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent("A custom X0 Bot plan")}`], quiet: true,
   });
 
   // The search title names the numbers, so a result answers "how much" before
@@ -91,11 +130,11 @@ export function pricingHtml(opts: {
     const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
     return `${p.label ?? ""} ${p.price ?? ""}/${monthly ? "mo" : "yr"}`;
   });
-  const description = `X0 Bot is free to start with ${n(opts.freeWords)} words a month. ` +
+  const description = "X0 Bot is free to start. " +
     paid.map((p) => {
       const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
-      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}`;
-    }).join("; ") + ". Both remove the word limit.";
+      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}, ${p.id === "elite" ? "for serious creators and small businesses" : "for everyday work"}. `;
+    }).join("") + "Custom plans for teams.";
   return siteShell({
     title: "Pricing",
     headTitle: `X0 Bot Pricing — Free, ${priced.join(", ")}`,
@@ -109,13 +148,22 @@ export function pricingHtml(opts: {
     css: CSS,
     main: `
 <p class="eye">Pricing</p>
-<h1>Free to start. Unlimited when you want it.</h1>
-<p class="lede">Every voice, every language, every app on every plan. A paid plan removes the monthly word limit.</p>
+<h1>Start free. Pay when X0 does more.</h1>
+<p class="lede">Every plan gets all of X0. A bigger plan lets it do more for you each month.</p>
 
-<div class="field"><div class="plans">${free}${paidCards.join("")}
+<div class="field tiers"><div class="plans">${free}${paidCards.join("")}${custom}
 </div></div>
+<p class="under">You pick a plan inside X0 Bot, on your phone or your computer. Billed monthly. Cancel any time.</p>
 
 <div class="facts">
+  <section>
+    <h2>What counts</h2>
+    <p>Everything X0 does shares one monthly allowance: typing, writing, meetings, code, pictures and films. A quick question takes a little of it. A film or a big code job takes more. Free also stops at ${n(opts.freeWords)} spoken words; the other plans have no separate word count.</p>
+  </section>
+  <section>
+    <h2>When it runs out</h2>
+    <p>X0 Bot shows how much of your month is used. If you use it all, X0 stops and tells you the day it starts again. Nothing extra is charged.</p>
+  </section>
   <section>
     <h2>Currency and tax</h2>
     <p>App prices are in US dollars; the App Store or Google Play shows the price in your currency. On the web, <a href="https://x0bot.com/pay">x0bot.com/pay</a> shows the price in the currency you are charged in.</p>
@@ -161,11 +209,11 @@ function freePricingHtml(opts: { terms: string; privacy: string }): string {
 <h1>Free. Every word.</h1>
 <p class="lede">Every voice, every language, every app, on your phone and your computer. There is no plan to pick and nothing to pay.</p>
 
-<div class="field"><div class="plans">
+<div class="field tiers"><div class="plans one">
     <section class="plan lead">
       <div class="top"><h2>X0 Bot</h2></div>
       <p class="price">$0</p>
-      <p class="per">No word limit</p>
+      <p class="per">Nothing to pay</p>
       <ul><li>Every voice, every language, every app.</li><li>iPhone, Android, Windows and Mac.</li><li>Meeting notes on the computer.</li></ul>
       <a class="btn" href="/download">Get X0 Bot</a>
     </section>
