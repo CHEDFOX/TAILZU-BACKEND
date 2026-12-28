@@ -16,7 +16,7 @@
  */
 import type { PaywallConfig } from "../../../../../shared/types/api.js";
 import { siteShell } from "./shell.js";
-import { PLAN_USES, TEAM_EMAIL, appLd, crumbsLd, pageLd, planRoom, planTimes } from "../../../seo/facts.js";
+import { PLAN_USES, TEAM_EMAIL, appLd, crumbsLd, pageLd, planTimes } from "../../../seo/facts.js";
 
 /** HTML-escape for text and attribute values. Shared with the pay page. */
 export const esc = (s: string) =>
@@ -54,11 +54,19 @@ const PLAN_CSS = `
   .room { margin: 22px 0 0; }
   .room svg { display: block; width: 180px; max-width: 100%; height: auto; fill: currentColor; }
   .room div { display: flex; align-items: flex-end; height: 120px; }
-  .room p { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
+  .room p { margin: 14px 0 0; color: var(--ink2-soft); font-size: 15px; letter-spacing: -.01em; }
+  .room b { color: var(--ink2); font-weight: 600; }
+  .plan.lead .room p { color: rgba(245,245,245,.7); }
+  .plan.lead .room b { color: var(--sun); }
   .plan ul { list-style: none; padding: 6px 22px 28px; margin: 0; }
   .plan li { padding: 11px 0; border-top: 1px solid var(--line); font-size: 17px; font-weight: 600; line-height: 22px; letter-spacing: -.02em; overflow-wrap: anywhere; }
   .plan li:first-child { border-top: 0; }
   .plan li span { display: inline-block; text-wrap: balance; }
+  /* who it is for, each on a dot of the card's own */
+  .plan ul:has(+ .people) { padding-bottom: 4px; }
+  .plan .people { padding-top: 0; }
+  .plan .people li { position: relative; padding: 5px 0 5px 19px; border: 0; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.01em; }
+  .plan .people li::before { content: ""; position: absolute; left: 0; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
   .plan.lead li { border-top-color: rgba(245,245,245,.18); }
   .plan .btn { width: 100%; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
   .plan.lead .btn { background: var(--sun); color: var(--ink2); }
@@ -92,7 +100,7 @@ const OPEN_DOTS = `<svg viewBox="0 0 180 120" aria-hidden="true"><defs><pattern 
 /** The most dots a card draws: past it the field would be a grey block, so the words stand alone. */
 const DOTS_MAX = 150;
 
-interface Card { name: string; who?: string; price: string; per: string; room?: string; roomLine?: string; lines: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }
+interface Card { name: string; who?: string; price: string; per: string; room?: string; roomLine?: [string, string]; lines: string[]; people?: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }
 /** One plan: what it costs, what it is like to have, one button. A line of two sentences breaks between them. */
 const card = (o: Card) => `
     <section class="plan${o.lead ? " lead" : ""}">
@@ -101,9 +109,10 @@ const card = (o: Card) => `
         ${o.who ? `<p class="who">${esc(o.who)}</p>` : ""}
         <p class="price${o.said ? " said" : ""}">${esc(o.price)}</p>
         <p class="per">${esc(o.per)}</p>
-        ${o.roomLine ? `<div class="room"><div>${o.room ?? ""}</div><p>${esc(o.roomLine)}</p></div>` : ""}
+        ${o.roomLine ? `<div class="room"><div>${o.room ?? ""}</div><p><b>${esc(o.roomLine[0])}</b> ${esc(o.roomLine[1])}</p></div>` : ""}
       </div>
-      <ul>${o.lines.map((l) => `<li>${l.split(/(?<=[.?]) /).map((x) => `<span>${esc(x)}</span>`).join(" ")}</li>`).join("")}</ul>
+      <ul>${o.lines.map((l) => `<li>${l.split(/(?<=[.?]) /).map((x) => `<span>${esc(x)}</span>`).join(" ")}</li>`).join("")}</ul>${o.people ? `
+      <ul class="people">${o.people.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <div class="foot"><a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a></div>
     </section>`;
 
@@ -132,7 +141,7 @@ export function pricingHtml(opts: {
   // Words earned by coming back are a surprise in the app, never a promise
   // on a page: the reward only works if it is not a known price.
   const free = card({
-    name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: "One dot is a month of Free",
+    name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: ["A first", "taste"],
     lines: PLAN_USES.free.lines, cta: ["Get X0 Bot", "/download"], quiet: true,
   });
   const paidCards = paid.map((p) => {
@@ -140,13 +149,16 @@ export function pricingHtml(opts: {
     const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
     const times = planTimes(tier);
     return card({
-      name: p.label ?? "", who: PLAN_USES[tier].who, price: p.price ?? "", per: monthly ? "a month" : "a year",
-      room: times && times <= DOTS_MAX ? dots(times, `d${tier}`) : "", roomLine: planRoom(tier),
-      lines: PLAN_USES[tier].lines, cta: [`Get ${p.label ?? "it"} in the app`, "/download"], lead: p.default === true, badge: p.badge ?? "", quiet: p.default !== true,
+      name: p.label ?? "", who: PLAN_USES[tier].tag ?? PLAN_USES[tier].who, price: p.price ?? "", per: monthly ? "a month" : "a year",
+      room: times && times <= DOTS_MAX ? dots(times, `d${tier}`) : "", roomLine: times ? [`${n(times)} times`, "the power"] : ["More", "power"],
+      lines: PLAN_USES[tier].lines, people: PLAN_USES[tier].people, cta: [`Get ${p.label ?? "it"} in the app`, "/download"], lead: p.default === true, badge: p.badge ?? "", quiet: p.default !== true,
     });
   });
+  // the dots and "times the power", said exactly
+  const sizes = paid.map((p) => ({ name: p.label ?? "", times: planTimes(p.id === "elite" ? "elite" : "lite") })).filter((x) => x.times);
+  const measured = sizes.length ? `Each dot above is one month of Free. ${esc(sizes.map((x, i) => i ? `${x.name} ${n(x.times)} times` : `${x.name} holds ${n(x.times)} times as much as Free every month`).join(", and "))}. ` : "";
   const custom = card({
-    name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: "As much as you need",
+    name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: ["Power", "made to measure"],
     lines: ["Too big for a plan? Good.", "Arm the whole team.", "Bring the work nobody wants.", "Sized for you. Priced for you.", "One email starts it.", TEAM_EMAIL],
     cta: ["Contact the team", `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent("A custom X0 Bot plan")}`], quiet: true,
   });
@@ -160,7 +172,7 @@ export function pricingHtml(opts: {
   const description = "X0 Bot is free to start. " +
     paid.map((p) => {
       const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
-      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}, ${p.id === "elite" ? "for builders, creators and mid-sized businesses" : "for everyday work"}. `;
+      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}, ${p.id === "elite" ? "for builders, creators and businesses" : "for everyday work"}. `;
     }).join("") + "Custom plans for teams.";
   return siteShell({
     title: "Pricing",
@@ -185,7 +197,7 @@ export function pricingHtml(opts: {
 <div class="facts">
   <section>
     <h2>What counts</h2>
-    <p>Everything X0 does shares one monthly allowance: typing, writing, meetings, code, pictures and films. A quick question takes a little of it. A film or a big code job takes more. Free also stops at ${n(opts.freeWords)} spoken words; the other plans have no separate word count.</p>
+    <p>${measured}Everything X0 does shares one monthly allowance: typing, writing, meetings, code, pictures and films. A quick question takes a little of it. A film or a big code job takes more. Free also stops at ${n(opts.freeWords)} spoken words; the other plans have no separate word count.</p>
   </section>
   <section>
     <h2>When it runs out</h2>

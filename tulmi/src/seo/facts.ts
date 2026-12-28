@@ -106,9 +106,9 @@ export type PlanTier = "free" | "lite" | "elite";
  * gets all of X0; what differs is how much of it a month holds, so these are jobs of that size and never a count: a job costs what it
  * costs. No plan is unlimited (everything draws on one monthly allowance, you/usage.ts), so nothing here may say so.
  * `lines` are the pricing cards' one-liners: short, bold, and each one something X0 really does (agent/x0GuideText.ts). `can` says the
- * same plainly, for the engines that read llms.txt.
+ * same plainly, for the engines that read llms.txt. Elite's card has one line and names its `people` under it, so its `tag` stands where `who` would say them twice.
  */
-export const PLAN_USES: Record<PlanTier, { who: string; lines: string[]; can: string[] }> = {
+export const PLAN_USES: Record<PlanTier, { who: string; tag?: string; lines: string[]; people?: string[]; can: string[] }> = {
   free: { who: "To try it out", lines: ["Limited access to everything."], can: ["Limited access to everything."] },
   lite: {
     who: "For your own everyday work",
@@ -135,20 +135,10 @@ export const PLAN_USES: Record<PlanTier, { who: string; lines: string[]; can: st
     ],
   },
   elite: {
-    who: "For builders, creators and mid-sized businesses",
-    lines: [
-      "Build what others only plan.",
-      "Make films. No crew.",
-      "Sleep. Your code doesn’t.",
-      "Say the feature. Approve the code.",
-      "Say a line. Watch the scene.",
-      "Turn a thought into 3D.",
-      "Small team. Big company output.",
-      "Every meeting, already written up.",
-      "Never face a blank page again.",
-      "Hand over the job you dread.",
-      "Make your rivals nervous.",
-    ],
+    who: "For builders, creators, and small and medium businesses",
+    tag: "To go all in",
+    lines: ["Heavy access to everything."],
+    people: ["Builders", "Creators", "Small and medium businesses"],
     can: [
       "Pictures and films, week after week.",
       "Code work every day: features, fixes and tests.",
@@ -164,10 +154,10 @@ export function planTimes(tier: Exclude<PlanTier, "free">): number {
   return times >= 2 ? times : 0;
 }
 
-/** The same in words: "11× Free, every month", as the app's own plans screen has it. */
+/** The same in words, exactly: what the pay page and llms.txt say. */
 export function planRoom(tier: Exclude<PlanTier, "free">): string {
   const times = planTimes(tier);
-  return times ? `${num(times)}× Free, every month` : "More than Free, every month";
+  return times ? `${num(times)} times as much as Free` : "More than Free";
 }
 
 /** Someone a listed plan does not fit: the pricing page's last card, and the FAQ. An address of X0 Bot's in Xooteq Mail. */
@@ -256,7 +246,7 @@ export function faqGroups(): QAGroup[] {
         { q: "Is X0 Bot free?", a: `Yes, to start. The free plan has limited access to everything, with ${num(p.freeWords)} words a month.` },
         { q: "How much does X0 Bot cost?", a: `${prices}. ${[p.lite && planTimes("lite") ? `${p.lite.name} holds ${num(planTimes("lite"))} times as much as Free every month` : "", p.elite && planTimes("elite") ? `${p.elite.name} ${num(planTimes("elite"))} times` : ""].filter(Boolean).join(", and ") || "Both hold far more than Free every month"}.` },
         { q: "Is there a limit on what X0 Bot does?", a: "Yes. Every plan has a monthly allowance, shared by everything X0 Bot does: typing, writing, meetings, code, pictures and films. The app shows how much of the month you have used and when it starts again, and nothing extra is charged." },
-        { q: "Which X0 Bot plan is right for me?", a: "Free is for trying it. Lite is for your own everyday work: talking instead of typing, meeting notes, letters, plans and small code fixes. Elite is for builders, creators and mid-sized businesses that make pictures and films or work on code every day." },
+        { q: "Which X0 Bot plan is right for me?", a: "Free is for trying it. Lite is for your own everyday work: talking instead of typing, meeting notes, letters, plans and small code fixes. Elite is for builders, creators, and small and medium businesses that make pictures and films or work on code every day." },
         { q: "Is there an X0 Bot plan for companies?", a: `Yes. For an enterprise, a bigger team or a custom plan, write to ${TEAM_EMAIL} with how many people you are and what you want done.` },
         { q: "Can I cancel any time?", a: "Yes. Cancel an app purchase in the App Store or Google Play, and a web purchase in X0 Bot's Settings. The plan runs to the end of the period you paid for." },
       ],
