@@ -30,7 +30,7 @@
  */
 import { voiceFor } from "../experience/ttsVoices.js";
 import type { AuthedUser } from "../auth/supabase.js";
-import { callKeep, type CallBeat, type CallHeard } from "./callKeep.js";
+import { callKeep, type CallBeat, type CallHeard, type CallView } from "./callKeep.js";
 import type { BotChat, ChatTurn, TurnBy } from "./chat.js";
 import { getConfig } from "../config.js";
 import { chargeUsd } from "../usage/cost.js";
@@ -47,7 +47,7 @@ import { moodOfSaid, type Mood } from "../talk/speak.js";
 import { botTopic } from "../live/topics.js";
 import { lockedMatches, pricesOf, sttUsdOfSeconds, turnsEchoed, usdOfUsage, keywordsOf, type Locked, type RealtimeUsage } from "./planCallLiveWords.js";
 import {
-  ASK_MS, ASKS_IN_A_ROW, CONV_KEEP_MS, STILL_MS, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, TALK_READY_MS, askOutput, goodbyeDirective,
+  ASK_MS, ASKS_IN_A_ROW, CONV_KEEP_MS, RECENT_EXCHANGES, STILL_MS, TALK_GOODBYE_LEAD_SEC, TALK_LIVE_MAX, TALK_READY_MS, askOutput, goodbyeDirective,
   helloDirective, wakeAckDirective, localTimeOf, requestOf, resumeDirective, stillDirective, talkInstructions, talkLockedOf, talkSessionConfig,
   talkTurnsOff, talkTurnsOn, typedItems, guideOf, lookOf, type AskResult, type Exchange, type Guide, type TalkGoodbye,
 } from "./talkLiveWords.js";
@@ -191,6 +191,8 @@ export interface TalkLiveDeps {
   publish?: (userId: string, topics: string[]) => void;
   /** Keeps a video call that is over; its id, or null when there was nothing to keep. */
   keepCall?: (userId: string, call: CallHeard) => Promise<string | null>;
+  /** The last video call kept of theirs, or null. */
+  lastCall?: (userId: string) => Promise<Pick<CallView, "updatedAt" | "beats"> | null>;
   /** The idle end, in ms (TALK_RT_IDLE_SEC). Tests shorten it; nothing else sets it. */
   idleMs?: number;
   askMs?: number;
@@ -229,6 +231,7 @@ export class TalkLive {
   private readonly now: () => number;
   private readonly publish: (userId: string, topics: string[]) => void;
   private readonly keepCall: (userId: string, call: CallHeard) => Promise<string | null>;
+  private readonly lastCall: NonNullable<TalkLiveDeps["lastCall"]>;
   private readonly idleMsSet: number | undefined;
   private readonly askMs: number;
   private readonly stillMs: number;
@@ -255,6 +258,7 @@ export class TalkLive {
     this.now = d.now ?? (() => Date.now());
     this.publish = d.publish ?? livePublish;
     this.keepCall = d.keepCall ?? (async (userId, call) => (await callKeep().keep(userId, call))?.id ?? null);
+    this.lastCall = d.lastCall ?? (async (userId) => (await callKeep().list(userId, 1))[0] ?? null);
     this.idleMsSet = d.idleMs;
     this.askMs = d.askMs ?? ASK_MS;
     this.stillMs = d.stillMs ?? STILL_MS;
@@ -309,6 +313,15 @@ export class TalkLive {
     }
   }
 
+  /**
+   * What was last said on a video call they had a little while ago, so one who calls straight back is not met as a stranger. It is the
+   * call as it is kept (callKeep.ts), so one they deleted is not remembered here either.
+   */
+  private async lastSaid(userId: string): Promise<Exchange[]> {
+    const c = await this.lastCall(userId).catch(() => null);
+    return c && this.now() - c.updatedAt < CONV_KEEP_MS ? saidOn(c.beats) : [];
+  }
+
   private async startClaimed(user: AuthedUser, auth: string, o: { sdp: string; resume?: boolean; bot: { slug: string; name: string } | null; tz: number; video?: boolean }): Promise<TalkStart> {
     const cfg = getConfig();
     this.forget();
@@ -317,21 +330,24 @@ export class TalkLive {
     const usedSec = conv?.usedSec ?? 0;
     const maxSec = Math.max(0, cfg.TALK_RT_MAX_SEC - usedSec);
     const thread = o.bot?.slug ?? TALK_SLUG;
-    const [person, turns] = await Promise.all([
+    const [person, recent] = await Promise.all([
       this.person(user).catch((): PersonRead => ({ name: "", language: "" })),
-      (this.chat()?.recent(user.id, thread, 8) ?? Promise.resolve([] as ChatTurn[])).catch(() => [] as ChatTurn[]),
+      // Talk's voice carries on from the chat; the video call, from a call they have just had (talkLiveWords.ts talkInstructions).
+      o.video ? this.lastSaid(user.id)
+        : (this.chat()?.recent(user.id, thread, 8) ?? Promise.resolve([] as ChatTurn[])).then(exchangesOf).catch((): Exchange[] => []),
     ]);
-    const name = o.bot?.name ?? "Xobe";
+    // On the video call it is X0, the name on that screen, whatever Talk is called.
+    const name = o.bot?.name ?? (o.video ? "X0" : "Xobe");
     const i = {
       model: cfg.OPENAI_REALTIME_MODEL, effort: cfg.OPENAI_REALTIME_EFFORT,
       instructions: talkInstructions({
-        name, isXobe: !o.bot, recent: exchangesOf(turns), video: o.video === true,
+        name, isXobe: !o.bot, recent, video: o.video === true,
         person: { name: person.name, language: person.language, localTime: localTimeOf(this.now(), o.tz) },
       }),
       video: o.video === true,
       voice: realtimeVoice(person.ttsVoice), speed: person.speed ?? 1,
       // What the transcription listens for: the bot's name and the person's.
-      keywords: keywordsOf([name, person.name, "X0"]),
+      keywords: keywordsOf([name, person.name, "X0", ...(o.video ? ["Xobe"] : [])]),
     };
     const t0 = this.now();
     let callId = "";
@@ -387,7 +403,7 @@ export class TalkLive {
     if (l.readyMs) return { ok: true };
     l.readyMs = this.now();
     // Woken with a question: a word to say it heard, then the question answered (onResponseDone's opening).
-    this.say(l, l.wakeSaid ? wakeAckDirective() : l.resume ? resumeDirective() : helloDirective(), { kind: "opening", maxTokens: 120 });
+    this.say(l, l.wakeSaid ? wakeAckDirective() : l.resume ? resumeDirective() : helloDirective(l.video), { kind: "opening", maxTokens: 120 });
     this.armHard(l);
     return { ok: true };
   }
@@ -610,7 +626,7 @@ export class TalkLive {
       else if (l.inARow > ASKS_IN_A_ROW) out = { ok: false, why: "limit" };
       else out = await this.ask(l, requestOf(f.arguments));
       if (!this.mine(l) || l.ending) return;
-      if (callId) l.link.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: askOutput(out) } });
+      if (callId) l.link.send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output: askOutput(out, l.video) } });
     }
     // The answer, said in the model's own words. Metadata "answer": the door kept it, so it is not kept again.
     this.say(l, "", { kind: "answer" });
@@ -863,7 +879,7 @@ export class TalkLive {
     this.turns(l, { ...talkTurnsOn(), create_response: false, interrupt_response: false });
     l.activeResponse = false;
     l.queued.length = 0;
-    this.say(l, goodbyeDirective(kind), { kind: "goodbye", maxTokens: 150 });
+    this.say(l, goodbyeDirective(kind, l.video), { kind: "goodbye", maxTokens: 150 });
   }
 
   /** The goodbye has been said: let its audio play, then hang up. */
@@ -1021,6 +1037,18 @@ function exchangesOf(turns: readonly ChatTurn[]): Exchange[] {
     out.push({ said: t.text, ...(next?.role === "bot" && next.text.trim() ? { answer: next.text } : {}) });
   });
   return out;
+}
+
+/** The last few exchanges of a video call as it is kept (in the order things were said): each thing they said, with what was answered. */
+function saidOn(beats: readonly CallBeat[]): Exchange[] {
+  const out: Exchange[] = [];
+  for (const b of beats) {
+    if (!("text" in b)) continue;
+    const on = out[out.length - 1];
+    if (b.who === "me") out.push({ said: b.text });
+    else if (on) on.answer = on.answer ? `${on.answer} ${b.text}` : b.text;
+  }
+  return out.slice(-RECENT_EXCHANGES);
 }
 
 let shared: TalkLive | null = null;

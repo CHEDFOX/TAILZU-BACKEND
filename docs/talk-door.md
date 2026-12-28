@@ -831,6 +831,19 @@ seconds need a build whose Camera can send what it takes: not this one. Xobe fil
 in front of a room that suits it (now and then the person's own Wall bot is the one seen): waving, listening, thinking, talking, and laughing or sorry when that is what he is saying, by `c.phase` and the
 view's `mood`. The pictures, and how to make them: [wall3d.md](wall3d.md) "Xobe on the call".
 
+**What it is told it is** (talkLiveWords.ts `VIDEO_RULES`, 28 Dec). The call has rules of its own, in place of Talk's: it is X0, the
+person's AI assistant, called on video as one calls a friend who knows a lot, there for whatever they bring to the call and show it.
+It used to be Talk's rules with five more, and it spoke of the app, the chat and the bots, because those were all it had been told of.
+
+- It never brings up the app, its chat, bots or features by itself; asked, it answers in a sentence.
+- It starts on nothing of the chat. Called back within half an hour, it is told the last three exchanges of the call before
+  (TalkLive `lastSaid`, read from what is kept of the call, so a deleted one is not remembered). `ask` still knows the whole thread.
+- `ask` is described by what it does, not as asking X0. An answer that left a card in the chat is mentioned only when the card
+  waits for their yes or their choice.
+- Its hello picks up a call; its goodbye hangs up and says they can call again, not "carry on in the chat".
+
+Talk's own voice (6e) is told what it always was.
+
 **Captions.** What the person last said and what Xobe is saying are written over the picture as the call goes, under "You" and "X0"; long
 words keep their newest lines in sight. The CC key beside Show puts them away and brings them back. They are on to begin with, and the choice is
 kept on the phone for the next call where the build has the `local` block (`videoCall.captionsOff`); any other keeps it while the page is open.
