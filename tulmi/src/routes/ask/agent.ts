@@ -38,6 +38,7 @@
  */
 
 import { computerTasks } from "../../computer/index.js";
+import { quietly } from "../../computer/quiet.js";
 import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
@@ -230,8 +231,8 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // server's own pages on the screen, so the run treats those as the app's capabilities, and what only they can carry
     // (a lesson's board, a command for Ask's card, a sentence's feelings for Ask's voice) goes to them, not into the stream.
     // A TASK FROM THE PHONE is done with nothing of Ask's on the screen (src/computer): what would only be drawn or said there is not
-    // offered, by the app or by its surfaces, and the answer is words for the chat.
-    const phone = step.fromPhone === true;
+    // offered, by the app or by its surfaces, nor sent, and the answer is words for the chat.
+    const phone = step.fromPhone = computerTasks().quiet(user.id, step.runId, step.step);
     if (phone && step.capabilities) step.capabilities = step.capabilities.filter((c) => !SHOWN_HERE.has(c));
     const native = new Set(step.capabilities ?? []);
     const bySurface = phone ? [] : surfaceCaps(relay(), user.id).filter((c) => !native.has(c));
@@ -294,7 +295,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
       beforeEnd: (terminal, code) => watch.sink.beforeEnd?.(terminal, code) ?? null,
-      ...(phone ? {} : { divert: relayDivert(relay(), user.id, native) }),
+      ...(phone ? { sent: quietly } : { divert: relayDivert(relay(), user.id, native) }),
       ...(expressive ? { feelings: true } : {}),
       words: (text) => {
         const line = fixedLine(text, theirs);
@@ -313,6 +314,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           if (answer.length < 1_500) answer = `${answer} ${e.text}`.trim();
         }
         else if (phone && e.t === "ask") { answer = `${answer} ${e.text}`.trim(); endsHere = "asked"; }
+        else if (phone && e.t === "done" && e.text) answer = `${answer} ${e.text}`.trim();
         else if (phone && e.t === "error") answer = answer || e.message;
         else if (phone && e.t === "action" && e.act && e.risk === "free" && endsTheRun({ act: e.act, ...(e.inS ? { inS: e.inS } : {}) })) endsHere = "done";
       },

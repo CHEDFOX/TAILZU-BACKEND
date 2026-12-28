@@ -297,7 +297,6 @@ export function readStepRequest(
   if (utterance) req.utterance = utterance;
   if (o.privateField === true) req.privateField = true;
   if (o.privateWindow === true) req.privateWindow = true;
-  if (o.fromPhone === true) req.fromPhone = true;
   const language = oneLine(o.language, 16);
   if (/^[A-Za-z][A-Za-z-]*$/.test(language)) req.language = language;
   if (typeof o.tzOffsetMinutes === "number" && Number.isFinite(o.tzOffsetMinutes) && Math.abs(o.tzOffsetMinutes) <= 14 * 60) {
@@ -507,6 +506,8 @@ export interface SinkHooks {
    * terminal event: those always end the stream.
    */
   divert?(e: AgentEvent): boolean;
+  /** An event as this device is sent it, or null for nothing of it (computer/quiet.ts). A terminal one is always another terminal one. */
+  sent?(e: AgentEvent): AgentEvent | null;
 }
 
 /**
@@ -593,7 +594,8 @@ export class EventSink {
 
   private send(e: AgentEvent): void {
     this.sent += 1;
-    this.write(JSON.stringify(e) + "\n");
+    const out = this.hooks.sent ? this.hooks.sent(e) : e;
+    if (out) this.write(JSON.stringify(out) + "\n");
     this.hook(() => this.hooks.seen?.(e));
   }
 

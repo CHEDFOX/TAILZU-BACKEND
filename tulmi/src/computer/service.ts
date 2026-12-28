@@ -4,8 +4,8 @@
  * "Open Spotify on my laptop", said to Xobe on the phone (intent.ts), is a task here (tasks.ts). The computer takes it through
  * its TASKS SURFACE (desktop src/surfaces/tasks/, a page of the server's UI bundle: no release):
  *
- *   the computer is on when it is asked   it starts at once, with no countdown and nothing of Ask's on that screen (desktop
- *                                         ask.js askQuiet): only a small card with a Stop, when it takes more than a moment
+ *   the computer is on when it is asked   it starts at once, with no countdown and nothing of Ask's on that screen (quiet.ts, and
+ *                                         our pages there): only a small card with a Stop, when it takes more than a moment
  *   they asked for Blip there             ("show me on my laptop", `blip`) he comes out for it, card and voice, as when he is called there
  *   the computer is off                   the task waits; the next time the computer comes on, the card asks first: Go, Later,
  *                                         or Cancel. Nothing starts on a computer that was off without a yes on it.
@@ -21,6 +21,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { Relay } from "../agent/relay.js";
+import { QuietRuns } from "./quiet.js";
 import { OPEN_STATES, settleTasks, START_MS, type ComputerTask, type ComputerTaskState, type ComputerTaskStore } from "./tasks.js";
 
 /** Asked while the computer was on: it starts by itself. Older than this: the card asks first. */
@@ -43,6 +44,7 @@ export interface ComputerTasksDeps {
 
 export function makeComputerTasks(deps: ComputerTasksDeps) {
   const now = deps.now ?? Date.now;
+  const quietRuns = new QuietRuns(now);
   const say = async (userId: string, text: string): Promise<void> => { try { await deps.say?.(userId, text); } catch { /* the push and Activities still have it */ } };
   const called = (t: ComputerTask) => `“${t.goal.length > 120 ? `${t.goal.slice(0, 119).trimEnd()}…` : t.goal}”`;
   const view = (t: ComputerTask): ComputerTaskView => ({ id: t.id, goal: t.goal, state: t.state, fresh: now() - t.createdAt < FRESH_MS, ...(t.blip ? { blip: true as const } : {}), createdAt: t.createdAt });
@@ -84,20 +86,29 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
       return (await still(userId, ["waiting"])).map(view);
     },
 
-    /** It starts on a computer: the next Ask run there is this task's. False when it was taken already (another computer). */
-    async start(userId: string, id: string): Promise<boolean> {
-      return !!(await deps.store.move(userId, id, ["waiting"], { state: "starting", startedAt: now() }, now()));
+    /**
+     * It starts on a computer: the next Ask run there is this task's. False when it was taken already (another computer). `quiet`: that
+     * computer's page keeps it off the screen, unless Blip was asked for.
+     */
+    async start(userId: string, id: string, quiet = false): Promise<boolean> {
+      const t = await deps.store.move(userId, id, ["waiting"], { state: "starting", startedAt: now() }, now());
+      if (t && quiet && !t.blip) quietRuns.starts(userId); else if (t) quietRuns.didNot(userId);
+      return !!t;
     },
+    /** Whether this step of Ask's is of a task done quietly there (quiet.ts). */
+    quiet: (userId: string, runId: string, step: number): boolean => quietRuns.is(userId, runId, step),
     /**
      * It could not be started there (a locked screen, a private window in front, Ask in use): it waits for the next try. They were told it
-     * is starting, so the first time it isn't is said too; in use, it starts by itself in a moment, and nothing is said.
+     * is starting, so the first time it isn't is said too; in use, it starts by itself in a moment, and nothing is said. `text`: what Ask
+     * said there of why, for a refusal of its own.
      */
-    async startFailed(userId: string, id: string, why: string): Promise<void> {
+    async startFailed(userId: string, id: string, why: string, text = ""): Promise<void> {
+      quietRuns.didNot(userId);
       const before = await deps.store.get(userId, id);
       if (!before) return;
       const soon = why === "busy" || why === "dictating";
       const t = await deps.store.move(userId, id, ["waiting", "starting"], { state: "waiting", startedAt: null, why: soon ? before.why : why.slice(0, 300) }, now());
-      if (t && !soon && !before.why && now() - t.createdAt < 2 * FRESH_MS) await say(userId, NOT_STARTED[why]?.(called(t)) ?? NOT_STARTED.refused!(called(t)));
+      if (t && !soon && !before.why && now() - t.createdAt < 2 * FRESH_MS) await say(userId, (NOT_STARTED[why] ?? NOT_STARTED.refused!)(called(t), text.trim()));
     },
     /** Ask is showing a card there that it needs answered (a yes, a sign-in): nobody may be looking at that screen. */
     async needsYes(userId: string, id: string): Promise<void> {
@@ -150,13 +161,10 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
     },
   };
 }
-/** Asked a moment ago and not started, by why (desktop main.js "act", ask.js askQuiet). */
-const NOT_STARTED: Record<string, (goal: string) => string> = {
+/** Asked a moment ago and not started, by why (desktop main.js "act"): locked, turned off, or refused by Ask with words of its own. */
+const NOT_STARTED: Record<string, (goal: string, said: string) => string> = {
   locked: (g) => `Your computer is locked. I'll ask you there about ${g} once you unlock it.`,
   ask_off: (g) => `Blip is turned off on your computer, so ${g} hasn't started. Turn it on in the app there, then press Go on its card.`,
-  signed_out: (g) => `You're signed out on your computer, so ${g} hasn't started. Sign in there, then press Go on its card.`,
-  private: (g) => `A private window is open in front on your computer, so ${g} hasn't started. Press Go on its card there when you're ready.`,
-  sensitive: (g) => `An app I don't look into is open in front on your computer, so ${g} hasn't started. Press Go on its card there when you're ready.`,
-  refused: (g) => `I couldn't start ${g} on your computer. Press Go on its card there to try again.`,
+  refused: (g, said) => (said ? `I haven't started ${g} on your computer. ${said} Press Go on its card there when you're ready.` : `I couldn't start ${g} on your computer. Press Go on its card there to try again.`),
 };
 export type ComputerTasks = ReturnType<typeof makeComputerTasks>;

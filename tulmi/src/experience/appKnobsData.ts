@@ -1906,7 +1906,6 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.tap.minGapMs": 70,
   "desktop.tap.minHoldMs": 15,
   "desktop.tap.otherKeyTtlMs": 8000,
-  "desktop.tasks.confirmMs": 300000,
   "desktop.tasks.retryMs": 4000,
   "desktop.tasks.working": true,
   "desktop.tasks.workingAfterMs": 1500,

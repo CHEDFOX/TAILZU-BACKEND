@@ -3,8 +3,8 @@
  *
  *   POST /v1/surface/tasks/hello     the card is running on this computer (presence), and what is waiting for it
  *   POST /v1/surface/tasks/pending   what is waiting, again (after a nudge)
- *   POST /v1/surface/tasks/start     { id } it starts: the next Ask run on this computer is this task's
- *   POST /v1/surface/tasks/failed    { id, why } Ask would not start it here: it waits for the next try
+ *   POST /v1/surface/tasks/start     { id, quiet } it starts: the next Ask run on this computer is this task's, kept off its screen when `quiet`
+ *   POST /v1/surface/tasks/failed    { id, why, text } Ask would not start it here: it waits for the next try
  *   POST /v1/surface/tasks/needs     { id } a card is up here that wants an answer
  *   POST /v1/surface/tasks/ended     { id, how, text } the run is over here
  *   POST /v1/surface/tasks/cancel    { id }
@@ -53,8 +53,12 @@ export function registerComputerTaskSurface(get: () => ComputerTasks = computerT
       relay().present(u, "tasks");
       return { tasks: await tasks.pending(u) };
     }
-    if (path === "start") return { ok: await tasks.start(u, idOf(body)) };
-    if (path === "failed") { await tasks.startFailed(u, idOf(body), String((body as { why?: unknown } | null)?.why ?? "")); return { ok: true }; }
+    if (path === "start") return { ok: await tasks.start(u, idOf(body), (body as { quiet?: unknown } | null)?.quiet === true) };
+    if (path === "failed") {
+      const b = body as { why?: unknown; text?: unknown } | null;
+      await tasks.startFailed(u, idOf(body), String(b?.why ?? ""), typeof b?.text === "string" ? b.text.slice(0, 400) : "");
+      return { ok: true };
+    }
     if (path === "needs") { await tasks.needsYes(u, idOf(body)); return { ok: true }; }
     if (path === "ended") {
       const b = body as { how?: unknown; text?: unknown } | null;

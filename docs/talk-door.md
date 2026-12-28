@@ -1011,11 +1011,14 @@ bot is started by the router (`make`, 6f).
   (`talkResume.ts`) never has this tool: the first time it was asked may have handed the job over already.
 * **A computer job starts at once, quietly, and is answered here.** On a computer that is on there is no countdown and nothing to press,
   and Blip does not come out for it by himself: nobody asked him anything on that screen. What it does or finds out is written in this chat, like
-  the answer to anything else (`computer/service.ts`, the desktop's `ask.js askQuiet`), with a push. A question it needs answered first
-  is asked here too, and ends the job. Only a yes it needs (a payment, something that can't be undone) or a sign-in brings Ask's card up
+  the answer to anything else (`computer/service.ts`), with a push. A question it needs answered first is asked here too, and ends the job. Only a yes it needs (a payment, something that can't be undone) or a sign-in brings Ask's card up
   on the computer, and the chat says it is waiting there. A job of more than a moment shows a small card on the computer with a Stop
   (`desktop.tasks.working` turns it off). One that waited, because the computer was off or locked for more than two minutes, still asks
   there before it starts.
+* **No release was needed for it.** The app runs such a job as it runs any question. What keeps it quiet is the server, which leaves out
+  what is only said or drawn (`computer/quiet.ts`: the tasks page says which run it is), and Ask's own page, which the server hands out
+  (TAILZU-DESKTOP `guide/quiet.js`). An app from before 0.4.1474 does not take that page and shows Blip as it did, until it updates. Using
+  Ask or starting a dictation on the computer in the middle of a job stops the job, and the chat says so.
 * **Blip comes when he is wanted.** At the computer his key and his name bring him out as they always did, over a job from the phone too.
   From the phone, "show me on my laptop where export is" or "get Blip to open Spotify" is a job with him in it (`computer_task`'s
   `blip`, migration 0148): he comes out there with his card and voice, and the answer is in this chat as well.
