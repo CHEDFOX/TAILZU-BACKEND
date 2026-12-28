@@ -1,8 +1,8 @@
 /**
  * NUDJ'S BOX, IN XOBE (docs/plan-ease.md "The one box"). Its page's one box reads a wait, a bill, the notes, the work calendar's link, a
- * pasted notice and a day by rules, and does the right thing with each; asked for in Xobe the same words reached a model that has only
- * events and to-dos. So once a message is Nudj's, the box reads it first (bots/run.ts): what it understands is done as on the page, at
- * once and for nothing, with its Undo. Anything else goes to Nudj's chat.
+ * pasted notice and a day, and does the right thing with each. In Xobe the model says when a message is one of those (bots/act.ts
+ * plan_box, or Nudj calling the tool itself), and the box does it as on the page, with its Undo. What it cannot make out goes on in
+ * Nudj's chat.
  *
  *   planTalk(ease).answer(userId, words, tz) -> { text, opens } | null
  *

@@ -16,7 +16,6 @@
  * which is never worse than dropping them.
  */
 import { z } from "zod";
-import { classifyByRules } from "../brain/classify.js";
 import { askJson, cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
 import { STEPS_MAX, type ProjectPlan } from "./plan.js";
 
@@ -42,6 +41,7 @@ export const TriageOut = z.object({
   goal: z.string().max(200).optional(),
   steps: z.array(z.string().min(2).max(200)).max(STEPS_MAX).optional(),
   change: z.string().max(200).optional(),
+  localizes: z.boolean().optional(),
 });
 
 export interface TriageInput {
@@ -56,14 +56,6 @@ export interface TriageInput {
 
 const block = (tag: string, text: string) => `<${tag}>\n${fence(forModel(text))}\n</${tag}>`;
 
-/** The language a reply is written in, read from the person's own words by rules (never a guess from the project). */
-export function replyLanguage(message: string): string {
-  if (!message.trim()) return "English";
-  const l = classifyByRules(message, { repoEmpty: false }).language;
-  // A language is named only when the message is in it; any other (Tamil, Bengali, Arabic...) is answered in its own.
-  return l === "hinglish" ? "Hinglish (Hindi in Latin letters)" : l === "hi" ? "Hindi" : l === "other" ? "the same language and script as <message>" : "English";
-}
-
 export async function triage(ctx: ModelCtx, i: TriageInput, now = Date.now()): Promise<Triage> {
   const r = await askJson(ctx, {
     tier: "cheap", purpose: "flow.triage", role: "code_triage", schema: TriageOut, maxTokens: 900,
@@ -72,7 +64,8 @@ export async function triage(ctx: ModelCtx, i: TriageInput, now = Date.now()): P
       ...(i.keep ? [block("keep", `Must not change: ${i.keep}`)] : []),
       block("doing", oneLine(i.doing, 300) || "working on the plan"),
       block("message", cut(i.message, 2000) || "(no words, only the picture)"),
-      `Write say in ${replyLanguage(i.message)}.`,
+      // Which language that is, the model reads: no rule here knows Spanish from English.
+      i.message.trim() ? "Write say in the language and the script <message> is written in, whatever language the plan is in." : "Write say in English.",
       ...(i.picture ? [block("picture", cut(i.picture, 1500))] : []),
     ].join("\n\n"),
   });
@@ -89,7 +82,7 @@ export async function triage(ctx: ModelCtx, i: TriageInput, now = Date.now()): P
   if (v.kind === "change" && v.steps?.length) {
     const plan: ProjectPlan = {
       ...i.plan, v: i.plan.v + 1, goal: oneLine(v.goal || i.plan.goal, 200), steps: v.steps.map((s) => oneLine(s, 200)).filter(Boolean).slice(0, STEPS_MAX),
-      status: "proposed", change: oneLine(v.change ?? "", 200) || undefined, at: now,
+      status: "proposed", change: oneLine(v.change ?? "", 200) || undefined, localizes: v.localizes, at: now,
     };
     return { kind: "change", affects, say, plan, paise: r.paise };
   }

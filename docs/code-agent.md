@@ -201,8 +201,8 @@ It is narrow on purpose, because a false alarm costs a round of the person's mon
 * a name that **moved** is not a removal: gone from one staged file and present in another is what a refactor looks like, and a file the job **deleted**
   is read the same way, so moving a module's contents elsewhere is fine and dropping them is not;
 * a test file is the test lock's business, and a file that cannot be read (binary, too big, gone) is left out rather than called a removal;
-* a task that asks for something to go (`REMOVAL_ASKED`: remove, delete, drop, rename, replace, deprecate, clean up, dead code...) turns the check
-  **off**, as the test lock's `TESTS_ASKED` does: the person asked;
+* a task that asks for something to go turns the check **off**: the person asked. The classifier says so (`removes`), so "rename the button's label" does
+  not; with no model, its words do (`REMOVAL_ASKED`: remove, delete, drop, rename, replace...), as the test lock's `TESTS_ASKED` does;
 * nothing for a `merge` (the removals in a merged-in branch are other people's commits) or a new project.
 
 **One round, and it never blocks the commit.** A removal the task did not ask for goes back to `work` once (`work.surfaceAsked`), with the names and
@@ -407,6 +407,8 @@ A job that needs the person is **parked**: `waiting_for_you`, nobody's claim, th
 | a question: which file (locate), an intake question, the model's own `ask_user`, "try the starter again or skip it" | `answer` | `POST /v1/code/jobs/:id/answer {answer}` |
 | the OK to a high-risk plan, a commit or "mark the pull request ready" the policy asks about | `approval` | `POST .../approve` (a question, then a yes with the `approvalId`), or `POST .../deny` |
 | more money | `budget` | `POST .../budget {addPaise}` |
+
+**What a typed answer means** (`reply.ts`). A tap, a letter or a number is taken as it is. Other words are read by one short call on the cheap tier (role `code_reply`), which names one of the options or none: "No problem, go ahead and push it" is a yes and "don't skip it" is not a skip. **None is never acted on**: after a refused push, or a starter that could not run, the same question is put again and nothing is done. With no model the old words stand in ("stop" and "no" stop, "skip" skips), and a push goes on only when they said to try again.
 
 `approve` is the same two steps as every other question in the Code bot (`routes/code/code.ts`): with no `approvalId` it changes nothing and answers with what would be done and the id to say yes with (and whether Face ID goes with it); with the id, it says yes. An approval that ran out is asked again, with a fresh id. **Deny** ends the job for a plan or a commit ("You didn't approve the plan, so nothing was changed."); for "mark ready" the pull request just stays a draft.
 

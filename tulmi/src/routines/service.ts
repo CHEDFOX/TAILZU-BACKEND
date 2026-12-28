@@ -24,13 +24,14 @@ import type { FrontCtx } from "../front/types.js";
 import type { EventStore } from "../shell/events.js";
 import type { Routine, RoutinePatch, RoutineStore, RunStatus } from "./store.js";
 import { notifyReplyOn, type BotPush } from "../bots/notifyReply.js";
-import { cleanSchedule, nextRun, nextWords, readRoutine, scheduleWords, TASK_MAX, type Schedule } from "./words.js";
+import type { Act } from "../bots/act.js";
+import { cleanSchedule, nextRun, nextWords, readRoutine, routineOf, scheduleWords, TASK_MAX, type ReadRoutine, type Schedule } from "./words.js";
 
 /** What routines need of the bots platform (bots/service.ts Bots). */
 export interface RoutineBots {
   ask(userId: string, ref: string, input: { message: string; fresh?: boolean }): Promise<BotAnswer>;
   resolve(userId: string, ref: string): Promise<{ def: BotDef } | null>;
-  target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "mode" | "recent" | "attachments">): Promise<{ kind: "front" | "bot"; bot: BotDef | null }>;
+  target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "mode" | "recent" | "attachments">, signal?: AbortSignal, o?: { turn: { only: "routine"; tz: number } }): Promise<{ kind: "front" | "bot"; bot: BotDef | null; act?: Act }>;
   list(userId: string): Promise<Array<{ slug: string; name: string; builtin: boolean }>>;
 }
 
@@ -159,15 +160,29 @@ export class Routines {
     return list.filter((b) => b.slug !== CODE_SLUG).map((b) => ({ slug: b.slug, name: b.name }));
   }
 
-  /** What the words ask for, as a card to save, or null when they do not ask for something done on a schedule. */
-  async draft(userId: string, message: string, tz: number, bot?: string): Promise<Draft | null> {
-    const read = readRoutine(message, this.now(), tz);
-    if (!read) return null;
+  /**
+   * What typed words ask for (the routines page's own box, and a routine said to the computer), as a card to save. `known`: the brain has read
+   * them already (askDecide/kept.ts). Null when there is no schedule in them.
+   */
+  async draft(userId: string, message: string, tz: number, bot?: string, known?: ReadRoutine): Promise<Draft | null> {
+    if (known) return this.draftOf(userId, known, tz, bot);
+    const { read, by } = await this.understood(userId, message, tz);
+    return read ? this.draftOf(userId, read, tz, bot ?? by) : null;
+  }
+
+  /** Read by the router's one small call, which names the bot as well (bots/act.ts routine_draft). The rules read what it could not, or did not. */
+  private async understood(userId: string, words: string, tz: number): Promise<{ read: ReadRoutine | null; by?: string }> {
+    const t = await this.bots.target(userId, "any", words, { mode: "text", recent: [], attachments: [] }, undefined, { turn: { only: "routine", tz } }).catch(() => null);
+    const a = t?.act?.tool === "routine_draft" && !t.act.rules ? t.act.args : null, read = a ? routineOf(a, this.now(), tz) : null;
+    return read ? { read, ...(typeof a?.by === "string" && a.by ? { by: a.by } : {}) } : { read: readRoutine(words, this.now(), tz) };
+  }
+
+  /** The same card for a routine a model already understood (bots/talkTools.ts, words.ts scheduleOf). `bot`: the one named for it. */
+  async draftOf(userId: string, read: ReadRoutine, tz: number, bot?: string): Promise<Draft> {
     const choices = await this.choices(userId);
     let picked: BotChoice | null = null;
-    if (bot && bot !== "any" && bot !== "tailzu") {
-      picked = choices.find((c) => c.slug === bot) ?? null;
-    } else {
+    if (bot && bot !== "any" && bot !== "tailzu") picked = choices.find((c) => c.slug === bot) ?? null;
+    if (!picked) {
       const t = await this.bots.target(userId, "any", read.task, { mode: "text", recent: [], attachments: [] }).catch(() => null);
       if (t?.kind === "bot" && t.bot && t.bot.slug !== CODE_SLUG) picked = { slug: t.bot.slug, name: t.bot.name };
     }
@@ -276,8 +291,8 @@ export class Routines {
     if (task !== r.task) patch.task = task;
     const said = typeof body.when === "string" ? oneLine(body.when, 200) : "";
     if (said && said.toLowerCase() !== scheduleWords(r.schedule).toLowerCase()) {
-      // The rules read a schedule out of a sentence that also says what to do; the task is the rest.
-      const read = readRoutine(`${said} ${task}`, this.now(), tz);
+      // A schedule is read out of a sentence that also says what to do.
+      const { read } = await this.understood(userId, `${said}: ${task}`, tz);
       if (!read) throw new RoutineError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
       patch.schedule = read.schedule;
       patch.tz = tz;

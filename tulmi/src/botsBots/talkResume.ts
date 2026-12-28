@@ -56,8 +56,6 @@ export interface TalkResumeDeps {
   /** Ask a bot of theirs, by slug, as Talk would (bots/service.ts Bots.ask, drawn, every app). */
   askBot?(userId: string, slug: string, said: string): Promise<BotReply>;
   chat: Pick<BotChat, "recent" | "note">;
-  /** An ask to order or buy, planned from the sites they are signed in to (routes/bots/botsTalk.ts TalkOrders), or null when it is none. */
-  order?(userId: string, said: string): Promise<{ text: string; did: TurnDid } | null>;
   /** The person's plan, as an ask of theirs is told it (http/guarded.ts planOf). */
   plan(userId: string): Promise<Plan>;
   /** What it cost, on their meters, as an ask of theirs is (the day's front-door allowance, usage). */
@@ -136,10 +134,8 @@ export function talkResume(d: TalkResumeDeps): TalkResume {
       if (!w) return false;
       // The bot that answered; one kept without who it was goes to the bot the need is for.
       const slug = w.need.kind === "github" ? XODE : w.by?.slug || OWNER[w.need.kind];
-      // Signed in to a site now: an order or something to buy gets its card, as it would have had they been signed in from the start.
-      const card = w.need.kind === "site" ? await d.order?.(userId, w.said).catch(() => null) ?? null : null;
-      const r: Picked = card ? { ...card, by: { slug: TALK, name: "Talk", color: botLook(TALK).color }, paise: 0 }
-        : slug === XODE ? await viaFront(userId, w.said) : await viaBot(userId, slug, w.said);
+      // Signed in to a site now, an order gets its card from the bot itself (its order_options tool), as it would have had from the start.
+      const r: Picked = slug === XODE ? await viaFront(userId, w.said) : await viaBot(userId, slug, w.said);
       // A bot asked by its slug is on their month already (you/limits.ts wrapBots); only the front door's answer is not.
       if (slug === XODE) d.used?.(userId, r.paise);
       // Still short of something (another need, or the same one again): marked again, so giving that picks it up too.

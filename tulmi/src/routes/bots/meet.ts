@@ -36,7 +36,8 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { getConfig } from "../../config.js";
 import { isDayKey, startOfDay } from "../../calendar/words.js";
 import { verifyRecall } from "../../meet/recall.js";
-import { nowMeeting, type EventSource } from "../../meet/calendar.js";
+import type { EventSource } from "../../meet/calendar.js";
+import { meetingNow } from "../../meet/now.js";
 import { stageHtml, stageHub } from "../../meet/stage.js";
 import type { MeetingDetail, MeetingView, MeetOverview, StageHub } from "../../meet/types.js";
 import type { MeetSettings } from "../../meet/store.js";
@@ -190,10 +191,7 @@ export function registerMeetRoutes(app: FastifyInstance, deps: MeetRouteDeps): v
     let url = seen;
     let title: string | undefined;
     if (!url) {
-      if (!deps.events) return reply.code(409).send({ code: "meet_which", ask: "link", message: "Which meeting? Give me its link." });
-      let found: Awaited<ReturnType<typeof nowMeeting>> = null;
-      // A calendar that is not connected, or needs signing in again, is "I cannot see which" and not an error of theirs.
-      try { found = await nowMeeting(deps.events, got.user.id, now()); } catch { found = null; }
+      const found = await meetingNow(deps.events, got.user.id, now());
       if (!found) return reply.code(409).send({ code: "meet_which", ask: "link", message: "Which meeting? Give me its link." });
       url = found.url;
       title = found.title;

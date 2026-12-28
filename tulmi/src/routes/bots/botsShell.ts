@@ -249,21 +249,6 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       if (clientId) await sent().done(user.id, clientId, out, now()).catch((err) => req.log.warn({ err }, "shell: sent ask not kept"));
       if ((clientId && b.draw !== true) || b.keep === true) await sentAskKeeper()?.(user.id, message, out).catch((err) => req.log.warn({ err: (err as Error)?.name }, "shell: answer not put in the chat"));
     };
-    // "Every Friday at 5, sum up my week": a routine to set up (src/routines), not a question to answer now. Ask shows its card and
-    // nothing is kept until the person saves it. Rules only (routines/words.ts), so an ordinary ask costs nothing more.
-    if (deps.routines && !(Array.isArray(b.attachments) && b.attachments.length)) {
-      const draft = await deps.routines.draft(user.id, message, calendarTz(b.tz), bot).catch((err) => { req.log.warn({ err }, "shell: routine not read"); return null; });
-      if (draft) {
-        const slug = draft.bot?.slug ?? "tailzu", name = draft.bot?.name ?? "X0";
-        const text = `${draft.when}: ${draft.task}. Save it as a routine?`;
-        const out = {
-          result: { text, notes: [], paise: 0 },
-          shell: { bot: { slug, name, color: previewOf(slug, name, "chosen", 1).color }, text, paise: 0, needs: 0, routine: draft },
-        };
-        await answered(out);
-        return reply.send(out);
-      }
-    }
     const body: Record<string, unknown> = {
       message, device: b.device === "desktop" ? "desktop" : "phone", mode: b.mode === "voice" ? "voice" : "text",
       // A bot only while the bots platform is on; "tailzu" is the front door's own road.
@@ -279,6 +264,10 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       // Talk: every app the person connected, and their sites (docs/talk-door.md section 6b). Talk passes it; an ask sent to Xobe's own
       // bot ("talk", as the desktop's one key does when Xobe's router named it) gets the same reach.
       ...(b.everyApp === true || bot === "talk" ? { everyApp: true } : {}),
+      // "Every Friday at 5, sum up my week" is something to set up, and Ask shows its card: the model that reads the message may say so
+      // (bots/act.ts), and nothing is kept until the person saves it.
+      ...(deps.routines ? { routine: true } : {}),
+      ...(typeof b.area === "string" && b.area ? { area: b.area } : {}),
       // What they said just before in the thread (Talk): a follow-up is read with it (POST /v1/ask checks it).
       ...(Array.isArray(b.recent) && b.recent.length ? { recent: b.recent.slice(-3) } : {}),
       // The thread before those, outlined (Talk; bots/thread.ts): the bot that answers is shown it, read in layers when long.
@@ -314,7 +303,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
         ...(typeof j.answer?.finds === "string" && j.answer.finds ? { finds: j.answer.finds } : {}),
         // A bot made from Talk (bots/blueprint/maker.ts): its questions' token, or the bot made, for Talk's card.
         ...(j.answer?.made && typeof j.answer.made === "object" ? { made: j.answer.made } : {}),
-        // A routine the bot got ready itself (bots/talkTools.ts): the same card to save as one read off the words above.
+        // A routine the bot got ready (bots/talkTools.ts), for its card to save.
         ...(j.answer?.routine && typeof j.answer.routine === "object" ? { routine: j.answer.routine } : {}),
         ...(typeof (j.result?.job as { id?: unknown } | undefined)?.id === "string" ? { job: (j.result!.job as { id: string }).id } : {}),
         ...(clientId ? { clientId, ...(typedAt ? { typedAt } : {}) } : {}),

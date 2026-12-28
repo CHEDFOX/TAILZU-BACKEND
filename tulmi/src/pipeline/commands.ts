@@ -1,24 +1,35 @@
 /**
- * Command mode — trailing "…MAKE IT SHORTER" style overrides.
+ * WHICH OF THEIR WORDS WERE FOR THE WRITER? THE WRITER SAYS.
  *
- * The user speaks (or types) a natural-language override at the TAIL of their
- * dictation to steer the cleanup for one run. This module detects that trailer
- * with regex, strips it out of the transcript, and returns a discriminated
- * Command the cleanup pipeline can apply as a per-run prompt addendum.
+ * "…the meeting is at three, make it shorter" ends in an instruction. "The party is on Friday, make it casual" may not:
+ * the casual thing can be the party. A pattern used to decide it, before the writer saw a word, and cut the tail off: "Talk
+ * to the client tomorrow. Keep it professional" lost its second sentence, and no model could give it back.
  *
- *   "hey uh the meeting is at three, MAKE IT SHORTER"
- *     → transcript = "hey uh the meeting is at three"
- *     → command    = { kind: "shorter" }
+ * So the writer reads all of it, and names the words it took as meant for it in its answer (`<asked>`, assistPrompt.readAnswer).
+ * It is the call that already runs, so the decision costs no call and no wait. heardAs() places those words in what they said.
  *
- * Design constraints:
- *  - Trailing-only: the command must be the LAST utterance. Mid-sentence uses
- *    like "the article is shorter" must NOT match.
- *  - Multi-command: if the user chained "MAKE IT SHORTER, MAKE IT LONGER",
- *    only the tail (the last one) applies.
- *  - Case-insensitive; tolerant of trailing punctuation (".", "!", "…").
+ * THE PATTERNS BELOW ARE WHAT IS LEFT WHEN THE WRITER GIVES NO ANSWER (splitInstruction): an empty one, or one that cannot
+ * be used, goes out as their own words, and there a tail that is plainly an instruction still comes off. They never touch
+ * what the writer is given or what it wrote.
  */
-import type { Command } from "../../../shared/types/api.js";
 import { LANGS } from "../experience/languages.js";
+import { phraseKey } from "./speechGate.js";
+import { shareOf } from "./writing/output.js";
+
+/** What they said, once it is known which of it was for the writer. */
+export interface Said {
+  /** Their message: all of it, or all but the words that told the writer how to write it. */
+  message: string;
+  /** The words that were for the writer, as they said them; "" when there were none. */
+  asked: string;
+  /** Those words name a language: another alphabet or language in the answer is what they asked for. */
+  language: boolean;
+  /** What came back is a piece they asked to have written, not their own words. */
+  piece: boolean;
+}
+
+/** A tail the patterns read as an instruction, and the language it names, when it names one. */
+interface Tail { start: number; lang?: string }
 
 // Common "please make it" / "now make it" preamble. Kept non-capturing so
 // the whole match can be sliced off the transcript in one go.
@@ -50,184 +61,45 @@ const STYLE_ADVERB = "(?:nicely|politely|sweetly|kindly|gently|softly|warmly|pro
 /** "a bit", "much more", "less", "very"… before the word. */
 const DEGREE = "(?:(?:a\\s+)?(?:bit|little|lot|touch)\\s+(?:more\\s+)?|(?:much|way)\\s+more\\s+|more\\s+|less\\s+|very\\s+|super\\s+|really\\s+|extra\\s+|quite\\s+)?";
 
+/** A language in a tail: one or two words, checked against the languages there are (knownLanguage). */
+const LANG = "(?<lang>[A-Za-z][A-Za-z\\-]*(?:\\s+[A-Za-z][A-Za-z\\-]*)?)";
+/** "make it", and for some "keep it" too. */
+const KEEP_IT = `(?:${MAKE_IT}|keep\\s+(?:it|this|that))`;
+
 /**
- * Ordered list of (regex, factory) pairs. Every regex is anchored to $ so it
- * only matches at the tail. We accept a small optional leading connector
- * (",", "and", "then", "…", filler space) so the stripped transcript comes
- * back clean without a dangling comma.
+ * The tails that are plainly an instruction. Each is anchored to $, with the small optional connector (LEAD) in front, so
+ * what is left comes back without a dangling comma.
  */
-const PATTERNS: Array<{ re: RegExp; make: (m: RegExpMatchArray) => Command }> = [
-  // shorter / longer
-  {
-    re: new RegExp(
-      `${LEAD}(?:${MAKE_IT}|keep\\s+(?:it|this|that))\\s+(?:a\\s+bit\\s+|much\\s+|way\\s+|more\\s+|really\\s+|very\\s+)?(?:shorter|short|brief|crisp)${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "shorter" }),
-  },
-  {
-    re: new RegExp(
-      `${LEAD}${MAKE_IT}\\s+(?:a\\s+bit\\s+|much\\s+|way\\s+|more\\s+)?longer${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "longer" }),
-  },
+const TAILS: RegExp[] = [
+  // Length, and the two registers.
+  `${KEEP_IT}\\s+(?:a\\s+bit\\s+|much\\s+|way\\s+|more\\s+|really\\s+|very\\s+)?(?:shorter|short|brief|crisp)`,
+  `${MAKE_IT}\\s+(?:a\\s+bit\\s+|much\\s+|way\\s+|more\\s+)?longer`,
+  `${MAKE_IT}\\s+(?:more\\s+)?(?:formal|casual)`,
+  // "in bullet points", "as a bulleted list", "as bullets".
+  `(?:in|as|to)\\s+(?:a\\s+)?bullet(?:ed)?\\s?points?`,
+  `(?:in|as|to)\\s+(?:a\\s+)?bullet(?:ed)?\\s+list`,
+  `(?:in|as)\\s+bullets`,
+  // A language: "translate this to Hindi", "say it in Hindi". The verb is what anchors it, for "the movie was in Hindi" is a
+  // message, and the format words are named or "write in bullets" would be a language called bullets.
+  `translate\\s+(?:(?:this|it|that)\\s+)?(?:to|into|in)\\s+${LANG}`,
+  "(?:write|say|send|reply|put|make|give\\s+(?:it|this|me))\\s+(?:(?:it|this|that)\\s+)?(?:in|into)\\s+"
+    + `(?!bullets?\\b|bullet\\s|points?\\b|caps\\b|capitals?\\b|short\\b|brief\\b|full\\b|detail)${LANG}`,
+  // How it should sound: "make it sound more confident", "say it nicely", "in a funny way".
+  `${KEEP_IT}\\s+(?:sound\\s+|look\\s+|feel\\s+)?${DEGREE}${STYLE}(?:\\s+(?:and|but)\\s+${DEGREE}${STYLE})?`,
+  `(?:say|write|put|tell)\\s+(?:it|this|that|him|her|them)\\s+${STYLE_ADVERB}`,
+  `(?:in|with)\\s+(?:a|an)\\s+${DEGREE}${STYLE}\\s+(?:way|tone|vibe|manner|style|voice)`,
+  // Emoji, off and on.
+  "(?:no|without|less|fewer|add|with|more|use)\\s+emojis?",
+].map((tail) => new RegExp(`${LEAD}${tail}${TAIL}$`, "i"));
 
-  // formal / casual — "make it formal" or "make it more formal"
-  {
-    re: new RegExp(
-      `${LEAD}${MAKE_IT}\\s+(?:more\\s+)?formal${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "formal" }),
-  },
-  {
-    re: new RegExp(
-      `${LEAD}${MAKE_IT}\\s+(?:more\\s+)?casual${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "casual" }),
-  },
-
-  // bullet points — "in bullet points", "as bullets", "as a bulleted list"
-  {
-    re: new RegExp(
-      `${LEAD}(?:in|as|to)\\s+(?:a\\s+)?bullet(?:ed)?\\s?points?${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "bulletpoints" }),
-  },
-  {
-    re: new RegExp(
-      `${LEAD}(?:in|as|to)\\s+(?:a\\s+)?bullet(?:ed)?\\s+list${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "bulletpoints" }),
-  },
-  {
-    // Standalone "as bullets" / "as bullet" — no explicit "points"/"list".
-    re: new RegExp(
-      `${LEAD}(?:in|as)\\s+bullets${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "bulletpoints" }),
-  },
-
-  // translate — captures the target language. Accept 1-2 word language names
-  // ("english", "brazilian portuguese", "simplified chinese"). We keep the
-  // captured span loose; the LLM does the actual language mapping.
-  {
-    re: new RegExp(
-      `${LEAD}translate\\s+(?:(?:this|it|that)\\s+)?(?:to|into|in)\\s+([A-Za-z][A-Za-z\\-]*(?:\\s+[A-Za-z][A-Za-z\\-]*)?)${TAIL}$`,
-      "i",
-    ),
-    make: (m) => ({ kind: "translate", lang: (m[1] ?? "").trim().toLowerCase() }),
-  },
-
-  // write in X — the other way people ask for a language, and the commoner
-  // one now that English is what comes back by default: "say it in Hindi",
-  // "reply in Spanish". `translate` carries a finished text across; this
-  // composes in that language from the start. Same destination either way.
-  //
-  // The verb is what anchors it. A bare "in Hindi" tail would also swallow
-  // "the movie was in Hindi", and the format words have to be excluded by
-  // name or "write in bullets" becomes a language called bullets — this
-  // pattern starts earlier in the string than the bullets one, so without
-  // the lookahead it would win the earliest-match rule.
-  {
-    re: new RegExp(
-      `${LEAD}(?:write|say|send|reply|put|make|give\\s+(?:it|this|me))\\s+(?:(?:it|this|that)\\s+)?(?:in|into)\\s+` +
-        `(?!bullets?\\b|bullet\\s|points?\\b|caps\\b|capitals?\\b|short\\b|brief\\b|full\\b|detail)` +
-        `([A-Za-z][A-Za-z\\-]*(?:\\s+[A-Za-z][A-Za-z\\-]*)?)${TAIL}$`,
-      "i",
-    ),
-    make: (m) => ({ kind: "language", lang: (m[1] ?? "").trim().toLowerCase() }),
-  },
-
-  // HOW IT SHOULD SOUND — "make it sweet", "make it sound more confident",
-  // "keep it polite", "say it nicely", "in a funny way". Only the words people
-  // use for a feel; "make it to the party" names none, so it stays a message.
-  // Formal and casual have their own commands above and are not repeated.
-  {
-    re: new RegExp(
-      `${LEAD}(?:${MAKE_IT}|keep\\s+(?:it|this|that))\\s+(?:sound\\s+|look\\s+|feel\\s+)?${DEGREE}(${STYLE}(?:\\s+(?:and|but)\\s+${DEGREE}${STYLE})?)${TAIL}$`,
-      "i",
-    ),
-    make: (m) => ({ kind: "style", style: (m[1] ?? "").trim().toLowerCase() }),
-  },
-  {
-    re: new RegExp(`${LEAD}(?:say|write|put|tell)\\s+(?:it|this|that|him|her|them)\\s+(${STYLE_ADVERB})${TAIL}$`, "i"),
-    make: (m) => ({ kind: "style", style: (m[1] ?? "").trim().toLowerCase() }),
-  },
-  {
-    re: new RegExp(`${LEAD}(?:in|with)\\s+(?:a|an)\\s+${DEGREE}(${STYLE})\\s+(?:way|tone|vibe|manner|style|voice)${TAIL}$`, "i"),
-    make: (m) => ({ kind: "style", style: (m[1] ?? "").trim().toLowerCase() }),
-  },
-
-  // emoji off — "no emoji", "no emojis", "without emojis", "less emoji"
-  {
-    re: new RegExp(
-      `${LEAD}(?:no|without|less|fewer)\\s+emojis?${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "emojiOff" }),
-  },
-
-  // emoji on — "add emoji", "with emoji", "more emojis"
-  {
-    re: new RegExp(
-      `${LEAD}(?:add|with|more|use)\\s+emojis?${TAIL}$`,
-      "i",
-    ),
-    make: () => ({ kind: "emojiOn" }),
-  },
-];
-
-/** Match every pattern once, return the earliest tail match (or null). */
-function matchTail(text: string): { start: number; command: Command } | null {
-  let best: { start: number; command: Command } | null = null;
-  for (const { re, make } of PATTERNS) {
-    const m = text.match(re);
-    if (!m || m.index == null) continue;
-    // Earliest tail-anchored match wins — every regex ends at text.length,
-    // so the one starting earliest ate the most trailing text (including
-    // its own leading connector).
-    if (!best || m.index < best.start) {
-      best = { start: m.index, command: make(m) };
-    }
+/** The earliest of the tails at the end of this text (it ate the most), or null. */
+function tailOf(text: string): Tail | null {
+  let best: Tail | null = null;
+  for (const re of TAILS) {
+    const m = re.exec(text);
+    if (m && (!best || m.index < best.start)) best = { start: m.index, lang: m.groups?.lang };
   }
   return best;
-}
-
-/**
- * Detect a command at the tail of the raw transcript.
- *
- * Only the TAIL command applies — but chained commands
- * ("…MAKE IT SHORTER, MAKE IT LONGER") are peeled off iteratively so the
- * remaining transcript is clean text with no leftover command phrases.
- * The FIRST detected command (the true tail) is the one returned; earlier
- * chained commands are discarded along with their phrase.
- */
-export function detectCommand(rawTranscript: string): {
-  transcript: string;
-  command: Command | null;
-} {
-  const raw = rawTranscript ?? "";
-  if (!raw.trim()) return { transcript: raw, command: null };
-
-  let text = raw;
-  let head: Command | null = null;
-  // Bounded loop: each peel strictly shortens `text`. Guard with a hard cap
-  // so a pathological regex can never spin forever.
-  for (let i = 0; i < 8; i++) {
-    const hit = matchTail(text);
-    if (!hit) break;
-    if (head === null) head = hit.command;
-    text = text.slice(0, hit.start).replace(/(?<![\s,;:.\-—…])[\s,;:.\-—…]+$/, "").trim();
-    if (!text) break;
-  }
-
-  return { transcript: text, command: head };
 }
 
 /** Every language Tailzu takes, by the name people say it, plus the few other
@@ -236,52 +108,42 @@ const LANGUAGE_WORDS = new Set([
   ...LANGS.map((l) => l.name.toLowerCase()),
   "mandarin", "cantonese", "tagalog", "farsi", "bangla", "oriya", "roman hindi",
 ]);
+/** The same languages as their own speakers write them, in the alphabets that are not this one ("日本語で"). */
+const NATIVE_NAMES = LANGS.map((l) => l.native.toLowerCase()).filter((n) => !/[a-z]/.test(n));
 
 /** "japanese", "simplified chinese", "brazilian portuguese" → a language. */
-function knownLanguage(lang: string): string | null {
+function knownLanguage(lang: string): boolean {
   const l = lang.trim().toLowerCase();
-  if (LANGUAGE_WORDS.has(l)) return l;
-  const last = l.split(/\s+/).pop() ?? "";
-  return LANGUAGE_WORDS.has(last) ? l : null;
+  return LANGUAGE_WORDS.has(l) || LANGUAGE_WORDS.has(l.split(/\s+/).pop() ?? "");
+}
+
+/** Do the words the writer took as its own name a language? Then another alphabet in its answer is the answer. */
+function namesALanguage(asked: string): boolean {
+  const low = asked.toLowerCase();
+  return phraseKey(asked).split(" ").some((w) => LANGUAGE_WORDS.has(w)) || NATIVE_NAMES.some((n) => low.includes(n));
 }
 
 /**
- * THE INSTRUCTION, TAKEN OFF BEFORE THE WRITER EVER SEES IT.
+ * THE OLD RULE, FOR WHEN THERE IS NO ANSWER TO GO BY: a tail that is plainly an instruction comes off their words.
  *
- * "How are you? Write this in Japanese" came back as
- * "How are you?日本語で書いてください": the message left in English and the
- * instruction translated into the message. The prompt says, in so many words,
- * to do the instruction and write the rest, and it lost — the same lesson as
- * the prompt leak and the echoed context: an instruction the model keeps
- * losing is checked in code, not argued for in prose.
- *
- * So a trailing instruction that is unmistakably one is cut here, and the
- * writer is handed the message and the instruction separately. What it never
- * sees, it cannot write.
- *
- * UNMISTAKABLY is the whole design. detectCommand matches by the tail alone,
- * which is right for its own caller and too loose to cut words out of a
- * message: "tell him I will reply in Spanish" ends in a command-shaped phrase
- * and is a sentence. Two things make a tail an instruction here:
- *
- *   - a boundary before it: the message ended ("…you? Write this in
- *     Japanese"), or the instruction opens with a break or a connector
- *     ("…, make it shorter", "…and make it formal"). Without one, the words
- *     run straight on from the message and may belong to it.
- *   - for a language, a language: "write it in bold" is not one.
- *
- * Anything that fails either stays in the message, where the prompt's own
- * separation still applies. A cut that is wrong loses their words; a cut that
- * is missed only leaves the writer to decide, as it always did.
+ * Two things make a tail one here: a boundary before it (the message ended, or the instruction opens with a break or a
+ * connector: "tell him I will reply in Spanish" ends in the same words and is a sentence), and, for a language, a language
+ * ("write it in bold" is not one). Chained ones ("make it shorter, make it longer") come off together.
  */
-export function splitInstruction(text: string): { message: string; command: Command | null } {
+export function splitInstruction(text: string): Said {
   const raw = (text ?? "").trim();
-  const none = { message: raw, command: null };
-  if (!raw) return none;
-  const { transcript, command } = detectCommand(raw);
-  const cut = transcript.trim();
-  if (!command || !cut || !raw.startsWith(cut)) return none;
-  // detectCommand takes the full stop with the instruction. It belongs to the
+  const none: Said = { message: raw, asked: "", language: false, piece: false };
+  let cut = raw;
+  let last: Tail | null = null;
+  // Bounded: each turn strictly shortens it.
+  for (let i = 0; i < 8 && cut; i++) {
+    const hit = tailOf(cut);
+    if (!hit) break;
+    last ??= hit;
+    cut = cut.slice(0, hit.start).replace(/(?<![\s,;:.\-—…])[\s,;:.\-—…]+$/, "").trim();
+  }
+  if (!last || !cut || !raw.startsWith(cut)) return none;
+  // The pattern takes the full stop with the instruction. It belongs to the
   // sentence it ended, and is the clearest boundary there is.
   const stop = /^[.!?…]+/.exec(raw.slice(cut.length))?.[0] ?? "";
   const message = cut + stop;
@@ -289,11 +151,69 @@ export function splitInstruction(text: string): { message: string; command: Comm
   const bounded = /[.!?…]$/.test(message)
     || /^[^\S\n]*\n/.test(tail) // a line break ends a sentence as surely as a full stop
     || /^\s*(?:[,;:—–…-]|(?:and|then|also|please|now)\b)/i.test(tail);
-  if (!bounded) return none;
-  if (command.kind === "language" || command.kind === "translate") {
-    const lang = knownLanguage(command.lang);
-    if (!lang) return none;
-    return { message, command: { ...command, lang } };
+  if (!bounded || (last.lang && !knownLanguage(last.lang))) return none;
+  return { message, asked: trimEdges(tail), language: !!last.lang, piece: false };
+}
+
+/** What the Android tone menu's buttons write at the end of the field ("…make it shorter"): a tap, so exact, and never a matter of
+ *  reading. Its words, or undefined. */
+export function tappedCommand(text: string): string | undefined {
+  return /…(make it shorter|make it longer|format as bullet points)$/.exec(text.trim())?.[1];
+}
+
+const trimEdges = (s: string): string => s.replace(/^[\s\p{P}]+|[\s\p{P}]+$/gu, "");
+
+/** Where `words` stand in `text` (the last place), whatever the case and punctuation between them; null when they do not. */
+function placeOf(words: string, text: string): { start: number; end: number } | null {
+  const want = phraseKey(words).split(" ").filter(Boolean);
+  if (!want.length) return null;
+  const tokens = [...text.matchAll(/[\p{L}\p{M}\p{N}'’‘`]+/gu)]
+    .map((m) => ({ key: phraseKey(m[0]), start: m.index, end: m.index + m[0].length })).filter((t) => t.key);
+  for (let i = tokens.length - want.length; i >= 0; i--) {
+    if (want.every((w, j) => tokens[i + j]!.key === w)) return { start: tokens[i]!.start, end: tokens[i + want.length - 1]!.end };
   }
-  return { message, command };
+  // A script that writes no spaces has the words inside a longer run.
+  const at = text.lastIndexOf(trimEdges(words));
+  return at >= 0 && trimEdges(words) ? { start: at, end: at + trimEdges(words).length } : null;
+}
+
+/** `text` without the words at `p`, and without the comma or "and" that led into them. */
+function without(text: string, p: { start: number; end: number }): string {
+  const before = text.slice(0, p.start).replace(/(?<![\s,;:\-—–])[\s,;:\-—–]+(?:(?:and|then)\s+){0,2}$/i, "").trimEnd();
+  const after = text.slice(p.end).replace(/^[\s\p{P}]+/u, "");
+  return [before, after].filter(Boolean).join(" ").trim();
+}
+
+/**
+ * Which of `said` was for the writer, by the writer's own answer.
+ *
+ *   it named the words      they come off the message; all of them named, and what it wrote is a piece they asked for
+ *   it named none           all of it is the message. Unless a plain instruction at the end is nowhere in what it wrote:
+ *                           then it was carried out and not named, and the checks after must not undo that
+ *   it wrote nothing        there is no answer to go by, and the old rule stands in
+ */
+export function heardAs(said: string, answer: { text: string; asked: string; piece: boolean }): Said {
+  const whole = said.trim();
+  const at = answer.asked ? placeOf(answer.asked, whole) : null;
+  if (at || (answer.asked && shareOf(answer.asked, whole) >= 0.5)) {
+    // Named in other words than they used: the old rule says where they stand, if it can.
+    const rest = at ? without(whole, at) : splitInstruction(whole).message;
+    const piece = answer.piece || (!!answer.text && !rest);
+    return { message: piece || !rest ? whole : rest, asked: answer.asked, language: namesALanguage(answer.asked), piece };
+  }
+  const rule = splitInstruction(whole);
+  if (!answer.text) return rule;
+  if (!answer.piece && rule.asked && shareOf(rule.asked, answer.text) < 0.5) return rule;
+  return { message: whole, asked: "", language: false, piece: answer.piece };
+}
+
+/**
+ * THE WORDS IT TOOK AS ITS OWN ARE NEVER TYPED. A writer can name "write it in Japanese" as meant for it and leave the
+ * sentence at the end of the message all the same. Its own answer says they are not the message, so they come off there.
+ */
+export function withoutEcho(text: string, asked: string): string {
+  if (phraseKey(asked).split(" ").length < 2) return text;
+  const at = placeOf(asked, text);
+  if (!at || /[\p{L}\p{N}]/u.test(text.slice(at.end))) return text;
+  return without(text.slice(0, at.end), at) || text;
 }

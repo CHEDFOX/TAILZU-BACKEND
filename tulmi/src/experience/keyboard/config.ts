@@ -27,6 +27,19 @@ import { makeToolsRow } from "./toolsRow.js";
  *  asserted by the client — see keyboardPlatform(). */
 export type KeyboardPlatform = "ios" | "android";
 
+/**
+ * FOR KEYBOARDS ALREADY INSTALLED, AND ONLY WHAT NOBODY SAYS. They drop any words these match, their own speech included: with
+ * the first list, "Sorry, I didn't hear you, I was in the shower." never reached the field. A model's refusal is caught here on
+ * the server, which has what was said to compare it with (writing/output.ts modelRefused), so these are whole messages that only
+ * a machine writes. Keep it sent: without it those keyboards fall back to the first list, which is built into them. Newer ones
+ * do not read it.
+ */
+const MACHINE_REFUSALS: readonly string[] = [
+  "^\\W*no (speech|audio) (was )?(detected|found|received|captured)\\W*$",
+  "^\\W*(there (is|was) )?nothing to transcribe\\W*$",
+  "^\\W*(i'?m )?(sorry,? )?i (didn'?t|did not|couldn'?t|could not) (catch|hear|understand|get) (that|it|anything)\\W+please (speak|try speaking) again\\W*$",
+];
+
 export function buildKeyboardConfig(
   personality?: Personality,
   /** Stable id used to place this user in a rollout slice. Omit for anonymous
@@ -912,6 +925,7 @@ export function buildKeyboardConfig(
         "kb.dictation.dots.size": 14,
         "kb.dictation.dots.spread": 0.08,
         "kb.dictation.dots.velocityJitter": 0.05,
+        "kb.dictation.fillerPatterns": MACHINE_REFUSALS,
         // flow
         "kb.flow.armGlyph.enabled": false,
         "kb.flow.glyphSize": 16,

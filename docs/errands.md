@@ -8,9 +8,9 @@ Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (St
 
 ## 1. Which messages are jobs
 
-1. **Rules, free** (`joined.ts`): a message with two or more things to do in it may be a job. Everything else goes to Talk's door as before, and costs nothing more.
-2. **The planner, one call** (`plan.ts`, role `errand_plan`, cheap tier, at most ₹1.20 and 12 seconds): it says whether it is a job, and the steps: who does each, in what order, whether it only looks, changes something or takes something away, and a time when the person said one.
-3. **The code checks the plan**: one to six steps, bots the person really has, no circles, no time in the past. A plan that does not hold is not a job, and the message goes to the door.
+1. **Talk's router** (docs/talk-door.md 6q): in the one call that reads every message it may name `errand`, several different things to do, or one to do in the background and report back on. Everything else is answered as before, and costs nothing more.
+2. **The planner, one call** (`plan.ts`, role `errand_plan`, cheap tier, at most ₹1.20 and 12 seconds): it says whether it is a job, and the steps: who does each, in what order, whether it only looks, changes something or takes something away, and a time when the person said one. A step that is something to order or buy says so (`buys`: food or shopping, and what), so the order card is made from that and no word rule looks for one.
+3. **The code checks the plan**: one to six steps, bots the person really has, no circles, no time in the past. A plan that does not hold is not a job, and the bot answers the message.
 
 The same words again within ten minutes are the same job. Five jobs at a time a person.
 

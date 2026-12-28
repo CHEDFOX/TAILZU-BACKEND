@@ -55,6 +55,7 @@ import { isStrategy, type ContextStrategy } from "./mask.js";
 import { designDue, designLines } from "./design.js";
 import { WITHHELD_ARGS, argsHoldSecret, type ToolOutcome } from "./tools.js";
 import { REMOVAL_ASKED, lostFeedback, lostSurface, surfaceInput, type Lost } from "./surface.js";
+import { askAgain, readReply } from "./reply.js";
 import { reviewJob } from "./review.js";
 import { SAID_KEEP } from "../live/limits.js";
 import { commitMessage, prBody, prTitle, reportText } from "./report.js";
@@ -179,7 +180,7 @@ export function afterBaseline(s: AgentState): Phase {
 
 // ------------------------------------------------------------------ locate
 
-/** The option an answer chose: by its letter, its title, or its path. */
+/** The option an answer chose, by its letter, its title or its path in the words: for when no model could read them (reply.ts). */
 export function pickOption(located: Located | undefined, answer: string): { path?: string; title: string } | null {
   const opts = located?.question?.options ?? [];
   const a = answer.trim();
@@ -203,9 +204,10 @@ export async function locatePhase(r: Run): Promise<void> {
   }
   if (w?.kind === "question" && w.from === "locate" && w.answer !== undefined) {
     await r.log.question(w.question, w.answer);
+    const said = await readReply(r.model(), { question: w.question, options: w.options ?? [] }, w.answer);
     s.waiting = undefined;
     s.locateAsked = true;
-    const picked = pickOption(s.located, w.answer);
+    const picked = said === "unread" ? pickOption(s.located, w.answer) : said === "unclear" ? null : s.located?.question?.options[said] ?? null;
     if (picked?.path) {
       s.located = { targets: [{ path: picked.path, why: "you pointed at it", signals: [], score: 1 }], related: [], tests: [], confidence: 1, used: { expanded: false, picked: false, paise: 0 } };
       await r.log.decision(`You pointed at ${picked.path}.`);
@@ -1058,7 +1060,8 @@ export async function testWanted(r: Run): Promise<boolean> {
 async function lostOnBranch(r: Run): Promise<Lost[]> {
   const s = r.state;
   if (s.merge || s.newProject) return [];
-  if (REMOVAL_ASKED.test(s.task)) return [];
+  // Whether the task asked for that is the classifier's to read ("add a drop-down" removes nothing); the words are for when no model did.
+  if (s.classification?.removes ?? REMOVAL_ASKED.test(s.task)) return [];
   try {
     const files = await surfaceInput(r.tools.changes.files, (path) => r.tools.onBranch(path));
     return lostSurface(files);
@@ -1303,8 +1306,18 @@ export async function commitPhase(r: Run): Promise<void> {
   if (w?.kind === "question" && w.from === "push") {
     if (w.answer === undefined) throw new LostClaim();
     await r.log.question(w.question, w.answer);
+    // Which of the two is the model's to read ("no problem, go ahead" is not a no). A reply that is neither pushes nothing and ends nothing: it is asked again.
+    const said = await readReply(r.model(), { question: w.question, options: ["Try again", "Stop"] }, w.answer);
+    const again = said === 0 || (said === "unread" && /try\s+again/i.test(w.answer));
+    const stop = said === 1 || (said === "unread" && !again && /\b(?:stop|no|cancel|abandon)\b/i.test(w.answer));
+    if (!again && !stop) {
+      const asked = askAgain(w, r.now());
+      s.waiting = asked.waiting;
+      await r.save();
+      throw asked.park;
+    }
     s.waiting = undefined;
-    if (/\b(?:stop|no|cancel|abandon)\b/i.test(w.answer) && !/try\s+again/i.test(w.answer)) {
+    if (stop) {
       throw new EndJob("failed", "You chose to stop after GitHub refused the push. The edits were not pushed, and nothing on the branch changed.");
     }
   }
@@ -1488,7 +1501,9 @@ async function heldBack(r: Run): Promise<void> {
 
 // ---------------------------------------------------------------- new project
 
+/** A bare "just start" is a tap. One with more behind it ("go ahead and use React Native") is read with the rest of what they said (newproject/intake.ts). */
 const SKIP = /^\s*(?:skip|you decide|just start|go ahead|no preference|up to you)\b/i;
+const BARE_SKIP = new RegExp(`${SKIP.source}[\\s.!]*$`, "i");
 
 export async function newProjectPhase(r: Run): Promise<void> {
   const s = r.state;
@@ -1498,7 +1513,7 @@ export async function newProjectPhase(r: Run): Promise<void> {
     let input: IntakeInput = { request: s.task };
     const w = s.waiting;
     if (w?.kind === "question" && w.from === "intake" && w.answer !== undefined) {
-      input = SKIP.test(w.answer) ? { proceed: true } : { reply: w.answer };
+      input = BARE_SKIP.test(w.answer) ? { proceed: true } : { reply: w.answer, soundsLikeProceed: SKIP.test(w.answer) };
       await r.log.question(w.question, w.answer);
       s.waiting = undefined;
     }
@@ -1549,7 +1564,14 @@ export async function newProjectPhase(r: Run): Promise<void> {
     const w = s.waiting;
     let skip = false;
     if (w?.kind === "question" && w.from === "scaffold" && w.answer !== undefined) {
-      skip = /skip/i.test(w.answer);
+      const said = await readReply(r.model(), { question: w.question, options: ["Try again", "Skip the setup"] }, w.answer);
+      if (said === "unclear") {
+        const asked = askAgain(w, r.now());
+        s.waiting = asked.waiting;
+        await r.save();
+        throw asked.park;
+      }
+      skip = said === "unread" ? /skip/i.test(w.answer) : said === 1;
       s.waiting = undefined;
     }
     if (skip) {

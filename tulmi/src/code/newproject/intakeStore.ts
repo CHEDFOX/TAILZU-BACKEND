@@ -13,7 +13,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../auth/supabase.js";
-import type { IntakeRow, IntakeState, QuestionId, Spec, Stack } from "./types.js";
+import type { IntakeAnswers, IntakeRow, IntakeState, QuestionId, Spec, Stack } from "./types.js";
 
 export type IntakePatch = Partial<Pick<IntakeRow, "state" | "request" | "answers" | "asked" | "spec" | "stack" | "tips">>;
 
@@ -49,7 +49,7 @@ export class MemoryIntakeStore implements IntakeStore {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Row {
-  project_id: string; user_id: string; state: IntakeState; request: string; answers: Partial<Record<QuestionId, string>> | null; asked: QuestionId[] | null;
+  project_id: string; user_id: string; state: IntakeState; request: string; answers: IntakeAnswers | null; asked: QuestionId[] | null;
   spec: Spec | null; stack: Stack | null; tips: string[] | null; created_at: string; updated_at: string;
 }
 

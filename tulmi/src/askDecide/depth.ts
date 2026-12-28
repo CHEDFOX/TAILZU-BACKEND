@@ -4,8 +4,8 @@
  *   depthOf(words) -> { depth: "quick" | "think", why: string[] }
  *
  * think is for what a small model most often gets confidently wrong: maths past a sum in the head, a why or a how asked in depth,
- * a comparison, a plan, code, and a JUDGEMENT they will act on (should I buy, sign, take, trust this). Everything else is quick. The decide model may raise quick to think (its `depth`); it never lowers
- * what these rules read (askDecide/index.ts). English, Hinglish and Hindi. Pure: the same words give the same answer.
+ * a comparison, a plan, code, and a JUDGEMENT they will act on (should I buy, sign, take, trust this). Everything else is quick. FOR WHEN NO MODEL HAS SAID: the brain gives the depth with its
+ * decision (askDecide/index.ts), and that stands. English, Hinglish and Hindi. Pure: the same words give the same answer.
  */
 
 export const DEPTHS = ["quick", "think"] as const;
@@ -82,6 +82,3 @@ export function depthOf(raw: string): { depth: Depth; why: string[] } {
   if (JUDGE.test(w) || JUDGE_HI.test(w) || PICK_HI.test(w)) why.push("judge");
   return { depth: why.length ? "think" : "quick", why };
 }
-
-/** The deeper of two reads: the model may raise the rules' quick, never lower their think. */
-export const deeper = (a: Depth, b: Depth | null | undefined): Depth => (a === "think" || b === "think" ? "think" : "quick");

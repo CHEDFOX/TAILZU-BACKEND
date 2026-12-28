@@ -23,7 +23,7 @@
  * is what goes with it. The role's stable block is the same bytes for every
  * user and every call, so a provider's cache hits on it; everything that
  * differs, the person's tone, voice, portrait and dictionary, the field and
- * its app, the language they asked for, the script heard, and each measured
+ * its app, the script heard, and each measured
  * fact about this one dictation, is fenced data that follows it, at the head
  * of the user message (writerContext). It used to be the system prompt, built
  * afresh for every request, which is why no cache could hit it.
@@ -48,11 +48,11 @@ import { inlineValue, renderAppStyle, renderPersonality, renderToneDial, resolve
  * stay theirs. Linear: each attempt stops at the next "<", ">" or newline.
  */
 export const fenceTags = (names: string) => new RegExp(`<\\s*\\/?\\s*(?:${names})\\b([^<>\\n]*>)?`, "gi");
-// <intent> and <send> are the writer's answer (see readSend): out of what a
-// user supplied, so their text cannot pass itself off as either half. <call>,
+// <intent>, <asked>, <send> and <piece> are the writer's answer (see readAnswer): out of what a
+// user supplied, so their text cannot pass itself off as any of it. <call>,
 // <tone>, <portrait> and <lexicon> are the fences of the writer's own dynamic
 // data (writerContext), and no more theirs to close than the rest.
-const FENCE_TAGS = fenceTags("said|before|around|voice|earlier|intent|send|call|tone|portrait|lexicon");
+const FENCE_TAGS = fenceTags("said|before|around|voice|earlier|intent|asked|send|piece|call|tone|portrait|lexicon");
 /**
  * Taken out again until none is left: one pass over "<sa<said>id>" removes the
  * inner tag and the outer one is whole again, so text a user supplied (a
@@ -75,29 +75,51 @@ export function stripFenceTags(s: string, tags = FENCE_TAGS): string {
  * THE WRITER NAMES WHAT THEY MEAN BEFORE IT WRITES, AND ONLY THE WRITING
  * REACHES THE FIELD.
  *
- * It answers `<intent>one line</intent><send>the text</send>` (the last line
- * of the prompt). The owner's verdict on the prompt without it: "it feels like
+ * It answers `<intent>one line</intent><send>the text</send>` (the writer
+ * role's contract). The owner's verdict on the prompt without it: "it feels like
  * it is not doing anything at all". A small model at no reasoning, handed a
  * page of what not to do, did the one thing none of it forbids: wrote the
  * transcript back. Naming what this is and what they mean, in its own words,
  * before writing a word of the message is the thinking a reasoning model
  * would do, at the cost of one line of output.
  *
+ * TWO MORE THINGS ONLY IT CAN SAY, AND ONLY WHEN THEY ARE SO, so a plain
+ * dictation is not a word longer: `<asked>` is the words of theirs it took as
+ * meant for it ("make it casual"), and `<piece>` in the place of `<send>` says
+ * this is a piece they asked it to write, not what they said. Word patterns
+ * used to decide both before it had read anything (commands.ts, compose.ts).
+ *
  * Forgiving on purpose, because a missing tag must never put the intent line
  * in someone's message: an answer with <send> is what is in it (to the end,
  * if it was never closed); without one, the intent comes off and the rest is
  * the text; with neither, the answer is the text as it always was.
  */
-export function readSend(raw: string): string {
+export function readAnswer(raw: string): WriterAnswer {
   const s = String(raw ?? "");
-  const send = /<\s*send\s*>([\s\S]*?)(?:<\s*\/\s*send\s*>|$)/i.exec(s);
-  if (send) return send[1]!.trim();
-  return s
-    .replace(/<\s*intent\s*>[\s\S]*?<\s*\/\s*intent\s*>/gi, "")
-    // Opened and never closed: the intent is that one line.
-    .replace(/^\s*<\s*intent\s*>[^\n]*(?:\n|$)/i, "")
+  const send = /<\s*(send|piece)\s*>([\s\S]*?)(?:<\s*\/\s*(?:send|piece)\s*>|$)/i.exec(s);
+  const rest = send ? s.slice(0, send.index) + s.slice(send.index + send[0].length) : s;
+  // Closed, or that one line.
+  const asked = (/<\s*asked\s*>([\s\S]*?)<\s*\/\s*asked\s*>/i.exec(rest) ?? /<\s*asked\s*>([^\n]*)/i.exec(rest))?.[1]?.trim() ?? "";
+  if (send) return { text: send[2]!.trim(), asked, piece: send[1]!.toLowerCase() === "piece" };
+  const text = s
+    .replace(/<\s*(intent|asked)\s*>[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+    // Opened and never closed: that one line.
+    .replace(/^\s*<\s*(?:intent|asked)\s*>[^\n]*(?:\n|$)/gim, "")
     .trim();
+  return { text, asked, piece: false };
 }
+
+/** What the writer answered: the text for the field, and what it says about it. */
+export interface WriterAnswer {
+  text: string;
+  /** The words of theirs it took as meant for it, as it copied them; "" when none were. */
+  asked: string;
+  /** It wrote a piece they asked for, in words of its own. */
+  piece: boolean;
+}
+
+/** The text alone, for a call that has no use for the rest (draft.ts). */
+export const readSend = (raw: string): string => readAnswer(raw).text;
 
 /** Off with WRITER_INTENT_STEP=false: the old plain answer, for comparison. */
 const INTENT_STEP = process.env.WRITER_INTENT_STEP?.trim().toLowerCase() !== "false";
@@ -378,14 +400,14 @@ function portraitBlock(personality: Personality | undefined, tone?: string): str
  * left for this function is what is not the same:
  *
  *   <call>      Tailzu's own notes on this call, one line each and only when
- *               they apply: what else they call the keyboard, the language
- *               they asked for in this dictation, the script heard, a mixture
- *               of languages, low confidence, a field and its app, two
- *               candidate readings, an instruction cut off the end of what
- *               they said, an ask to write a piece, the text already in the
- *               field, and what <earlier> and <around> hold. Measured in
- *               code (compose.ts, stt.ts, commands.ts, field.ts) and stated
- *               as facts, so the writer is told rather than left to weigh them.
+ *               they apply: what else they call the keyboard, the script heard,
+ *               a mixture of languages, low confidence, a field and its app,
+ *               two candidate readings, words heard over silence, the text
+ *               already in the field, and what <earlier> and <around> hold.
+ *               Measured in code (stt.ts, field.ts) and stated as facts. What
+ *               their words MEAN is not among them: whether the last of them
+ *               are an instruction, or the whole of them an ask to write
+ *               something, is the writer's to read and say (readAnswer).
  *   <tone>      the built-in tone's guidance, ours
  *   <voice>     theirs: the voice they chose, their instructions, their sign-off
  *   <portrait>  how they write, as learned (portraitBlock)
@@ -403,7 +425,6 @@ export interface WriterCall {
   tone?: string;
   tonePrompt?: string;
   personality?: Personality;
-  language?: string;
   targetApp?: string;
   /** The field itself, when the client read it (field.describeField):
    *  "a text field labelled “Subject”". */
@@ -423,13 +444,11 @@ export interface WriterCall {
   /** Measured: the recognizer reported low confidence in what it heard, so the
    *  words are a guess rather than a record. */
   uncertain?: boolean;
-  /** An instruction cut off the end of what they said before the writer saw
-   *  it (commands.splitInstruction), stated as what to do rather than left
-   *  as words to write. */
-  instruction?: string;
-  /** Measured (compose.composeAsk): this one is unmistakably an ask to write
-   *  a small piece for them, or an ask for more than a keyboard writes. */
-  compose?: "piece" | "tooBig";
+  /** The goodbye a recognizer wrote over the silence at the end of the recording, left out of <said> (speechGate): theirs only
+   *  if it belongs there, which the writer can read and the sound cannot say. */
+  doubted?: string;
+  /** A button they tapped wrote these words at the end of <said> (commands.tappedCommand). */
+  tapped?: string;
   /** The field is a prompt for another AI (ChatGPT, Claude, an editor):
    *  what they say there is their prompt, never a job for the keyboard. */
   promptsAnAi?: boolean;
@@ -441,7 +460,7 @@ export interface WriterCall {
    *  recipient, the subject — rides along in <around>. Other people's words,
    *  read only to understand this message, never written into it. */
   hasAround?: boolean;
-  /** Answer as <intent>…</intent><send>…</send> (readSend). Defaults to
+  /** Answer as <intent>…</intent><send>…</send> (readAnswer). Defaults to
    *  WRITER_INTENT_STEP, on unless set to "false". */
   intentStep?: boolean;
   /** Training: the direction of this one version (cleanup.VARIANT_ANGLES). */
@@ -463,9 +482,7 @@ export const tookBack = (said: string): boolean => TOOK_BACK.test(said);
 
 export function writerContext(opts: WriterCall): string {
   const intentStep = opts.intentStep ?? INTENT_STEP;
-  // Both sit inside a sentence of the notes, and both are request data.
-  const language = inlineValue(opts.language, 40);
-  const lang = language && language !== "auto" ? language : "";
+  // It sits inside a sentence of the notes, and it is request data.
   const app = inlineValue(opts.targetApp, 40);
   // Where the text goes: the app, and the field in it when it is known.
   const where = [app, inlineValue(opts.field, 90)].filter(Boolean).join(", ");
@@ -481,22 +498,13 @@ export function writerContext(opts: WriterCall): string {
     opts.hasAlternative
       ? "Two recognizers heard this and disagreed, so <said> holds two candidates. Keep what they agree on; where they differ take the reading that makes sense there, else candidate 1. Invent nothing that is in neither, and never mention that there were two."
       : null,
-    // Measured in code (compose.ts), so the writer is told rather than left
-    // to weigh the two jobs against each other.
-    opts.compose === "piece" ? "This time they are asking you to write a piece for them: write it." : null,
-    opts.compose === "tooBig" ? "This time they ask for more than a keyboard writes: the asking is itself their message, so write their request out cleanly and do not fulfil it." : null,
+    opts.doubted
+      ? `A recognizer also wrote “${inlineValue(opts.doubted, 90)}” at the end, over silence, where it makes such lines up. Leave it out unless it plainly ends what they said.`
+      : null,
+    opts.tapped ? `“…${opts.tapped}” at the end of <said> is a button they tapped: it is for you.` : null,
     // The words of a slip are plain to hear and easy to keep: one time in three the writer turned "at four no wait make that five thirty" into
     // "at 5:30, not 4", telling the reader about a mistake that was never theirs to hear. Seen in code, so it is said rather than left to judgement.
     opts.tookBack ? "They took something back as they spoke and said it again. Write what they settled on as if it were the only thing said: nothing of the first version, and no sign that there was one." : null,
-    // Already separated in code: they said it, it is carried out, and none of
-    // its words are in <said> to be written by mistake.
-    opts.instruction ? `For this message they asked you: ${opts.instruction}` : null,
-    // A DEFAULT, not a claim about the person: a language asked for in this
-    // dictation arrives here as `lang` and simply takes its place. The
-    // language saved on their account does NOT: that is what they speak, and
-    // as `lang` it turned every Hinglish sentence into English for anyone
-    // whose first language was English (see writerRequest).
-    lang ? `Write in ${lang}.` : null,
     // Observed, not guessed, and still worth stating — but only as what it
     // is. What was said has to be READ before it can be written, and
     // romanized Hindi read as English is a different sentence.

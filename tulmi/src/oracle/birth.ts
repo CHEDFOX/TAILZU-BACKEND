@@ -6,7 +6,7 @@
  *   skyOf(read, place)  what the oracle's engine is given: the local time at the place, which the engine turns into UT itself
  *
  * A date is read as day before month ("05/07/1994" is the 5th of July), as people in India and most of the world write it, unless the first number
- * cannot be a month. A time not given is noon, and says so (`timeKnown: false`): the reading is gentler about the hour then.
+ * cannot be a month; one that could be either says so (`ambiguous`), and the chat asks where the month is written first (run.ts). A time not given is noon, and says so (`timeKnown: false`): the reading is gentler about the hour then.
  */
 import type { Place } from "../places/types.js";
 
@@ -19,6 +19,8 @@ export interface BirthRead {
   timeKnown: boolean;
   /** The words left for the place, if any. */
   placeWords: string;
+  /** Written in numbers that read as two different dates ("03/04/1995"): taken here as day before month. */
+  ambiguous?: boolean;
 }
 
 /** When they were born: the local time at the birthplace (noon, marked not known, when the time was not given). */
@@ -91,12 +93,17 @@ export function readBirth(words: string, nowYear = new Date().getUTCFullYear()):
   const sentences = text.split(/(?<=[.?!])\s+|\n+/);
   let rest = "";
   let date: [number, number, number] | null = null;
+  let ambiguous = false;
   for (const sentence of sentences) {
     for (const f of DATE_FORMS) {
       const m = f.re.exec(sentence);
       if (!m) continue;
       const got = f.read(m);
-      if (validDate(...got) && got[0] <= nowYear) { date = got; rest = sentence.replace(m[0], " "); break; }
+      if (validDate(...got) && got[0] <= nowYear) {
+        date = got; rest = sentence.replace(m[0], " ");
+        ambiguous = f === DATE_FORMS.at(-1) && +m[1]! <= 12 && +m[2]! <= 12 && m[1] !== m[2];
+        break;
+      }
     }
     if (date) break;
   }
@@ -118,10 +125,11 @@ export function readBirth(words: string, nowYear = new Date().getUTCFullYear()):
 
   const cleaned = rest.replace(/\b(i was born|born on|born|on|at|around|about|approx(?:imately)?|time|date|place|birth|ki|ko|mera|meri|janm|janam|hua|tha|baje)\b/gi, " ")
     .replace(/[,;:|]+/g, " , ").replace(/\s+/g, " ").trim();
-  const lead = PLACE_LEAD.exec(rest.trim());
+  // The full stop that ends the sentence is not in the town's name: with it, "in Pune." was looked up as "in Pune".
+  const lead = PLACE_LEAD.exec(rest.trim().replace(/[\s.?!]+$/, ""));
   const placeWords = (lead?.[1] ?? cleaned.split(" , ").map((s) => s.trim()).filter((s) => /\p{L}{2,}/u.test(s)).pop() ?? "")
     .split(/[.?!]/)[0]!.replace(/^[\s,.-]+|[\s,.-]+$/g, "").replace(/\s+/g, " ").slice(0, 80);
-  return { year: date[0], month: date[1], day: date[2], hour, minute, timeKnown, placeWords };
+  return { year: date[0], month: date[1], day: date[2], hour, minute, timeKnown, placeWords, ...(ambiguous ? { ambiguous } : {}) };
 }
 
 /** What the engine is given, with the place found. */

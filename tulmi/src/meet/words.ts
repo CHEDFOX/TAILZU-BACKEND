@@ -1,13 +1,13 @@
 /**
- * THE MEETING BOT'S WORDS (docs/meet.md): which links are meetings, when someone in the call is talking to it, and the two things it does
+ * THE MEETING BOT'S WORDS (docs/meet.md): which links are meetings, when someone in the call says its name, and the two things it does
  * at once when told (stop talking, leave). Pure functions, so each is tested on its own.
  *
  *   meetingOf(text)          the first meeting link in a text (an invite's location or description, or what was pasted): Google Meet,
  *                            Zoom, Microsoft Teams or Webex, with its platform; null for anything else
  *   wakeNames(name)          what it answers to: "X0" as people say it and speech-to-text writes it ("x zero", "ex oh"…), and the first
  *                            word of the name it was given in the call
- *   addressed(text, names)   whether a line someone said is to it: its name at the start (after "hey" or "ok"), or at the end of a
- *                            question; and what they asked, without the name
+ *   addressed(text, names)   whether a line someone said has its name in it, and what to ask its brain, which decides whether the line was
+ *                            to it or about it
  *   commandOf(asked)         "stop" (stop talking), "leave" (leave the call), or null (a question)
  */
 
@@ -68,33 +68,39 @@ function norm(s: string): string {
   return s.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9\u0900-\u097f]+/g, " ").replace(/\s+/g, " ").trim();
 }
 
-/** A request's or a question's first word: what follows its name when someone is talking to it. */
-const INVITES = /^(what|whats|who|whos|when|where|why|how|can|could|would|will|do|does|did|should|please|tell|give|summari[sz]e|sum|recap|list|remind|note|add|explain|check|find|read|repeat|stop|leave|thanks|thank)\b/;
-const QUESTION = /^(what|whats|who|whos|when|where|why|how|can|could|would|will|do|does|did|is|are|should|any|was|were|have|has)\b/;
+/** A line that has the bot's name in it, or does not. */
+export interface Named {
+  /** Its name is in the line: to it or about it, which the bot's brain reads (brain.ts, intent "none"). */
+  named: boolean;
+  /** The line itself says it is being called: the name alone, greeted ("hey X0"), set off by a comma at either end, or in a question. */
+  called: boolean;
+  /** The line without the name that starts it, "" when there was nothing else; the whole line when its name is further in. What
+   *  commandOf reads: "X0, bye" sends it away, and "Bye, X0" from someone going home is for its brain. */
+  rest: string;
+  /** What to ask the brain: without the name when it was called, the whole line when it may only be talked about. */
+  asked: string;
+}
 
 /**
- * Whether a line is said to the bot, and what was asked without its name. Its name at the start counts when they greet it ("hey X0"),
- * set it off ("X0, …"), or go on to ask or tell it something ("X0 what did Ravi say"): "X0 is slow on Android" is about it, not to it.
- * Its name at the end counts for a question ("what do you think, X0?"). Just its name ("X0?") is to it, with nothing asked yet.
+ * IS ITS NAME IN WHAT SOMEONE SAID? That is all code can tell. Whether "X0 write that down" is to it and "X0 is slow on Android"
+ * is about it is a matter of meaning, and lists of first words got it wrong ("X0 start a poll" was not on them, so it was
+ * ignored). So a line with its name goes to its brain, which answers or says it was not asked anything. `called` only decides what
+ * is shown meanwhile: "Thinking…", and an apology when the brain cannot be reached.
  */
-export function addressed(text: string, names: readonly string[]): { to: boolean; asked: string } {
+export function addressed(text: string, names: readonly string[]): Named {
   const said = norm(text);
-  if (!said) return { to: false, asked: "" };
-  const sorted = [...names].sort((a, b) => b.length - a.length);
-  for (const name of sorted) {
-    const n = norm(name);
-    if (!n) continue;
-    const start = new RegExp(`^((?:hey|hi|ok|okay|so|and|um|uh)\\s+)?${esc(n)}\\b\\s*(.*)$`).exec(said);
-    if (start) {
-      const rest = start[2] ?? "";
-      const setOff = new RegExp(`${esc(n).replace(/\\s\+/g, "[\\s-]*")}\\s*[,?!:]`, "i").test(text.toLowerCase().replace(/[’']/g, ""));
-      if (!rest || start[1] || setOff || INVITES.test(rest)) return { to: true, asked: tidy(text, rest) };
-      continue;
-    }
-    const end = new RegExp(`^(.*?)\\s*\\b${esc(n)}$`).exec(said);
-    if (end && end[1] && (/\?\s*$/.test(text) || QUESTION.test(said))) return { to: true, asked: tidy(text, end[1]) };
+  const plain = text.toLowerCase().replace(/[’']/g, "");
+  for (const name of [...names].map(norm).filter(Boolean).sort((a, b) => b.length - a.length)) {
+    const n = esc(name);
+    if (!new RegExp(`(?<!\\S)${n}(?!\\S)`).test(said)) continue;
+    const loose = n.replace(/\\s\+/g, "[\\s-]*");
+    const start = new RegExp(`^((?:hey|hi|ok|okay|so|and|um|uh)\\s+)?${n}(?!\\S)\\s*(.*)$`).exec(said);
+    const rest = start ? start[2]! : said;
+    const called = !rest || /[?？]\s*$/.test(text) || (!!start && /^(?:hey|hi|ok|okay)\s/.test(start[1] ?? ""))
+      || new RegExp(start ? `${loose}\\s*[,?!:]` : `,\\s*${loose}[\\s.!]*$`).test(plain);
+    return { named: true, called, rest, asked: called && start ? tidy(text, rest) : rest ? text.trim() : "" };
   }
-  return { to: false, asked: "" };
+  return { named: false, called: false, rest: said, asked: "" };
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+");

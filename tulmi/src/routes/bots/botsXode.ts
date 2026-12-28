@@ -56,7 +56,7 @@ const text = (v: unknown, max: number): string => (typeof v === "string" ? v.tri
 interface BrainView extends BrainLike { owner?: OwnerAnswers }
 interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string; budgetPaise: number }; agent?: { phase?: string; waiting?: { kind?: string } | null; doing?: string } }
 const ENDED = new Set(["done", "failed", "cancelled"]);
-/** Words that ask to see it first: a mockup, a design, how it will look. */
+/** Words that ask to see it first, for when the model that keeps the plan did not say (code/flow/plan.ts keepPlan): "the design of the API" is not one. */
 export const MOCKUP_ASK = /\b(mock[\s-]?ups?|wire[\s-]?frames?|designs?|sketch|prototype|how (?:it|this|that) (?:will |would )?looks?|show me (?:how|what) it)\b/i;
 
 /** Xode's answer in the chat, reading the code (code/chat converse), with no way to start work. Swappable for tests. */
@@ -228,9 +228,9 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       const base = was.status === "done" ? { ...was, steps: [], status: "proposed" as const } : was;
       const kept = was.status === "proposed" || was.status === "done"
         ? await keepPlan(model(s.user.id), { plan: base.steps.length ? base : was, message: said, answer: answer.text, ...(owner?.keep ? { keep: owner.keep } : {}) }, now())
-        : { plan: was, changed: false };
+        : { plan: was, changed: false, mockup: undefined };
       // Asked to see it first: a mockup in the project's look, kept with the plan; the plan's yes then builds it.
-      const mockup = MOCKUP_ASK.test(said) ? await mockupOf(req, id, said) : undefined;
+      const mockup = kept.mockup ?? MOCKUP_ASK.test(said) ? await mockupOf(req, id, said) : undefined;
       const plan = mockup ? { ...kept.plan, mockup } : kept.plan;
       const fresh = await threadOf(s.user.id, id, threadId);
       if (kept.changed || mockup) await threads().put({ ...(fresh ?? t!), plan, updatedAt: now() });
@@ -255,7 +255,7 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       // The project's own cap on a job's spend, when one is set (a store that can't be read is no cap: the job's default holds). A project to translate is
       // done whole on this one yes, so where there is no cap its job may spend what its size needs (localizePlan.ts).
       const cap = await Promise.resolve().then(() => codeRulesStore().cap(s.user.id, id)).catch(() => null);
-      const seen = !cap && isLocalizing(plan.goal) ? await look(s.code, s.user.id, id) : null;
+      const seen = !cap && (plan.localizes ?? isLocalizing(plan.goal)) ? await look(s.code, s.user.id, id) : null;
       const budget = cap ?? (seen ? planBudget(plan.goal, seen, getConfig().CODE_JOB_DEFAULT_BUDGET_PAISE) : undefined);
       let jobId: string;
       if (running && !ENDED.has(running.job.state)) {

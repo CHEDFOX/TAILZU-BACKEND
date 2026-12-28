@@ -39,6 +39,8 @@ import { wordCount } from "./output.js";
  *               it: slipIn is only handed an answer)
  *   carried     in an AI app, a request ("write a birthday message for my
  *               mom") carried out instead of written as their prompt
+ *   undone      a language was asked for, and their sentence came back as it
+ *               was with the asking translated after it
  *   question    they asked someone something, and what came back is neither
  *               a question nor opens as one ("whats the population of india
  *               right now" → "population of India right now")
@@ -48,7 +50,7 @@ import { wordCount } from "./output.js";
  * The last two only where the field is for sentences (fieldShapesIt): in a
  * search box or a number field, both are the right answer.
  */
-export type Slip = "alphabet" | "translated" | "added" | "correction" | "filler" | "restart" | "long" | "pause" | "cut" | "empty" | "carried" | "question" | "dropped";
+export type Slip = "alphabet" | "translated" | "added" | "correction" | "filler" | "restart" | "long" | "pause" | "cut" | "empty" | "carried" | "undone" | "question" | "dropped";
 
 /**
  * A request to an AI, by its verb: "write …", "can you make …", "please
@@ -69,16 +71,15 @@ const SPOKEN_FILLER = /,\s*(?:like|you know)\s*,/i;
  *  begun again, and is left alone. */
 const RESTART = /(?<![\p{L}'])(\p{L}+)\s+(\p{L}+)(?:\s+[\p{L}']+){1,3},\s*\1\s+\2(?![\p{L}])/iu;
 const OTHER_LETTERS = /(?=\p{L})[^\p{Script=Latin}]/u;
-/** A language or an alphabet named anywhere in what they said. The code only
- *  recognises a request made in English at the end ("…write it in Hindi");
- *  "isko Hindi mein likho" is left to the model, and checking its answer
- *  against English letters would undo the very thing they asked for. */
+/** A language or an alphabet named anywhere in what they said. The writer says
+ *  which words were for it (o.language), and when it forgets to, checking its
+ *  answer against English letters would undo the very thing they asked for. */
 const NAMES_A_LANGUAGE = /\b(?:hindi|english|angrezi|urdu|marathi|tamil|telugu|bengali|bangla|gujarati|punjabi|kannada|malayalam|spanish|french|german|arabic|devanagari|script|alphabet|translat\w*|lipi)\b|हिंदी|हिन्दी|अंग्रेज/i;
 
 export function slipIn(
   message: string,
   out: string,
-  o: { askedLanguage?: string; instructed?: boolean; piece?: boolean; toAnAi?: boolean; field?: boolean } = {},
+  o: { language?: boolean; instructed?: boolean; piece?: boolean; toAnAi?: boolean; field?: boolean } = {},
 ): Slip | null {
   const said = message.trim();
   const wrote = out.trim();
@@ -87,7 +88,13 @@ export function slipIn(
     const verb = ASKS_AN_AI.exec(said)?.[1];
     if (verb && !new RegExp(`\\b${verb.slice(0, 5)}`, "i").test(wrote)) return "carried";
   }
-  if (!o.askedLanguage && !NAMES_A_LANGUAGE.test(said)) {
+  // Asked for a language, and their sentence came back as it was with more after it ("How are you?日本語で書いてください"): the
+  // asking was carried over instead of carried out.
+  if (o.language && !o.piece && wordCount(said) >= 2) {
+    const at = wrote.toLowerCase().indexOf(said.toLowerCase().replace(/[\s\p{P}]+$/u, ""));
+    if (at >= 0 && /\p{L}/u.test(wrote.slice(at + said.length))) return "undone";
+  }
+  if (!o.language && !NAMES_A_LANGUAGE.test(said)) {
     if (OTHER_LETTERS.test(wrote)) return "alphabet";
     // A PIECE THEY ASKED FOR IS NOT THEIR WORDS, so it cannot have translated
     // them: an email asked for in Hinglish is rightly written in English.
@@ -134,6 +141,12 @@ export function slipIn(
   return null;
 }
 
+/**
+ * A PIECE THEY ASKED FOR LOOKS LIKE EACH OF THESE until the writer says it is one: longer than the asking, no question any
+ * more, none of their words. Which it was is the writer's to say, so the second ask lets it (assist()).
+ */
+export const MAYBE_A_PIECE: ReadonlySet<Slip> = new Set(["added", "question", "dropped"]);
+
 /** What the second ask says. Ours, so it is a plain turn, not fenced. */
 export const REDO: Record<Slip, string> = {
   alphabet: "That is in another alphabet. Write their same words in English letters, the way they would type them: spell each word, never translate it.",
@@ -147,6 +160,7 @@ export const REDO: Record<Slip, string> = {
   cut: "Words they said went missing where they paused. That full stop was a breath, not a false start: it is one sentence with what follows. Write it whole, joined across the pause.",
   empty: "That wrote nothing, but they did say something. Write what they said, as the message they meant.",
   carried: "That did what they asked. Here what they say is their prompt to an AI assistant: write the prompt itself, cleaned up, and do not carry it out.",
+  undone: "That wrote down what they asked of you instead of doing it. Do it to their whole message, and leave the asking out.",
   question: "That turned their question into something else. They are asking someone this: write it as their question.",
   dropped: "That kept almost none of what they said. Only filler and thinking aloud go: the rest is their message, written whole.",
 };

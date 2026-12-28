@@ -19,7 +19,6 @@ import type { Attached } from "../bots/prompt.js";
 import { needKey, needMatches, needOf, type Need } from "../botsBots/needs.js";
 import type { ChatTurnRow } from "../botsBots/chat.js";
 import { upiOf } from "../shell/parse.js";
-import { mayBeJob, tellLater } from "./joined.js";
 import { isOver, nextTime, skipUnmet, startable } from "./next.js";
 import type { PlanInput, Plan } from "./plan.js";
 import type { ErrandStore } from "./store.js";
@@ -52,7 +51,7 @@ export interface StepAnswer {
   /** An order got ready: the last tap is theirs. */
   order?: OrderReady;
 }
-export interface StepRun { /** The step in its own words, without what a bot is told around it. */ ask: string; message: string; attached: Attached[]; tz: number; signal: AbortSignal; runId: string; capPaise: number; background: Background }
+export interface StepRun { /** Something to order or buy (plan.ts). */ buys?: Step["buys"]; message: string; attached: Attached[]; tz: number; signal: AbortSignal; runId: string; capPaise: number; background: Background }
 
 export interface ErrandDeps {
   store: ErrandStore;
@@ -103,10 +102,13 @@ export class Errands {
 
   // ---------------------------------------------------------------- taking one on
 
-  /** The job this message is, stored and ready, or null. Never throws: a message is always answered some way. */
+  /**
+   * The job this message is, stored and ready, or null. Never throws: a message is always answered some way. That it IS one is said by the
+   * model that read the message (bots/act.ts errand, or the bot's own errand tool); the planner may still say it is not.
+   */
   async take(userId: string, i: { said: string; tz: number; before?: readonly string[] }): Promise<Errand | null> {
     const said = i.said.trim();
-    if (!mayBeJob(said)) return null;
+    if (!said) return null;
     try {
       const now = this.now();
       const live = (await this.d.store.list(userId, 20)).filter((e) => e.state === "working");
@@ -116,7 +118,7 @@ export class Errands {
       await this.d.spending.gate(userId);
       const { plan, paise } = await countedBy(userId, "tailzu", (r) => r.paise, () => this.d.plan({ userId, said, now, tz: i.tz, before: i.before ?? [] }));
       this.d.spending.record(userId, "tailzu", paise);
-      if (!plan || (plan.steps.length < 2 && !tellLater(said))) return null;
+      if (!plan?.steps.length) return null;
       const e: Errand = {
         id: randomUUID(), userId, said, state: "working", title: plan.title, tz: i.tz, steps: plan.steps, budgetPaise: this.d.budgetPaise, spentPaise: paise, asked: [],
         // Begun by `start`, once the person has been told; by the tick should that never come.
@@ -358,7 +360,7 @@ export class Errands {
       await save();
       const time = AbortSignal.timeout(STEP_MS);
       const a = await this.d.ask(e.userId, s.bot, {
-        ask: s.ask, message: askWords(s), attached: handedOn(e, s),
+        ...(s.buys ? { buys: s.buys } : {}), message: askWords(s), attached: handedOn(e, s),
         tz: e.tz, signal: AbortSignal.any([signal, time]), runId: runIdOf(e, s), capPaise: cap,
         background: {
           does: s.does, said: e.said, outside: s.after.length > 0, later: this.now() - Math.max(e.createdAt, ...e.steps.map((x) => x.heardAt ?? 0)) > JUST_MS, goodForMs: YES_MS,

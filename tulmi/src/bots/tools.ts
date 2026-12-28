@@ -54,12 +54,12 @@ import type { Meter } from "./meter.js";
 import type { BotPorts, SiteAbout } from "./ports.js";
 import type { BotDef, PendingApproval } from "./types.js";
 import { EVERYDAY_TOOLS, everydayKindsFor, runEveryday } from "../everyday/tools.js";
-import { LINGO_LESSON_TOOL, LINGO_TOOL, runLingoLesson, runLingoNote, type LingoRan } from "../lingo/tool.js";
+import { LINGO_LESSON_TOOL, LINGO_SAY_TOOL, LINGO_TOOL, runLingoLesson, runLingoNote, runLingoSay, type LingoRan } from "../lingo/tool.js";
 import { withCard } from "./cards.js";
 import { LINGO_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { DISCOVER_TOOLS, discoverFor, runDiscover } from "../discover/tools.js";
 import type { Card } from "../everyday/index.js";
-import { secondsIn, shapeIn, type MakeAsk } from "../botsBots/makeAsk.js";
+import type { MakeAsk } from "../botsBots/makeAsk.js";
 import { CINEMA_SLUG } from "../cinema/types.js";
 import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
@@ -137,10 +137,7 @@ export const MAKE_PICTURE_TOOL: ToolDef = {
   },
 };
 
-/**
- * A video or a song, or a change to the picture, video or song in the talk. The words rule (botsBots/makeAsk.ts) catches the plain ways
- * of asking before any model is asked; this is for the rest. It only starts the work: the talk draws it as it is made.
- */
+/** A video or a song, or a change to the picture, video or song in the talk. It only starts the work: the talk draws it as it is made. */
 export const MAKE_MEDIA_TOOL: ToolDef = {
   name: "make_media",
   description:
@@ -151,9 +148,16 @@ export const MAKE_MEDIA_TOOL: ToolDef = {
     properties: {
       what: { type: "string", enum: ["video", "song", "animate", "change", "undo"], description: "video or song: a new one. animate: the picture in the talk, moving. change or undo: the thing in the talk." },
       words: { type: "string", minLength: 2, maxLength: 2000, description: "What they want, in full." },
+      shape: { type: "string", enum: ["vertical", "wide", "square"], description: "A video's, only when they said it or said where it goes (a reel is vertical, YouTube wide). Left out, they are asked once." },
+      seconds: { type: "integer", minimum: 1, maximum: 600, description: "How long, only when they said it." },
+      original: { type: "boolean", description: "With undo: back to how it was at the very first, not one step." },
+      instrumental: { type: "boolean", description: "A song with nobody singing, when they said so." },
+      lyrics: { type: "string", maxLength: 3000, description: "The words to sing, only when they wrote them out." },
     },
   },
 };
+
+const ASPECT: Readonly<Record<string, string>> = { vertical: "9:16", wide: "16:9", square: "1:1" };
 
 /** Watching one more page on a site they are signed in to: the one thing a bot does with a site, and it only reads. */
 export const SITE_WATCH_TOOL: ToolDef = {
@@ -420,8 +424,16 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   // about. src/lingo/tool.ts says why it matters that this exists at all.
   if (ports.lingo && bot.id === LINGO_SLUG) {
     const port = ports.lingo;
-    const kept = (r: LingoRan) => { if (r.link) env.record.opens = withCard(env.record.opens, r.link); return { content: r.content, ok: r.ok }; };
+    const kept = (r: LingoRan) => {
+      if (r.link) env.record.opens = withCard(env.record.opens, r.link);
+      if (r.ok && r.line) env.record.line = { text: r.line };
+      return { content: r.content, ok: r.ok };
+    };
     defs.push(LINGO_LESSON_TOOL);
+    if (port.say) {
+      defs.push(LINGO_SAY_TOOL);
+      handlers.set(LINGO_SAY_TOOL.name, async (a) => kept(await runLingoSay(port, userId, a, Date.now())));
+    }
     defs.push(LINGO_TOOL);
     handlers.set(LINGO_LESSON_TOOL.name, async (a) => kept(await runLingoLesson(port, userId, a, Date.now())));
     handlers.set(LINGO_TOOL.name, async (a) => kept(await runLingoNote(port, userId, a, Date.now(), env.said ?? "")));
@@ -432,7 +444,15 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     const book = ports.book;
     for (const t of BOOK_TOOLS) {
       defs.push(t);
-      handlers.set(t.name, (a) => runBookTool(book, userId, t.name, a, { now: Date.now(), ...(env.tz !== undefined ? { tz: env.tz } : {}), by: bot.id }));
+      handlers.set(t.name, async (a) => {
+        const clock = { now: Date.now(), ...(env.tz !== undefined ? { tz: env.tz } : {}) };
+        const r = await runBookTool(book, userId, t.name, a, { ...clock, by: bot.id });
+        // What is kept, and who owes whom, are the book's own sentences: they stand as the answer when nobody else says them (act.ts).
+        const line = !r.ok ? "" : t.name === "book_keep" ? r.content
+          : t.name === "book_find" && a.kind === "money" && !a.words ? (await book.owed(userId, { ...(typeof a.person === "string" ? { person: a.person } : {}), ...(a.side === "to_me" || a.side === "i_owe" ? { side: a.side } : {}) }, clock).catch(() => null))?.text ?? "" : "";
+        if (line) env.record.line = { text: line, state: true };
+        return r;
+      });
     }
   }
 
@@ -449,6 +469,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       try {
         const made = await engine.make(userId, { words, photoIds: (env.photoIds ?? []).slice(0, 4) });
         env.record.images.push({ id: made.id, type: made.type });
+        env.record.line = { text: ["Here it is.", made.note, ports.makes?.()?.can("edit") ? "Tell me what to change." : ""].filter(Boolean).join(" "), ...(made.note ? { state: true } : {}) };
         return { content: `The picture is made and is shown under your answer.${made.note ? ` Note: ${made.note}` : ""} Say so in one short line; do not describe it at length.`, ok: true };
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
@@ -468,17 +489,19 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       const words = typeof a.words === "string" ? a.words.trim().slice(0, 2000) : "";
       if (words.length < 2) return { content: "make_media needs the words for it.", ok: false };
       if (env.record.make) return { content: "One at a time: the first is being made.", ok: false };
-      const seconds = secondsIn(words), aspect = shapeIn(words);
-      const long = seconds ? { seconds } : {};
+      // How long, which shape and whose words are sung are what the model read in the ask, in whatever language it was.
+      const seconds = Number.isFinite(a.seconds) ? Math.max(1, Math.min(600, Math.round(Number(a.seconds)))) : undefined, aspect = ASPECT[String(a.shape ?? "")];
+      const long = seconds ? { seconds } : {}, lyrics = typeof a.lyrics === "string" ? a.lyrics.trim().slice(0, 3000) : "";
       const ask: MakeAsk = a.what === "video" ? { do: "film", words, ...long, ...(aspect ? { aspect } : {}) }
-        : a.what === "song" ? { do: "song", words, instrumental: /\binstrumental\b/i.test(words), ...long }
-        : a.what === "animate" ? { do: "move", words, ...long } : a.what === "undo" ? { do: "undo", to: "last" } : { do: "change", words };
+        : a.what === "song" ? { do: "song", words, instrumental: a.instrumental === true, ...(lyrics ? { lyrics } : {}), ...long }
+        : a.what === "animate" ? { do: "move", words, ...long } : a.what === "undo" ? { do: "undo", to: a.original === true ? "first" : "last" } : { do: "change", words };
       if (!makes.can(ask.do === "film" ? "film" : "edit")) return { content: "That can't be made here just now.", ok: false };
       try {
         const media = env.media ?? [];
         const target = ask.do === "film" || ask.do === "song" ? null : await ports.makeTarget?.(userId, media) ?? null;
         const made = await makes.make(userId, ask, target, media.map((m) => m.id).filter((id) => id !== target?.id));
         env.record.make = made.ref;
+        env.record.line = { text: made.say };
         if (made.ref.startsWith("ask:")) return { content: `One thing to know first, and it is asked under your answer with taps. Say only this: ${made.say}`, ok: true };
         return { content: `Started. It is shown under your answer as it is made, and they are told when it is ready. Say this in one short line: ${made.say}`, ok: true };
       } catch (err) {

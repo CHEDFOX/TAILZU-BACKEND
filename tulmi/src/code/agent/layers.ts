@@ -10,7 +10,7 @@
  * It is one branch and one pull request whatever the number of layers.
  */
 import { ConnectorError } from "../../connectors/state.js";
-import { isLocalizing } from "../localize/brief.js";
+import { localizes } from "../localize/brief.js";
 import type { NewText } from "../localize/tool.js";
 import { isNeedsApproval, PolicyError } from "../policy.js";
 import { repoRef } from "../projects.js";
@@ -32,7 +32,7 @@ const TURNS_KEPT = 4;
 /** Whether this job may commit in layers: a plain job that translates, on a branch made for it. */
 export function layered(s: AgentState, own: boolean): boolean {
   return own && s.mode === "freeform" && !s.team && !s.part && !s.care && !s.merge && !s.newProject
-    && [s.task, ...(s.work.said ?? []).map((m) => m.text)].some(isLocalizing);
+    && localizes(s);
 }
 
 /** The staged code is as much as one layer holds, or the steps of this one are used: check it, commit it and go on. */

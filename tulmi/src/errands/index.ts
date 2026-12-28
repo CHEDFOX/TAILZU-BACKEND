@@ -1,7 +1,6 @@
 /**
  * JOBS X0 DOES BY ITSELF (docs/errands.md).
  *
- *   joined.ts     could this message be a job? free, off the words
  *   plan.ts       the message into steps (role errand_plan)
  *   next.ts       what may go now, side by side or one at a time
  *   service.ts    Errands: take, drive, ask once, tell once, stop
@@ -18,6 +17,7 @@ import type { CallFn } from "../code/work/model.js";
 import { BRIEF } from "../bots/door.js";
 import type { BotSites } from "../bots/ports.js";
 import type { TalkOrders } from "../routes/bots/botsTalk.js";
+import { planWish } from "../sites/history/orderTool.js";
 import { orderDid } from "../sites/history/token.js";
 import type { BotChat, TurnBy } from "../botsBots/chat.js";
 import { lockSafe } from "../botsBots/planSafe.js";
@@ -61,7 +61,8 @@ export function createErrands(o: ErrandsOptions): Errands | null {
     // Everything a step does is the person's, so what they allowed (their AI yes, their month) holds it as if they had asked just now.
     ask: (userId, bot, r) => asPerson(userId, async () => {
       // Something to order or buy: the same card Talk makes, from the sites they are signed in to. The last tap stays theirs.
-      const card = r.background.does === "change" ? await o.orders?.()?.plan(userId, r.ask, r.tz, { phone: true }).catch(() => null) ?? null : null;
+      const orders = r.buys ? o.orders?.() ?? null : null;
+      const card = orders && r.buys ? await planWish(orders, userId, r.buys, { tz: r.tz, now: Date.now(), phone: true, sites: null }).catch(() => null) : null;
       if (card) return { text: card.line, paise: 0, approvals: [], opens: [], order: orderDid(card) };
       return bots.ask(userId, bot, {
       message: r.message, attached: r.attached, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, everyApp: true,

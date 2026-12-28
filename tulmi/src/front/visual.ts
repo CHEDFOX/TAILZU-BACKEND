@@ -107,7 +107,7 @@ export interface VisualInput {
   intent: Intent;
   length: Length;
   ctx: Pick<FrontCtx, "mode" | "visuals" | "projectId" | "takeOffer">;
-  /** The small model's opinion, when it was asked: it can add a rung the words did not show. */
+  /** What the small model said, when it was asked: that rung, or none. */
   hint?: VisualKind | "none";
   /** What the answer alone costs, typically, in paise: a visual dearer than this is not worth it. */
   answerPaise: number;
@@ -162,7 +162,7 @@ export function chooseVisual(i: VisualInput): Chosen {
   // Intents that never carry a picture: small talk, nothing to go on, a job (its result is a pull request).
   if (i.intent === "chat" || i.intent === "unclear" || i.intent === "code_task") return none("intent");
 
-  const asked = askedKind(i.message);
+  const asked = i.hint === "none" ? null : askedKind(i.message);
   if (asked) {
     reasons.push(`visual:asked:${asked}`);
     return { plan: planOf(asked, { offer: false, isAnswer: false, asked: true, why: "you asked for it", hasProject }, i), reasons };
@@ -171,8 +171,8 @@ export function chooseVisual(i: VisualInput): Chosen {
   if (i.ctx.visuals === "off") return none("off");
 
   // What the words call for: the cheapest rung that is sure enough. The small model may add one the words did not show.
-  const needs = needsOf(i.message, i.intent);
-  if (i.hint && i.hint !== "none" && !needs.some((n) => n.kind === i.hint)) needs.push({ kind: i.hint, strength: 0.6, why: "the small model's view" });
+  // Where a model read the message, its view is what counts, none included: "the compare button is broken" compares nothing. The words stand in for it.
+  const needs: Need[] = i.hint === undefined ? needsOf(i.message, i.intent) : i.hint === "none" ? [] : [{ kind: i.hint, strength: 0.85, why: "it shows better than it reads" }];
   needs.sort((a, b) => rung(a.kind) - rung(b.kind));
   const factor = habitFactor(i.propensity?.value);
   const sure = needs.filter((n) => n.strength * factor >= VISUAL_BAR);

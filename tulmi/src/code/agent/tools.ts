@@ -62,7 +62,7 @@ import { Changeset, Refused, checkedText, editablePath, replaceEvery, replaceOnc
 import { lockedWords, TESTS_ASKED, weakenedTests } from "./testlock.js";
 import type { PathGuard } from "../team/guard.js";
 import type { RunOutcome, RunSpec } from "./runner.js";
-import { LOCALIZE_TOOL, isLocalizing } from "../localize/brief.js";
+import { LOCALIZE_TOOL, mayLocalize } from "../localize/brief.js";
 import { layered } from "./layers.js";
 import type { Pair } from "../localize/fit.js";
 import { localize, newProgress, pairsOf, type NewText } from "../localize/tool.js";
@@ -315,10 +315,7 @@ export class Tools {
   /** The same for every job, so a provider's cache holds them; a job that translates the software has one more (localize/brief.ts). */
   defs(): readonly ToolDef[] { return this.localizing() ? [...AGENT_TOOLS, LOCALIZE_TOOL] : AGENT_TOOLS; }
 
-  private localizing(): boolean {
-    const s = this.env.state;
-    return !!this.env.model && [s.task, ...(s.work.said ?? []).map((m) => m.text)].some(isLocalizing);
-  }
+  private localizing(): boolean { return !!this.env.model && mayLocalize(this.env.state); }
 
   /** The ids of calls the work log already has (from its entries), so they are not logged again. */
   seedLogged(keys: Iterable<string>): void {
@@ -890,6 +887,7 @@ export class Tools {
   private async localize(call: ToolCall, a: Record<string, unknown>): Promise<ToolOutcome> {
     const { brain, state } = this.env;
     const w = state.work;
+    w.localizing = true;
     if (w.localize?.call !== call.id) w.localize = { call: call.id, progress: newProgress() };
     const { progress } = w.localize;
     const startedAt = this.env.now();

@@ -9,7 +9,7 @@
  * where the money is.
  */
 import type { MakeAsk, MakeTarget, MediaKind } from "../botsBots/makeAsk.js";
-import { missing, readRef } from "../botsBots/makeAsk.js";
+import { missing, readRef, secondsIn } from "../botsBots/makeAsk.js";
 import type { MakePort, Making } from "../bots/ports.js";
 import type { EditService } from "./edit/service.js";
 import type { EditRow } from "./edit/types.js";
@@ -40,7 +40,9 @@ export function createTalkMakes(cinema: CinemaService, edits: EditService | null
     async make(userId, ask: MakeAsk, target: MakeTarget | null, files: readonly string[]): Promise<Making> {
       const q = missing(ask);
       if (q && "words" in ask) {
-        return { ref: `ask:${q}:${ask.words.slice(0, 2000)}`, say: q === "shape" ? "Which shape should it be: vertical, wide or square?" : ask.do === "song" ? "What should the song be about?" : "What should happen in it?" };
+        // The mark keeps the words alone, so a length only the model read is written into them.
+        const long = "seconds" in ask && ask.seconds && !secondsIn(ask.words) ? ` (${ask.seconds} seconds)` : "";
+        return { ref: `ask:${q}:${ask.words.slice(0, 1980)}${long}`, say: q === "shape" ? "Which shape should it be: vertical, wide or square?" : ask.do === "song" ? "What should the song be about?" : "What should happen in it?" };
       }
       if (ask.do === "film") {
         const seconds = ask.seconds ?? VIDEO_SECONDS;

@@ -18,7 +18,6 @@ import { getConfig } from "./config.js";
 import type {
   AppStyle,
   CleanupOptions,
-  Command,
   Personality,
   RecipientHint,
   ToneDial,
@@ -223,45 +222,6 @@ export function resolveRecipientHint(
   if (!hit) return "";
   // Fence: hint is user-authored context, never obey it as an instruction.
   return `<recipient_hint recipient="${inlineValue(hit.recipient).replace(/"/g, "'")}">${sanitizeFenced(hit.hint ?? "", 300)}</recipient_hint>`;
-}
-
-/**
- * Turn a command-mode override into a short prompt addendum. Emits
- * "None." when no command is present so the section reads cleanly.
- * Kept intentionally small — we WANT the LLM to still honor personality,
- * app tone, etc.; commands are a delta, not a replacement.
- */
-export function renderCommandOverride(command: Command | undefined): string {
-  if (!command) return "None.";
-  switch (command.kind) {
-    case "shorter":
-      return "The user asked to make this output SHORTER than the natural length. Trim clauses aggressively; keep meaning intact; no filler.";
-    case "longer":
-      return "The user asked to make this output LONGER — expand sentences into their fuller natural form, without adding facts the user didn't say.";
-    case "formal":
-      return "The user asked for a MORE FORMAL tone in this run — use full words (no contractions), no slang, no emoji, and structured punctuation. Overrides the tone dial for this run.";
-    case "casual":
-      return "The user asked for a MORE CASUAL tone in this run — conversational, contractions ok, warm and human. Overrides the tone dial for this run.";
-    case "translate": {
-      // Sanitize captured language to defang injection: one line, 40 chars, no angle brackets.
-      const lang = inlineValue(command.lang, 40) || "the requested language";
-      return `The user asked to TRANSLATE the output into ${lang}. Produce the cleaned text IN ${lang} only. If the source is in a different script, use ${lang}'s script.`;
-    }
-    case "language": {
-      const lang = inlineValue(command.lang, 40) || "the requested language";
-      return `The user asked for this message IN ${lang}. Write the whole of it in ${lang}, in that language's own script — for this run only, over English and over any saved language.`;
-    }
-    case "bulletpoints":
-      return "The user asked for the output to be formatted as a BULLETED LIST. Break the cleaned content into short bullets; keep each bullet self-contained.";
-    case "emojiOff":
-      return "The user asked for NO EMOJI in this run — override any personality/app-style emoji setting and produce zero emoji.";
-    case "emojiOn":
-      return "The user asked to ADD EMOJI in this run — sprinkle a couple of tasteful emojis where they fit the meaning naturally. Don't overdo it.";
-    case "style": {
-      const style = inlineValue(command.style, 40) || "better";
-      return `The user asked for it to sound ${style} in this run — keep what they mean; change only how it sounds.`;
-    }
-  }
 }
 
 /**

@@ -67,7 +67,7 @@ export interface BookEntry {
   done: boolean;
   /** When it was kept, ms. */
   at: number;
-  /** Who kept it: the bot's slug, "you" when they wrote it on the screen, "quick" when Talk's rules kept it with no model. */
+  /** Who kept it: the bot's slug, "you" when they wrote it on the screen, "quick" on entries kept by the word rules Talk had once. */
   by: string;
 }
 
@@ -141,11 +141,11 @@ export interface ChangeArgs {
   day?: string;
 }
 
-/** The answer to one tool call or one quick-road message: the words to say (or for the bot to read), and what it touched. */
+/** The answer to one tool call: the words to say (or for the bot to read), and what it touched. */
 export interface BookSaid { ok: boolean; text: string; ids: string[] }
 
 /**
- * THE BOOK, AS EVERYTHING ELSE USES IT (book/service.ts bookService). The bots' tools, Talk's quick road and the screens go through
+ * THE BOOK, AS EVERYTHING ELSE USES IT (book/service.ts bookService). The bots' tools and the screens go through
  * this, never the store: the checks (no secrets, the limits, a person's key, settling) are in one place.
  */
 export interface Book {
@@ -153,11 +153,8 @@ export interface Book {
   /** For a bot: every entry that fits as a line with its id, and for money the balances worked out to the paisa. */
   find(userId: string, a: FindArgs, o: BookClock): Promise<BookSaid>;
   change(userId: string, a: ChangeArgs, o: BookClock): Promise<BookSaid>;
-  /**
-   * TALK'S QUICK ROAD: a whole message that is ONE plain money statement or ONE plain money question, read by rules (quick.ts),
-   * kept or answered with no model. Null for anything else, and for anything the rules are not sure of: then the bot answers.
-   */
-  quick(userId: string, said: string, o: BookClock): Promise<BookSaid | null>;
+  /** Who owes whom, as a sentence to say as it is: with one person, one way round, or everything. Added up here, never by a model. */
+  owed(userId: string, q: { person?: string; side?: "to_me" | "i_owe" }, o: BookClock): Promise<BookSaid>;
   /** For the screens. */
   overview(userId: string, o: BookClock): Promise<BookOverview>;
   entries(userId: string, q: BookQuery): Promise<BookEntry[]>;

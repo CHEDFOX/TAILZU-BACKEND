@@ -86,9 +86,7 @@ import { SiteHistories } from "./sites/history/service.js";
 import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
-import { asksForBest, readOrderAsk } from "./sites/history/ask.js";
-import { orderDid } from "./sites/history/token.js";
-import { countryFor, whereOf } from "./sites/whereabouts.js";
+import { countryFor } from "./sites/whereabouts.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
 import { historyStore } from "./sites/history/store.js";
@@ -139,11 +137,10 @@ import { registerOracleRoutes } from "./routes/bots/oracle.js";
 import { setOracleSpaces } from "./oracle/people.js";
 import { registerMailRoutes } from "./routes/bots/mail.js";
 import { registerMeetRoutes } from "./routes/bots/meet.js";
+import { joinCall } from "./meet/now.js";
 import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
-import { lingoRoad, SAY_PAISE } from "./lingo/road.js";
-import { lingoStore } from "./lingo/store.js";
 import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
@@ -155,7 +152,7 @@ import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
 import { buildSceneService } from "./cinema/scene/service.js";
-import { cinemaOn, lingoOn } from "./bots/builtin.js";
+import { cinemaOn } from "./bots/builtin.js";
 import { meetService } from "./meet/service.js";
 import { meetStore } from "./meet/store.js";
 import { spacePeople } from "./meet/people.js";
@@ -689,10 +686,6 @@ if (botsParts.chat) {
       const a = await bots.ask(userId, slug, { message: said, pickedBy: "rules", draw: true, everyApp: true, cards: true, ctx: { attachments: [], recent: [], mode: "text" } });
       return { text: a.text, bot: { slug: a.bot.slug, name: a.bot.name }, opens: a.opens, ...(a.show ? { show: a.show } : {}), ...(a.order ? { order: a.order } : {}), ...(a.routine ? { routine: a.routine } : {}), paise: a.paise };
     },
-    order: async (userId, said) => {
-      const p = await talkOrders?.plan(userId, said, whereOf(userId).tz ?? 330, { phone: true });
-      return p ? { text: p.line, did: orderDid(p) } : null;
-    },
     used: (userId, paise) => {
       frontDoor?.guard.daily.add(userId, paise);
       you.spending.record(userId, "tailzu", paise);
@@ -712,6 +705,8 @@ const errands = createErrands({
   push: async (userId, msg) => { await pushEngine()?.notify(userId, msg as Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1]); },
 });
 if (errands) {
+  // Talk's own bot takes one on (bots/talkTools.ts errand); it begins once the turn that says so is kept (routes/bots/botsTalk.ts).
+  bots?.useErrands((userId, i) => errands.take(userId, i));
   const stopErrands = startErrands(errands, app.log);
   const offConsent = onAiConsentOff((userId) => errands.stopAll(userId));
   app.addHook("onClose", async () => { stopErrands(); offConsent(); });
@@ -721,13 +716,10 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
-const talkLingo = lingoRoad({ store: lingoStore, ctx: (userId) => ({ userId, budget: { maxPaise: SAY_PAISE } }) });
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), pictures: () => talkPictures, makes: () => talkMakes, orders: () => talkOrders,
-  // The person's book (src/book): Talk's quick road and the You routes; built on first use, and nothing while BOOK is off.
+  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), makes: () => talkMakes, orders: () => talkOrders,
+  // The person's book (src/book), for its page; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
-  // Babbl's lessons and "how do you say" (src/lingo/road.ts): asked at each message, since LINGO is read then.
-  lingo: () => (lingoOn() ? talkLingo : null),
 });
 registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
@@ -824,6 +816,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     };
     // What Talk's bot knows of them, and the one thing it may do: watch one more page (read only, bots/ports.ts BotSites).
     botSites = {
+      logins: (userId) => sites.logins(userId),
       snapshot: async (userId) => ({
         logins: await sites.logins(userId), watches: await sites.list(userId),
         habits: (await histories.portraits(userId).catch(() => [])).flatMap(portraitLines).slice(0, 12),
@@ -873,17 +866,14 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     }) });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
-        // Words that are no ask cost nothing more: the sites only name a site in an ask already heard.
-        if (!readOrderAsk(words)) return null;
-        // The sites they are signed in to: a site among them is heard by name ("a kurta from myntra").
+        // The order comes as it was understood (`ask`): no word of it is read again here.
+        const { ask } = o;
         const logins = (await sites.logins(userId).catch(() => [])).filter((l) => !l.needsSignIn);
-        const ask = readOrderAsk(words, { sites: logins.map((l) => l.site) });
-        if (!ask) return null;
         const had = await histories.histories(userId);
         const ordered = had.some((h) => h.orders.some((x) => !x.cancelled));
         // A THING THEY NAMED, new to them or asked for at its best: researched on the site, on the phone, before any card.
         // Only a phone can read the site's search; anything else is answered as it was before research existed.
-        if (o?.phone && ask.want.length && !ask.usual && !ask.last && (!ordered || wantsNew(had, ask) || asksForBest(words))) {
+        if (o.phone && ask.want.length && !ask.usual && !ask.last && (!ordered || wantsNew(had, ask) || o.best)) {
           const row = await research.start(userId, ask, words, tz).catch(() => null);
           if (row) {
             const name = catalogFor(row.site)?.name ?? row.site;
@@ -978,6 +968,7 @@ registerLingoRoutes(app, { rateLimit: AUTHED_RL, bots });
 
 // The meeting bot (src/meet, docs/meet.md): a bot in a person's video calls through Recall.ai, Recall's two signed webhooks and the stage page
 // its voice plays through. With a Google Calendar connected it joins their calendar's meetings by itself (the sweep, every five minutes).
+const meetEvents = connectors ? googleEvents(new GoogleSession({ store: connectors.store, google: connectors.google })) : undefined;
 registerMeetRoutes(app, {
   rateLimit: AUTHED_RL, bots,
   calendarConnected: async (userId) => {
@@ -986,8 +977,10 @@ registerMeetRoutes(app, {
   },
   // "Take notes" with one key (`POST /v1/meet/now`): the same calendar the sweep reads, asked for the meeting running NOW rather
   // than the ones coming. Without a calendar connected the route asks for the link instead, which is why this may be absent.
-  ...(connectors ? { events: googleEvents(new GoogleSession({ store: connectors.store, google: connectors.google })) } : {}),
+  ...(meetEvents ? { events: meetEvents } : {}),
 });
+// Talk's own bot goes into a call when asked (bots/talkTools.ts join_call): by its link, else the one on that same calendar.
+bots?.useJoin(joinCall(meetEvents ? { events: meetEvents } : {}));
 // In a space, its admin sees the meetings of the members who agreed to the line about the admin, is told when they take the bot to one,
 // and may send it to theirs (meet/people.ts; nobody while Spaces is off).
 if (connectors && meetService()) {
@@ -1146,7 +1139,7 @@ registerAskRoutes(app, { rateLimit: AUTHED_RL, cfg, frontRoutes, tooLong, person
 const AGENT_RL = {
   rateLimit: { max: slowAwareMax(cfg.AGENT_RATE_LIMIT_MAX) as unknown as number, timeWindow: cfg.AGENT_RATE_LIMIT_WINDOW_MS },
 };
-registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext, bots });
+registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext, bots, sites: () => botSites, orders: () => talkOrders });
 
 // --- The phone's Ask (REST): one command, no screen ------------------------
 //

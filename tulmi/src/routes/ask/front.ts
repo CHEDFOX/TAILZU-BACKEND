@@ -29,6 +29,7 @@
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
 import { OUTLINE_MAX } from "../../bots/thread.js";
+import { roadNamed } from "../../bots/door.js";
 import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
@@ -101,6 +102,10 @@ export interface AskInput {
   draw?: boolean;
   /** Talk: the bot may use every app the person connected and knows their signed-in sites (bots/run.ts everyApp). */
   everyApp?: boolean;
+  /** The caller draws the card to save something on a schedule (POST /v1/shell/ask), so the router may name that as the first step. */
+  routine?: boolean;
+  /** Talk: a look at a site that asked which area it should come to (sites/research), so what they say may be the answer. */
+  area?: string;
   ctx: Omit<FrontCtx, "userId" | "plan">;
   data: Map<string, Buffer>;
   stream: boolean;
@@ -128,6 +133,8 @@ export function readAsk(body: unknown): AskRead {
   if (b.streamId !== undefined && (typeof b.streamId !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(b.streamId))) return bad("streamId is 16 to 64 letters, digits, - or _.");
   if (b.draw !== undefined && typeof b.draw !== "boolean") return bad("draw is true or false.");
   if (b.everyApp !== undefined && typeof b.everyApp !== "boolean") return bad("everyApp is true or false.");
+  if (b.routine !== undefined && typeof b.routine !== "boolean") return bad("routine is true or false.");
+  if (b.area !== undefined && (typeof b.area !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(b.area))) return bad("area is a look's id.");
 
   const attachments: AttachmentRef[] = [];
   const data = new Map<string, Buffer>();
@@ -178,7 +185,7 @@ export function readAsk(body: unknown): AskRead {
     input: {
       message: b.message, data, stream: b.stream === true, ...(typeof b.bot === "string" ? { bot: b.bot } : {}),
       ...(b.draw === true ? { draw: true as const } : {}),
-      ...(b.everyApp === true ? { everyApp: true as const } : {}),
+      ...(b.everyApp === true ? { everyApp: true as const } : {}), ...(b.routine === true ? { routine: true as const } : {}), ...(typeof b.area === "string" ? { area: b.area } : {}),
       ctx: {
         device: b.device as Device, mode: b.mode as Mode, visuals: (b.visuals as VisualPref | undefined) ?? "auto", recent, attachments, ...(earlier.length ? { earlier } : {}), ...(photos.length ? { photos } : {}), ...(tz !== undefined ? { tz } : {}),
         ...(typeof b.projectId === "string" ? { projectId: b.projectId } : {}), ...(typeof b.threadId === "string" ? { threadId: b.threadId } : {}),
@@ -305,7 +312,13 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // A BARE PROJECT NAME RIGHT AFTER "WHICH PROJECT IS THIS FOR?" is that question answered: no bot is picked for it, or the job would
           // never start (front/index.ts `awaits`).
           const project = (input.bot === "any" || input.bot === "auto") && !!front?.awaits(user.id, input.message, ctx);
-          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, input.everyApp === true ? { everyApp: true, own: true, ...(front ? {} : { noRoads: true }) } : {});
+          const target: Target = project ? { kind: "front", bot: builtinBot(CODE_SLUG), by: "rules", message: input.message, confidence: 1, reasons: ["front:which_project"], paise: 0 } : await bots.target(user.id, input.bot!, input.message, { ...(ctx.projectId ? { projectId: ctx.projectId } : {}), attachments: ctx.attachments, recent: ctx.recent, mode: ctx.mode }, stop, {
+            ...(input.everyApp === true ? { everyApp: true, own: true, ...(front ? {} : { noRoads: true }) } : {}),
+            // What can be done at once on this turn (bots/act.ts): all of it where Talk draws it, the schedule's card wherever the app shows one.
+            ...(input.everyApp === true && input.draw === true
+              ? { turn: { device: ctx.device, ...(ctx.tz !== undefined ? { tz: ctx.tz } : {}), ...(ctx.photos?.length ? { photos: ctx.photos.length } : {}), ...(input.area ? { area: input.area } : {}) } }
+              : input.routine === true ? { turn: { only: "routine" as const, ...(ctx.tz !== undefined ? { tz: ctx.tz } : {}) } } : {}),
+          });
           // TALK, ASKED TO MAKE A BOT (the router's "make", bots/door.ts): the maker runs here (bots/blueprint/maker.ts), and the
           // answer is a card — its questions to tap, or the bot made and opened — drawn under Talk's words (talkDoor.ts).
           if (input.everyApp === true && target.kind === "front" && target.reasons.includes("model:make")) {
@@ -359,7 +372,10 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               ...(target.kind === "bot" && target.deep ? { deep: true as const } : {}),
               ...(input.everyApp === true ? { everyApp: true as const } : {}),
               // Talk's own thread, which draws what a bot puts under its words: it may open the cards Talk has (bots/run.ts cards).
-              ...(input.draw === true && input.everyApp === true ? { cards: true as const } : {}),
+              ...(input.draw === true && input.everyApp === true ? { cards: true as const, ...(input.area ? { area: input.area } : {}) } : input.routine === true ? { cards: "routine" as const } : {}),
+              // The first step, named by the model that picked this bot: done before any model is asked again (bots/run.ts).
+              ...(target.act ? { act: target.act } : {}),
+              ...(target.kind === "bot" && target.apps ? { apps: target.apps } : {}),
             });
             if (read?.notes.length) answer.notes.push(...read.notes.map((n) => n.note ?? "").filter(Boolean));
             daily?.add(user.id, target.paise + answer.paise);
@@ -374,11 +390,12 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
           // Xobe judged it needs careful thought: its own answer is reasoned on the strong tier (front/decide.ts). Xobe gave it to
           // Xode: it is about their code, which the front door goes on when no project is named (or GitHub is not connected).
           // Xobe's model read every bot, Xode among them, and named none: it is not about their code, so the front door does not
-          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree. The same reading said a page
-          // was asked for ("model:page"): one is made, whether or not the front door's own words for it match. Never with a project in
-          // hand: "make the settings page blue" there is a change to its code.
+          // pick a project or offer GitHub for it (front/decide.ts) — one reading, not two that disagree. The same reading may name
+          // the road (a page, a report, a hello: bots/door.ts ROADS), and it is taken, whatever the front door's own words for it say. Never
+          // with a project in hand: "make the settings page blue" there is a change to its code.
           const notCode = target.by === "none" && target.reasons.includes("model:none") && !ctx.projectId;
-          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}), ...(target.reasons.includes("model:page") && !ctx.projectId ? { page: true as const } : {}) };
+          const road = target.by === "none" ? roadNamed(target.reasons) : null;
+          const onCtx: FrontCtx = { ...ctx, ...(target.deep ? { think: "deep" as const } : {}), ...(target.bot?.slug === CODE_SLUG ? { xode: true as const } : {}), ...(notCode ? { notCode: true as const } : {}), ...(road && !ctx.projectId && !ctx.attachments.length ? { road } : {}) };
           const r = await front.ask(target.message, onCtx, { signal: stop, emit: (ev) => emit(tag && ev.t === "result" ? { ...ev, bot: tag } : ev), attachmentData: input.data });
           own = target.paise + (r.result?.paise ?? 0);
           const left = tapsOf(r.decision, r.result, input.everyApp === true);

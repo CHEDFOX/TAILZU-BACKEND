@@ -573,6 +573,8 @@ export interface AgentState {
     layerFrom?: number;
     /** How far the localize call under way has got: a call picked up again goes on from it. */
     localize?: { call: string; progress: Progress };
+    /** It has used the localize tool: from here it is a job that translates the software, whatever its request said (localize/brief.ts). */
+    localizing?: boolean;
     doneSummary?: string;
     /** What it finished, in its own short words for the X0 widget (done{short}, 40 characters at most). */
     doneResult?: string;

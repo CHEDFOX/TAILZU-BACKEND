@@ -26,6 +26,8 @@ export interface AbilitiesOn {
   search?: boolean;
   /** Names of the apps they connected. */
   apps?: readonly string[];
+  /** Ask: names of the sites they are signed in to through X0 Bot. */
+  sites?: readonly string[];
   /** Their bots, by the name shown and what each is for. */
   bots?: ReadonlyArray<{ name: string; does?: string }>;
   /** Xobe: a computer of theirs is linked, so Blip there can be handed a job. */
@@ -60,12 +62,13 @@ export function abilitiesText(on: AbilitiesOn): string {
   if (on.search) lines.push("Look up anything current on the web: news, prices, scores, weather, how something is done.");
   if (on.apps?.length) lines.push(`Their connected apps: ${few(on.apps)}.`);
   else if (on.at === "xobe") lines.push("Their mail, calendar, notes and other apps, once they connect them in Connected apps.");
+  if (on.sites?.length) lines.push(`The sites they are signed in to (${few(on.sites)}): find things there and order them in the browser here, up to paying.`);
   if (on.bots?.length) lines.push(`Their bots, each for its own work: ${on.bots.slice(0, 14).map((b) => (b.does ? `${one(b.name, 40)} (${one(b.does, 90)})` : one(b.name, 40))).join("; ")}.`);
   return lines.map((l) => `- ${l}`).join("\n");
 }
 
 /** What Ask can do on this step's device. */
-export function askAbilities(req: Pick<AgentStepRequest, "platform" | "capabilities" | "flow">, more: Pick<AbilitiesOn, "search" | "apps" | "bots"> = {}): AbilitiesOn {
+export function askAbilities(req: Pick<AgentStepRequest, "platform" | "capabilities" | "flow">, more: Pick<AbilitiesOn, "search" | "apps" | "bots" | "sites"> = {}): AbilitiesOn {
   const has = (c: string) => req.capabilities?.includes(c) === true;
   const can = req.flow?.can ?? [];
   return {

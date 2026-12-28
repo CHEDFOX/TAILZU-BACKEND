@@ -1,9 +1,10 @@
 /**
- * THE SPEC, AND THE STACK: WHAT TO BUILD, WRITTEN BY THE STRONG TIER, AND WHAT TO BUILD IT WITH, CHOSEN BY RULES.
+ * THE SPEC, AND THE STACK: WHAT TO BUILD, WRITTEN BY THE STRONG TIER, AND WHAT TO BUILD IT WITH, CHOSEN BY RULES FROM WHAT IT READ.
  *
  *   buildSpec(intake, { model }) -> Spec     the strong tier turns the request and the answers into
  *                                            { name, summary, users, platforms, features, nonGoals, dataModel,
- *                                              surfaces: { screens, endpoints }, risks, assumptions, needs }
+ *                                              surfaces: { screens, endpoints }, risks, assumptions, needs,
+ *                                              wants: what they want it built with, have, or refuse }
  *   chooseStack(spec, intake)    -> Stack    rules first, each with its reason, and no model
  *
  * THE SPEC is the one place a new project needs a strong model: turning a vague wish into
@@ -14,7 +15,10 @@
  * person's answers say, plainly (specFromIntake, `source: "rules"`), so planning is never
  * blocked on a model; it is just less clever, and says so.
  *
- * THE STACK is not a model's taste. The rules, in this order:
+ * THE STACK is not a model's taste. What the person WANTS is read by the spec's own call (`wants`):
+ * "I do not want to use React" rules React out, and a rust removal shop asks for no Rust, which no
+ * list of names can tell. The rules then choose, among what X0 can set up, in this order (their words
+ * are searched for names, preferenceOf, only when no model answered):
  *
  *   1. what the person said they want wins: "Next.js", "Flutter", "FastAPI", "on Vercel".
  *      A framework Tailzu cannot set up yet (Rails, Laravel, Go...) is named, and the
@@ -28,13 +32,13 @@
  *      app, Supabase free for the data, Render's free web service for an API, Expo's free
  *      build tier for an app; hosting they already have wins
  *
- * Each rule leaves a reason in plain words, and `preference` records what was asked and
+ * What they ruled out is never chosen while there is another. Each rule leaves a reason in plain words, and `preference` records what was asked and
  * whether it was done.
  */
 import { z } from "zod";
 import { askJson, cut, fence, forModel, oneLine, type ModelCtx } from "../work/model.js";
 import { FEATURE_CUE_WORDS } from "./words.js";
-import { PLATFORMS, type Needs, type Platform, type Priority, type Spec, type SpecFeature, type Stack, type StackKind, type StackPart } from "./types.js";
+import { PLATFORMS, STACK_KINDS, type Needs, type Platform, type Priority, type Spec, type SpecFeature, type Stack, type StackKind, type StackPart, type StackWish } from "./types.js";
 
 export interface IntakeText { request: string; answers: Partial<Record<string, string>> }
 
@@ -56,10 +60,41 @@ export const SpecReply = z.object({
   risks: z.array(z.string()).max(6),
   assumptions: z.array(z.string()).max(10),
   needs: z.object({ auth: z.boolean(), database: z.boolean(), payments: z.boolean(), seo: z.boolean(), realtime: z.boolean(), files: z.boolean(), ai: z.boolean() }),
+  // Loose on purpose: what is not one of ours is dropped here (cleanWants), not sent back to the strong tier for a repair.
+  stack: z.object({
+    framework: z.string().nullish(), named: z.string().nullish(), exact: z.boolean().nullish(), avoid: z.array(z.string()).nullish(),
+    hosting: z.string().nullish(), database: z.string().nullish(), python: z.boolean().nullish(), payments: z.string().nullish(),
+  }).nullish(),
 });
 type SpecReply = z.infer<typeof SpecReply>;
 
 const strings = (xs: readonly unknown[], n: number, max: number): string[] => xs.map((x) => oneLine(x, max)).filter(Boolean).slice(0, n);
+
+/** A host or a database as this file names it, whatever way it was written. */
+const named = (list: ReadonlyArray<readonly [RegExp, string]>, v: string | null | undefined): string | undefined => {
+  const t = oneLine(v, 40);
+  return !t || /^(?:none|no|null|n\/a)$/i.test(t) ? undefined : list.find(([re]) => re.test(t))?.[1] ?? t;
+};
+
+/** What goes with a technology when it is refused by name. */
+const BUILT_ON: Record<string, readonly StackKind[]> = { react: ["next", "vite-react", "expo"], vue: ["vite-vue"], svelte: ["vite-svelte"], python: ["fastapi", "django"], "node.js": ["fastify", "express"] };
+
+/** What the model read of the stack they want, held to the stacks X0 can set up. */
+export function cleanWants(s: SpecReply["stack"]): StackWish | undefined {
+  if (!s) return undefined;
+  const avoid = [...new Set(strings(s.avoid ?? [], 12, 40).flatMap((a): readonly string[] => {
+    const id = a.toLowerCase();
+    return (STACK_KINDS as readonly string[]).includes(id) ? [id] : BUILT_ON[id] ?? [named([...HOSTS, ...DATABASES], a) ?? ""];
+  }).filter(Boolean))];
+  const kind = STACK_KINDS.find((k) => k === s.framework?.toLowerCase().trim() && !avoid.includes(k));
+  const said = kind ? oneLine(s.named, 40) || LABEL[kind].label : "";
+  const hosting = named(HOSTS, s.hosting), database = named(DATABASES, s.database);
+  const payments = (["Razorpay", "Stripe"] as const).find((p) => p.toLowerCase() === s.payments?.toLowerCase().trim());
+  return {
+    ...(kind ? { kind, said, ...(s.exact === false ? { unsupported: said } : {}) } : {}), ...(hosting && !avoid.includes(hosting) ? { hosting } : {}), ...(database && !avoid.includes(database) ? { database } : {}),
+    ...(typeof s.python === "boolean" ? { python: s.python } : {}), ...(payments ? { payments } : {}), ...(avoid.length ? { avoid } : {}),
+  };
+}
 
 const PRIORITIES: readonly Priority[] = ["must", "should", "later"];
 
@@ -72,6 +107,7 @@ export function cleanSpec(r: SpecReply): Spec {
     if (priority === "must" && ++musts > 6) priority = "should";
     return { name: oneLine(f.name, 80), description: oneLine(f.description, 240), priority };
   }).filter((f) => f.name);
+  const wants = cleanWants(r.stack);
   return {
     name: oneLine(r.name, 60) || "New project", summary: oneLine(r.summary, 500), users: strings(r.users, 8, 120), platforms: platforms.length ? platforms : ["web"],
     features, nonGoals: strings(r.nonGoals, 10, 200),
@@ -80,7 +116,7 @@ export function cleanSpec(r: SpecReply): Spec {
       screens: (r.screens ?? []).map((s) => ({ name: oneLine(s.name, 80), purpose: oneLine(s.purpose, 160) })).filter((s) => s.name).slice(0, 15),
       endpoints: (r.endpoints ?? []).map((e) => ({ method: oneLine(e.method, 10).toUpperCase(), path: oneLine(e.path, 120), purpose: oneLine(e.purpose, 160) })).filter((e) => e.path).slice(0, 20),
     },
-    risks: strings(r.risks, 6, 240), assumptions: strings(r.assumptions, 10, 240), needs: { ...r.needs }, source: "model",
+    risks: strings(r.risks, 6, 240), assumptions: strings(r.assumptions, 10, 240), needs: { ...r.needs }, ...(wants ? { wants } : {}), source: "model",
   };
 }
 
@@ -145,18 +181,18 @@ export interface SpecCtx { model: ModelCtx }
 export async function buildSpec(intake: IntakeText, ctx: SpecCtx): Promise<Spec> {
   const answers = Object.entries(intake.answers).filter(([, v]) => v).map(([k, v]) => `<answer question="${k}">${fence(cut(forModel(v!), 1200))}</answer>`).join("\n");
   const r = await askJson(ctx.model, {
-    tier: "strong", purpose: "work.spec", schema: SpecReply, maxTokens: 3500, role: "spec",
+    tier: "strong", purpose: "work.spec", schema: SpecReply, maxTokens: 3600, role: "spec",
     user: `<request>\n${fence(cut(forModel(intake.request), 2000))}\n</request>\n${answers}`,
   });
   if (!r.ok) return specFromIntake(intake);
   const spec = cleanSpec(r.value);
   // A spec with nothing to build is no better than the plain one.
-  return spec.features.length ? spec : { ...specFromIntake(intake), name: spec.name, summary: spec.summary || specFromIntake(intake).summary };
+  if (spec.features.length) return spec;
+  const words = specFromIntake(intake);
+  return { ...words, name: spec.name, summary: spec.summary || words.summary, platforms: spec.platforms, ...(spec.wants ? { wants: spec.wants } : {}) };
 }
 
 // -------------------------------------------------------------------- the stack
-
-interface Preference { kind?: StackKind; said?: string; unsupported?: string; python?: boolean; hosting?: string; database?: string }
 
 const KINDS: Array<[RegExp, StackKind, string, string?]> = [
   [/\bnext(?:\.?js)?\b/i, "next", "Next.js"],
@@ -189,9 +225,9 @@ const DATABASES: Array<[RegExp, string]> = [
   [/\bsupabase\b/i, "Supabase"], [/\bfirebase\b|\bfirestore\b/i, "Firebase"], [/\bmongo(?:db)?\b/i, "MongoDB"], [/\bmysql\b/i, "MySQL"], [/\bpostgres(?:ql)?\b/i, "PostgreSQL"], [/\bsqlite\b/i, "SQLite"],
 ];
 
-/** What a text says about the stack the person wants. */
-export function preferenceOf(text: string): Preference {
-  const out: Preference = {};
+/** The stack a text NAMES, which is not always one the person wants: for when no model read it. */
+export function preferenceOf(text: string): StackWish {
+  const out: StackWish = {};
   for (const [re, kind, said, unsupported] of KINDS) {
     if (re.test(text)) { out.kind = kind; out.said = said; if (unsupported) out.unsupported = unsupported; break; }
   }
@@ -221,7 +257,10 @@ const PY_WORK = /\b(data|ml|machine learning|ai|pdf|scrap\w*|analytics|pandas|nu
 /** The first stack the spec and the person's words point to, with the reasons. */
 export function chooseStack(spec: Spec, intake: Partial<IntakeText> = {}): Stack {
   const said = [intake.request ?? "", given(intake.answers?.constraints), given(intake.answers?.platforms)].filter(Boolean).join("\n");
-  const pref = preferenceOf(said);
+  const pref: StackWish = spec.wants ?? preferenceOf(said);
+  const refused = pref.avoid ?? [];
+  /** The first of these they did not rule out; when they ruled out all of them, the first. */
+  const first = <T extends string>(...of: [T, ...T[]]): T => of.find((x) => !refused.includes(x)) ?? of[0];
   const platforms = spec.platforms;
   const mobile = platforms.includes("ios") || platforms.includes("android");
   const web = platforms.includes("web");
@@ -239,31 +278,34 @@ export function chooseStack(spec: Spec, intake: Partial<IntakeText> = {}): Stack
       : `You said you would like ${pref.said}, so that is what it is built with.`);
     if (mobile && !web && (kind === "next" || kind.startsWith("vite"))) reasons.push("That is a website framework: it will work on phones in the browser. For an installable app on iPhone and Android, Expo would be the next step.");
   } else if (mobile && !web) {
-    kind = "expo";
-    reasons.push("It has to run on phones, and Expo builds iPhone and Android apps from one TypeScript codebase, with free builds to start.");
+    kind = first("expo", "flutter");
+    reasons.push(kind === "expo" ? "It has to run on phones, and Expo builds iPhone and Android apps from one TypeScript codebase, with free builds to start."
+      : "It has to run on phones, and Flutter builds iPhone and Android apps from one codebase, without what you ruled out.");
   } else if (web) {
     if (spec.needs.seo) {
-      kind = "next";
-      reasons.push("It is a website that people should find on Google. Next.js draws its pages on the server, so search engines can read them, and it is the most common choice for this.");
+      kind = first("next", "vite-vue", "vite-svelte", "vite-react");
+      reasons.push(kind === "next" ? "It is a website that people should find on Google. Next.js draws its pages on the server, so search engines can read them, and it is the most common choice for this."
+        : `It is a website that people should find on Google. You ruled out Next.js, which draws its pages on the server, so it is ${LABEL[kind].label}, and its public pages need their text in the HTML for search engines.`);
     } else {
-      kind = "vite-react";
-      reasons.push("It is an app people use after they arrive (not pages for search engines to find), so a plain single-page app with Vite and React is the simplest thing that works, and it is cheap to host.");
+      kind = first("vite-react", "vite-vue", "vite-svelte");
+      reasons.push(`It is an app people use after they arrive (not pages for search engines to find), so a plain single-page app with ${kind === "vite-react" ? "Vite and React" : LABEL[kind].label} is the simplest thing that works, and it is cheap to host.`);
     }
-    if (mobile) { later = ["expo"]; reasons.push("The phone apps come after the website, with Expo, sharing what the website learned."); }
+    if (mobile) { later = [first("expo", "flutter")]; reasons.push(`The phone apps come after the website, with ${later[0] === "expo" ? "Expo" : "Flutter"}, sharing what the website learned.`); }
   } else if (platforms.includes("api") || platforms.includes("cli") || platforms.includes("desktop")) {
-    const python = pref.python || PY_WORK.test(`${spec.summary} ${spec.features.map((f) => f.name).join(" ")}`) || spec.needs.ai;
+    const python = spec.wants?.python ?? (pref.python || PY_WORK.test(`${spec.summary} ${spec.features.map((f) => f.name).join(" ")}`) || spec.needs.ai);
     if (platforms.includes("desktop") && !platforms.includes("api")) {
-      kind = "vite-react";
+      kind = first("vite-react", "vite-vue", "vite-svelte");
       reasons.push("A desktop app starts well as a web app in the same technology, which can be wrapped as a desktop app later (with Tauri or Electron) once it works.");
     } else {
-      kind = python ? "fastapi" : "fastify";
-      reasons.push(python
+      kind = python ? first("fastapi", "django", "fastify") : first("fastify", "express", "fastapi");
+      reasons.push(kind === "fastapi" && python
         ? "It is an API, and the work is the kind Python does best (data, documents, AI), so FastAPI: fast to write, and it documents itself."
-        : "It is an API, and Fastify is a fast, small TypeScript server with good defaults.");
+        : kind === "fastify" ? "It is an API, and Fastify is a fast, small TypeScript server with good defaults."
+          : `It is an API, and ${LABEL[kind].label} is the nearest fit without what you ruled out.`);
     }
   } else {
-    kind = "vite-react";
-    reasons.push("Nothing says where it should run, so it starts as a website with Vite and React, the simplest thing that works.");
+    kind = first("vite-react", "vite-vue", "vite-svelte");
+    reasons.push(`Nothing says where it should run, so it starts as a website with ${kind === "vite-react" ? "Vite and React" : LABEL[kind].label}, the simplest thing that works.`);
   }
 
   const info = LABEL[kind];
@@ -272,20 +314,20 @@ export function chooseStack(spec: Spec, intake: Partial<IntakeText> = {}): Stack
 
   const needsData = spec.needs.auth || spec.needs.database;
   if (needsData) {
-    const db = pref.database && pref.database !== "Supabase" ? pref.database : "Supabase";
+    const db = pref.database ?? first("Supabase", "PostgreSQL");
     if (db === "Supabase") {
       parts.push({ role: "database", name: "Supabase (Postgres)", why: "free to start, real Postgres you can leave with, and row-level security keeps one person's data from another's" });
       if (spec.needs.auth) parts.push({ role: "auth", name: "Supabase Auth", why: "sign-in is already built and safe, so you do not build passwords yourself" });
       reasons.push("Data and sign-in go in Supabase: Postgres and ready-made sign-in on a free tier, with row-level security.");
     } else {
-      parts.push({ role: "database", name: db, why: `you asked for it${["Firebase", "MongoDB", "MySQL"].includes(db) ? "; X0 Bot does not set it up for you yet, so that part is wired by hand in a milestone" : ""}` });
-      reasons.push(`Data goes in ${db}, as you asked.`);
+      parts.push({ role: "database", name: db, why: `${pref.database ? "you asked for it" : "you ruled out Supabase, and it is the same database run by yourself or any host"}${["Firebase", "MongoDB", "MySQL"].includes(db) ? "; X0 Bot does not set it up for you yet, so that part is wired by hand in a milestone" : ""}` });
+      reasons.push(pref.database ? `Data goes in ${db}, as you asked.` : `Data goes in ${db}, since you ruled out Supabase.`);
       if (preference) preference = { ...preference, note: preference.note ?? `${db} is not set up automatically yet` };
-      else preference = { said: db, honoured: true, note: `${db} is not set up automatically yet` };
+      else if (pref.database) preference = { said: db, honoured: true, note: `${db} is not set up automatically yet` };
     }
   }
   if (spec.needs.payments) {
-    const india = /\b(india|inr|₹|rs\.?|upi|razorpay)\b/i.test(`${said} ${spec.summary}`);
+    const india = pref.payments ? pref.payments === "Razorpay" : /\b(india|inr|₹|rs\.?|upi|razorpay)\b/i.test(`${said} ${spec.summary}`);
     parts.push({ role: "payments", name: india ? "Razorpay" : "Stripe", why: india ? "it takes UPI and Indian cards, and has a test mode to build against" : "the standard way to take cards, with a test mode to build against" });
   }
 
@@ -294,8 +336,10 @@ export function chooseStack(spec: Spec, intake: Partial<IntakeText> = {}): Stack
   if (pref.hosting) {
     hosting = { name: pref.hosting, tier: "yours", note: "the hosting you said you already have" };
     reasons.push(`It is set up to run on ${pref.hosting}, which you said you already have.`);
-  } else if (kind === "next") {
+  } else if (kind === "next" && !refused.includes("Vercel")) {
     hosting = { name: "Vercel", tier: "free", note: "free on the Hobby plan, which is for personal projects: a business should check Vercel's terms, or use Cloudflare or Render instead" };
+  } else if (kind.startsWith("vite") && refused.includes("Cloudflare")) {
+    hosting = { name: "Netlify", tier: "free", note: "free for a static site to start, and fine for a business" };
   } else if (kind.startsWith("vite")) {
     hosting = { name: "Cloudflare Pages", tier: "free", note: "free, with no limit on traffic for a static site, and fine for a business; Netlify's free plan is the same idea" };
   } else if (kind === "expo" || kind === "flutter") {

@@ -67,6 +67,9 @@ import { enforceQuota, quotaBody, quotaHeaders, recordPicture, recordUsage } fro
 import { unauthorized } from "../../http/helpers.js";
 import type { Bots } from "../../bots/index.js";
 import { botDoor } from "../../agent/botDoor.js";
+import { sitesDoor } from "../../agent/sites.js";
+import type { BotSites } from "../../bots/ports.js";
+import type { OrderPlanner } from "../../sites/history/orderTool.js";
 import { shownText } from "../../agent/voiceTags.js";
 import { fixedLine, readyLines, spokenCode } from "../../agent/theirLanguage.js";
 import { createHash } from "node:crypto";
@@ -131,6 +134,9 @@ export interface AgentRouteDeps {
   context?: PersonContext | null;
   /** The bots platform: with the front door on, Ask may hand a task to one of the person's bots (agent/botDoor.ts). Null or absent: it may not. */
   bots?: Bots | null;
+  /** The sites they are signed in to, and the planner behind Talk's order card: Ask orders from them itself (agent/sites.ts). Null while sites are off. */
+  sites?: () => Pick<BotSites, "logins"> | null;
+  orders?: () => Pick<OrderPlanner, "plan"> | null;
 }
 
 export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps): void {
@@ -406,6 +412,15 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
                 try { parsed = JSON.parse(r.body); } catch { /* not JSON: its status says enough */ }
                 return { status: r.statusCode, body: parsed };
               },
+            }),
+          } : {}),
+          // Their sites, and an order done on one of them in their browser. With the sites off there are none to tell of, and an order still
+          // goes to a food site and not to Amazon. Not for a static bearer.
+          ...(!user.id.startsWith("static-") ? {
+            sites: sitesDoor({
+              userId: user.id, run: contextKey, tz: step.tzOffsetMinutes ?? 330,
+              logins: () => deps.sites?.()?.logins(user.id) ?? null, planner: () => deps.orders?.() ?? null,
+              ...((cc) => (cc ? { country: cc } : {}))(countryFor(user.id, step.tzOffsetMinutes)),
             }),
           } : {}),
           ...(connectors ? { connectors: watch.watch(connectors.runtimeFor(user.id, () => getProfile(user).then((p) => p?.language)), connectors.hub) }

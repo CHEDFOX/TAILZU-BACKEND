@@ -187,6 +187,8 @@ export function botAnswerBlock(a: BotAnswer): string {
     ...(a.job ? [`${a.name} started a job on it: it works on its own, and they are told when it is done.`] : []),
     ...(a.needs ? [`It waits for their OK in X0 Bot before it goes on.`] : []),
     ...(a.routine ? [`It is a routine: they save it in X0 Bot.`] : []),
+    // It speaks of its card, its page, "the options below": those are in X0 Bot, and Ask said them again to someone with nothing in front of them.
+    ...(a.failed ? [] : ["Only these words came back: no card, list or page it speaks of is on this screen. SAY what matters in it yourself, and carry on here with what is left to do."]),
   ];
   const said = a.failed ? "" : a.text;
   return `<bot_answer from="${fenced(a.name)}">\n${said ? `${fenced(said)}\n` : ""}${notes.join("\n")}${notes.length ? "\n" : ""}</bot_answer>`;

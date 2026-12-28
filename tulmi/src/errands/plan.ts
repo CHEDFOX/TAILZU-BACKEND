@@ -26,6 +26,7 @@ export const ErrandPlanReply = z.object({
     after: z.array(z.string().max(20)).max(STEPS_MAX).default([]),
     does: z.enum(["look", "change", "remove"]),
     at: z.string().max(40).nullish(),
+    buys: z.object({ kind: z.enum(["food", "shopping"]), what: z.string().max(80).nullish() }).nullish(),
   })).max(12).default([]),
 });
 export type ErrandPlanReply = z.output<typeof ErrandPlanReply>;
@@ -88,7 +89,7 @@ export function checkPlan(r: ErrandPlanReply, i: Pick<PlanInput, "bots" | "now" 
     if (!ask) return null;
     steps.push({
       id: s.id, title: oneLine(s.title, 80), bot: known.has(s.bot) ? s.bot : "talk", ask, after: [...new Set(s.after)], does: s.does,
-      ...(at !== undefined && at > i.now ? { at } : {}), state: "todo", tries: 0,
+      ...(at !== undefined && at > i.now ? { at } : {}), ...(s.buys && s.does === "change" ? { buys: { kind: s.buys.kind, ...(s.buys.what?.trim() ? { what: oneLine(s.buys.what, 80) } : {}) } } : {}), state: "todo", tries: 0,
     });
   }
   const sorted = inOrder(steps);

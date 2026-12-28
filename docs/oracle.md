@@ -158,9 +158,17 @@ The Oracle needs the date, the time and the place of birth — **all three**, si
   Then "Ask away", the character's happy moment, and the page with the sky's line. **Change** on that line opens the cards again, filled in.
   A build without the living card gets the same steps in a plain card at the top of the page.
 * **The chat**: "13 July 1994, 9:30 am, Mumbai" or "13/07/1994 subah 9 baje Delhi" in a message is read, kept, and said back in the notes.
+  * **Only their own.** The call that reads who a question is about (2a) also says whose details these are. "My daughter was born on ..." is never kept as
+    theirs: a question about her gets the way to add her, a question about themselves is read from their own chart.
+  * **Never over saved ones without a yes.** Details that differ from what is kept change nothing: the answer shows both and asks. A yes in the next message
+    (any wording the model reads as one; the word "yes" with no model) keeps them, and the question they came with is read. Anything else drops them, and
+    they run out after 30 minutes. This holds with no model too. The same details again are not asked about.
+  * **No time given**: with nothing saved, the day and the town are kept, and only the time is asked for. Against saved ones, nothing is changed and all three
+    are asked for together.
 
 Both are read by the same rules (`oracle/birth.ts`, no model). A date is day before month (05/07/1994 is the 5th of July) unless the first number
-cannot be a month. **A sky with no time is not read at all** (`birth.ts isComplete`): the worker takes an hour and a minute and
+cannot be a month. In the chat, one that could be two dates (03/04/1995) is asked about when the birthplace is in the United States, Canada or the
+Philippines or their clock is North America's, where the month is often written first; the cards have wheels, so it cannot come up there. **A sky with no time is not read at all** (`birth.ts isComplete`): the worker takes an hour and a minute and
 nothing that says they were guessed at, so a sky without a time could only be sent as noon — a chart whose ascendant and houses are
 confidently wrong, built on an hour nobody gave. `timeKnown: false` survives on a draft and on the skies saved before the time was
 asked for; those are not read until the time is given, and the cards ask for it alone, keeping the place. A sky is read only once it is whole
@@ -168,7 +176,7 @@ asked for; those are not read until the time is given, and the cards ask for it 
 man's without the gender ("Other" is not sent: the engine reads only male and female).
 
 **No reading without a chart.** Until the sky is whole the Oracle's page has no ask bar, and wherever else a question reaches it ("Ask any bot",
-@oracle, Ask's list of bots) the turn refuses before anything is asked (`oracle/run.ts`): the engine is not called, nothing is charged, and the
+@oracle, Ask's list of bots) the turn refuses before anything is asked (`oracle/run.ts`): the engine is not called, only the reading of who it is about (2a, a few paise) is charged, and the
 answer says what is missing (the birth details, the town, or a place not found) and sends them to the cards. Ask's answer from the Oracle has
 "Open the Oracle".
 
@@ -178,6 +186,10 @@ Chamen reads for more than the person themselves (`src/oracle/people.ts`, `route
 
 - **One chat.** Picking someone does not open another conversation: each question is read against whoever is picked when it is asked
   (`readFor`). The pick, the people added (up to 20) and the person's own Chamen-only gender live on their `oracle_people` row.
+- **Someone the question names.** Talk's "@" is exact, and no model is asked. Otherwise one short call on the tiny tier (`src/oracle/who.ts`, role
+  `oracle_who`) reads the question with the names they added: which of them it is for (in any language, or carried on from the last question), a person who
+  is not added yet (said so, with "Add Rohan"), or nobody, so "is this a good year for Bitcoin?" is simply read. A name counts only if it is in what they
+  wrote. With no model the names are found by the words (`namedIn`), as before.
 - **The stage.** A circle at its top left shows who it reads for; a tap opens the people card: **Yours** (themselves, with the gender Chamen
   reads their chart with, switchable there only; the people they added, each with Share and Take out; Add someone) and **Shared with you**.
   The + at its top right adds someone: who it is (a name, and a gender with none picked), when they were born (the wheels), where. Before

@@ -656,18 +656,18 @@ export class MeetService {
     const who = h.who.id || h.who.name;
     const now = this.now();
     // Their name said alone a moment ago: this line of theirs is the question.
-    const follows = !to.to && room.waitingFor !== null && room.waitingFor.who === who && now <= room.waitingFor.until;
-    // Someone talking over the bot, not to it: it stops.
-    if (!to.to && !follows && h.words >= 4 && this.stage.speaking(room.id)) this.stage.stop(room.id);
-    if (to.to) {
+    const follows = !to.named && room.waitingFor !== null && room.waitingFor.who === who && now <= room.waitingFor.until;
+    // Someone talking over the bot, not plainly to it: it stops.
+    if (!to.called && !follows && h.words >= 4 && this.stage.speaking(room.id)) this.stage.stop(room.id);
+    if (to.named) {
       room.waitingFor = null;
-      const command = commandOf(to.asked);
+      const command = commandOf(to.rest);
       if (command) return this.command(room, command);
       if (!to.asked) {
         room.waitingFor = { who, until: now + WAKE_WAIT_MS };
         return;
       }
-      return this.ask(room, { who: h.who.name, asked: to.asked, how: "voice", at: h.at });
+      return this.ask(room, { who: h.who.name, asked: to.asked, how: "voice", at: h.at, named: true, quiet: !to.called });
     }
     if (follows) {
       room.waitingFor = null;
@@ -682,11 +682,14 @@ export class MeetService {
     if (!c || c.who.name === room.botName) return;
     if (room.arrive(c.who)) this.savePeople(room);
     const to = addressed(c.text, room.wake);
-    if (!c.toBot && !to.to) return;
-    const asked = to.to ? to.asked : c.text;
-    const command = commandOf(asked);
+    if (!c.toBot && !to.named) return;
+    const command = commandOf(to.rest);
     if (command) return this.command(room, command);
-    this.ask(room, { who: c.who.name, asked, how: "chat", at: c.at || room.lastAt() });
+    // Written to it alone, it is a question whatever it says; to everyone, its name may only be mentioned.
+    this.ask(room, {
+      who: c.who.name, asked: to.named ? to.asked : c.text, how: "chat", at: c.at || room.lastAt(),
+      ...(c.toBot ? {} : { named: true, quiet: !to.called }),
+    });
   }
 
   /** "Stop": quiet at once, and what was waiting is dropped. "Leave": a goodbye in the chat, and out of the call. */
@@ -719,10 +722,12 @@ export class MeetService {
 
   // ------------------------------------------------------------------ answering
 
-  /** One answer at a time per meeting; two more may wait, and the rest are dropped. */
+  /** One answer at a time per meeting; two more may wait, and the rest are dropped: a line that may only be about it first. */
   private ask(room: Room, q: Ask): void {
     if (room.closed || room.leaving) return;
     if (room.answering) {
+      const quiet = q.quiet || room.queue.length < QUEUE_MAX ? -1 : room.queue.findIndex((w) => w.quiet);
+      if (quiet >= 0) room.queue.splice(quiet, 1);
       if (room.queue.length < QUEUE_MAX) room.queue.push(q);
       return;
     }
@@ -740,14 +745,14 @@ export class MeetService {
   }
 
   private async answer(room: Room, q: Ask): Promise<void> {
-    this.stage.state(room.id, "Thinking…");
+    if (!q.quiet) this.stage.state(room.id, "Thinking…");
     try {
       await asPerson(room.userId, () => chargedTo(room.userId, "meet", async () => {
         const a = await this.brain.answer({
-          who: q.who, asked: q.asked, how: q.how, botName: room.botName, owner: room.owner || SOMEONE, title: room.title,
+          who: q.who, asked: q.asked, how: q.how, named: q.named, botName: room.botName, owner: room.owner || SOMEONE, title: room.title,
           participants: room.names(), lines: room.lines.slice(),
         });
-        if (room.closed) return;
+        if (room.closed || a.intent === "none") return;
         if (a.intent === "leave") return this.leaveAsked(room, a.reply || GOODBYE);
         if (a.intent === "stop") {
           this.stage.stop(room.id);
@@ -762,9 +767,9 @@ export class MeetService {
       }));
     } catch (err) {
       console.warn(`[meet] an answer failed: ${said(err)}`);
-      if (!room.closed) await this.chat(room, SORRY).catch(() => undefined);
+      if (!room.closed && !q.quiet) await this.chat(room, SORRY).catch(() => undefined);
     } finally {
-      if (!room.closed) this.stage.state(room.id, "Listening");
+      if (!room.closed && !q.quiet) this.stage.state(room.id, "Listening");
     }
   }
 
