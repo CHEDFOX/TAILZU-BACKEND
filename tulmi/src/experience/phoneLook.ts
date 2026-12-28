@@ -397,7 +397,7 @@ function wordsMeter(a: Allowance, paid: boolean, paidPct: number): Node {
     children: [
       label(paid ? "Words this month" : "Words left"),
       paid
-        ? t(`${n(a.used)}. No limit on your plan.`, "writtenLight", 20, { marginTop: 8 })
+        ? t(`${n(a.used)} so far.`, "writtenLight", 20, { marginTop: 8 })
         : t(`${n(a.remaining)} of ${n(a.total)}, back on the 1st.`, "writtenLight", 20, { marginTop: 8 }),
       paid
         ? bar(paidPct, L.ink, 3, { marginTop: 12 })

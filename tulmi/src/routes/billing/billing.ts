@@ -155,8 +155,8 @@ export function registerBillingRoutes(app: FastifyInstance, deps: BillingRouteDe
         ok: true,
         until: until?.toISOString() ?? null,
         message: until
-          ? `Cancelled. Unlimited stays on until ${until.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`
-          : "Cancelled. Unlimited stays on until the end of the period you paid for.",
+          ? `Cancelled. Your plan stays on until ${until.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`
+          : "Cancelled. Your plan stays on until the end of the period you paid for.",
       });
     } catch (err) {
       const e = err as RazorpayError;

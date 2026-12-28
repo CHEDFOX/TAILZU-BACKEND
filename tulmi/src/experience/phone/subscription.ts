@@ -133,7 +133,7 @@ function renewLine(biller: string | undefined, expiresAt: string | undefined, re
   const t = Date.parse(expiresAt);
   if (!Number.isFinite(t) || t <= Date.now()) return null;
   const on = shortDate(t);
-  return renews ? `Billed through ${biller} · renews ${on}` : `Cancelled · Unlimited until ${on}`;
+  return renews ? `Billed through ${biller} · renews ${on}` : `Cancelled · runs until ${on}`;
 }
 
 const shortDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
@@ -150,7 +150,7 @@ export function cancelSubscriptionScreen(ctx: ScreenContext): ScreenResponse {
   const ours = String(ent?.store ?? "").toLowerCase() === "razorpay";
   const end = ent?.expiresAt ? Date.parse(ent.expiresAt) : NaN;
   const until = Number.isFinite(end) && end > Date.now() ? shortDate(end) : null;
-  const done = `Cancelled. Unlimited stays on until ${until ?? "the end of the period you paid for"}.`;
+  const done = `Cancelled. Your plan stays on until ${until ?? "the end of the period you paid for"}.`;
   // The cancel call is on the screen only when there is something to cancel.
   const say = (heading: string, body: string, buttons: Node[], offersCancel = false): ScreenResponse => ({
     schemaVersion: SDUI_SCHEMA_VERSION,
@@ -181,7 +181,7 @@ export function cancelSubscriptionScreen(ctx: ScreenContext): ScreenResponse {
   }
   if (ent?.renews === false) return say("Already cancelled", done, [back("Done", "primary")]);
   return say("Cancel subscription",
-    `Unlimited stays on until ${until ?? "the end of the period you paid for"}, then this account goes back to the free plan. You will not be charged again.`,
+    `Your plan stays on until ${until ?? "the end of the period you paid for"}, then this account goes back to the free plan. You will not be charged again.`,
     [
       { type: "Button", props: { label: "Cancel subscription", variant: "danger" }, on: { onPress: "confirm" } },
       { type: "Spacer", style: { height: 10 } },

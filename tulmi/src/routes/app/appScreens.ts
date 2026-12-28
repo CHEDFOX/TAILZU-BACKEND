@@ -11,6 +11,7 @@ import { randomBytes } from "node:crypto";
 import { reportMilestones } from "../../ads/meta.js";
 import { resolveUser } from "../../auth/supabase.js";
 import { getEntitlement, isEntitled } from "../../billing/entitlements.js";
+import { paidPlanName } from "../../you/usage.js";
 import { payLink } from "../../billing/razorpay.js";
 import type { Bots } from "../../bots/service.js";
 import type { JobRouter } from "../../code/jobs/router.js";
@@ -337,6 +338,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // 2.1 asks that the reviewer can exercise the paid functionality; it does
       // not ask them to buy it.
       entitled: entitled || isReviewer,
+      planName: ent ? paidPlanName(ent, cfg) : undefined,
       billingStore: ent?.store,
       // Known for a Razorpay subscription: false once it has been cancelled.
       billingRenews: ent?.renews,

@@ -95,7 +95,7 @@ export interface KeybotStatsView {
   };
   /** The month's words against the plan (null when it could not be read). */
   allowance: null | {
-    /** No limit applies: a paid plan, or Tailzu is free for everyone. */
+    /** No word count applies: a paid plan (its month is one allowance for everything), or Tailzu is free for everyone. */
     unlimited: boolean;
     used: number; total: number; remaining: number; base: number; earned: number; maxed: boolean; streakDays: number;
     /** What each visit earned, oldest first (the last eight). */

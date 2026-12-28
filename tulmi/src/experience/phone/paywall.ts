@@ -140,9 +140,9 @@ export const PAYWALL_CONFIG: PaywallConfig = {
   heroFrameMs: 2200,
   heroLoops: 0,
   title: "Type once. Sound like you always.",
-  subtitle: "Unlock unlimited voice cleanups, every tone, every language.",
+  subtitle: "Far more of X0 every month, in every tone and every language.",
   features: [
-    "Unlimited voice-to-text refinement",
+    "Far more of X0, every month",
     "All 12 personality presets + tones",
     "Priority speech recognition",
     "Cancel anytime",
@@ -559,7 +559,7 @@ export function paywallScreen(
               },
           children: [
             // Not a headline — a label on what is being bought.
-            { type: "Text", props: { content: cfg.title ? "X0 Unlimited" : "" },
+            { type: "Text", props: { content: cfg.title ? "More X0, every month" : "" },
               style: { fontSize: 9, letterSpacing: 3, textTransform: "uppercase",
                        color: "rgba(255,255,255,0.5)", textAlign: "center", marginBottom: 14 } },
             // PAID FIRST. The free row is the way out, and a way out listed

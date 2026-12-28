@@ -14,6 +14,8 @@ import {
   curve, columns, meters, SHARE_INKS, axis, TYPED_INK,
 } from "../statsCharts.js";
 import { readable } from "./layout.js";
+import { getConfig } from "../../config.js";
+import { paidPlanName } from "../../you/usage.js";
 import { ACCENT_AMBER, CHART_ON_DARK } from "./palette.js";
 import { settingsGear } from "./parts.js";
 import { languageSlices, voiceSlices, type Slice, pieNode, dictionarySlices } from "./pie.js";
@@ -121,8 +123,8 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
    */
   const allow = ctx.allowance;
   /**
-   * A subscriber has no word limit, so "words left" is not a number they
-   * have. Their meter is the month itself: what they have dictated, against a
+   * A paid plan has no word count of its own (its month is one allowance for
+   * everything), so "words left" is not a number a subscriber has. Their meter is the month itself: what they have dictated, against a
    * span no month reaches, so the line fills very slowly and never runs out.
    * Nothing about earning appears either — there is nothing to earn.
    */
@@ -740,7 +742,7 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
             // Where the allowance came from. The meter above opens this.
             ...(allow ? [paid ? panel("words", "Words this month", n(allow.used), "", [
               secLab("This month"),
-              row("Plan", ctx.entitlement ? "No limit" : "Free, no limit"),
+              row("Plan", ctx.entitlement ? paidPlanName(ctx.entitlement, getConfig()) : "Free, no limit"),
               row("Used", n(allow.used)),
               ...(allow.streakDays ? [row("Day streak", `${n(allow.streakDays)} days`)] : []),
             ]) : panel("words", "Words left", n(allow.remaining), "", [

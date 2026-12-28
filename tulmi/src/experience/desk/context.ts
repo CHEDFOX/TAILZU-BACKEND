@@ -20,7 +20,7 @@ export interface DeskContext {
   usage?: UsageSummary;
   stats?: StatsForUser;
   allowance?: Allowance | null;
-  entitlement?: { store?: string; expiresAt?: string; renews?: boolean } | null;
+  entitlement?: { entitlement?: string; product?: string; store?: string; expiresAt?: string; renews?: boolean } | null;
   email?: string;
   phone?: string;
   name?: string;

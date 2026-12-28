@@ -382,7 +382,7 @@ export async function enforceQuota(
     const now = Date.now();
     const today = (pictures.get(user.id) ?? []).filter((at) => now - at < PICTURE_WINDOW_MS).length;
     if (today >= capPictures) {
-      return `You've asked about ${capPictures} pictures today. Upgrade for unlimited, or ask again tomorrow.`;
+      return `You've asked about ${capPictures} pictures today. Upgrade for more, or ask again tomorrow.`;
     }
   }
 
@@ -421,7 +421,7 @@ export async function enforceQuota(
         ? ` (${capWords.toLocaleString()} free + ${allowance.earned.toLocaleString()} earned)`
         : "";
       return `You've used your ${allowance.total.toLocaleString()} words this month${earnedNote}. ` +
-        `Upgrade for unlimited, or wait until ${monthResetDate()}.`;
+        `Upgrade for more, or wait until ${monthResetDate()}.`;
     }
   }
   if (capAsk > 0) {
@@ -430,7 +430,7 @@ export async function enforceQuota(
     const askedSeconds = moments.reduce((n, m) => n + (asked(m.source) ? m.audioSeconds : 0), 0);
     if (askedSeconds >= capAsk) {
       return `You've used this month's ${Math.round(capAsk / 60)} minutes of questions to Ask. ` +
-        `Upgrade for unlimited, or wait until ${monthResetDate()}.`;
+        `Upgrade for more, or wait until ${monthResetDate()}.`;
     }
   }
   return null;

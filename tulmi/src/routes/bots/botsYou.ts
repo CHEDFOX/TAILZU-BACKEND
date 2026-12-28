@@ -46,7 +46,7 @@ import { holdJobsToUsage, Spending, wrapBots } from "../../you/limits.js";
 import { setUsageGate } from "../../usage/metering.js";
 import { setCostSink } from "../../usage/cost.js";
 import { setUsageSpan } from "../../you/span.js";
-import { howLine, nearLine, outLine, type UsageNow } from "../../you/usage.js";
+import { howLine, nearLine, outLine, paidPlanName, type UsageNow } from "../../you/usage.js";
 import { getProfile } from "../../profile/store.js";
 import { dayOf, pushGate, startSummaries, summaryLine, type DayCount } from "../../you/push.js";
 import { setPlanSummary } from "../../botsBots/planEase.js";
@@ -211,7 +211,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
         getProfile(user).catch(() => null),
       ]);
       return reply.header("cache-control", "no-store").send({
-        plan: { name: ent?.active ? "Pro" : "Free", active: !!ent?.active },
+        plan: { name: ent?.active ? paidPlanName(ent, getConfig()) : "Free", active: !!ent?.active },
         spend: {
           monthPaise: report.monthPaise, limitPaise: report.limitPaise, leftPaise: report.leftPaise, perDayPaise: report.perDayPaise,
           resetsAt: report.resetsAt, byBot: report.byBot, stopAtLimit: report.stopAtLimit,

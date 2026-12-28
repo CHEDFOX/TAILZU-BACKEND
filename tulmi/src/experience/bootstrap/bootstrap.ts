@@ -74,6 +74,8 @@ export function buildBootstrap(
     /** The SERVER's answer, from the entitlements table. The client asks
      *  RevenueCat too, but only this one can lift a server-side cap. */
     entitled?: boolean;
+    /** The paid plan's own name, "Lite" or "Elite" (you/usage.ts paidPlanName); absent on the free plan. */
+    planName?: string;
     /** Words used this month, so the app can show the meter and the keyboard
      *  can stop before it starts. */
     wordsUsed?: number;
@@ -736,8 +738,8 @@ export function buildBootstrap(
     // phone every word starts with a capital (titleCase.ts), like the screens.
     labels: (opts.formFactor === "desktop" ? (l: Record<string, string>) => l : titleCaseLabels)({
       "app.name": "X0 Bot",
-      // The desktop masthead's chip for "no limit": free, not paid, right now.
-      ...(freeForAll() ? { "desktop.mast.unlimited": "Free" } : {}),
+      // The desktop masthead's chip when there is no word count to show: the plan's name. (The knob is still called "unlimited" in the app.)
+      "desktop.mast.unlimited": freeForAll() ? "Free" : opts.planName ?? "Full access",
       "settings.privacyPolicy": "Privacy Policy",
       "settings.termsOfService": "Terms of Service",
       "settings.support": "Contact Support",

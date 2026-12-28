@@ -16,7 +16,7 @@ import { planWords } from "./plan.js";
 
 /**
  * A Razorpay subscription's end of the Plan row: it is cancelled here in the
- * app, and once it has been, the row says when Unlimited ends instead.
+ * app, and once it has been, the row says when the plan ends instead.
  * Undefined for any other store, which keeps its Manage link.
  */
 function razorpayPlan(ctx: DeskContext): Node | undefined {
@@ -69,7 +69,7 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
     part(say("you.h"), say("you.p"), [
       ctx.free && !q.paid
         ? defRow("Free", "Every word, on every device. Nothing to pay.", text("No limit", "d-margin"))
-        : defRow(q.paid ? "Unlimited" : "Free", q.paid ? "Every word, on every device" : `${n(q.used)} of ${n(q.of)} words this month`,
+        : defRow(q.name, q.paid ? "All of X0, on your phone and this computer" : `${n(q.used)} of ${n(q.of)} words this month`,
             q.paid
               ? razorpayPlan(ctx) ?? (ctx.manageUrl ? link("Manage", { kind: "openUrl", url: ctx.manageUrl }) : undefined)
               : link("See plans", { kind: "navigate", screenId: "desk_plan" })),
