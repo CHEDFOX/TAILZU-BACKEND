@@ -33,7 +33,8 @@ import { BAR_ROW, barsPic, drawPic, glyphPic, linePic, meterPic, thinPic, type D
 import { boxLook, textLook } from "../../show/style.js";
 import type { Block, BlipAct, Shown } from "../../show/types.js";
 import type { BlipPose } from "./art.js";
-import { done as momentDone, failed, start as momentStart, streamed } from "./askMoment.js";
+import { done as momentDone, failed, SENT, start as momentStart, streamed } from "./askMoment.js";
+import { free, nextPill } from "./askNext.js";
 import {
   bigNumber, blip, botBuddy, box, button, C, call, canBuddy, canMove, card, chips, col, FACE, grid, heading, labelled, listCard, listRow,
   meta, mono, picture, row, sectionLabel, seq, shapes, table, text, when, type BotsCtx,
@@ -54,12 +55,18 @@ export interface ShowOpts {
   /** What the person said next, for an older turn: which options of a choice they picked. */
   picked?: string;
   /**
-   * Where a tap and a Send go, instead of this bot's own chat. Talk's thread passes its door (`/v1/botsapp/talk`,
-   * docs/talk-door.md): the bot that DREW a choice is not the thread's bot and need not be the one that should answer
-   * what was picked, so the picked words go back through the door and are routed like anything typed. Absent
-   * everywhere else, so every bot's own chat sends exactly where it always did.
+   * A chat that is not this bot's own, and sends its own way. Talk's thread does (docs/talk-door.md): the bot that DREW a choice is not
+   * the thread's bot and need not be the one that should answer what was picked, so the picked words go back through its door, by the very
+   * send its box has, and are up in the thread at once like anything typed. Absent everywhere else: the bot's own chat, as its bar sends.
    */
-  path?: string;
+  chat?: {
+    /** `picks`: the words are only what the bubble says; what was picked or filled in is under SHOW_STATE, for this turn. */
+    say: (words: string, picks?: boolean) => ActionRef;
+    /** Holds while something is out, or stands for a turn the thread does not have yet; `busy`, only while it is out (askNext.ts). */
+    out: Condition; busy: string;
+    /** The next questions (`suggest`) are drawn by the thread, at its end, where one becomes the message. */
+    drawsNext: boolean;
+  };
 }
 
 /** The screen's state for a live drawing's picks and fields, sent whole with Send. */
@@ -201,39 +208,40 @@ const thread = (): Node => col(Array.from({ length: 5 }, () => dot(2, { color: C
 const chatPath = (slug: string) => `/v1/botsapp/bots/chat/${encodeURIComponent(slug)}`;
 
 /** Sends `body` to the bot as the chat bar does: the bubble at once, the answer streamed, the chat refreshed. */
-function sendToChat(ctx: BotsCtx, slug: string, bubble: string, body: Record<string, unknown>, after: ActionSpec[] = [], path?: string): ActionRef {
-  const go = call("POST", path ?? chatPath(slug), body, {
+function sendToChat(ctx: BotsCtx, slug: string, bubble: string, body: Record<string, unknown>, after: ActionSpec[] = []): ActionRef {
+  const go = call("POST", chatPath(slug), body, {
     ok: seq({ kind: "setState", path: "sending", value: false }, ...after, { kind: "refresh" }, ...momentDone()),
     fail: failed({ busy: "sending", then: said("Couldn't send that. Try again.") }),
   });
   return seq(...momentStart({ message: bubble, busy: "sending" }), streamed(ctx, go));
 }
 
+/** While what was tapped is on its way (`out`); a second tap then does nothing. */
+const outOf = (o: ShowOpts): { out: Condition; busy: string } => o.chat ?? { out: { truthy: "sending" }, busy: "sending" };
+
 /** One tap: these words, as if typed. */
-const sayThis = (ctx: BotsCtx, o: ShowOpts, words: string): ActionRef => sendToChat(ctx, o.slug, words, { message: words }, [], o.path);
+const sayThis = (ctx: BotsCtx, o: ShowOpts, words: string): ActionRef =>
+  free(outOf(o), o.chat ? o.chat.say(words) : sendToChat(ctx, o.slug, words, { message: words }));
 
 /** Send: what the screen keeps for this drawing, with the turn it answers. */
 const sendPicks = (ctx: BotsCtx, o: ShowOpts, bubble: string): ActionRef =>
-  sendToChat(ctx, o.slug, bubble, { message: "", picks: { turn: o.turn, values: `$state.${SHOW_STATE}` } }, [{ kind: "clearState", path: SHOW_STATE }], o.path);
+  free(outOf(o), o.chat ? o.chat.say(bubble, true)
+    : sendToChat(ctx, o.slug, bubble, { message: "", picks: { turn: o.turn, values: `$state.${SHOW_STATE}` } }, [{ kind: "clearState", path: SHOW_STATE }]));
+
+/** Holds on the one of a choice that was just tapped, until its answer is in. */
+const tapped = (o: ShowOpts, label: string): Condition => ({ all: [outOf(o).out, { eq: [SENT, label] }] });
 
 // ===================================================================== parts
 
 /** A pick: its dot mark (a ring, filled when picked) and its label in an outlined pill. Pressable only when live. */
-function pickChip(label: string, on: { path?: string; fixed?: boolean }, onPress?: ActionRef): Node {
-  const lit = (then: unknown, otherwise: unknown): unknown => (on.path ? { truthy: on.path, then, else: otherwise } : on.fixed ? then : otherwise);
+function pickChip(label: string, on: { when?: Condition; fixed?: boolean }, onPress?: ActionRef): Node {
+  const lit = (then: unknown, otherwise: unknown): unknown => (on.when ? { ...on.when, then, else: otherwise } : on.fixed ? then : otherwise);
   return row([
     dot(9, { ring: true, fill: lit(C.ink, "transparent") }),
     text(label, { size: 13, lineHeight: 17 }),
   ], {
     gap: 8, paddingVertical: 8, paddingLeft: 11, paddingRight: 14, borderRadius: 18, borderWidth: 1, alignSelf: "flex-start",
     borderColor: lit(C.ink, C.outline), backgroundColor: C.paper,
-  }, onPress);
-}
-
-/** A next question to tap: a grey pill with a small dot, so it reads apart from a choice's outlined options. */
-function suggestion(label: string, onPress: ActionRef): Node {
-  return row([dot(4, { color: C.idle }), text(label, { size: 13, lineHeight: 17, color: C.grey70 })], {
-    gap: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18, alignSelf: "flex-start", backgroundColor: C.surface,
   }, onPress);
 }
 
@@ -326,14 +334,14 @@ function asking(ctx: BotsCtx, b: Extract<Block, { type: "choice" }>, o: ShowOpts
     const path = (i: number) => `${SHOW_STATE}.${b.key}.o${i}`;
     return col([
       ...head,
-      row(b.options.map((x, i) => pickChip(x.label, { path: path(i) }, { kind: "toggleState", path: path(i) })), { gap: 8, flexWrap: "wrap" }),
+      row(b.options.map((x, i) => pickChip(x.label, { when: { truthy: path(i) } }, { kind: "toggleState", path: path(i) })), { gap: 8, flexWrap: "wrap" }),
       button(b.send, sendPicks(ctx, o, b.send), { kind: "primary", size: "md" }),
     ], { gap: 10 });
   }
   if (notes) {
-    return col([...head, listCard(b.options.map((x) => listRow({ label: x.label, ...(x.note ? { sub: x.note } : {}), left: dot(9, { ring: true }), onPress: sayThis(ctx, o, x.label) })))], { gap: 8 });
+    return col([...head, listCard(b.options.map((x) => listRow({ label: x.label, ...(x.note ? { sub: x.note } : {}), left: dot(9, { ring: true, fill: { ...tapped(o, x.label), then: C.ink, else: "transparent" } }), onPress: sayThis(ctx, o, x.label) })))], { gap: 8 });
   }
-  return col([...head, row(b.options.map((x) => pickChip(x.label, {}, sayThis(ctx, o, x.label))), { gap: 8, flexWrap: "wrap" })], { gap: 8 });
+  return col([...head, row(b.options.map((x) => pickChip(x.label, { when: tapped(o, x.label) }, sayThis(ctx, o, x.label))), { gap: 8, flexWrap: "wrap" })], { gap: 8 });
 }
 
 function form(ctx: BotsCtx, b: Extract<Block, { type: "form" }>, o: ShowOpts): Node {
@@ -464,7 +472,8 @@ function node(ctx: BotsCtx, b: Block, o: ShowOpts, room: number, key: string): N
       });
     }
     case "choice": return asking(ctx, b, o);
-    case "suggest": return o.live ? row(b.items.map((s) => suggestion(s, sayThis(ctx, o, s))), { gap: 8, flexWrap: "wrap" }) : null;
+    // Gone while one is on its way: it is the message now.
+    case "suggest": return o.live ? when({ not: outOf(o).out }, row(b.items.map((s) => nextPill(s, sayThis(ctx, o, s))), { gap: 8, flexWrap: "wrap" })) : null;
     case "form": return o.live ? form(ctx, b, o) : null;
     case "part": return partNode(ctx, b, o, room, key);
     default: return null;
@@ -503,6 +512,7 @@ export function showNodes(ctx: BotsCtx, shown: Shown, o: ShowOpts): Node[] {
   const at = shown.blip ? shown.blocks.findIndex((b) => BESIDE.has(b.type)) : -1;
   const out: Node[] = [];
   shown.blocks.forEach((b, i) => {
+    if (b.type === "suggest" && o.chat?.drawsNext) return;
     if (i !== at) {
       const n = node(ctx, b, o, room, `${o.turn}.${i}`);
       if (n) out.push(n);

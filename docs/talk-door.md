@@ -452,7 +452,11 @@ picture that was in the moment, so it does not go blank while the link loads. A 
 before. **A file still going up holds the send** ("One moment, your file is still going up."): sent then, the words would go
 without it and it would land in the box after them. An empty thread's starters give way to the first thing sent.
 
-The window is unchanged: its moment stays over the box and a send refreshes.
+**A tap in the thread is the same send** (`sendWords`): a starter, a next question, a choice, a form. `nextTap` in the screen's state says
+which next question is out (`askNext.ts`): that pill is then the message's own bubble and the moment draws none (`stood`). `talkWait` is set
+after the words, so a stopped or failed message is never drawn again on the way to the next one.
+
+The window's moment stays over the box and a send refreshes; what was tapped comes in there from above (`came`).
 
 ## 6. The door
 
@@ -710,8 +714,7 @@ A message without `mode`, or with `mode: "text"`, gets exactly the answer it alw
   conversation again once the check comes back; End again stops it.
 * While a conversation is on, the thread waits for the quiet reload, which the phone puts off by up to a second and holds back
   while the person is typing: a turn can land a moment later than a refresh would have brought it.
-* A drawn answer's own "send to the chat" (show.ts) still clears what was sent above the box as it lands, so there can be a moment
-  with neither it nor the kept turn showing before the reload brings it.
+* The bubble of a form or a choice of several says its Send button's words until the kept turn comes in with what was picked.
 * The live part's seconds and its "paused, resume" state are held in one server's memory: a resume that lands on another process,
   or after a restart, starts its length again, and a restart cannot hang up the conversations it held (Nudj's call sweeps its rows
   at boot; Talk has no rows). The phone's own backstop closes the media at `maxSec + 10 s`.
