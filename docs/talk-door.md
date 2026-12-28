@@ -1009,6 +1009,15 @@ bot is started by the router (`make`, 6f).
   an address or a long number only if they said it themselves, since an answer may have quoted a mail. Words from a page, a mail or a file are refused, so nothing read can send their computer to work. A word that shuts, sends, deletes or changes something is held to the same rule as any other: "shut down the computer" needs "shut" to be theirs. Something for later is a
   routine's, not the computer's, and it is one job an answer. An ask picked up by itself once something was connected
   (`talkResume.ts`) never has this tool: the first time it was asked may have handed the job over already.
+* **A computer job starts at once, quietly, and is answered here.** On a computer that is on there is no countdown and nothing to press,
+  and Blip does not come out there: nobody asked him anything on that screen. What it does or finds out is written in this chat, like
+  the answer to anything else (`computer/service.ts`, the desktop's `ask.js askQuiet`), with a push. A question it needs answered first
+  is asked here too, and ends the job. Only a yes it needs (a payment, something that can't be undone) or a sign-in brings Ask's card up
+  on the computer, and the chat says it is waiting there. A job of more than a moment shows a small card on the computer with a Stop
+  (`desktop.tasks.working` turns it off). One that waited, because the computer was off or locked for more than two minutes, still asks
+  there before it starts.
+* **A question about computers is answered here.** "How do I take a screenshot on my laptop" is Talk's to answer. Only what the computer
+  alone can tell ("how much space is left on my laptop") is looked up on it, and comes back the same way.
 * **What is open now.** Asked at an hour ("open now", "still delivering", "taking orders"), on a phone, for a site signed in
   there whose delivery area is known, the card is a live look: the phone reads the site's own search. With no dish named X0
   looks for the first of what they usually have at that hour, or a dish for the hour when it knows none, and the bot is told

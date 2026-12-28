@@ -340,7 +340,7 @@ export const PUSH_DEFAULTS: PushPayload = {
     "push.computer_task_done.body": "{task}. {line}",
     "push.computer_task_failed.title": "Not done on your computer",
     "push.computer_task_failed.body": "{task}. {line}",
-    "push.computer_task_needs.title": "Your computer needs a yes",
+    "push.computer_task_needs.title": "Your computer needs you",
     "push.computer_task_needs.body": "{task}. {line}",
     "push.mail_needs_you.title": "{business}",
     "push.mail_needs_you.body": "{what} needs your answer.",

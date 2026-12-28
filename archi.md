@@ -159,6 +159,7 @@ pipeline/          the writing pipeline; which language a few words are in (lang
   stt.ts, stt/     speech-to-text: transcribe() and each engine, the prompt, duration probes, transcript checks
   assistPrompt.ts  the writer's data blocks; tts.ts, openrouter.ts, field.ts, compose.ts, session.ts, …
 principles/        the prompt library: one role per model call (roles.ts), composed with compose()
+computer/          a task sent from the phone to their computer: kept, started there quietly, its answer written in Talk (docs/talk-door.md).
 agent/             the desktop's on-screen agent (Ask): one step, the planner, the resolver, risk; long jobs (docs/long-jobs.md).
                    An off-limits screen (privateField) or a sensitive app is refused; a private window (privateWindow) is
                    answered like any other and nothing of it is kept (docs/context.md)

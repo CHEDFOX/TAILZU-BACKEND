@@ -3,9 +3,13 @@
  *
  *   POST /v1/surface/tasks/hello     the card is running on this computer (presence), and what is waiting for it
  *   POST /v1/surface/tasks/pending   what is waiting, again (after a nudge)
- *   POST /v1/surface/tasks/start     { id } Go: the next Ask run on this computer is this task's
+ *   POST /v1/surface/tasks/start     { id } it starts: the next Ask run on this computer is this task's
  *   POST /v1/surface/tasks/failed    { id, why } Ask would not start it here: it waits for the next try
+ *   POST /v1/surface/tasks/needs     { id } a card is up here that wants an answer
+ *   POST /v1/surface/tasks/ended     { id, how, text } the run is over here
  *   POST /v1/surface/tasks/cancel    { id }
+ *
+ * What comes of a task is written in the person's Talk (useComputerSay, from server.ts, which has the chat).
  */
 import { relay } from "../agent/relay.js";
 import { pushEngine } from "../push/index.js";
@@ -24,12 +28,17 @@ export function liveComputerTasks(store: ComputerTaskStore, publish: (userId: st
   };
 }
 
+let sayIn: ((userId: string, text: string) => Promise<unknown>) | null = null;
+/** Where the answers go: a turn of X0's in Talk. None while the bots are off: the push is all there is then. */
+export function useComputerSay(say: (userId: string, text: string) => Promise<unknown>): void { sayIn = say; }
+
 let shared: ComputerTasks | null = null;
 export function computerTasks(): ComputerTasks {
   return shared ?? (shared = makeComputerTasks({
     store: liveComputerTasks(computerTaskStore()),
     relay: relay(),
     notify: async (userId, msg) => pushEngine()?.notify(userId, msg),
+    say: async (userId, text) => sayIn?.(userId, text),
   }));
 }
 
@@ -46,6 +55,12 @@ export function registerComputerTaskSurface(get: () => ComputerTasks = computerT
     }
     if (path === "start") return { ok: await tasks.start(u, idOf(body)) };
     if (path === "failed") { await tasks.startFailed(u, idOf(body), String((body as { why?: unknown } | null)?.why ?? "")); return { ok: true }; }
+    if (path === "needs") { await tasks.needsYes(u, idOf(body)); return { ok: true }; }
+    if (path === "ended") {
+      const b = body as { how?: unknown; text?: unknown } | null;
+      await tasks.ended(u, idOf(body), String(b?.how ?? "").slice(0, 20), String(b?.text ?? "").slice(0, 1500));
+      return { ok: true };
+    }
     if (path === "cancel") return { ok: await tasks.cancel(u, idOf(body)) };
     return { ok: false, code: "not_found" };
   });

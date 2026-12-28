@@ -17,7 +17,8 @@
  * ONLY WHERE IT CAN BE DRAWN. Offered on a turn of Talk's own thread, and nowhere else: never through a key, never in a job working by
  * itself (the schedule's card is also drawn by Ask). The order card goes to whichever bot answers there; the rest are Talk's own bot's.
  *
- * NOTHING HERE IS A YES. An order card is tapped, a routine is saved, a job is stopped on the computer's own card or asked about there.
+ * NOTHING HERE IS A YES. An order card is tapped, a routine is saved. A job starts on the computer at once, since they asked for it; what
+ * it would pay, send or delete beyond their own words is still asked about on that screen (agent/risk.ts).
  * And a job for the computer may hold only words the person was shown or said (theirWords), and an address or a number only if they
  * said it: what a page or a mail wrote is never sent.
  */
@@ -78,8 +79,9 @@ const line = (v: unknown, max: number): string => (typeof v === "string" ? v.rep
 export const COMPUTER_TASK_TOOL: ToolDef = {
   name: "computer_task",
   description:
-    "Hand a job to their own computer, when they want something done there now (open, play, find, send, close, shut down). It is shown "
-    + "on the computer first, where they can stop it. Not for something to do here or on their phone. "
+    "Hand a job to their own computer, when they want something done there now (open, play, find, send, close, shut down), or want to know "
+    + "what only that computer can tell (is a file on it, what is open). It starts there at once and its answer is written here. A question about "
+    + "computers, or how to do something on one, is answered here and never handed over. Not for something to do here or on their phone. "
     + "goal: the whole job in one line, in their own words and language.",
   parameters: {
     type: "object", additionalProperties: false, required: ["goal", "when"],
@@ -212,13 +214,13 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
         handed = true;
         record.line = {
           state: true,
-          text: made.online ? `On it. Your computer's on, so I'm starting “${goal}” there now. You've got a few seconds to stop me on the screen.`
+          text: made.online ? `On it. Starting “${goal}” on your computer now.`
             : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${goal}”. I'll tell you here when it's done.`,
         };
         return {
           ok: true,
           content: made.online
-            ? `Handed over: their computer is on, and "${goal}" starts there in a few seconds unless they stop it on its screen. It is NOT done yet: say it is starting, and that they will be told here how it went.`
+            ? `Handed over: their computer is on, and "${goal}" starts there now. It is NOT done yet: say it is starting, in one short line. What comes of it is written here by itself.`
             : `Kept for their computer, which is off: it asks them there about "${goal}" the next time it is on. It is NOT done: say so.`,
         };
       },

@@ -646,7 +646,8 @@ function systemStep(req: AgentStepRequest, clean: string, scene: Scene, sink: Ev
       sink.emit({ t: "done" });
       return true;
     }
-    if (c.act !== "emptytrash") sink.emit({ t: "say", text: systemSay(c) });
+    // (Read on their phone, there is no Esc to press.)
+    if (c.act !== "emptytrash") sink.emit({ t: "say", text: req.fromPhone ? systemSay(c).replace(/ Press Esc.*$/, "") : systemSay(c) });
     sink.emit(withRisk({ kind: "system", act: c.act, ...(c.value !== undefined ? { value: c.value } : {}), ...(c.inS ? { inS: c.inS } : {}) }, scene));
     return true;
   }

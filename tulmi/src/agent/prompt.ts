@@ -495,6 +495,11 @@ export const placesNote = (order: SpotOrder): string => order === "yx"
   : "Places in the picture: a box [x,y,w,h] or a point (x,y), in numbers from 0 to 1000 across from its left edge and down from its top, whatever its shape. "
     + "So: DRAW BOX [x,y,w,h], DRAW CIRCLE [x,y,w,h], DRAW ARROW (x,y) -> (x,y), DRAW NUMBER (x,y) 2, DRAW PATH (x,y) (x,y) …, DRAW LABEL (x,y) \"…\".";
 
+/** A task or a question put to this computer from their phone (src/computer): the answer is a message in the chat they asked in. */
+const FROM_PHONE_NOTE = "They asked this from their PHONE and read your SAY lines there, as a message in the chat. They are not at this computer and can't see its screen: "
+  + "never point, draw or say \"here\", \"on the left\" or \"as you can see\". Do it, then say what came of it, or answer in full, in words that stand on their own. "
+  + "An ASK ends the job with your question in the chat: ask only when you can't go on without it.";
+
 /**
  * What every message that can speak carries about them and about how to say it: who Ask is, how its voice feels, how its last answers
  * began, and X0 Bot's own guide when the step is about it.
@@ -502,7 +507,7 @@ export const placesNote = (order: SpotOrder): string => order === "yx"
 function mannerNotes(req: AgentStepRequest, about: boolean): string[] {
   const began = beganLately((req.thread ?? []).map((t) => t.answered));
   return [
-    ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []),
+    ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []), ...(req.fromPhone ? [FROM_PHONE_NOTE] : []),
     ...(began.length ? [`Your last answers began ${began.map((b) => quoted(b)).join(", ")}: begin this one some other way.`] : []),
     ...(about ? [X0_NOTE] : []),
   ];

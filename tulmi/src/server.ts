@@ -231,7 +231,7 @@ import { createErrands, startErrands } from "./errands/index.js";
 import { registerErrandRoutes } from "./routes/bots/errands.js";
 import { OWN_BY as TALK_BY } from "./routes/bots/botsTalk.js";
 import { onAiConsentOff } from "./botsBots/planCallSeam.js";
-import { registerComputerTaskSurface } from "./computer/index.js";
+import { registerComputerTaskSurface, useComputerSay } from "./computer/index.js";
 import { registerPersonalityRoutes } from "./routes/account/personality.js";
 import { registerAppScreenRoutes } from "./routes/app/appScreens.js";
 import { registerProfileRoutes } from "./routes/account/profile.js";
@@ -695,6 +695,14 @@ if (botsParts.chat) {
   // A job that waited for it goes on (src/errands); otherwise the ask that did.
   onNeedMet((userId, given) => {
     void (async () => { if (!(await errands?.given(userId, given).catch(() => false))) await resumer.met(userId, given); })().catch(() => undefined);
+  });
+}
+// What came of a task sent from the phone to their computer is answered in Talk, where it was asked (src/computer). Its push is its own.
+if (botsParts.chat) {
+  const chat = botsParts.chat;
+  useComputerSay(async (userId, text) => {
+    await chat.note(userId, TALK_BY.slug, text, { quiet: true, extra: { by: TALK_BY } });
+    livePublish(userId, [`bot:${TALK_BY.slug}`, "home", "activity"]);
   });
 }
 // JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and
