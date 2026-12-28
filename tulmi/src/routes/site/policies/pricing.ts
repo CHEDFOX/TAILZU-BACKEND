@@ -62,11 +62,11 @@ const PLAN_CSS = `
   .plan li { padding: 11px 0; border-top: 1px solid var(--line); font-size: 17px; font-weight: 600; line-height: 22px; letter-spacing: -.02em; overflow-wrap: anywhere; }
   .plan li:first-child { border-top: 0; }
   .plan li span { display: inline-block; text-wrap: balance; }
-  /* who it is for, each on a dot of the card's own */
+  /* who it is for, in the two tones of the line under the dots */
   .plan ul:has(+ .people) { padding-bottom: 4px; }
   .plan .people { padding-top: 0; }
-  .plan .people li { position: relative; padding: 5px 0 5px 19px; border: 0; font-size: 15px; font-weight: 500; line-height: 20px; letter-spacing: -.01em; }
-  .plan .people li::before { content: ""; position: absolute; left: 0; top: 11px; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+  .plan .people li, .plan .people li:first-child { border-top: 1px solid var(--line); color: var(--ink2-soft); font-size: 15px; font-weight: 400; letter-spacing: -.01em; }
+  .plan .people b { color: var(--ink2); font-weight: 600; }
   .plan.lead li { border-top-color: rgba(245,245,245,.18); }
   .plan .btn { width: 100%; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
   .plan.lead .btn { background: var(--sun); color: var(--ink2); }
@@ -80,6 +80,11 @@ const PLAN_CSS = `
     .plans:not(.one) .head { position: sticky; top: 0; }
     .plans:not(.one) .foot { position: sticky; bottom: 0; }
     .plans:not(.one) .foot::before { content: ""; position: absolute; inset: auto 0 100%; height: 64px; background: linear-gradient(var(--off), var(--on) 64%); pointer-events: none; }
+    /* a card that has nothing to scroll has nothing to veil */
+    @supports (animation-timeline: scroll()) {
+      .plans:not(.one) .foot::before { opacity: 0; animation: veil linear both; animation-timeline: scroll(nearest); }
+      @keyframes veil { from, to { opacity: 1; } }
+    }
     .plans:not(.one) .head::after { content: ""; position: absolute; inset: calc(100% + 1px) 0 auto; height: 26px; background: linear-gradient(var(--on), var(--off)); opacity: 0; pointer-events: none; animation: under linear both; animation-timeline: scroll(nearest); animation-range: 0 26px; }
     @keyframes under { from { opacity: 0; } to { opacity: 1; } }
     /* a small arrow while there is more to see: only a card that scrolls has a scroll for it to follow */
@@ -100,7 +105,7 @@ const OPEN_DOTS = `<svg viewBox="0 0 180 120" aria-hidden="true"><defs><pattern 
 /** The most dots a card draws: past it the field would be a grey block, so the words stand alone. */
 const DOTS_MAX = 150;
 
-interface Card { name: string; who?: string; price: string; per: string; room?: string; roomLine?: [string, string]; lines: string[]; people?: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }
+interface Card { name: string; who?: string; price: string; per: string; room?: string; roomLine?: [string, string]; lines: string[]; people?: [string, string][]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }
 /** One plan: what it costs, what it is like to have, one button. A line of two sentences breaks between them. */
 const card = (o: Card) => `
     <section class="plan${o.lead ? " lead" : ""}">
@@ -112,7 +117,7 @@ const card = (o: Card) => `
         ${o.roomLine ? `<div class="room"><div>${o.room ?? ""}</div><p><b>${esc(o.roomLine[0])}</b> ${esc(o.roomLine[1])}</p></div>` : ""}
       </div>
       <ul>${o.lines.map((l) => `<li>${l.split(/(?<=[.?]) /).map((x) => `<span>${esc(x)}</span>`).join(" ")}</li>`).join("")}</ul>${o.people ? `
-      <ul class="people">${o.people.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <ul class="people">${o.people.map(([b, rest]) => `<li><b>${esc(b)}</b> ${esc(rest)}</li>`).join("")}</ul>` : ""}
       <div class="foot"><a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a></div>
     </section>`;
 

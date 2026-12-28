@@ -108,7 +108,7 @@ export type PlanTier = "free" | "lite" | "elite";
  * `lines` are the pricing cards' one-liners: short, bold, and each one something X0 really does (agent/x0GuideText.ts). `can` says the
  * same plainly, for the engines that read llms.txt. Elite's card has one line and names its `people` under it, so its `tag` stands where `who` would say them twice.
  */
-export const PLAN_USES: Record<PlanTier, { who: string; tag?: string; lines: string[]; people?: string[]; can: string[] }> = {
+export const PLAN_USES: Record<PlanTier, { who: string; tag?: string; lines: string[]; people?: [string, string][]; can: string[] }> = {
   free: { who: "To try it out", lines: ["Limited access to everything."], can: ["Limited access to everything."] },
   lite: {
     who: "For your own everyday work",
@@ -137,8 +137,8 @@ export const PLAN_USES: Record<PlanTier, { who: string; tag?: string; lines: str
   elite: {
     who: "For builders, creators, and small and medium businesses",
     tag: "To go all in",
-    lines: ["Heavy access to everything."],
-    people: ["Builders", "Creators", "Small and medium businesses"],
+    lines: ["All of X0, at full force."],
+    people: [["Builders", "who ship."], ["Creators", "who don’t stop."], ["Businesses", "on the rise."]],
     can: [
       "Pictures and films, week after week.",
       "Code work every day: features, fixes and tests.",
