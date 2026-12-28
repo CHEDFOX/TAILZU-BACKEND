@@ -88,7 +88,7 @@ tulmi/
   src/                   the server (below)
   scripts/               tools run by hand: checks and generators (listed in "Run, check, deploy")
   supabase/              schema: migrations/ (applied in order), full_schema.sql, email templates
-  fonts/ blip/ icons/    files the server serves as they are: typefaces, Blip's animations, connected apps' logos
+  fonts/ blip/ icons/    files the server serves as they are: typefaces, Blip's animations, connected apps' logos (icons/signs/: the update mail's signs)
   brand/                 art for media keys nothing has been uploaded to yet (the sign-in email's mark)
   media-seed/            rendered media and its manifest, published with scripts/seed-media.sh
   third_party/gitleaks/  the secret-scanning rules Xode uses (generated into code by scripts/gen-gitleaks.ts)
@@ -326,7 +326,7 @@ ads/               Meta and Google Tag Manager events
 | Xode in the terminal's sign-in (`xode login`) | `auth/deviceTokens.ts`, `auth/deviceLink.ts` (kind cli), `routes/account/devices.ts`, `http/deviceScope.ts`, `routes/site/devicePage.ts`, screens `bots/screens/link.ts` and `bots/screens/you/devicesPage.ts`, migration 0066 (docs/xode-cli.md) |
 | Payments | `tulmi/src/routes/billing/`, `tulmi/src/billing/`, `tulmi/src/you/billing.ts`; plans `experience/phone/paywall.ts` |
 | Usage and limits | `tulmi/src/usage/`, `tulmi/src/you/` |
-| The update mail (a person's day by email, from activity@x0bot.com, off until they turn it on) | `tulmi/src/you/updateMail/` (`mail.ts` what it says, `look.ts` how it looks, `send.ts` when it goes, `off.ts` its sender and its way out), sent by the outbox `botsBots/mail.ts`, its pages in a browser `routes/bots/updateMail.ts`, its switch on What pings you `experience/bots/screens/you/notifyDesk.ts`, `UPDATE_MAIL_FROM` (docs/update-mail.md) |
+| The update mail (a person's day by email, from activity@x0bot.com, off until they turn it on) | `tulmi/src/you/updateMail/` (`mail.ts` what it says, `look.ts` how it looks (the Activities tab's rows; its signs from `experience/bots/screens/bots/activitySigns.ts`, drawn by `scripts/make-mail-signs.ts` into `icons/signs/`), `send.ts` when it goes, `off.ts` its sender and its way out), sent by the outbox `botsBots/mail.ts`, its pages in a browser `routes/bots/updateMail.ts`, its switch on What pings you `experience/bots/screens/you/notifyDesk.ts`, `UPDATE_MAIL_FROM` (docs/update-mail.md) |
 | The writing pipeline | `tulmi/src/pipeline/cleanup.ts` → `pipeline/writing/`; speech `pipeline/stt.ts` → `pipeline/stt/` |
 | Prompts | `tulmi/src/principles/roles.ts` (docs/principles.md) |
 | Model gateway | Xode and the bots: `tulmi/src/code/brain/gateway.ts`; the writer: `pipeline/writing/model.ts`; Ask: `agent/llm.ts`; client `pipeline/openrouter.ts` |
@@ -448,7 +448,7 @@ with signed calls both ways (`code/jobs/handoff/`).
   `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
   `.dockerignore` lets these four into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
-  `make-app-icons.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
+  `make-app-icons.ts`, `make-mail-signs.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
   Each says how to run it at its top.
 
 ## Documents

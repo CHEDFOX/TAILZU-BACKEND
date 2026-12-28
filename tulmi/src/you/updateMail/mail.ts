@@ -19,7 +19,9 @@ import { comingFirst, foldDays, type Board, type WorkRow } from "../../botsBots/
 import type { PlanItem } from "../../botsBots/activityPlan.js";
 import { clock, dayKey } from "../../botsBots/activityWhen.js";
 import { lineText, phraseText } from "../../experience/say.js";
-import { html, type MailPart, type MailRowView } from "./look.js";
+import { appOf, planGlyph, workGlyph } from "../../experience/bots/screens/bots/activitySigns.js";
+import { appIconUrl } from "../../experience/appIcons.js";
+import { html, type MailPart, type MailRowView, type MailSign } from "./look.js";
 
 /** The most rows of each part; what is over them is said as a number, and is in the app. */
 const MOST = { needs: 5, today: 6, coming: 4 } as const;
@@ -50,6 +52,16 @@ const dateOf = (day: string): { weekday: string; date: string } => {
 
 const nameOf = (x: { title: string; head?: Parameters<typeof phraseText>[0] }): string => (x.head ? phraseText(x.head) : x.title);
 
+/** The sign it wears on the tab. A person's face and a picture itself are only there: here they are what kind of thing it is. */
+function signOf(x: WorkRow): MailSign {
+  const app = appOf(x), glyph = workGlyph(x);
+  return appIconUrl(app) ? { app } : glyph ? { glyph, color: x.bot.color } : "done";
+}
+function planSign(p: PlanItem): MailSign {
+  const glyph = planGlyph(p);
+  return glyph ? { glyph, color: p.bot.color } : "ring";
+}
+
 /** "Tue 29 Dec, 11 am"; a thing with no day says when in its own words ("When it starts"). */
 function whenOf(p: PlanItem): string {
   if (!p.day) return p.when ? phraseText(p.when) : "";
@@ -66,9 +78,9 @@ export function updateMail(o: UpdateMailIn): { subject: string; text: string; ht
   const today = o.board.earlier.filter((x) => !x.quiet && x.state !== "stopped" && dayKey(x.at, o.tz) === o.day);
   const coming = comingFirst(o.board.coming.filter((p) => p.state !== "late" && p.state !== "paused"), o.now, o.tz);
   const parts = [
-    ...part("Needs you", mailNeeds(o.board), MOST.needs, (x) => ({ title: nameOf(x), line: lineText(x.line), when: x.when ? phraseText(x.when) : "" }), true),
-    ...part("Today", foldDays(today, o.tz), MOST.today, (x) => ({ title: nameOf(x), line: lineText(x.line), when: clock(x.at, o.tz) })),
-    ...part("Coming up", coming, MOST.coming, (p) => ({ title: nameOf(p), line: lineText(p.line), when: whenOf(p) })),
+    ...part("Needs you", mailNeeds(o.board), MOST.needs, (x) => ({ sign: signOf(x), title: nameOf(x), line: lineText(x.line), when: x.when ? phraseText(x.when) : "" }), true),
+    ...part("Today", foldDays(today, o.tz), MOST.today, (x) => ({ sign: signOf(x), title: nameOf(x), line: lineText(x.line), when: clock(x.at, o.tz) })),
+    ...part("Coming up", coming, MOST.coming, (p) => ({ sign: planSign(p), title: nameOf(p), line: lineText(p.line), when: whenOf(p) })),
   ];
   const view = { day: `${weekday}, ${date}`, line: o.line, parts, open: o.open, off: o.off };
   return { subject: `${weekday}: ${o.line.replace(/\.$/, "")}`, text: plain(view), html: html(view) };

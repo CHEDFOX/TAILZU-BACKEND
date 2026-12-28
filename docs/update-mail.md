@@ -19,7 +19,11 @@ What is over the most is said as a number, and is in the app. Then one button, *
 * **Dates are written out** ("Tue 29 Dec, 11 am"). "Tomorrow" would be wrong in a mail opened the next morning.
 * **Never in it:** a late to-do (a line about it every evening nags), a business's mail from the mail bot, and Xode's schedules. The last two are
   read as the signed-in person, and nobody is signed in when the mail is made.
-* It looks like the sign-in mail: black, the X0 mark, one white button. There is a plain text version beside it.
+* **It looks like the Activities tab.** White paper and ink, Geist, a heading over a card, and in each row the thing's own sign on its disc, its name,
+  how it stands, and when at the right. Which sign a row wears is decided in one place for both (`activitySigns.ts`). There is a plain text version beside it.
+* **The signs are small pictures** (`tulmi/icons/signs/`, made by `scripts/make-mail-signs.ts`), since no mail app draws an SVG. With pictures held back, the
+  coloured discs still stand. A person's face and a picture itself are only on the tab: in the mail they wear the sign of their kind.
+* **Dark mode.** The mail asks to stay white, and Apple Mail and Outlook have a way to be told so. Gmail's phone apps can still turn it dark.
 
 ## When it goes
 
@@ -47,6 +51,7 @@ The link needs no sign-in and has no end date. It is signed for one person and c
 | --- | --- |
 | What it says | `you/updateMail/mail.ts` |
 | How it looks | `you/updateMail/look.ts` |
+| Which sign a row wears, there and on the tab | `experience/bots/screens/bots/activitySigns.ts` |
 | When it goes | `you/updateMail/send.ts` |
 | Its sender, and the link that turns it off | `you/updateMail/off.ts` |
 | The outbox that sends it and tries again | `botsBots/mail.ts` (kind `update_mail`, deleted 7 days after it was queued) |
