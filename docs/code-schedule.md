@@ -55,7 +55,7 @@ POST   /v1/code/schedules/:id/run                                          -> { 
 ```
 
 `schedule` is `{ every, minute, days?, monthDay? }` as routines keep it, the minute counted in the person's own time with `tz` their offset east of
-UTC. Resuming a paused one works its next run out **from now** and forgets what failed before. A run's budget is between 100 and 100,000 paise, 3,000
+UTC; when their clock changes (summer time, a trip) the job keeps its hour on the new one (`CodeSchedules.clockMoved`). Resuming a paused one works its next run out **from now** and forgets what failed before. A run's budget is between 100 and 100,000 paise, 3,000
 (₹30) by default — the same as a job's.
 
 ## 4. Limits

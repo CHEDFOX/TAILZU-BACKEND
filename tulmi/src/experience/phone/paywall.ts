@@ -253,6 +253,8 @@ export function paywallScreen(
   live?: { store?: string; expiresAt?: string; renews?: boolean } | null,
   // Where a purchase lands: the phone's Stats, or the desk's Today.
   landing: ActionSpec = { kind: "navigate", screenId: "stats" },
+  // Their offset, for the day a plan they have renews.
+  tz = 0,
 ): ScreenResponse {
   // NOBODY IS SOLD SOMETHING THEY HAVE ALREADY BOUGHT.
   //
@@ -267,7 +269,7 @@ export function paywallScreen(
   // has one looks like. Nothing to choose, nothing to refuse, and the store
   // named exactly once — in the one place somebody would look for it, which
   // is when they want to stop or change it.
-  if (live) return subscribedScreen(live.store, live.expiresAt, live.renews);
+  if (live) return subscribedScreen(live.store, live.expiresAt, live.renews, tz);
   const cfg = PAYWALL_CONFIG;
   const pw = PAYWALL_UI;
   const dk = pw.desktop;

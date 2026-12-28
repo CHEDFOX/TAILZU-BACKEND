@@ -54,6 +54,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { BotError, isBotError, type Bots } from "../../bots/index.js";
 import { bearerKey, looksLikeKey, maskKey, prefixOf } from "../../bots/keys.js";
+import { calendar } from "../../calendar/index.js";
 import { getConfig } from "../../config.js";
 import { refFromBody } from "../../front/attachments.js";
 import type { AttachmentRef } from "../../front/types.js";
@@ -440,7 +441,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     await deps.bots!.listKeys(user.id, slug); // yours, or a 404 / 403
     const tz = Number(query(req, "tz"));
     return {
-      usage: await parts.usage.month(user.id, slug, Number.isFinite(tz) ? tz : undefined),
+      usage: await parts.usage.month(user.id, slug, Number.isFinite(tz) ? tz : await calendar().tzOf(user.id)),
       ratePerMin: deps.bots!.limits.keyRatePerMin, dayCapPaise: deps.bots!.limits.keyDailyPaise, endpoint: `${apiOrigin()}/v1/bots/${slug}/ask`,
     };
   }));
@@ -460,7 +461,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
       const b = deps.bots;
       void (async () => {
         const bot = await b.store.getBySlug(slug).catch(() => null);
-        if (bot?.ownerId) await parts.usage.record(bot.ownerId, slug, maskKey(prefixOf(key)), paise);
+        if (bot?.ownerId) await parts.usage.record(bot.ownerId, slug, maskKey(prefixOf(key)), paise, await calendar().tzOf(bot.ownerId));
       })().catch(() => undefined);
     } catch { /* counting never breaks an answer */ }
     done(null, payload);

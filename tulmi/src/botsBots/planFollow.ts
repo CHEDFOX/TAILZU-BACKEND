@@ -389,12 +389,16 @@ export class PlanFollows {
     }, now).catch(() => null);
   }
 
-  private when(f: FollowRow, now: number): string { return whenWords({ dueMs: f.due_ms, day: f.day, tz: f.tz_min, now }); }
+  /** The clock of the person it is said to: the asker's is on the row, anyone else's is their own. */
+  private async tzFor(userId: string, f: FollowRow): Promise<number> {
+    return isAskerOf(f, userId) ? f.tz_min : (await this.tzOfUser(userId).catch(() => null)) ?? f.tz_min;
+  }
+  private when(f: FollowRow, now: number, tz = f.tz_min): string { return whenWords({ dueMs: f.due_ms, day: f.day, tz, now }); }
   /** The same, for a row in Activities (planNeeds.ts CardRow). */
-  private rowWhen(f: FollowRow, now: number) { return f.due_ms !== null ? timeSaid(f.due_ms, now, f.tz_min) : daySaid(f.day, now, f.tz_min); }
+  private rowWhen(f: FollowRow, now: number, tz = f.tz_min) { return f.due_ms !== null ? timeSaid(f.due_ms, now, tz) : daySaid(f.day, now, tz); }
 
-  private words(kind: FollowPushKind, f: FollowRow, now: number, x: Partial<PushWordsIn> = {}): { title: string; body: string } {
-    return followPushWords(kind, { title: f.title, when: this.when(f, now), must: f.importance === "must", asker: "", holder: holderOf(f).name, ...x });
+  private words(kind: FollowPushKind, f: FollowRow, now: number, x: Partial<PushWordsIn> = {}, tz = f.tz_min): { title: string; body: string } {
+    return followPushWords(kind, { title: f.title, when: this.when(f, now, tz), must: f.importance === "must", asker: "", holder: holderOf(f).name, ...x });
   }
 
   /** A bill's own push (Pay, Paid) for its holder the asker, keyed for this climb's rung; no call seed (the ladder's call rings). */
@@ -659,7 +663,7 @@ export class PlanFollows {
       return t.due === f.day && (t.at ?? null) === f.due_ms ? "live" : "gone";
     }
     if (it.kind === "pe") {
-      const e = await this.calendar.event(f.user_id, eventIdOf(it.eventRef), f.tz_min).catch(() => null);
+      const e = await this.calendar.event(f.user_id, eventIdOf(it.eventRef), f.tz_min, false).catch(() => null);
       return e && e.day === f.day && e.start === f.due_ms ? "live" : "gone";
     }
     if (it.kind === "stask") {
@@ -741,7 +745,7 @@ export class PlanFollows {
       }, now);
     } else {
       const askerName = await this.nameIn(holder.id, asker);
-      res = await this.notify(holder.id, "space_follow", this.words("space_follow", f, now, { asker: askerName }), f, {
+      res = await this.notify(holder.id, "space_follow", this.words("space_follow", f, now, { asker: askerName }, await this.tzFor(holder.id, f)), f, {
         key: `${f.id}:${f.n}:push`, ...(f.laters >= t.laterMax ? { category: "x0_follow_last" } : {}),
       }, now);
     }
@@ -778,7 +782,7 @@ export class PlanFollows {
       ? await this.billPush(f, "loud", now)
       : mine
         ? await this.notify(holder.id, "plan_follow_loud", this.words("plan_follow_loud", f, now), f, { key: `${f.id}:${f.n}:loud` }, now)
-        : await this.notify(holder.id, "space_follow_loud", this.words("space_follow_loud", f, now, { asker: await this.nameIn(holder.id, f.user_id) }), f, { key: `${f.id}:${f.n}:loud` }, now);
+        : await this.notify(holder.id, "space_follow_loud", this.words("space_follow_loud", f, now, { asker: await this.nameIn(holder.id, f.user_id) }, await this.tzFor(holder.id, f)), f, { key: `${f.id}:${f.n}:loud` }, now);
     if (!res) { await capGive(this.stores.caps, key, day); await this.finish(stepId, { state: "skipped", why: "not_sent" }); return; }
     await this.finish(stepId, { state: res.sent ? "sent" : "failed", ext: res.id ?? null });
   }
@@ -800,7 +804,7 @@ export class PlanFollows {
     if (!(await this.stillMine(f))) { await capGive(this.stores.caps, key, day); await this.finish(stepId, { state: "skipped", why: "late" }); return; }
     const mine = isAskerOf(f, holder.id);
     const askerName = mine ? "" : firstName(await this.nameIn(holder.id, f.user_id));
-    const loud = this.words(mine ? "plan_follow_loud" : "space_follow_loud", f, now, { asker: askerName });
+    const loud = this.words(mine ? "plan_follow_loud" : "space_follow_loud", f, now, { asker: askerName }, await this.tzFor(holder.id, f));
     const r = await this.calls().ring(holder.id, {
       source: "follow", item: this.pfItem(f), followId: f.id, day: f.day, tz: f.tz_min, title: f.title, at: f.due_ms ?? f.base_ms, asker: askerName,
     }, { key: `follow:${f.id}:${f.n}`, line: loud.title, more: loud.body, now }).catch(() => ({ none: "not_sent" }));
@@ -844,7 +848,7 @@ export class PlanFollows {
     const mine = isAskerOf(f, holder.id);
     const out = await ph.call({
       followId: f.id, n: f.n, userId: holder.id, person: key, asker: mine ? "" : firstName(await this.nameIn(holder.id, f.user_id)),
-      what: forOthers(f.title), when: this.when(f, now), tz, now,
+      what: forOthers(f.title), when: this.when(f, now, tz), tz, now,
     }).catch(() => ({ ok: false as const, why: "timeout" }));
     if (out.ok) { await this.finish(stepId, { state: "sent", ext: out.ext }); return; }
     // Never left (refused before the provider took it): the caps go back. A timeout may have gone: kept.
@@ -887,7 +891,7 @@ export class PlanFollows {
     const category = number ? "x0_follow_tell" : "x0_follow_check";
     const words = toAsker
       ? this.words("plan_follow_tell", f, now, { holder: holder.name, unreached: o.unreached === true })
-      : this.words("space_follow_tell", f, now, { holder: isAskerOf(f, holder.id) ? await this.nameIn(target.id, f.user_id) : holder.name });
+      : this.words("space_follow_tell", f, now, { holder: isAskerOf(f, holder.id) ? await this.nameIn(target.id, f.user_id) : holder.name }, await this.tzFor(target.id, f));
     const res = await this.notify(target.id, toAsker ? "plan_follow_tell" : "space_follow_tell", words, f, { key: `${f.id}:${f.n}:tell:${target.id}`, category }, now);
     await this.finish(stepId, !res ? { state: "skipped", why: "not_sent" } : { state: res.sent ? "sent" : "failed", ext: res.id ?? null });
     // Kept on the row: the follow page and the cards say who was told.
@@ -980,7 +984,7 @@ export class PlanFollows {
         // Only to someone still in the asker's X0 people (a read that failed sends nothing: it is a quiet line, not a reminder).
         if (!(await reach.has(id).catch(() => false))) continue;
         const who = isAskerOf(f, done.by.id) ? await this.nameIn(id, f.user_id) : (await this.contactsOf(id)).get(done.by.id) ?? done.by.name;
-        await this.notify(id, "space_follow_done", this.words("space_follow_done", f, now, { who }), f, { key: `${f.id}:done:${id}` }, now);
+        await this.notify(id, "space_follow_done", this.words("space_follow_done", f, now, { who }, await this.tzFor(id, f)), f, { key: `${f.id}:done:${id}` }, now);
       }
     }
     this.publishAll(f, true);
@@ -1066,14 +1070,15 @@ export class PlanFollows {
         if (role !== "holder" && !(role === "asker" && isAskerOf(f, holderOf(f).id))) return no(409, "not_yours", `Only ${firstName(holderOf(f).name || "who has it")} can put this off.`);
         if (!["open", "snoozed", "told"].includes(f.state)) return ok("already");
         if (f.laters >= t.laterMax) return ok("kept", { message: "That's the last Later. Done, or can't?" });
-        const at = laterAt(o.later ?? "default", { now, tz: f.tz_min, must: f.importance === "must", t });
+        const tz = await this.tzFor(holderOf(f).id, f);
+        const at = laterAt(o.later ?? "default", { now, tz, must: f.importance === "must", t });
         const climb = f.kind === "due" && f.climb_ms > at ? f.climb_ms : at;
         const won = await this.cas(f, { state: "snoozed", n: f.n + 1, laters: f.laters + 1, base_ms: at, next_ms: at, climb_ms: climb, rung: "line", told: [], answers }, now);
         if (!won) return "lost";
         await this.calls().closeFor(holderOf(f).id, `follow:${f.id}:${f.n}`, now).catch(() => undefined);
         this.publishAll(won);
         for (let n = 1; n <= f.n; n += 1) noticeGone(holderOf(f).id, itemId({ kind: "pf", followId: f.id, n }));
-        return ok("later", { message: `I'll remind you at ${clockAt(at, f.tz_min)}.` });
+        return ok("later", { message: `I'll remind you at ${clockAt(at, tz)}.` });
       }
       case "cant": {
         if (role !== "holder" && !(role === "asker" && isAskerOf(f, holderOf(f).id))) return no(409, "not_yours", `Only ${firstName(holderOf(f).name || "who has it")} can say that.`);
@@ -1263,47 +1268,48 @@ export class PlanFollows {
     const people = [];
     for (const p of f.people) people.push({ key: keyOf(p), name: await nameFor(p), me: p.id === viewer, how: this.howOf(await reach.has(p.id)), cant: f.cant.includes(keyOf(p)) });
     const askerName = asker ? "You" : await this.nameIn(viewer, f.user_id);
+    const tz = await this.tzFor(viewer, f);
     const steps = asker ? (await this.stores.steps.select({ follow_id: f.id }, { order: "at_ms", limit: 100 })).sort((a, b) => a.at_ms - b.at_ms).map((s) => ({
       at: s.at_ms,
-      line: stepLine({ at: s.at_ms, rung: s.rung, channel: s.channel, state: s.state, seen: s.seen_ms, who: s.person === vKey ? "You" : f.people.find((p) => keyOf(p) === s.person)?.name || "Someone", tz: f.tz_min, why: s.why }),
+      line: stepLine({ at: s.at_ms, rung: s.rung, channel: s.channel, state: s.state, seen: s.seen_ms, who: s.person === vKey ? "You" : f.people.find((p) => keyOf(p) === s.person)?.name || "Someone", tz, why: s.why }),
     })) : [];
     const answers = asker ? f.answers.map((a) => ({
       at: a.at,
-      line: `${clockAt(a.at, f.tz_min)} · ${a.by === vKey ? "You" : f.people.find((p) => keyOf(p) === a.by)?.name || "Someone"} ${VERB_WORDS[a.verb]} (${VIA_WORDS[a.via]})`,
+      line: `${clockAt(a.at, tz)} · ${a.by === vKey ? "You" : f.people.find((p) => keyOf(p) === a.by)?.name || "Someone"} ${VERB_WORDS[a.verb]} (${VIA_WORDS[a.via]})`,
     })) : [];
     let next: FollowView["next"] = null;
     if (isOpenState(f.state) && f.next_ms !== null) {
       const ladder = ladderOf({ importance: f.importance, base: f.base_ms, climb: f.climb_ms, t });
       const tell = ladder.find((s) => s.rung === "tell");
       const holderName = await nameFor(holder);
-      if (role === "holder" && !asker && tell && f.importance === "must") next = { at: tell.at, line: `If it isn't done by ${clockAt(tell.at, f.tz_min)}, Nudj tells ${firstName(askerName)}.` };
+      if (role === "holder" && !asker && tell && f.importance === "must") next = { at: tell.at, line: `If it isn't done by ${clockAt(tell.at, tz)}, Nudj tells ${firstName(askerName)}.` };
       else if (f.state === "nobody") next = null;
       else if (holder.id === viewer && f.importance === "must") {
         // A real phone call is a step only where it can happen: the provider set up and their switch on. Otherwise the in-app
         // call is the loudest step, and the line never promises a call that will not come.
         const phoneStep = phoneReady() && (await this.settingsOf(holder.id).catch(() => null))?.notify.phoneCall === true;
         const n = ladder.find((s) => RUNG_RANK[s.rung] > RUNG_RANK[f.state === "snoozed" ? "line" : f.rung] && (s.rung !== "phone" || phoneStep));
-        if (n) next = { at: n.at, line: `Next: ${n.rung === "push" ? "a reminder" : n.rung === "loud" ? "a louder reminder" : n.rung === "call" ? "X0 calls" : n.rung === "phone" ? "a phone call, if you turned that on" : "Nudj tells the family"} at ${clockAt(n.at, f.tz_min)}` };
+        if (n) next = { at: n.at, line: `Next: ${n.rung === "push" ? "a reminder" : n.rung === "loud" ? "a louder reminder" : n.rung === "call" ? "X0 calls" : n.rung === "phone" ? "a phone call, if you turned that on" : "Nudj tells the family"} at ${clockAt(n.at, tz)}` };
       } else if (asker && holder.id !== viewer && f.importance === "must" && tell && RUNG_RANK[f.rung] < RUNG_RANK.tell) {
-        next = { at: tell.at, line: `At ${clockAt(tell.at, f.tz_min)} Nudj tells you if ${firstName(holderName)} hasn't said done.` };
+        next = { at: tell.at, line: `At ${clockAt(tell.at, tz)} Nudj tells you if ${firstName(holderName)} hasn't said done.` };
       }
     }
     const done = f.state === "done" && f.done_by && f.done_via && f.done_ms !== null
-      ? { by: await nameFor(f.done_by), via: f.done_via, at: f.done_ms, line: `${f.done_by.id === viewer ? "You" : firstName(await nameFor(f.done_by))} said done · ${clockAt(f.done_ms, f.tz_min)} · ${VIA_WORDS[f.done_via]}` }
+      ? { by: await nameFor(f.done_by), via: f.done_via, at: f.done_ms, line: `${f.done_by.id === viewer ? "You" : firstName(await nameFor(f.done_by))} said done · ${clockAt(f.done_ms, tz)} · ${VIA_WORDS[f.done_via]}` }
       : null;
     const open = ["open", "snoozed", "told"].includes(f.state);
     const holds = holder.id === viewer;
     const number = asker && !holds ? await this.people.numberFor(viewer, holder.id).catch(() => null) : null;
     const s = !asker && f.importance === "must" ? await this.settingsOf(viewer) : null;
     return {
-      id: f.id, item: f.item, kind: f.kind, title: f.title, when: this.when(f, now), must: f.importance === "must", why: f.why, state: f.state,
+      id: f.id, item: f.item, kind: f.kind, title: f.title, when: this.when(f, now, tz), must: f.importance === "must", why: f.why, state: f.state,
       you: role === "asker" ? "asker" : holds ? "holder" : "backup", n: f.n,
       asker: { name: askerName, me: asker },
       holder: { key: keyOf(holder), name: await nameFor(holder), me: holds, how: this.howOf(await reach.has(holder.id)) },
       people, steps, answers, next, done,
       buttons: {
         done: isOpenState(f.state),
-        later: holds && open && f.laters < t.laterMax ? laterChoices(now, f.tz_min).map((c) => ({ action: `later_${c.choice}`, label: c.label })) : [],
+        later: holds && open && f.laters < t.laterMax ? laterChoices(now, tz).map((c) => ({ action: `later_${c.choice}`, label: c.label })) : [],
         cant: holds && open,
         take: !holds && (f.state === "nobody" || f.state === "told"),
         undone: f.state === "done" && !!f.done_by && f.done_by.id === viewer && f.done_ms !== null && now - f.done_ms <= UNDONE_MS,
@@ -1332,14 +1338,15 @@ export class PlanFollows {
         if (await this.isMuted(userId, f.user_id)) continue;
       }
       const askerName = mine ? "" : firstName(await this.nameIn(userId, f.user_id));
+      const tz = await this.tzFor(userId, f);
       out.cards.push({
         type: "follow", key: `follow:${f.id}:${f.n}`, until: missAt({ base: f.base_ms, climb: f.climb_ms, t }),
-        question: f.title, reason: `${this.when(f, now)}${!mine ? ` · from ${askerName}` : f.importance === "must" ? " · Must not miss" : ""}`,
+        question: f.title, reason: `${this.when(f, now, tz)}${!mine ? ` · from ${askerName}` : f.importance === "must" ? " · Must not miss" : ""}`,
         // Outside the app (the widget, the Lock Screen, a Live Activity) only what the push to them says: never the asker's own words, a
         // health title or an amount (planEase.ts widgetCard uses it).
         outside: mine ? followTitle(f.title) : forOthers(f.title) || `A reminder from ${askerName}`,
         item: this.pfItem(f),
-        row: { title: f.title, line: [!mine ? w("From {who}", { who: askerName }) : w(f.importance === "must" ? "Must not miss" : "To-do")], when: this.rowWhen(f, now), about: f.item },
+        row: { title: f.title, line: [!mine ? w("From {who}", { who: askerName }) : w(f.importance === "must" ? "Must not miss" : "To-do")], when: this.rowWhen(f, now, tz), about: f.item },
         buttons: [{ id: "done", label: "Done", primary: true, done: "Done.", undo: "undone" }, 
           // Three times at most: after that it is done, or they can't.
           f.laters < t.laterMax ? { id: "later", label: "Later", done: "I'll remind you later." } : { id: "cant", label: "Can't do it", done: "Okay. I've noted it." }],

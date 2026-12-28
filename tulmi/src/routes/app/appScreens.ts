@@ -2,6 +2,7 @@
  * The server-driven app: POST /v1/app/bootstrap, POST /v1/app/screen, and the screens' cache version.
  */
 
+import { calendar } from "../../calendar/index.js";
 import { unselectable } from "../../experience/unselectable.js";
 import { storeUpdateCard as deskStoreUpdateCard, updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
 import { DESKTOP_LATEST, desktopOs, publishedRelease, storeUpdateFor, updateFor } from "../../experience/desktopRelease.js";
@@ -614,7 +615,8 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       else if (user && (botsId === "bots.activity" || botsId === "bots.activities")) void markSeen(user.id, { all: true });
       // Seen: which session in the app this screen belongs to (experience/bots/appSession.ts), for what comes up once a session.
       if (user) appSessions().touch(user.id);
-      const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) ? body.tzOffsetMinutes : 0;
+      const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) ? body.tzOffsetMinutes
+        : user ? await calendar().tzOf(user.id) : 0;
       // Through the looks' own gate: with BOTS_SCENES off, a BotMoments2 build is treated as a format-1 one here
       // too, so momentProps, idleSurprises, playable and canScenes all send what today's builds already get.
       const comps = looksCan(new Set(Array.isArray(body.capabilities?.components) ? body.capabilities!.components!.map(String) : []), user?.id);

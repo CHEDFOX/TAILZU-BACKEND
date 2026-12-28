@@ -35,6 +35,7 @@ import type { AgentStepRequest } from "../../../shared/types/api.js";
 import type { ConnectorPlan, ConnectorsRuntime } from "../agent/run.js";
 import { fenceTags, stripFenceTags } from "../pipeline/assistPrompt.js";
 import { connectorOAuthClients, getConfig } from "../config.js";
+import { calendar } from "../calendar/index.js";
 import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
 import { ALWAYS_ON, enabledCatalog, enabledIds, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
@@ -173,6 +174,8 @@ export interface ConnectorsOptions {
   youtubeKey?: string | null;
   /** The fetch the native apps and Google sign-in use. Tests hand in a fake. */
   fetchFn?: typeof fetch;
+  /** The person's offset, for the apps with no zone of their own. Default: the one kept for them (calendar/service.ts tzOf). */
+  tzOf?: (userId: string) => Promise<number>;
   redirectUrl?: string;
   /** Who Tailzu is to the MCP apps' sign-in. Default: CONNECTOR_CLIENT_METADATA_URL and CONNECTOR_OAUTH_CLIENTS. */
   signIn?: SignInConfig;
@@ -222,7 +225,7 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const withFetch = google && o.fetchFn ? { ...google, fetchFn: o.fetchFn } : google;
   const custom: CustomSettings = o.custom ?? { enabled: cfg.CUSTOM_CONNECTORS, max: cfg.CUSTOM_CONNECTORS_MAX };
   const youtubeKey = o.youtubeKey !== undefined ? o.youtubeKey : cfg.YOUTUBE_API_KEY || null;
-  const natives = buildNatives(catalog, { store, google: withFetch, notes: o.notes ?? storedNotes(), youtubeKey, fetchFn: o.fetchFn, now: o.now });
+  const natives = buildNatives(catalog, { store, google: withFetch, notes: o.notes ?? storedNotes(), youtubeKey, fetchFn: o.fetchFn, tzOf: o.tzOf ?? ((userId) => calendar().tzOf(userId)), now: o.now });
   const hub = new ConnectorHub({ store, catalog, natives, redirectUrl, signIn, custom: custom.enabled, callTimeoutMs: o.callTimeoutMs, now: o.now });
   const tasks = new TaskService({ store, hub, now: o.now, notify: o.notify });
 

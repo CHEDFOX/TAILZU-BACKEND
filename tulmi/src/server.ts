@@ -159,6 +159,7 @@ import { spacePeople } from "./meet/people.js";
 import { botsAreaParts, type BotsAreaParts } from "./botsBots/index.js";
 import { Blocks } from "./botsBots/blocks.js";
 import { googleEvents, startAutoJoin } from "./meet/calendar.js";
+import { calendar } from "./calendar/index.js";
 import { GoogleSession } from "./connectors/google/oauth.js";
 import { registerBlipRoutes } from "./routes/bots/blipCatalog.js";
 import { registerSurfaceRoutes } from "./routes/surfaces.js";
@@ -549,6 +550,7 @@ const codeSchedules = code && codeJobs && cfg.CODE_SCHEDULES
   : null;
 if (codeSchedules) {
   const stopSchedules = startCodeSchedules(codeSchedules, app.log);
+  calendar().onTz((userId, tz) => { void codeSchedules.clockMoved(userId, tz).catch(() => undefined); });
   app.addHook("onClose", async () => { stopSchedules(); });
 }
 registerCodeScheduleRoutes(app, { rateLimit: AUTHED_RL, code, jobs: codeJobs, agent: codeAgent, schedules: codeSchedules, log: app.log });
@@ -619,6 +621,7 @@ const routines = createRoutines({
 bots?.useRoutines(routines);
 if (routines) {
   const stopRoutines = startRoutines(routines, app.log);
+  calendar().onTz((userId, tz) => { void routines.clockMoved(userId, tz).catch(() => undefined); });
   app.addHook("onClose", async () => { stopRoutines(); });
 }
 registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines });
@@ -768,7 +771,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     await siteChanges.load();
     registerAdminSitesRoutes(app, { rateLimit: AUTHED_RL }, siteChanges);
     const histories = new SiteHistories({
-      changes: siteChanges,
+      changes: siteChanges, tzOf: (userId) => calendar().tzOf(userId),
       read: { maxPaise: SITE_ORDERS_PAISE },
       taste: { maxPaise: SITE_TASTE_PAISE },
       discover: {

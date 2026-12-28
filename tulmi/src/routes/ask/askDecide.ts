@@ -20,6 +20,7 @@ import { resolveUser } from "../../auth/supabase.js";
 import type { Bots } from "../../bots/index.js";
 import { defaultGuard } from "../../guard/index.js";
 import { ASK_DOS, GRANTS, decideAsk, type AskTurn, type DecideInput, type GrantState } from "../../askDecide/index.js";
+import { calendar } from "../../calendar/index.js";
 import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
 import { keepDecision } from "../../askDecide/kept.js";
@@ -91,6 +92,7 @@ export function registerAskDecideRoutes(app: FastifyInstance, deps: AskDecideRou
     if (!input) return reply.code(400).send({ code: "bad_request", message: "words is what the person said." });
     // Nothing is read for words that never leave: a private field or X0 Bot's own window.
     const safeOnly = input.ours || !!input.field?.private;
+    if (input.tz === undefined) input.tz = await within(calendar().tzOf(user.id), READ_MS, 330);
     const [bots, ctx] = await Promise.all([
       deps.bots ? within(deps.bots.defs(user.id).then((list) => list.map((b) => ({ slug: b.slug, name: b.name, purpose: b.purpose })), () => []), READ_MS, []) : Promise.resolve([]),
       deps.context && !safeOnly ? within(deps.context.for(user, { about: input.words, ...(input.tz !== undefined ? { tz: input.tz } : {}) }).catch(() => null), READ_MS, null) : Promise.resolve(null),

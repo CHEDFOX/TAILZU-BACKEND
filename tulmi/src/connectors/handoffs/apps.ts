@@ -33,9 +33,12 @@ import {
 
 export interface HandoffOptions {
   now?: () => number;
-  /** The zone "tomorrow" is read in, for hotel dates. India unless told otherwise. */
-  tz?: string;
+  /** The zone "tomorrow" is read in for this person, for hotel dates (google/zone.ts homeZone). India's when absent. */
+  zone?: (userId: string) => Promise<string>;
 }
+
+/** What a tool is made with: now, and the person's zone. */
+interface MakeAt { now: () => number; tz: string }
 
 /** What a tool made: the link, and the words for it. */
 interface Made { url: string; words: HandoffWords }
@@ -43,7 +46,7 @@ interface Made { url: string; words: HandoffWords }
 export type Recipient = { phone: string } | { username: string } | { vpa: string };
 interface Spec {
   tool: NativeTool;
-  make(args: Args, o: Required<HandoffOptions>): Made;
+  make(args: Args, o: MakeAt): Made;
   /** Who this call goes to, when it names someone; null when it leaves the choice to the person in the other app. */
   recipient?(args: Args): Recipient | null;
 }
@@ -263,7 +266,7 @@ const UBER: Spec[] = [{
 }];
 
 /** Hotel dates: what they said ("tomorrow", "25 dec", "2026-12-25") as YYYY-MM-DD, or null. */
-function dayOf(v: unknown, o: Required<HandoffOptions>): string | null {
+function dayOf(v: unknown, o: MakeAt): string | null {
   const w = parseWhen(v, o.tz, o.now());
   return w ? dateOf(w.ms, o.tz) : null;
 }
@@ -348,14 +351,13 @@ const APPS: Record<string, { name: string; specs: Spec[] }> = {
 export function handoffApp(id: string, options: HandoffOptions = {}): NativeConnector | undefined {
   const app = APPS[id];
   if (!app) return undefined;
-  const o: Required<HandoffOptions> = { now: options.now ?? Date.now, tz: options.tz ?? "Asia/Kolkata" };
   const tools = app.specs.map((s) => s.tool);
   return {
     tools: () => tools,
-    async call(_userId: string, name: string, args: Args) {
+    async call(userId: string, name: string, args: Args) {
       const spec = app.specs.find((s) => s.tool.name === name);
       if (!spec) throw rejected(`${app.name} doesn't have an action called ${name.slice(0, 40)}.`);
-      const made = spec.make(args ?? {}, o);
+      const made = spec.make(args ?? {}, { now: options.now ?? Date.now, tz: await options.zone?.(userId) ?? "Asia/Kolkata" });
       // Every tool keeps within its link's limit; one that did not is said as too long, never failed later as a bug.
       if (tooLong(made.url)) throw rejected(`That's too long for me to open in ${app.name}. Ask me for a shorter one.`);
       return { ok: true, text: en(made.words.say, made.words.vars), open: { url: made.url, label: en(made.words.open), words: made.words } };

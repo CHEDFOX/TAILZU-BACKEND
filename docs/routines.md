@@ -58,7 +58,7 @@ POST   /v1/routines/:id/run                 once now, the schedule unchanged (42
 
 Every route is the signed-in person's own; another person's routine is `404`. Saving checks everything again: the bot exists and is not Xode, the task is 3 to 300 characters, the schedule is valid, the person is under the cap, and the same routine does not exist already.
 
-A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, monthDay? }` in the person's own time; `tz` is their offset in minutes east of UTC when they set it up (the apps send it with every ask).
+A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, monthDay? }` in the person's own time; `tz` is their offset in minutes east of UTC (the apps send it with every ask). When their clock changes (summer time, a trip), every routine of theirs moves to the new one and keeps its hour: 8 am stays 8 am (`Routines.clockMoved`, told by the calendar's `onTz`), and a day it has already run on is not run again.
 
 ## 4. On the screen
 
@@ -71,5 +71,4 @@ A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, mo
 
 * **Xode.** A routine for Xode would be a code job on a timer (dependency updates, a nightly check). It needs the job's own approvals and money rules, so it is refused for now ("Xode can't take routines yet").
 * **Events.** "When an invoice email arrives, file it" needs the connected apps to tell us when something new happens (webhooks or polling per app). Xode's PR care already works this way for GitHub (`docs/pr-care.md`).
-* **Daylight saving.** The offset is the one they had when they set it up; a routine moves by an hour when their clocks change, until they edit it.
 * **Editing on the list.** Change the time or bot by saying it again in Ask and deleting the old one.

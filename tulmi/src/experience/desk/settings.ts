@@ -13,6 +13,7 @@ import { connectedApps } from "./connectedApps.js";
 import type { DeskContext } from "./context.js";
 import { link, text, stack, screen, page, defRow, n, row, keys, shownIf } from "./kit.js";
 import { planWords } from "./plan.js";
+import { local } from "./time.js";
 
 /**
  * A Razorpay subscription's end of the Plan row: it is cancelled here in the
@@ -24,7 +25,7 @@ function razorpayPlan(ctx: DeskContext): Node | undefined {
   if (ctx.entitlement?.renews !== false) return link("Cancel", { kind: "navigate", screenId: "cancel_subscription" });
   const end = ctx.entitlement?.expiresAt ? Date.parse(ctx.entitlement.expiresAt) : NaN;
   return text(Number.isFinite(end)
-    ? `Ends ${new Date(end).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+    ? `Ends ${local(ctx, end).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`
     : "Cancelled", "d-margin");
 }
 

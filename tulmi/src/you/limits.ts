@@ -42,7 +42,7 @@ import type { YouStore } from "./store.js";
 import type { YouSettings } from "./settings.js";
 import { burnCapPaise, cycleOf, planOf, refusalOf, spentSince, usageNow, type UsageEvent, type UsageNow, type UsagePlan, type UsageRefusal } from "./usage.js";
 
-/** India first: the month turns at midnight IST until the person's own offset is known (the screens send it). */
+/** India first: the month turns at midnight IST until the person's own offset is known (their apps say it). */
 const DEFAULT_TZ = 330;
 const CACHE_MS = 30_000;
 const JOBS_READ = 200;
@@ -86,24 +86,32 @@ export class Spending {
     now?: () => number;
     /** The person's entitlement (billing/entitlements.ts unless a test says). */
     entitlement?: (userId: string) => Promise<Entitlement | null>;
+    /** Where the person's offset is kept (calendar/service.ts tzKnown), so a restart does not move their month's edge; null when it never was. */
+    keptTz?: (userId: string) => Promise<number | null>;
   }) {
     this.now = o.now ?? Date.now;
   }
 
   get store(): YouStore { return this.o.store; }
 
-  /** The person's offset from UTC in minutes, as their screens last said it. */
-  tzOf(userId: string): number { return this.tz.get(userId) ?? DEFAULT_TZ; }
-  noteTz(userId: string, tz: unknown): number {
-    const n = Number(tz);
-    if (Number.isFinite(n) && n >= -840 && n <= 840) this.tz.set(userId, Math.round(n));
-    return this.tzOf(userId);
+  /** The person's offset from UTC in minutes: the kept one, else what the You screens said since the server started. */
+  async tzOf(userId: string): Promise<number> {
+    const kept = await this.o.keptTz?.(userId).catch(() => null);
+    return kept ?? this.tz.get(userId) ?? DEFAULT_TZ;
+  }
+  /** What a You screen said, noted and used for its own answer; with nothing said, the kept one. */
+  async noteTz(userId: string, tz: unknown): Promise<number> {
+    const n = typeof tz === "string" && !tz.trim() ? NaN : Number(tz ?? NaN);
+    if (!Number.isFinite(n) || n < -840 || n > 840) return this.tzOf(userId);
+    this.tz.set(userId, Math.round(n));
+    return Math.round(n);
   }
 
   /** The month as it stands, from the records (fresh: the screens ask for it). Ours: costs, for the logs and the admin; no screen shows it. */
-  async report(userId: string, tz = this.tzOf(userId)): Promise<{ report: SpendReport; settings: YouSettings }> {
+  async report(userId: string, saidTz?: number): Promise<{ report: SpendReport; settings: YouSettings }> {
     const now = this.now();
-    const [settings, jobs, rows] = await Promise.all([
+    const [tz, settings, jobs, rows] = await Promise.all([
+      saidTz ?? this.tzOf(userId),
       this.o.store.getSettings(userId),
       this.o.jobs ? this.o.jobs.listJobs(userId, JOBS_READ).catch(() => []) : Promise.resolve([]),
       this.o.store.spendSince(userId, now - 40 * 86_400_000).catch(() => []),
@@ -117,10 +125,10 @@ export class Spending {
   }
 
   /** The month, from the short cache when it is fresh. */
-  async month(userId: string): Promise<{ report: SpendReport; settings: YouSettings }> {
+  async month(userId: string, saidTz?: number): Promise<{ report: SpendReport; settings: YouSettings }> {
     const hit = this.cache.get(userId);
     if (hit && this.now() - hit.at < CACHE_MS) return hit;
-    return this.report(userId);
+    return this.report(userId, saidTz);
   }
 
   forget(userId: string): void {
@@ -205,7 +213,7 @@ export class Spending {
    */
   async usage(userId: string, o: { tz?: number; fresh?: boolean } = {}): Promise<UsageNow> {
     const r = await this.read(userId, o.fresh);
-    const tz = r.payer.sharedFrom ? this.tzOf(r.payer.userId) : o.tz ?? this.tzOf(userId);
+    const tz = r.payer.sharedFrom ? await this.tzOf(r.payer.userId) : o.tz ?? await this.tzOf(userId);
     return usageNow({ events: r.events, now: this.now(), tzOffsetMinutes: tz, anchor: r.anchor, plan: r.plan, nearAt: getConfig().USAGE_NEAR });
   }
 
@@ -219,7 +227,7 @@ export class Spending {
     try {
       const r = await this.read(ownerId);
       if (!(r.plan.monthPaise > 0)) return 0;
-      const cycle = cycleOf(this.now(), this.tzOf(ownerId), r.anchor);
+      const cycle = cycleOf(this.now(), await this.tzOf(ownerId), r.anchor);
       const rows = await this.o.store.spendSince(ownerId, cycle.startsAt).catch(() => []);
       const mine = memberId === ownerId ? (x: { by?: string }) => !x.by || x.by === ownerId : (x: { by?: string }) => x.by === memberId;
       let paise = 0;
@@ -260,7 +268,7 @@ export class Spending {
     if (!getConfig().USAGE_LIMITS) return null;
     try {
       const u = await this.usage(userId);
-      return u.state === "out" ? refusalOf(u, this.now(), this.tzOf(userId)) : null;
+      return u.state === "out" ? refusalOf(u, this.now(), await this.tzOf(userId)) : null;
     } catch { return null; }
   }
 

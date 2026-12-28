@@ -98,6 +98,14 @@ export function clockOf(ctx: BotsCtx, ms: number): string {
 }
 export const shortDate = (ctx: BotsCtx, ms: number) => { const d = localDate(ctx, ms); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
+/** How many of their own days ago `ms` was: 0 today, 1 yesterday. */
+export const daysAgo = (ctx: BotsCtx, ms: number, now: number) => Math.round((Date.parse(dayKeyOf(ctx, now)) - Date.parse(dayKeyOf(ctx, ms))) / DAY);
+/** "today", "yesterday", "3 days ago", "21 Nov". */
+export function agoWords(ctx: BotsCtx, ms: number, now: number): string {
+  const days = daysAgo(ctx, ms, now);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `${days} days ago` : shortDate(ctx, ms);
+}
+
 /** "Today", "Yesterday, 9:00 pm", "Mon 26 Oct". */
 function dayLabel(ctx: BotsCtx, ms: number): string {
   const k = dayKeyOf(ctx, ms);

@@ -1,8 +1,8 @@
 /**
  * WHAT A BOT'S API KEYS USED: requests and paise per key per day, for the keys page ("1,284 requests in October"; the paise are ours, never shown).
  *
- *   record(owner, slug, masked, paise)   one answered request on a key (the route's onSend hook in routes/bots/botsBots.ts writes it)
- *   month(owner, slug, now, tz)          this month: the totals, each key's, and each day's
+ *   record(owner, slug, masked, paise, tz)   one answered request on a key, on the owner's own day (the route's onSend hook in routes/bots/botsBots.ts writes it)
+ *   month(owner, slug, tz)                    this month: the totals, each key's, and each day's
  *
  * A key is told apart by its masked prefix (what GET /v1/bots/:slug/keys shows), never by the key. Counted after the answer went out;
  * a count that fails to write is lost, never the answer.
@@ -14,7 +14,7 @@ export interface UsageRow {
   user_id: string;
   slug: string;
   masked: string;
-  /** YYYY-MM-DD in the owner's day (IST, the app's home zone, when the request comes from an app). */
+  /** YYYY-MM-DD in the owner's day. */
   day: string;
   requests: number;
   paise: number;
@@ -29,7 +29,7 @@ export interface MonthUsage {
   days: Array<{ day: string; requests: number }>;
 }
 
-/** The app's home zone: a request from someone's app has no zone of its own. */
+/** India's, for an owner whose offset nobody has said. */
 const HOME_OFFSET_MIN = 330;
 
 const dayKey = (ms: number, offsetMin: number): string => new Date(ms + offsetMin * 60_000).toISOString().slice(0, 10);
@@ -39,9 +39,9 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
 export class KeyUsage {
   constructor(private readonly now: () => number = Date.now, private readonly rows: Table<UsageRow> = table<UsageRow>("bot_key_usage")) {}
 
-  async record(userId: string, slug: string, masked: string, paise: number): Promise<void> {
+  async record(userId: string, slug: string, masked: string, paise: number, offsetMin = HOME_OFFSET_MIN): Promise<void> {
     const at = this.now();
-    const day = dayKey(at, HOME_OFFSET_MIN);
+    const day = dayKey(at, offsetMin);
     const [cur] = await this.rows.select({ user_id: userId, slug, masked, day }, { limit: 1 });
     await this.rows.upsert({
       user_id: userId, slug, masked, day, requests: (Number(cur?.requests) || 0) + 1, paise: (Number(cur?.paise) || 0) + Math.max(0, Math.round(paise) || 0), last_ms: at,

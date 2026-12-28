@@ -29,7 +29,7 @@ import type { Spaces } from "./spaces.js";
 import { calendar, type Calendar } from "../calendar/index.js";
 
 /** Where a space's task lands for each person it's for (the calendar; tests hand in their own). */
-export type SpaceDays = Pick<Calendar, "landSpace" | "unlandSpace">;
+export type SpaceDays = Pick<Calendar, "landSpace" | "unlandSpace" | "tzKnown">;
 
 export type TaskKind = "task" | "plan";
 export type TaskState = "todo" | "done" | "cant";
@@ -212,9 +212,11 @@ export class SpaceTasks {
     await this.spaces.note(spaceId, userId, kind, `${a.me.name} ${kind === "plan" ? "planned" : "gave"} ${title} ${kind === "plan" ? "for" : "to"} ${forWhom.join(", ")}`);
     for (const p of picked) {
       if (p === userId) continue;
+      // A time is said on the clock of who reads it; a day with no time is that day for everyone.
+      const theirs = r.all_day ? tz : await this.days?.tzKnown(p) ?? tz;
       await this.notify(p, {
         kind: kind === "plan" ? "space_plan" : "space_task", key: `${r.id}:${p}`,
-        vars: { name: a.me.name, title, due: dueWords(r.at_ms, r.all_day, tz) }, data: { spaceId, taskId: r.id },
+        vars: { name: a.me.name, title, due: dueWords(r.at_ms, r.all_day, theirs) }, data: { spaceId, taskId: r.id },
       }).catch(() => undefined);
     }
     await this.spaces.changed(spaceId);

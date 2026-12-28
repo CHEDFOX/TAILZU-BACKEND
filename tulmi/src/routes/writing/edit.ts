@@ -14,7 +14,7 @@ import { fieldKindOf, cleanLabel } from "../../pipeline/field.js";
 import { capSurroundings } from "../../pipeline/sensitive.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
-import { unauthorized, countWords } from "../../http/helpers.js";
+import { unauthorized, reqTz, countWords } from "../../http/helpers.js";
 
 export interface EditRouteDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -72,6 +72,7 @@ export function registerEditRoutes(app: FastifyInstance, deps: EditRouteDeps): v
         language: lang,
         personality,
         variables: { email: user.email, phone: user.phone },
+        tzOffsetMinutes: reqTz(body.tzOffsetMinutes, personality.stylePortrait?.tzOffsetMinutes),
       });
       // The rewritten text is user-facing written words, like a refine — so it
       // is metered by its word count and recorded.

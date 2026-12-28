@@ -25,7 +25,7 @@ import type { EventStore } from "../shell/events.js";
 import type { Routine, RoutinePatch, RoutineStore, RunStatus } from "./store.js";
 import { notifyReplyOn, type BotPush } from "../bots/notifyReply.js";
 import type { Act } from "../bots/act.js";
-import { cleanSchedule, nextRun, nextWords, readRoutine, routineOf, scheduleWords, TASK_MAX, type ReadRoutine, type Schedule } from "./words.js";
+import { cleanSchedule, movedRun, nextRun, nextWords, readRoutine, routineOf, scheduleWords, TASK_MAX, type ReadRoutine, type Schedule } from "./words.js";
 
 /** What routines need of the bots platform (bots/service.ts Bots). */
 export interface RoutineBots {
@@ -304,6 +304,18 @@ export class Routines {
   async remove(userId: string, id: string): Promise<void> {
     if (!(await this.store.remove(userId, id))) throw new RoutineError("not_found", "There is no such routine.", 404);
     this.tell(userId);
+  }
+
+  /** Their clock is another one now (calendar/service.ts onTz): each routine keeps the hour they gave it, on the clock they have. */
+  async clockMoved(userId: string, tz: number): Promise<void> {
+    const now = this.now();
+    let moved = false;
+    for (const r of await this.store.list(userId)) {
+      if (r.tz === tz) continue;
+      await this.store.update(userId, r.id, { tz, ...(r.status === "on" ? { nextAt: movedRun(r, tz, now) } : {}) }, now);
+      moved = true;
+    }
+    if (moved) this.tell(userId);
   }
 
   async removeAll(userId: string): Promise<void> { await this.store.removeAll(userId); }

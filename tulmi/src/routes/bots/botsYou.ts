@@ -107,7 +107,7 @@ const APP_WORDS: Record<string, { can: string[]; cant: string[] }> = {
 export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps): { spending: Spending } {
   const RL = { config: deps.rateLimit };
   const store = youStore();
-  const spending = new Spending({ store, jobs: deps.jobs });
+  const spending = new Spending({ store, jobs: deps.jobs, keptTz: (userId) => calendar().tzKnown(userId) });
 
   // ------------------------------------------------------------ plugged in
 
@@ -135,7 +135,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     return { done: doneToday(work, now, tz, cleared), needs: board.needs.filter((x) => x.kind !== "late").length, ...(missing.length ? { part: true as const } : {}) };
   };
   const stopSummaries = startSummaries({ spending, count, log: app.log });
-  const stopUpdateMails = startUpdateMails({ store, read: activityOf, tzOf: (userId) => calendar().tzOf(userId), log: app.log });
+  const stopUpdateMails = startUpdateMails({ store, read: activityOf, tzOf: (userId) => spending.tzOf(userId), log: app.log });
   registerUpdateMailRoutes(app, deps, { store, changed: (userId) => spending.forget(userId) });
   // The Daily summary rides in Nudj's evening note (botsBots/planEase.ts): its line, for a person who has it on, and how it goes
   // alone on an evening with no note.
@@ -209,7 +209,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = await tzOf(user.id, req.query);
       const [{ report, settings }, usage, ent, apps, profile] = await Promise.all([
         spending.report(user.id, tz),
         spending.usage(user.id, { tz, fresh: true }).catch(() => null),
@@ -235,9 +235,9 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   app.get("/v1/you/live", RL, async (req, reply) => {
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
-    tzOf(user.id, req.query);
+    const tz = await tzOf(user.id, req.query);
     try {
-      const [{ report, settings }, usage] = await Promise.all([spending.month(user.id), spending.usage(user.id).catch(() => null)]);
+      const [{ report, settings }, usage] = await Promise.all([spending.month(user.id, tz), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.send({ limitPaise: settings.monthLimitPaise, monthPaise: report.monthPaise, ...(usage ? { usage: liveOf(usage) } : {}) });
     } catch (err) { return fail(reply, err); }
   });
@@ -248,7 +248,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = await tzOf(user.id, req.query);
       const u = await spending.usage(user.id, { tz, fresh: true });
       const now = spending.now();
       return reply.header("cache-control", "no-store").send({
@@ -263,7 +263,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, await tzOf(user.id, req.query)));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -273,7 +273,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const key = String((req.query as { key?: unknown }).key ?? "");
     if (!/^(job|f):[A-Za-z0-9_-]{1,64}$/.test(key)) return reply.code(400).send({ code: "bad_request", message: "Which task?" });
     try {
-      const t = await tokenTask(user.id, key, tzOf(user.id, req.query));
+      const t = await tokenTask(user.id, key, await tzOf(user.id, req.query));
       return t ? reply.header("cache-control", "no-store").send(t) : reply.code(404).send({ code: "not_found", message: "No tokens for that this month." });
     } catch (err) { return fail(reply, err); }
   });
@@ -295,7 +295,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await spending.report(user.id, tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await spending.report(user.id, await tzOf(user.id, req.query)));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -336,7 +336,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = await tzOf(user.id, req.query);
       const [settings, today, personality] = await Promise.all([
         store.getSettings(user.id),
         // Every bot's records are read for it: a slow one holds the count back, never the page.
@@ -368,7 +368,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = await tzOf(user.id, req.query);
       const [view, usage] = await Promise.all([billingView(user), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.header("cache-control", "no-store").send({ ...view, usage: usage ? meterOf(usage) : null, email: user.email ?? null });
     } catch (err) { return fail(reply, err); }

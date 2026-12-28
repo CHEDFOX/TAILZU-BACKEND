@@ -111,7 +111,7 @@ export function registerPlanRemindersRoutes(app: FastifyInstance, deps: Pick<Bot
   /** What the merge said to write here, written. Each failure is logged by its name and the rest still goes. */
   const apply = async (userId: string, w: SyncWrites, req: FastifyRequest): Promise<void> => {
     // The zone the day and the time are worked out in is the zone they are handed back in, so the instant survives the trip.
-    const tz = o.calendar.tzFor(userId);
+    const tz = await o.calendar.tzOf(userId);
     for (const c of w.change) {
       const { day, time } = localDue(c.dueIso, c.dueHasTime, tz);
       await o.calendar.changeTask(userId, c.id, {

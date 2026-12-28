@@ -14,7 +14,7 @@ import { blipBox } from "../touches.js";
  * that guesses "Monthly" at somebody on the annual plan is worse than one
  * that says nothing about it.
  */
-export function subscribedScreen(store?: string, expiresAt?: string, renewing?: boolean): ScreenResponse {
+export function subscribedScreen(store?: string, expiresAt?: string, renewing?: boolean, tz = 0): ScreenResponse {
   const where = MANAGE_AT.find(([, stores]) => stores.includes(String(store ?? "").toLowerCase()));
   const razorpay = String(store ?? "").toLowerCase() === "razorpay";
   // WHO IS CHARGING, AND WHEN NEXT. The one thing the big subscriptions put on
@@ -25,7 +25,7 @@ export function subscribedScreen(store?: string, expiresAt?: string, renewing?: 
   //
   // Said only when both are known. "Renews soon", or a date with no biller
   // against it, is the shape of a number nobody can check.
-  const renews = razorpay ? renewLine("Razorpay", expiresAt, renewing !== false) : renewLine(where?.[4], expiresAt);
+  const renews = razorpay ? renewLine("Razorpay", expiresAt, tz, renewing !== false) : renewLine(where?.[4], expiresAt, tz);
   return {
     schemaVersion: SDUI_SCHEMA_VERSION,
     screenId: "paywall",
@@ -128,15 +128,16 @@ export const MANAGE_AT: [string, string[], string, string, string][] = [
  * nobody can check against their bank. A lifetime grant has no expiry and gets
  * no line, which is correct — it never renews.
  */
-function renewLine(biller: string | undefined, expiresAt: string | undefined, renews = true): string | null {
+function renewLine(biller: string | undefined, expiresAt: string | undefined, tz: number, renews = true): string | null {
   if (!biller || !expiresAt) return null;
   const t = Date.parse(expiresAt);
   if (!Number.isFinite(t) || t <= Date.now()) return null;
-  const on = shortDate(t);
+  const on = longDate(t, tz);
   return renews ? `Billed through ${biller} · renews ${on}` : `Cancelled · Unlimited until ${on}`;
 }
 
-const shortDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+/** "12 Oct 2026", the day it is where they are (`tz`: minutes east of UTC). */
+export const longDate = (t: number, tz: number) => new Date(t + tz * 60_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 /**
  * Cancel a Razorpay subscription, from inside the app.
@@ -149,7 +150,7 @@ export function cancelSubscriptionScreen(ctx: ScreenContext): ScreenResponse {
   const ent = ctx.entitlement;
   const ours = String(ent?.store ?? "").toLowerCase() === "razorpay";
   const end = ent?.expiresAt ? Date.parse(ent.expiresAt) : NaN;
-  const until = Number.isFinite(end) && end > Date.now() ? shortDate(end) : null;
+  const until = Number.isFinite(end) && end > Date.now() ? longDate(end, ctx.tzOffsetMinutes ?? 0) : null;
   const done = `Cancelled. Unlimited stays on until ${until ?? "the end of the period you paid for"}.`;
   // The cancel call is on the screen only when there is something to cancel.
   const say = (heading: string, body: string, buttons: Node[], offersCancel = false): ScreenResponse => ({

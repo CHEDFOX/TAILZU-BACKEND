@@ -166,6 +166,8 @@ export const FLIGHT_REMIND_MIN = 120;
 const REMIND_MAX = 7 * 24 * 60;
 /** A reminder this late (the server was down) is not sent: the moment has passed. */
 const LATE_MS = 6 * 60 * MIN;
+/** Someone with no offset kept is asked about again after this long. */
+const TZ_NONE_MS = 10 * MIN;
 /**
  * How many people one reminder pass sends to at a time. A send can wait on the pre-ring check (a bill due today may ring,
  * and botsBots/planCallCheck.ts asks the phone and waits), so they go a handful at a time rather than one after another.
@@ -234,9 +236,12 @@ export class Calendar {
   private readonly now: () => number;
   private readonly publish: (userId: string) => void;
   private readonly tzs = new Map<string, number>();
+  /** Who has no offset kept, and until when that is taken as read. */
+  private readonly tzNone = new Map<string, number>();
   private spaceAnswer: SpaceAnswer | null = null;
   private policy: ReminderPolicy | null = null;
   private tzSaid: ((userId: string, tz: number) => void) | null = null;
+  private readonly tzEars: Array<(userId: string, tz: number) => void> = [];
   private tzLoad: ((userId: string) => Promise<number | null>) | null = null;
   private tickHook: TickHook | null = null;
   private readonly tickEars: TickHook[] = [];
@@ -284,31 +289,49 @@ export class Calendar {
     this.tzLoad = o?.load ?? null;
   }
 
-  /** The person's offset, as their apps last said it to this server (India's when never said): what "today" is for a bot's words. */
-  tzFor(userId: string): number { return this.tzs.get(userId) ?? 330; }
-
-  /** The same, from where it is kept when this server has not heard it (a restart, a second server). */
-  async tzOf(userId: string): Promise<number> {
+  /** The person's offset, as their apps last said it, from where it is kept when this server has not heard it (a restart, a second server); null when it was never said. */
+  async tzKnown(userId: string): Promise<number | null> {
     const known = this.tzs.get(userId);
-    if (known !== undefined || !this.tzLoad) return known ?? 330;
-    const kept = await this.tzLoad(userId).catch(() => null);
-    if (kept === null || kept === undefined) return 330;
+    if (known !== undefined || !this.tzLoad) return known ?? null;
+    if ((this.tzNone.get(userId) ?? 0) > this.now()) return null;
+    const kept = await this.tzLoad(userId).catch(() => undefined);
+    // Said while it was being read: that one is newer.
+    const said = this.tzs.get(userId);
+    if (said !== undefined) return said;
+    if (typeof kept !== "number") {
+      // Nobody has said it yet: not asked again for a while. A read that failed is asked again.
+      if (kept === null) { if (this.tzNone.size > 50_000) this.tzNone.clear(); this.tzNone.set(userId, this.now() + TZ_NONE_MS); }
+      return null;
+    }
     this.remember(userId, kept);
     return kept;
   }
 
+  /** The same, India's when it was never said: what "today" is for a bot's words. */
+  async tzOf(userId: string): Promise<number> { return (await this.tzKnown(userId)) ?? 330; }
+
+  /** The offset an ask came with; the kept one when it came with none. Nothing is noted. */
+  async tzFrom(userId: string, said: unknown): Promise<number> {
+    const t = tzOf(said, NaN);
+    return Number.isFinite(t) ? t : this.tzOf(userId);
+  }
+
+  /** Who hears that someone's clock is another one now: summer time, a trip, or the first word from them since this server started. */
+  onTz(fn: (userId: string, tz: number) => void): void { this.tzEars.push(fn); }
+
   private remember(userId: string, t: number): void {
+    this.tzNone.delete(userId);
     this.tzs.set(userId, t);
     if (this.tzs.size > 50_000) this.tzs.delete(this.tzs.keys().next().value!);
   }
 
-  private seeTz(userId: string, tz: unknown): number {
-    const t = tzOf(tz, this.tzFor(userId));
-    if (tz !== undefined && tz !== null && tz !== "") {
-      const was = this.tzs.get(userId);
-      this.remember(userId, t);
-      if (was !== t && this.tzSaid) { try { this.tzSaid(userId, t); } catch { /* kept in memory still */ } }
-    }
+  /** The offset this ask came with, kept as theirs; the kept one when it came with none. */
+  private async seeTz(userId: string, tz: unknown): Promise<number> {
+    const t = tzOf(tz, NaN);
+    if (!Number.isFinite(t)) return this.tzOf(userId);
+    const was = this.tzs.get(userId);
+    this.remember(userId, t);
+    if (was !== t) for (const hear of [this.tzSaid, ...this.tzEars]) { try { hear?.(userId, t); } catch { /* kept in memory still */ } }
     return t;
   }
 
@@ -348,7 +371,7 @@ export class Calendar {
 
   /** Every event and to-do on the days from `from` to `to` (day keys, the person's time), and the open to-dos with no day. */
   async list(userId: string, o: { from: string; to: string; tz?: unknown }): Promise<Listed> {
-    const tz = this.seeTz(userId, o.tz);
+    const tz = await this.seeTz(userId, o.tz);
     if (!isDayKey(o.from) || !isDayKey(o.to) || o.to < o.from) throw bad("from and to are days, like 2026-10-29.");
     const to = o.to > shiftDay(o.from, 92) ? shiftDay(o.from, 92) : o.to;
     const fromMs = startOfDay(o.from, tz), toMs = startOfDay(shiftDay(to, 1), tz);
@@ -396,8 +419,9 @@ export class Calendar {
     return taskRow(r);
   }
 
-  async event(userId: string, id: unknown, tz?: unknown): Promise<CalEvent> {
-    const t = this.seeTz(userId, tz);
+  /** `said` false: `tz` is the offset a row was made in (a follow's), not one their phone has just said. */
+  async event(userId: string, id: unknown, tz?: unknown, said = true): Promise<CalEvent> {
+    const t = said ? await this.seeTz(userId, tz) : await this.tzFrom(userId, tz);
     const { row, day } = await this.eventRowOf(userId, id);
     if (day && row.repeat) {
       const occ = occurrences(row, startOfDay(day, t) - DAY, startOfDay(shiftDay(day, 2), t)).find((x) => x.day === day);
@@ -486,7 +510,7 @@ export class Calendar {
    * `more.parsed`: the body was already read and checked (Done): the title is never read again for a day, a time or a place.
    */
   async addEvent(userId: string, raw: Record<string, unknown>, by: Source = { kind: "me" }, more: { capture_id?: string; people?: PersonRef[]; key?: string; parsed?: boolean } = {}): Promise<CalEvent> {
-    const tz = this.seeTz(userId, raw.tz);
+    const tz = await this.seeTz(userId, raw.tz);
     const b = more.parsed ? raw : this.fromWords(raw, tz);
     const title = clean(b.title, 120);
     if (!title) throw bad("Say what it is, like Dentist.");
@@ -516,7 +540,7 @@ export class Calendar {
   }
 
   async changeEvent(userId: string, id: unknown, raw: Record<string, unknown>): Promise<CalEvent> {
-    const tz = this.seeTz(userId, raw.tz);
+    const tz = await this.seeTz(userId, raw.tz);
     const { row } = await this.eventRowOf(userId, id);
     this.noChange(row);
     const b = raw;
@@ -595,7 +619,7 @@ export class Calendar {
 
   /** `o.parsed`: the body was already read and checked ("Plan something"'s Done): the title is never read again. Not a TaskMore field (those are columns). */
   async addTask(userId: string, raw: Record<string, unknown>, by: Source = { kind: "me" }, key: string | null = null, more: TaskMore = {}, o: { parsed?: boolean } = {}): Promise<CalTask> {
-    const tz = this.seeTz(userId, raw.tz);
+    const tz = await this.seeTz(userId, raw.tz);
     const b = o.parsed ? raw : this.fromWords(raw, tz, { task: true });
     const title = clean(b.title, 120);
     if (!title) throw bad("Say what the to-do is.");
@@ -627,7 +651,8 @@ export class Calendar {
     const row = await this.taskRowOf(userId, id);
     if (raw.done !== undefined && Object.keys(raw).every((k) => k === "done" || k === "tz")) return this.tickTask(userId, id, raw.done === true);
     this.noChange(row);
-    const tz = this.seeTz(userId, raw.tz ?? row.tz_min);
+    // An edit that says no offset is read on the row's own, which is never taken for where they are now.
+    const tz = raw.tz === undefined || raw.tz === null || raw.tz === "" ? row.tz_min : await this.seeTz(userId, raw.tz);
     const title = raw.title !== undefined ? clean(raw.title, 120) : row.title;
     if (!title) throw bad("Say what the to-do is.");
     const d = this.due(raw, tz, row);
@@ -768,7 +793,7 @@ export class Calendar {
     const key = `note:${b.noteId}:${b.todoId}`;
     const [had] = await this.rows.tasks.select({ user_id: userId, source_key: key }, { limit: 1 });
     if (had) return this.taskView(taskRow(had));
-    const tz = this.seeTz(userId, b.tz);
+    const tz = await this.seeTz(userId, b.tz);
     const today = dayOf(this.now(), tz);
     const said = (b.when ?? "").trim();
     const r = said ? readLine(said, this.now(), tz, { place: false }) : null;
@@ -791,7 +816,7 @@ export class Calendar {
 
   /** "Dentist Fri 5 pm", "Pay rent by Friday", "Call Nani every Sunday 11 am": an event when a time was said, else a to-do. */
   async quick(userId: string, words: unknown, o: { day?: unknown; tz?: unknown; kind?: unknown } = {}, by: Source = { kind: "me" }): Promise<{ kind: "event"; event: CalEvent; said: string } | { kind: "task"; task: CalTask; said: string }> {
-    const tz = this.seeTz(userId, o.tz);
+    const tz = await this.seeTz(userId, o.tz);
     const line = clean(words, 300);
     if (!line) throw bad("Say what to add, like Dentist Fri 5 pm.");
     const r = readLine(line, this.now(), tz);
@@ -1001,7 +1026,7 @@ export class Calendar {
       all.sort((a, b) => a.at - b.at);
       // A push with any of Nudj's own reminders in it counts once toward the day's six; past them, only the person's own go.
       const ours = all.some((d) => !d.own);
-      const day = dayOf(now, this.tzFor(userId));
+      const day = dayOf(now, await this.tzOf(userId));
       const fits = !ours || !this.policy || await this.policy.spend(userId, day).catch(() => true);
       const list = fits ? all : all.filter((d) => d.own);
       if (!list.length) return 0;
