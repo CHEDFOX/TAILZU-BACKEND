@@ -252,9 +252,9 @@ as a card (`bots/cards.ts`), and the card opens the screen the flow begins on. N
 | no course, and named none | Pick a language | `bots.lingo.add` |
 | asked how something is said | the words, Play, and that they were added to the course (or Learn it) | nothing else needed |
 
-Two ways to it. **The road** (`lingo/road.ts`, tried in `routes/bots/botsTalk.ts` before any bot is picked) answers a
-message that is wholly "teach me X", "my next lesson" or "how do you say Y in X", in English or Hinglish: no model for a
-lesson, one small call for a word. **The tool** (`lingo_lesson`) leaves the same card when Babbl is asked in the middle of
+Two ways to it. **The first step**: Talk's router names `lingo_lesson` or `lingo_say` in the call that reads every message
+(docs/talk-door.md 6q), in any words or language, and the card is there with no second call for a lesson, one small one for a
+word. (`lingo/road.ts readLessonAsk`, the old word rules, only when no model can be asked.) **The tool** (`lingo_lesson`) leaves the same card when Babbl is asked in the middle of
 a talk. A course is never started by either: it begins on its own screen, by their own tap.
 
 ## 9. The sentence bank: not writing the exercises

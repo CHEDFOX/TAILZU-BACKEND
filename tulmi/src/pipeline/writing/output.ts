@@ -24,7 +24,8 @@ import { phraseKey, isKnownHallucination } from "../speechGate.js";
 // precision: flagging a legitimately short dictation would DROP the user's real
 // words (worse than the bug). The prompt hardening + empty-completion handling
 // cover the rarer meta forms these miss.
-const META_PATTERNS: RegExp[] = [
+/** It did not hear them. */
+const NOT_HEARD: RegExp[] = [
   /\bi (?:didn'?t|did not|couldn'?t|could not|can'?t|cannot) (?:catch|hear|understand|make out) (?:that|it|you|anything|what you said)\b/i,
   /\bi (?:don'?t|do not|didn'?t|did not) get anything\b/i,
   /\b(?:could|can) you (?:say (?:that|it) again|repeat that)\b/i,
@@ -34,6 +35,9 @@ const META_PATTERNS: RegExp[] = [
   /\bno (?:speech|audio|input|sound) (?:was )?(?:detected|found|received|captured)\b/i,
   /\bnothing (?:was said|to transcribe|to clean|was detected|was captured)\b/i,
   /\b(?:i'?m sorry|sorry),?\s+i (?:couldn'?t|could not|can'?t|didn'?t|did not) (?:hear|catch|understand|get)\b/i,
+];
+/** It would not write it. */
+const NOT_WRITTEN: RegExp[] = [
   // A POLICY REFUSAL IS NOT A FAILURE TO HEAR, AND EVERY PATTERN ABOVE IS.
   //
   // This guard was built for silence and noise, so it caught "say that again"
@@ -69,6 +73,7 @@ const META_PATTERNS: RegExp[] = [
   /^i (?:can|could|would be happy to|'d be happy to|am happy to|'m happy to) (?:help (?:you )?)?(?:write|draft|compose) (?:a|an|the|that|this|your|you)\b/i,
   /\bi (?:cannot|can'?t|am unable to|'?m unable to|won'?t be able to) (?:write|draft|compose)\b[^.]{0,40}\bfor you\b/i,
 ];
+const META_PATTERNS: RegExp[] = [...NOT_HEARD, ...NOT_WRITTEN];
 
 /**
  * The model TYPING the absence instead of producing it.
@@ -113,13 +118,38 @@ export function looksLikeEmptyEcho(text: string): boolean {
  * on silence/noise and that must never reach the cursor. Bounded to short
  * outputs so a long, legitimate rewrite is never misclassified.
  */
-export function looksLikeMeta(text: string): boolean {
+export function looksLikeMeta(text: string, patterns: readonly RegExp[] = META_PATTERNS): boolean {
   const t = text.trim();
   if (!t) return false;
   // Only short outputs can be a bare refusal; real rewrites of dictation are
   // rarely this short AND meta. ~140 chars ≈ a sentence or two.
   if (t.length > 140) return false;
-  return META_PATTERNS.some((re) => re.test(t));
+  return patterns.some((re) => re.test(t));
+}
+
+/** How much of `part` is words of `whole`, 0 to 1, whatever their order, case and punctuation. */
+export function shareOf(part: string, whole: string): number {
+  const has = new Set(phraseKey(whole).split(" "));
+  const words = phraseKey(part).split(" ").filter(Boolean);
+  return words.length ? words.filter((w) => has.has(w)).length / words.length : 0;
+}
+
+/**
+ * DID THE MODEL REFUSE, OR DID THEY SAY IT? "Sorry, I didn't hear you, I was in the shower." is a message people send, and it
+ * has the words of a refusal. Only the server can tell the two apart, for it has what was said: a refusal is the MODEL's, so
+ * its words are not theirs. That is why no keyboard guesses at it any more (they dropped that message).
+ *
+ * Its opening sentence is read on its own as well: "I cannot fulfill this request. I am designed to help you write your own
+ * messages…" ran to 48 words, past the bound that keeps a long rewrite from being misread.
+ *
+ * `reworded`: their words were to come back as others, a translation or an edit. "Could you say that again?" is then what
+ * they said in Hindi, so only a refusal to write counts.
+ */
+export function modelRefused(out: string, said: string, reworded = false): boolean {
+  const opening = out.trim().split(/(?<=[.!?])\s+/u)[0] ?? "";
+  const patterns = reworded ? NOT_WRITTEN : META_PATTERNS;
+  if (!looksLikeMeta(out, patterns) && !looksLikeMeta(opening, patterns)) return false;
+  return !META_PATTERNS.some((re) => re.test(said)) && shareOf(opening, said) < 0.6;
 }
 
 /**
@@ -350,21 +380,14 @@ export function runaway(out: string, input: string): boolean {
  * faithful rewrite. (This is the fix for the guard wiping legitimate messages.)
  * An empty completion also falls back to `input` so we never wipe the field.
  */
-export function finalizeCompletion(out: string, input: string): string {
+export function finalizeCompletion(out: string, input: string, reworded = false): string {
   const inp = (input ?? "").trim();
   // The placeholder is treated as the empty output it was meant to be, NOT as
   // meta: falling back to `input` here would insert the raw noisy transcript
   // the model correctly decided was unintelligible. On a silent clip `inp` is
   // already "" and both paths agree; on a noisy one only this path is right.
   if (out && looksLikeEmptyEcho(out)) return "";
-  // A REFUSAL THAT KEEPS TALKING IS STILL A REFUSAL. "I cannot fulfill this
-  // request. I am designed to help you write your own messages…" ran to 48
-  // words, past the bound that keeps a long rewrite from being misread, so
-  // its opening sentence is read on its own. Their input is read whole: any
-  // of these phrases in what they said, at any length, and it is theirs.
-  const opening = out.trim().split(/(?<=[.!?])\s+/u)[0] ?? "";
-  const refuses = looksLikeMeta(out) || looksLikeMeta(opening);
-  if (out && refuses && !META_PATTERNS.some((re) => re.test(inp))) return inp;
+  if (out && modelRefused(out, inp, reworded)) return inp;
   return out || inp;
 }
 

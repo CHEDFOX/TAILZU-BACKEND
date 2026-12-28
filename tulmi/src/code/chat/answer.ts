@@ -440,10 +440,12 @@ export function earlierTurns(thread: ChatThread | null, search: string): Array<{
 
 /** The most of the last answer shown to the model with a follow-up. */
 const LAST_ANSWER_CHARS = 2_500;
-/** What was said last, when this question goes on from it ("??", "why?", "and the logout?"): a chat answers a follow-up knowing its own last words. */
+/** And with one whose words do not look like a follow-up: enough for the model to see that it is ("which of those is the slow one in production?"). */
+const LAST_ANSWER_SHORT = 800;
+/** What was said last: a chat answers a follow-up ("??", "why?", "and the logout?") knowing its own last words. Whether it is one is the model's to say; the words only say how much is shown. */
 const lastAnswer = (input: ChatInput): string => {
   const last = input.thread?.history.at(-1);
-  return last?.a && (input.kept !== undefined || isFollowUp(input.question)) ? cut(last.a, LAST_ANSWER_CHARS) : "";
+  return last?.a ? cut(last.a, input.kept !== undefined || isFollowUp(input.question) ? LAST_ANSWER_CHARS : LAST_ANSWER_SHORT) : "";
 };
 
 /** The block of the thread's summary the model is shown, as data. */
@@ -566,20 +568,22 @@ export async function answerCode(input: ChatInput, given: ChatPorts, model: Fron
   const seenNow: string[] = [];
   let greps: string[] = [];
   let basis = "";
-  if (rq.whole) {
-    // The whole project: its map and the files a newcomer opens first, whatever the words happened to match.
-    let map: string;
-    ({ basis: map, excerpts, reads } = await wholeProject(ports, anchors, input.onStep));
+  // It sounds like the whole project: its map and the files a newcomer opens first. Beside where the words point, never instead of it: "how is caching done in
+  // this app?" sounds the same, and which of the two it is the model that answers can tell.
+  const project = rq.whole ? await wholeProject(ports, anchors, input.onStep) : null;
+  if (project && !(targets.length && sure)) {
+    ({ excerpts, reads } = project);
+    const spots = targets.length ? (await gatherBrainFacts(brain, located, targets, input.search, rq, anchors)).text : "";
     // The map is the facts beside what was read; with nothing read, it is the basis itself.
     road = reads.length ? "read" : "overview";
-    if (reads.length) facts = { text: map, rich: true, flow: false };
-    else basis = map;
+    if (reads.length) facts = { text: [project.basis, spots].filter(Boolean).join("\n\n"), rich: true, flow: false };
+    else basis = [project.basis, spots].filter(Boolean).join("\n\n");
   } else if (targets.length) {
     facts = await gatherBrainFacts(brain, located, targets, input.search, rq, anchors);
     values = await gatherValues(ports, located, targets, rq, anchors);
     if (values.length) facts = { ...facts, text: `${facts.text}\nvalues in the code:\n${factsBlock(values)}` };
     // Enough from the brain alone? Sure of the files, the facts say something about each, and the question is not one that needs the code itself.
-    const fast = sure && facts.rich && rq.kind !== "why" && !rq.wantsCode && !rq.tests && !rq.usage && (rq.kind !== "how" || facts.flow);
+    const fast = !project && sure && facts.rich && rq.kind !== "why" && !rq.wantsCode && !rq.tests && !rq.usage && (rq.kind !== "how" || facts.flow);
     if (fast) road = "fast";
     else {
       // Unsure, or asked where something is used (its uses are rarely where it is defined): the free ranking's picks are read beside the model's.
@@ -587,6 +591,10 @@ export async function answerCode(input: ChatInput, given: ChatPorts, model: Fron
       ({ excerpts, reads, greps } = await readSpans(ports, rq.tests ? await withTests(reading, input.job, brain) : reading, input.search, anchors, input.onStep));
       road = "read";
       if (!excerpts.length) notes.push(unsure ? "I was not sure which part of the code this is about, and could not read the files, so this rests on the project's index." : "I could not read the files themselves, so this rests on the project's index.");
+    }
+    if (project) {
+      facts = { ...facts, text: `${facts.text}\n\n${project.basis}` };
+      for (const [i, p] of project.reads.entries()) if (!reads.includes(p)) { reads.push(p); excerpts.push(project.excerpts[i]!); }
     }
   } else {
     const view: BrainView = await brain.status();

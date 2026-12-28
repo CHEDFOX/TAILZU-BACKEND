@@ -18,7 +18,7 @@
  *
  * Two reads go beside it, for the voice chat (src/talk) and anything else that answers: `chat` (casual talk, a joke, a small question
  * about nothing on the screen; `do` is answer, so this route's contract is unchanged) and `depth`, quick or think (depth.ts: maths, a deep
- * why or how, a comparison, a plan, code). The depth is read by rules for nothing; the model may raise it, never lower it.
+ * why or how, a comparison, a plan, code). The model gives it with the rest; the rules' own read is for when it gave none.
  *
  * HOW IT DECIDES, Xode's way (code/brain/classify.ts, code/brain/route.ts):
  *   1. SAFETY FIRST, FOR NOTHING. A password field, or Tailzu's own window: typed, no model asked, the words never leave.
@@ -31,10 +31,8 @@
  *   4. NEVER THROWS, NEVER STUCK. A model that stalls gives way to the next one, and with `byMs` (the one key, whose app stops waiting
  *      by itself) the whole decision ends in time: what comes later is thrown away there. Down (after the gateway's own ladder of models): the safest thing that can be undone: typed when a text box is in front, else Ask,
  *      which can still ask one question itself. Still under 0.45 sure with a text box in front: typed (the pill takes it back).
- *   5. WORDS THAT ACT ARE ACTS (acts.ts): a send said in so many words in any language is a send when the model called it chat, and one
- *      it called an answer only when it is the plain order to tell somebody ("tell me what this email says" is a question). Money or a
- *      delete called chat is a task. A ROUTINE IS ONLY WHAT REPEATS: one the routines' own reader (routines/words.ts readRoutine) finds no "every …" in is not one,
- *      since saving it would be refused ("Say how often"); it goes to their bots, which make a one-off reminder or to-do of it.
+ *   5. NO WORD OVERRULES IT. What the model called it stands, whatever verbs are in it. A routine comes back with its schedule (`repeat`), which
+ *      is checked and saved as it is; one with no "how often" cannot be saved and goes to their bots, which make a one-off reminder of it.
  *   6. RULES ONLY RAISE THE RISK (risk.ts, about twenty languages), never choose the meaning: money and deleting are seen in the words here, whatever the model
  *      said, so a payment or a delete is always confirmed before it happens. A model can never lower a risk the rules saw.
  *   7. THE SAME WORDS IN THE SAME PLACE within ten minutes: the answer from before, nothing asked. A private (incognito) window's
@@ -55,11 +53,10 @@ import type { ModelTier } from "../code/brain/tiers.js";
 import { neutral } from "../bots/prompt.js";
 import { langOf } from "../pipeline/lang.js";
 import { detectScript, romanHindiHits } from "../pipeline/script.js";
-import { readRoutine } from "../routines/words.js";
-import { asked, messageTo, sendSaid } from "./acts.js";
+import { readRoutine, routineOf, type ReadRoutine } from "../routines/words.js";
 import { canText } from "./can.js";
-import { deleteSaid, moneySaid, riskOf } from "./risk.js";
-import { DEPTHS, deeper, depthOf, type Depth } from "./depth.js";
+import { riskOf } from "./risk.js";
+import { DEPTHS, depthOf, type Depth } from "./depth.js";
 
 export { type Depth } from "./depth.js";
 
@@ -114,6 +111,8 @@ export interface AskDecision {
   via?: string;
   bot?: { slug: string; name: string };
   notes?: "start" | "stop";
+  /** routine: what is done, and when, ready to be saved (askDecide/kept.ts hands it to POST /v1/routines/draft). */
+  repeat?: ReadRoutine;
   /** answer: it is about what is on the screen; it needs the web. */
   screen: boolean;
   web: boolean;
@@ -141,6 +140,8 @@ export const AskDecideReply = z.object({
   screen: z.boolean().nullish(),
   web: z.boolean().nullish(),
   depth: z.enum(DEPTHS).nullish(),
+  /** routine: how often and what, in routineOf's fields. Anything goes here: a badly written one never loses the decision. */
+  repeat: z.unknown().optional(),
   sure: z.number().min(0).max(1),
 });
 export type AskDecideReply = z.infer<typeof AskDecideReply>;
@@ -226,11 +227,11 @@ export interface DecideDeps {
 
 const round = (n: number): number => Math.round(n * 100) / 100;
 
-/** The risk, the permissions and the depth, from the words: the rules' part of every answer. `raised`: the model's own depth. */
-function finish(i: DecideInput, base: Omit<AskDecision, "risk" | "needs" | "missing" | "chat" | "depth"> & { chat?: boolean }, raised?: Depth | null): AskDecision {
+/** The risk and the permissions, from the words: the rules' part of every answer. `hard`: the depth the model gave it; the rules' own only without one. */
+function finish(i: DecideInput, base: Omit<AskDecision, "risk" | "needs" | "missing" | "chat" | "depth"> & { chat?: boolean }, hard?: Depth | null): AskDecision {
   const risk = riskOf(i.words, base.do);
   const needs = needsOf(base);
-  return { ...base, chat: base.chat === true, depth: deeper(depthOf(i.words).depth, raised), risk, needs, missing: missingOf(needs, i.grants) };
+  return { ...base, chat: base.chat === true, depth: hard ?? depthOf(i.words).depth, risk, needs, missing: missingOf(needs, i.grants) };
 }
 
 /** Typed, as dictation always was: the one thing that can always be taken back with the app's own undo. */
@@ -243,7 +244,7 @@ export function decideAsk(i: DecideInput, userId: string, d: DecideDeps = {}): P
 
 /** The one call, and with a deadline the end of it: the model still working then is stopped, and the answer is "late". */
 async function askJsonBy(ctx: ModelCtx, user: string, byMs?: number): Promise<Asked<AskDecideReply> | { ok: false; reason: "late" }> {
-  const ask = (c: ModelCtx, timeoutMs: number) => askJson(c, { tier: TIER, purpose: "ask.decide", role: "ask_decide", user, schema: AskDecideReply, maxTokens: 160, timeoutMs });
+  const ask = (c: ModelCtx, timeoutMs: number) => askJson(c, { tier: TIER, purpose: "ask.decide", role: "ask_decide", user, schema: AskDecideReply, maxTokens: 220, timeoutMs });
   if (byMs === undefined) return ask(ctx, TIMEOUT_MS);
   const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -297,38 +298,6 @@ async function decideOnce(i: DecideInput, userId: string, d: DecideDeps): Promis
   return out;
 }
 
-/**
- * THEIR OWN DAY, IN SO MANY WORDS (English, Hinglish, Hindi): something is kept in it, changed in it or read from it. Only then is a
- * `task` of the model's taken for their bots; a day word alone is as often another program's, or no day at all ("hide the task bar",
- * "print my schedule", "mark the task done in jira", "find the schedule for IPL"), and stays with Ask.
- */
-const GOOGLE = /\bgoogle\b|गूगल/i;
-/** The reminder itself is theirs whatever it is about: "remind me to email the bank". */
-const REMIND = /\bremind (?:me|us)\b|yaad (?:dila|dilana|rakh)|याद (?:दिला|दिलाना)/i;
-/** A name is over here, and not the start of another ("task bar", "calendar app", "reminder email"). */
-const OVER = String.raw`(?=\s*(?:$|[,.!?;])|\s+(?:for|on|at|by|to|about|that|and|then|of|from|today|tomorrow|tonight|this|next|please|now|too|also|as|with|saying|in|every|daily|mon|tue|wed|thu|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?\b|\s+\d)`;
-const DAY = String.raw`(?:(?:list of )?to-?dos?(?: list)?|to do(?: list)?|tasks?(?: list)?|calendar|schedule|diary|reminders?(?: list)?)`;
-/** Kept somewhere else, which only Ask reaches: "set a reminder on my iPhone", "add lunch to my calendar in Outlook". */
-const KEEPER = String.raw`(?:in|on|using|via|with|into)\s+(?:my\s+|the\s+)?(?:todoist|notion|trello|asana|ticktick|teams|outlook|slack|jira|excel|word|sheets?|iphone|ipad|android|phone|apple)\b`;
-const OWN_DAY = new RegExp([
-  // "Set a reminder to pay my phone bill", said to be nobody else's right there or at the very end.
-  String.raw`\b(?:set|add|create|make|put|schedule|save|new|cancel|delete|remove|stop)\s+(?:up\s+)?(?:me\s+)?(?:(?:an?|another|one|the|all|my|[\w]+'s)\s+){0,2}(?:(?:new|quick|daily|weekly|monthly)\s+)?reminders?\b(?!\s+(?:e-?mails?|mails?|apps?|sounds?|bar|settings?|notifications?|letters?|text|slides?|banner|column|field|pop-?up|button|feature|component|template|function)\b)(?!\s+${KEEPER})(?!.*\s${KEEPER}\s*[.!]?\s*$)`,
-  // "Add buy phone charger to my to-do list", "put a call with the website team on my calendar", "take milk off my to-do list".
-  String.raw`\b(?:add|put|note|save|write|jot|block|schedule|book|plan|hold|keep|enter|insert|log|move|shift|push|reschedule|cancel|delete|remove|clear|take|mark|tick|check|cross|make|create|set)\b.*\s(?:to|on|onto|in|into|from|off|down in)\s+(?:my\s+|the\s+(?=calendar|to-?do|to do|reminder))${DAY}${OVER}(?!.*\s${KEEPER})`,
-  String.raw`\b(?:add|create|make|new)\s+(?:an?\s+)?(?:new\s+)?to-?do\b(?!\s+(?:list\s+)?(?:apps?|bar|website|site|page|component|program|project|template|tracker|function|widget)\b)(?!.*\s${KEEPER})`,
-  String.raw`^add\b.*\sto-?\s?do(?: list)?\s*[.!]?$`,
-  String.raw`\b(?:block|find\b.*\sin|free up)\s+(?:off\s+)?my calendar${OVER}(?!.*\s${KEEPER})`,
-  // "Clear my tasks", "cancel the dentist reminder", "show my calendar", "what's on my schedule today".
-  String.raw`^(?:please |can you |could you )?(?:cancel|delete|remove|clear|snooze|change|update|edit|move|mark|tick|finish|complete|reschedule|show|see|view|check|read|tell|list|give)\s+(?:me\s+)?(?:off\s+|all\s+|all of\s+)?(?:what'?s (?:on|in) )?(?:(?:my|the)\s+(?:[\w'-]+\s+){0,2}?reminders?|the\s+(?:calendar|to-?dos?(?: list)?|to do list)|my\s+(?:[\w'-]+\s+)?${DAY})${OVER}(?!.*\s${KEEPER})(?!.*\b(?:whats ?app|e-?mail|mail)\b)`,
-  String.raw`^what(?:'s| is| are) (?:(?:on|in) )?my ${DAY}${OVER}(?!.*\s${KEEPER})`,
-  // "Kal 5 baje ka reminder laga do", "calendar me dentist daal do", "mera calendar dikhao".
-  String.raw`\breminders?\s+(?:set|add|laga|daal|dal|bana|rakh|save|hata|cancel|delete)\w*(?!\s+(?:e-?mail|mail))(?!.*\s${KEEPER})`,
-  String.raw`\b(?:calendar|to-?do(?: list)?|to do(?: list)?|task list|diary)\s+(?:me|mein|main|pe|par|se)\s+.*\b(?:add|daal|dal|laga|likh|rakh|note|save|hata|jod)\w*`,
-  String.raw`\b(?:mer[aei]|apn[aei])\s+(?:aaj ka\s+|aaj ke\s+|kal ka\s+|kal ke\s+)?${DAY}\s+(?:dikha|bata|suna|khol|clear|saaf)\w*`,
-  String.raw`रिमाइंडर\s+(?:सेट|लगा|डाल|बना|ऐड|जोड़|हटा|कैंसिल|डिलीट)|(?:कैलेंडर|कैलेन्डर|(?:टू-?\s?डू|to-?do)(?: लिस्ट)?|डायरी)\s+(?:में|पर|से)\s+.*(?:जोड़|डाल|लिख|लगा|ऐड|हटा|नोट)|(?:मेर[ाेी]|अपन[ाेी])\s+(?:आज (?:का|के)\s+)?(?:कैलेंडर|कैलेन्डर|शेड्यूल|रिमाइंडर)\s+(?:दिखा|बता)`,
-].join("|"), "i");
-const ownDay = (words: string): boolean => !GOOGLE.test(words) && (REMIND.test(words) || OWN_DAY.test(words.replace(/[’‘]/g, "'").trim()));
-
 /** Their general chat, by its slug, and the name everyone knows it by (it is listed as Talk). */
 const TALK_SLUG = "talk";
 const plainName = (s: string): string => s.normalize("NFKC").trim().replace(/^@+/, "").replace(/[\p{P}\s]+$/gu, "").replace(/\s+/g, " ").toLowerCase();
@@ -339,15 +308,6 @@ function botNamed(said: string | null | undefined, bots: readonly AskBotLite[]):
   const k = plainName(said ?? "");
   if (!k) return undefined;
   return bots.find((b) => b.slug.toLowerCase() === k) ?? bots.find((b) => namesOf(b).includes(k));
-}
-
-/** The bot they spoke to by name, at the front: "ask Xobe …", "Xode, …", "Nudj se kaho …", "Xode को बोलो …". */
-function botAddressed(words: string, bots: readonly AskBotLite[]): AskBotLite | undefined {
-  const w = words.normalize("NFKC").trim().replace(/^(?:(?:hey|hi|ok|okay|please)[\s,]+)+/iu, "");
-  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // "Talk" is a word people open with; that bot is spoken to as Xobe.
-  return bots.find((b) => namesOf(b).filter((n) => n !== TALK_SLUG).some((n) => new RegExp(
-    `^(?:ask|tell)\\s+(?:my\\s+|the\\s+)?${esc(n)}(?![\\p{L}\\p{M}\\p{N}'’])|^${esc(n)}(?:\\s*[,:]|\\s+(?:se|ko|से|को)\\s+(?:puch|pooch|kaho|kah|bol|bata|पूछ|कह|बोल|बता))`, "iu").test(w)));
 }
 
 /**
@@ -375,22 +335,14 @@ function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision
   const chat = r.do === "chat";
   let kind: AskDo = r.do === "chat" ? "answer" : r.do;
   let bot: AskDecision["bot"];
-  // SPOKEN TO BY NAME, IT IS THAT BOT'S. A model may still call "ask Xode why the build fails" an answer, or "tell Nudj I'm free on
-  // Friday" a message to somebody. Words for the box in front stay typed, and one with an app to go through is to a person of that name.
-  const spoken = botAddressed(words, i.bots ?? []);
-  const toSpoken = !!spoken && (r.do === "answer" || r.do === "chat" || r.do === "task" || r.do === "bot" || (r.do === "send" && !r.via && (!r.to || botNamed(r.to, [spoken]) === spoken)));
-  if (toSpoken && kind !== "bot") { kind = "bot"; reasons.push("bot_spoken_to"); }
-  // Their own day, in so many words, and neither Google nor another program named for it: their bots keep X0 Bot's calendar and to-dos.
-  if (kind === "task" && ownDay(words)) { kind = "bot"; reasons.push("own_day"); }
-  // A request to act the model read as talk (acts.ts, risk.ts): a send said in so many words is a send; money or a delete is a task,
-  // which Ask asks about before it happens. Never a question. What it read as an ANSWER is overruled only by the plain order to tell
-  // somebody ("message Riya …"): "tell me what this email says" was a trusted send, and nothing was answered.
-  if (kind === "answer" && !asked(words) && (chat ? sendSaid(words) : messageTo(words))) { kind = "send"; reasons.push("send_said"); }
-  else if (kind === "answer" && chat && !asked(words) && (moneySaid(words) || deleteSaid(words))) { kind = "task"; reasons.push("act_said"); }
-  // A routine the routines' own reader finds no "every …" in would be refused when saved: a one-off reminder, for their bots.
-  if (kind === "routine" && !readRoutine(words, now, i.tz ?? 0)) { kind = "bot"; reasons.push("routine_once"); }
+  // WHAT THE MODEL CALLED IT STANDS. No list of words turns an answer into a send, or a task into a bot's: a list knew "email Priya sent me"
+  // as an order to mail Priya, and no sentence it was not written for. The risk in the words is still marked (risk.ts), so money, a delete or a
+  // send is asked about before it happens, whoever was wrong.
+  const repeat = kind === "routine" ? routineOf(r.repeat, now, i.tz ?? 0) ?? readRoutine(words, now, i.tz ?? 0) : null;
+  // A routine is saved with how often it is done. With none said it cannot be: a one-off, which their bots keep.
+  if (kind === "routine" && !repeat) { kind = "bot"; reasons.push("routine_once"); }
   if (kind === "bot") {
-    const b = (toSpoken ? spoken : undefined) ?? botNamed(r.bot, i.bots ?? []);
+    const b = botNamed(r.bot, i.bots ?? []);
     if (b) bot = { slug: b.slug, name: b.name };
     // A name that is not theirs is a guess: answered. None named: the computer asks which of their bots takes it.
     else if (r.bot && r.do === "bot") { kind = "answer"; reasons.push("bot_unknown"); }
@@ -404,9 +356,10 @@ function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision
     ...(kind === "send" && r.via ? { via: oneLine(r.via, 40) } : {}),
     ...(bot ? { bot } : {}),
     ...(notes ? { notes } : {}),
+    ...(repeat ? { repeat } : {}),
     screen: kind === "answer" || kind === "task" ? !!r.screen && !chat : false,
     web: kind === "answer" || kind === "task" || kind === "routine" ? !!r.web : false,
     chat: chat && kind === "answer",
     sure, by, reasons, paise,
-  }, kind === "answer" ? r.depth : null);
+  }, r.depth);
 }

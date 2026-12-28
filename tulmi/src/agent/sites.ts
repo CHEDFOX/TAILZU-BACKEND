@@ -25,7 +25,7 @@
  * Reads only: nothing here orders, adds to a cart or signs in.
  */
 import type { AgentStepRequest } from "../../../shared/types/api.js";
-import { orderWords } from "../sites/history/ask.js";
+import { askOf, orderWords } from "../sites/history/ask.js";
 import { kindOf } from "../sites/history/kinds.js";
 import type { OrderPlanner } from "../sites/history/orderTool.js";
 import { startUrl } from "../sites/history/plan.js";
@@ -129,7 +129,8 @@ export function sitesDoor(d: SitesDoorDeps): SitesDoor {
     order: (wish) => once(`${d.run}|order|${JSON.stringify(wish)}`, now(), async () => {
       const signed = ((await logins()) ?? []).filter((l) => !l.again).map((l) => l.site);
       const site = wish.site ? siteOf(wish.site, signed) : undefined;
-      const words = orderWords({ kind: wish.kind, ...(wish.what ? { what: wish.what } : {}), ...(site ? { site } : {}), ...(wish.veg ? { veg: true } : {}) });
+      const order = { kind: wish.kind, ...(wish.what ? { what: wish.what } : {}), ...(site ? { site } : {}), ...(wish.veg ? { veg: true } : {}) };
+      const words = orderWords(order);
       const said = words || one((wish.ideas ?? []).join(", "), 120);
       if (wish.site && !site) return { words: said, picks: [], places: [], unknown: one(wish.site, 60) };
       // What they have ordered before, and a site's own search for what they named: the planner behind Talk's card. A shop they named and are
@@ -137,7 +138,7 @@ export function sitesDoor(d: SitesDoorDeps): SitesDoor {
       const planner = words && signed.length && (!site || signed.includes(site)) ? d.planner() : null;
       let timer: NodeJS.Timeout | undefined;
       const planned = planner && await Promise.race([
-        planner.plan(d.userId, words, d.tz, { phone: false }).catch(() => null),
+        planner.plan(d.userId, words, d.tz, { phone: false, ask: askOf(order), best: false }).catch(() => null),
         new Promise<null>((late) => { timer = setTimeout(() => late(null), d.waitMs ?? WAIT_MS); timer.unref?.(); }),
       ]);
       clearTimeout(timer);

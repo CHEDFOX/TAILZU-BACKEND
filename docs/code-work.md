@@ -21,7 +21,7 @@ tulmi/src/code/
   newproject/   layer 7
     detect.ts     is this repo empty?
     intake.ts     at most five questions
-    spec.ts       the spec (strong tier) and the stack (rules)
+    spec.ts       the spec with what they asked for by name (strong tier), and the stack (rules over that)
     planDoc.ts    PLAN.md and its milestones
     scaffold.ts   the official starter command, as a step spec
     milestones.ts a branch, a draft PR and a preview link per milestone
@@ -152,7 +152,9 @@ An empty repo ("Build me a booking app", in a repo with a README and a LICENSE) 
 
 ### Intake
 
-At most **five questions**, in this order: *what* (and for whom), *platforms*, *features*, *constraints* (budget, hosting, stack), *examples*. A question is **skipped when the person's own words already answer it** (read with rules, no model): "a booking site for yoga studios, with login and payments, on Vercel, like Calendly" answers all five. A product named with no audience gets only "Who is it for?". An answer stands whatever it says; "skip" and "you decide" are answers too and mean the planner chooses and says what it assumed. A secret in an answer is redacted before it is kept or shown to a model.
+At most **five questions**, in this order: *what* (and for whom), *platforms*, *features*, *constraints* (budget, hosting, stack), *examples*. A question is **skipped when the person's own words already answer it**: "a booking site for yoga studios, with login and payments, on Vercel, like Calendly" answers all five. A product named with no audience gets only "Who is it for?". An answer stands whatever it says; "skip" and "you decide" are answers too and mean the planner chooses and says what it assumed. A secret in an answer is redacted before it is kept or shown to a model.
+
+**Who reads the words.** One short call on the tiny tier (role `intake_read`) for the first message, and for each typed answer while another question is still open: which questions it answers, in their own words, whether it says who it is for, and whether it says to go ahead ("go ahead and use React Native" does both). What it read is kept with the answers, so the page and the reply show the same questions. A tapped answer, the Start button and a message with nothing new cost no call. With no model the word rules read it, as they always did.
 
 The state (the first message, the answers, which questions were put, then the spec and stack) is kept per project (`code_intake`). An intake that cannot be saved is asked again from what it was given; it is never an error to the person.
 
@@ -162,11 +164,11 @@ Once nothing is left to ask, the **strong** tier writes the spec (`buildSpec`): 
 
 The stack is **rules, not a model's taste**, each leaving a reason in plain words (`chooseStack`):
 
-1. what the person asked for wins ("Next.js", "Flutter", "on Vercel"); a framework Tailzu cannot set up yet (Rails, Laravel, Go...) is named, and the nearest one it can is used, said plainly;
+1. what the person asked for wins ("Next.js", "Flutter", "on Vercel"), and what they refused is never picked. **The spec's own call says which** (`stack`: the framework, whether it is exactly what they named, hosting, database, payments, what to avoid), held here to what Tailzu can set up, so "I do not want to use React" is not React and a rust removal shop is not written in Rust; the names in the words decide only when that call failed. A framework Tailzu cannot set up yet (Rails, Laravel, Go...) is named, and the nearest one it can is used, said plainly;
 2. phones and not the web: **Expo**;
 3. a website search engines should find (public pages, a shop, a blog): **Next.js**;
 4. a website behind a login, a dashboard, a tool: **Vite + React**;
-5. an API: **FastAPI** when the work is Python's (data, AI, documents), else **Fastify**;
+5. an API: **FastAPI** when the work is Python's (data, AI, documents; the same call says), else **Fastify**;
 6. people sign in or data is kept: **Supabase** (Postgres and sign-in, with row-level security);
 7. hosting, free tiers first: Vercel for Next.js, Cloudflare Pages for a single-page app, Supabase free for the data, Render's free web service for an API, Expo's free build tier for an app; hosting they already have wins.
 

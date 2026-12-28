@@ -76,7 +76,7 @@ import { vocab2 } from "../../../sdui2/build.js";
 import { loadResearchTurn, researchNodes, researchReader, withoutReader, type ResearchShown } from "../sites/research.js";
 import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { starterPicks } from "../../../../sites/history/plan.js";
-import { readOrderAsk } from "../../../../sites/history/ask.js";
+import { askOfKept } from "../../../../sites/history/ask.js";
 import { catalogFor } from "../../../../sites/catalog.js";
 import type { OrderOption } from "../../../../sites/history/types.js";
 import { nameOf, avatarOf } from "../shell/parts.js";
@@ -278,7 +278,7 @@ async function loadResearched(ctx: BotsCtx, deps: BotsDeps, turns: readonly Chat
   const shown = await Promise.all(mine.map(async (m): Promise<ResearchShown> => {
     const s = await loadResearchTurn(deps, ctx, m.t.did!.research!, m.words);
     if (!s.view || !s.plan || s.plan.length) return s;
-    return { ...s, plan: starterPicks([s.view.site], readOrderAsk(m.words) ?? { usual: false, last: false, want: [] }, ctx.live.now, ctx.tzOffsetMinutes) };
+    return { ...s, plan: starterPicks([s.view.site], askOfKept(m.words), ctx.live.now, ctx.tzOffsetMinutes) };
   }));
   const out: Record<string, ResearchShown> = {};
   let reading = false;
@@ -317,7 +317,7 @@ function orderWaitCards(ctx: BotsCtx, t: ChatTurn, w: TalkData["orderWait"], roo
       ...historyReaders(ctx, w.readers, { limit: room }),
     ], { gap: 10 })];
   }
-  const ask = readOrderAsk(words) ?? { usual: false, last: false, want: [] };
+  const ask = askOfKept(words);
   // The read found no orders: picks for the hour, never a question back (plan.ts starterPicks).
   return orderCardsOf(ctx, starterPicks([site], ask, ctx.live.now, ctx.tzOffsetMinutes));
 }

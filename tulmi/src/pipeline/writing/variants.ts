@@ -5,10 +5,11 @@
 import type { CleanupOptions } from "../../../../shared/types/api.js";
 import { getConfig } from "../../config.js";
 import { compose } from "../../principles/roles.js";
-import { stripFenceTags, readSend } from "../assistPrompt.js";
+import { stripFenceTags, readAnswer } from "../assistPrompt.js";
+import { heardAs, withoutEcho } from "../commands.js";
 import { assist } from "./assist.js";
 import { complete, MAX_TOKENS_CLEANUP } from "./model.js";
-import { quotesPrompt, runaway, looksLikeEmptyEcho, looksLikeMeta } from "./output.js";
+import { quotesPrompt, runaway, looksLikeEmptyEcho, modelRefused } from "./output.js";
 import { writerRequest } from "./writerRequest.js";
 
 // --- Style portrait (Training tab) -----------------------------------------
@@ -50,8 +51,8 @@ export async function refineVariants(
   opts: CleanupOptions = {},
 ): Promise<Array<{ text: string; angle: string }>> {
   if (!message.trim()) return [];
-  // The same request the keyboard sends: instruction off, script stated, what
-  // they said fenced in <said>. It used to go as a bare user turn under a
+  // The same request the keyboard sends: script stated, what they said fenced
+  // in <said>. It used to go as a bare user turn under a
   // prompt that says it arrives in <said>, with none of assist()'s checks on
   // the way out.
   const settled = await Promise.allSettled(
@@ -67,10 +68,13 @@ export async function refineVariants(
         max_tokens: MAX_TOKENS_CLEANUP,
         messages: compose("writer", [{ role: "user" as const, content: req.userContent }]),
       });
-      const text = stripFenceTags(readSend(res.choices[0]?.message?.content ?? "")).trim();
-      // A variant that leaks the prompt, runs away or is a placeholder is not
-      // one to choose between: it is dropped, like a refusal.
-      const bad = quotesPrompt(text, req.told) || runaway(text, req.message) || looksLikeEmptyEcho(text);
+      const answer = readAnswer(res.choices[0]?.message?.content ?? "");
+      const heard = heardAs(req.said, answer);
+      const text = withoutEcho(stripFenceTags(answer.text).trim(), heard.asked);
+      // A variant that leaks the prompt, runs away, refuses or is a
+      // placeholder is not one to choose between: it is dropped.
+      const bad = quotesPrompt(text, req.told) || (!heard.piece && runaway(text, heard.message))
+        || looksLikeEmptyEcho(text) || modelRefused(text, req.said, heard.language);
       return { angle, text: bad ? "" : text };
     }),
   );
@@ -78,7 +82,7 @@ export async function refineVariants(
   const out = settled
     .filter((r): r is PromiseFulfilledResult<{ angle: string; text: string }> => r.status === "fulfilled")
     .map((r) => r.value)
-    .filter((v) => v.text && !looksLikeMeta(v.text));
+    .filter((v) => v.text);
 
   // Identical variants are worse than fewer variants — a user asked to choose
   // between three copies of the same sentence learns nothing and teaches us

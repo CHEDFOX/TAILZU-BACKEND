@@ -96,32 +96,6 @@ export function namePattern(forms: readonly string[] = NAME_HEARD, all = false):
 }
 
 /**
- * Was this said to it by name: X0 however it was heard, or their own name for it (`nick`)? At the start ("X zero,
- * make it formal", "hey Zara …"), or at the end ("… right, ex oh?") for every form but the ordinary words above.
- */
-export function addressedByName(said: string, nick?: string | null): boolean {
-  const words = nameWords(said);
-  if (!words) return false;
-  const own = nick ? nameWords(nick) : "";
-  const front = [...NAME_HEARD, ...(own ? [own] : [])].map(nameWords).filter(Boolean);
-  const back = front.filter((f) => !NAME_HEARD_FRONT_ONLY.includes(f));
-  const alt = (list: string[]) => [...new Set(list)].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
-  const G = "hey|hi|hello|ok|okay|oye|oi|arre|arey|suno|yo";
-  if (new RegExp(`^(?:(?:${G}) )?(?:${alt(front)})(?: ji)?(?: |$)`, "u").test(words)) return true;
-  if (new RegExp(`(?:^| )(?:hey|hi|hello|oye|arre|suno) (?:${alt(front)})(?: |$)`, "u").test(words)) return true;
-  return new RegExp(`(?:^| )(?:${alt(back)})(?: ji)?$`, "u").test(words);
-}
-
-/** What was said, with the name it was addressed by (and a "hey" before it) taken off the front. */
-export function withoutName(said: string, nick?: string | null): string {
-  const s = String(said ?? "");
-  const own = nick ? nameWords(nick) : "";
-  const N = namePattern([...NAME_HEARD, ...(own ? [own] : [])], true);
-  const out = s.replace(new RegExp(`^\\s*(?:(?:hey|hi|hello|ok|okay|oye|arre|suno|yo)[\\s,.!-]+)?(?:${N})(?:\\s+ji)?(?=[\\s,.:;!?-]|$)[\\s,.:;!?-]*`, "iu"), "");
-  return out === s ? s : out;
-}
-
-/**
  * The name as it was said, when what was said addresses it by a spelling of X0 the recognizer chose ("Ex oh, make it
  * formal" gives "Ex oh"), at the start or (for every form but the ordinary words) at the end. Undefined when it was
  * not addressed, or was addressed as plain "X0" / "X0 Bot", which the writer reads as its name already.

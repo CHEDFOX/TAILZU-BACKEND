@@ -33,8 +33,17 @@ const BUFFER_MAX = 2_000;
 export interface Person { id: string; name: string }
 export interface Heard { who: Person; text: string; at: number; words: number }
 export interface Chat { who: Person; text: string; at: number; toBot: boolean }
-/** A question for the bot: who asked, what (without its name), how, and when (seconds into the meeting). */
-export interface Ask { who: string; asked: string; how: "voice" | "chat"; at: number }
+/** A question for the bot: who asked, what, how, and when (seconds into the meeting). */
+export interface Ask {
+  who: string;
+  asked: string;
+  how: "voice" | "chat";
+  at: number;
+  /** A line with its name in it: the brain may say it was about it and not to it. */
+  named?: boolean;
+  /** Such a line that does not plainly call it (words.addressed): nothing is shown unless the brain has an answer. */
+  quiet?: boolean;
+}
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/g;
 

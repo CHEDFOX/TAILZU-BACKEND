@@ -3,12 +3,11 @@
  */
 
 import type { CleanupOptions } from "../../../../shared/types/api.js";
-import { nicknameOf, heardNameIn } from "../../experience/assistantName.js";
+import { heardNameIn } from "../../experience/assistantName.js";
 import { stableBlock } from "../../principles/roles.js";
-import { renderCommandOverride } from "../../prompts.js";
 import { writerContext, stripFenceTags, tookBack } from "../assistPrompt.js";
-import { splitInstruction } from "../commands.js";
-import { promptsAnAi, composeAsk, mentionsAPiece } from "../compose.js";
+import { tappedCommand } from "../commands.js";
+import { promptsAnAi } from "../compose.js";
 import { describeField, fieldKindOf, takesAValue, cleanLabel } from "../field.js";
 import { screenIsOffLimits } from "../sensitive.js";
 import { type RecentDictation, earlierBlock } from "../session.js";
@@ -29,25 +28,15 @@ export function scriptOf(text: string): string | undefined {
 
 /**
  * What the writer is handed, built once for assist() and refineVariants() so
- * the Training variants get exactly the separation, script fact and fence the
- * keyboard does.
+ * the Training variants get exactly the script fact and fence the keyboard
+ * does.
  */
 interface WriterRequest {
-  /** What they said, with any trailing instruction taken off. */
-  message: string;
+  /** What they said, all of it. Which of it was for the writer comes back with its answer (commands.heardAs). */
+  said: string;
   context?: string;
-  askedLanguage?: string;
-  /** They asked for something about the writing (shorter, formal, a language). */
-  instructed: boolean;
-  /** They asked for a piece to be written for them, unmistakably or in so many
-   *  words (compose.ts): what comes back is meant to be longer than what they
-   *  said, and in words they did not say. */
-  piece: boolean;
   /** The field is a prompt for another AI (compose.promptsAnAi). */
   toAnAi: boolean;
-  /** They asked for more than a keyboard writes (compose: tooBig), so the
-   *  request itself is what they are saying. */
-  tooBig: boolean;
   /** The field is not for sentences: a search box, a number (fieldShapesIt). */
   field: boolean;
   /** The writer role's stable block: the same bytes for everyone. */
@@ -72,21 +61,17 @@ export interface WriterExtras {
   /** The desktop held back the full stop that ended `context` at a pause (its
    *  pause stretches, see assistPrompt): this stretch decides whether it goes in. */
   heldStop?: boolean;
+  /** The goodbye a recogniser wrote over the quiet at the end, left out of what they said (SttResult.doubted). */
+  doubted?: string;
   /** Training: the direction of this one version (VARIANT_ANGLES). */
   variant?: string;
 }
 
 export function writerRequest(input: string, opts: CleanupOptions & WriterExtras): WriterRequest {
-  // THE INSTRUCTION COMES OFF FIRST (commands.splitInstruction). The writer is
-  // handed the message alone and told what was asked, so no word of the
-  // request can be written into it — and every fallback below returns the
-  // message without it, never the raw sentence with the instruction inside.
-  const split = splitInstruction(input);
-  const asked = split.command;
-  const askedLanguage = asked && (asked.kind === "language" || asked.kind === "translate")
-    ? asked.lang.replace(/\b\w/g, (c) => c.toUpperCase())
-    : undefined;
-  const message = split.message;
+  // THE WRITER GETS EVERY WORD. A tail that read as an instruction used to come off here, by a pattern, and "Talk to the
+  // client tomorrow. Keep it professional" lost its second sentence before anything had understood it. It reads the whole and
+  // says which words, if any, were for it.
+  const message = input.trim();
   // THE SCREEN IS OFF LIMITS in a money/health app (privateField; a private
   // window only where the desktop has them off, else it is read): not
   // the text around the field, and not even their own prior text, which in
@@ -95,20 +80,14 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
   const context = offLimits ? undefined : opts.context?.trim();
   const around = offLimits ? undefined
     : (typeof opts.surroundings === "string" ? opts.surroundings : "").replace(/\s+\n/g, "\n").trim() || undefined;
-  // A PROMPT FOR ANOTHER AI IS NEVER A JOB FOR THIS ONE, and otherwise: is
-  // this an ask to write a piece for them, or for more than a keyboard
-  // writes? Measured on the message, after any "make it sweet" is off it.
+  // A PROMPT FOR ANOTHER AI IS NEVER A JOB FOR THIS ONE. A fact about the app; everything else is the writer's to read.
   const toAnAi = promptsAnAi(opts.targetApp);
-  const ask = composeAsk(message, opts.targetApp, nicknameOf(opts.personality));
-  const piece = ask?.kind === "piece" || (!toAnAi && ask?.kind !== "tooBig" && mentionsAPiece(message));
   const earlier = earlierBlock(opts.recent, { tzOffsetMinutes: opts.tzOffsetMinutes, context });
   // A second recognizer's reading, when it disagreed with the first. Kept as
   // USER content (never spliced into the system prompt) so recognizer output
   // can't act as instructions.
-  // Its instruction comes off too, or candidate 2 carries the words candidate
-  // 1 no longer does.
-  const alternative = opts.alternative ? splitInstruction(opts.alternative).message : undefined;
-  const hasAlternative = !!alternative && alternative !== message.trim();
+  const alternative = opts.alternative?.trim();
+  const hasAlternative = !!alternative && alternative !== message;
   // WHICH READING LEADS IS DECIDED BY THE TEXT, as the stream and the
   // one-shot path decide it: the prompt calls candidate 1 the more reliable,
   // and the live path hands over what reached the cursor first, which for an
@@ -121,15 +100,12 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     tone: opts.tone,
     tonePrompt: opts.tonePrompt,
     personality: opts.personality,
-    // ONLY A LANGUAGE ASKED FOR IN THIS DICTATION. The saved one is the
-    // language they SPEAK (the Languages card, the keyboard's mic language):
-    // a hint for the recognizer, never a language to write in. Passed here it
-    // became "Write in en." and "Write in hi.", which took the never-translate
-    // rule out of the prompt: Hinglish came back as English for anyone whose
-    // first language was English, and as Devanagari, which the alphabet guard
-    // then threw away for the raw transcript, for anyone whose first was Hindi.
-    language: askedLanguage,
-    instruction: asked && !askedLanguage ? renderCommandOverride(asked) : undefined,
+    // NO LANGUAGE GOES IN, theirs least of all. The saved one is the language
+    // they SPEAK (the Languages card, the keyboard's mic language): a hint
+    // for the recognizer, never a language to write in. Passed here it became
+    // "Write in en." and "Write in hi.", which took the never-translate rule
+    // out of the prompt: Hinglish came back as English for anyone whose first
+    // language was English. One they ask for is in their words.
     targetApp: opts.targetApp,
     field: describeField(opts.fieldKind, opts.fieldLabel),
     // THE SCRIPT IS OBSERVABLE HERE, AND WAS ONLY EVER OBSERVED UPSTREAM.
@@ -157,7 +133,8 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     hasContext: !!context,
     heldStop: !!context && opts.heldStop === true,
     hasAlternative,
-    compose: ask?.kind,
+    doubted: opts.doubted,
+    tapped: tappedCommand(message),
     tookBack: tookBack(message),
     promptsAnAi: toAnAi,
     calledAs: toAnAi ? undefined : heardNameIn(message),
@@ -170,7 +147,7 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
   // dictated question came back answered, a long ramble came back as a
   // response to it. Inside <said> it is the material; the system prompt says
   // what to do with it. Their own text in the field goes in <before>.
-  const said = stripFenceTags(message.trim());
+  const said = stripFenceTags(message);
   const other = hasAlternative ? stripFenceTags(alternative!) : "";
   const messageBlock = hasAlternative
     ? `CANDIDATE 1 (more reliable):\n${altLeads ? other : said}\n\nCANDIDATE 2:\n${altLeads ? said : other}`
@@ -182,8 +159,7 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     + `<said>\n${messageBlock}\n</said>`;
   const system = stableBlock("writer");
   return {
-    message, context, askedLanguage, instructed: !!asked, piece, toAnAi,
-    tooBig: ask?.kind === "tooBig", field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
+    said: message, context, toAnAi, field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
     told: `${system}\n${head}`,
   };
 }

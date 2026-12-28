@@ -67,7 +67,7 @@ export function sitIn(store: RoomStore, client?: Sfu | null): { scribe: Scribe; 
       return { text: out.text ?? "", ...(out.durationSeconds ? { durationSeconds: out.durationSeconds } : {}) };
     },
     heard: (noteId, userId, seg, seconds) => heard(noteId, userId, seg, seconds),
-    // Every line also reaches the bot, which answers the ones that call it by name.
+    // Every line also reaches the bot, which reads the ones with its name in them.
     line: (roomId, line) => { void shared?.scribe.overheard(roomId, line); },
   });
 
@@ -100,7 +100,7 @@ export function sitIn(store: RoomStore, client?: Sfu | null): { scribe: Scribe; 
     async answer(o) {
       // The meeting bot's own answering prompt (meet/brain.ts): it knows this call and nothing private of the owner's.
       const p = answerPrompt({
-        who: o.who, asked: o.asked, how: "chat", botName: o.botName, owner: o.owner,
+        who: o.who, asked: o.asked, how: "chat", named: o.named, botName: o.botName, owner: o.owner,
         title: o.title, participants: [...new Set(o.lines.map((l) => l.who).filter(Boolean))], lines: o.lines as Line[],
       });
       const res = await asPerson(o.owner ? o.owner : "", () => complete({
@@ -108,7 +108,7 @@ export function sitIn(store: RoomStore, client?: Sfu | null): { scribe: Scribe; 
         messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }],
       } as never)) as { choices?: Array<{ message?: { content?: string } }> };
       const j = jsonOf(res.choices?.[0]?.message?.content ?? "");
-      const reply = typeof j?.reply === "string" ? j.reply : "";
+      const reply = typeof j?.reply === "string" && j.intent !== "none" ? j.reply : "";
       return reply.slice(0, 450);
     },
     changed: (roomId) => { try { livePublish("", [roomTopic(roomId)]); } catch { /* a screen will poll anyway */ } },

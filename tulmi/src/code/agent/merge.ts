@@ -21,6 +21,7 @@ import { isWorkflowPath } from "../policy.js";
 import { repoRef } from "../projects.js";
 import { askJson, cut, fence, forModel } from "../work/model.js";
 import { Refused } from "./changeset.js";
+import { askAgain, readReply } from "./reply.js";
 import { BudgetStop, EndJob, LostClaim, Park, type Run } from "./run.js";
 import type { MergeState } from "./types.js";
 
@@ -54,6 +55,10 @@ export const ConflictVerdict = z.object({
 const FILE_CHARS = 3000;
 const JUDGED_MAX = 6;
 
+const MYSELF = "I will resolve it myself";
+/** Not one of the three on the card, and still an answer: "keep both, theirs only for the totals". Offered to whoever reads the reply, never to the person. */
+const ANOTHER_WAY = "Another way of settling it, which they describe";
+/** MYSELF by its words, for when no model could read them. */
 const ANSWER_MYSELF = /\b(?:myself|my\s+own|i'?ll\s+(?:do|resolve|fix)|khud)\b/i;
 
 export async function mergePhase(r: Run): Promise<void> {
@@ -116,9 +121,20 @@ async function judge(r: Run, m: MergeState): Promise<void> {
   const w = s.waiting;
   if (w?.kind === "question" && w.from === "merge" && w.answer !== undefined) {
     await r.log.question(w.question, w.answer);
+    // Which side wins is the model's to read in their words. One that chooses nothing (a question back, "later") is asked again: nothing is resolved blind.
+    const options = w.options ?? [];
+    const said = await readReply(r.model(), { question: w.question, options: [...options, ANOTHER_WAY] }, w.answer);
+    if (said === "unclear") {
+      const asked = askAgain(w, r.now());
+      s.waiting = asked.waiting;
+      await r.save();
+      throw asked.park;
+    }
     s.waiting = undefined;
-    if (ANSWER_MYSELF.test(w.answer)) throw new EndJob("failed", "You said you would resolve it yourself, so X0 Bot left the branch as it is. Nothing was changed.");
-    m.choice = w.answer.slice(0, 400);
+    if (said === "unread" ? ANSWER_MYSELF.test(w.answer) : options[said] === MYSELF) throw new EndJob("failed", "You said you would resolve it yourself, so X0 Bot left the branch as it is. Nothing was changed.");
+    // With the option they meant, what they said of it: "B, but keep our log line".
+    const chosen = said === "unread" ? "" : options[said] ?? "";
+    m.choice = (!chosen || w.answer.includes(chosen) ? w.answer : `${chosen} (they said: ${w.answer})`).slice(0, 400);
     m.stage = "resolve";
     return;
   }
@@ -134,7 +150,7 @@ async function judge(r: Run, m: MergeState): Promise<void> {
   const semantic = res.ok ? res.value.files.filter((f) => f.kind === "semantic" && m.conflicted.includes(f.path)) : m.conflicted.slice(0, JUDGED_MAX).map((path) => ({ path, kind: "semantic" as const, reason: "I could not tell whether both sides can be kept." }));
   if (!semantic.length) { m.stage = "resolve"; await r.save(); return; }
   s.waiting = {
-    kind: "question", from: "merge", at: r.now(), options: ["Keep this branch's behaviour", `Take ${m.base}'s behaviour`, "I will resolve it myself"],
+    kind: "question", from: "merge", at: r.now(), options: ["Keep this branch's behaviour", `Take ${m.base}'s behaviour`, MYSELF],
     question: `Both sides changed the same logic in ${semantic.slice(0, 3).map((f) => f.path).join(", ")}, and keeping either one loses behaviour: ${cut(semantic[0]!.reason, 160)} Which should win?`,
   };
   await r.save();

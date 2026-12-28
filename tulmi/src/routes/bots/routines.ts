@@ -21,6 +21,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { tzOf } from "../../calendar/words.js";
+import { takeDecision } from "../../askDecide/kept.js";
 import { RoutineError, type Routines } from "../../routines/index.js";
 
 export interface RoutineRoutesDeps {
@@ -72,7 +73,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     const message = typeof b.message === "string" ? b.message.trim().slice(0, MESSAGE_MAX) : "";
     if (!message) return reply.code(400).send({ code: "bad_request", message: "message is what the person said." });
     try {
-      const draft = await w.r.draft(w.user.id, message, tzOf(b.tz), typeof b.bot === "string" ? b.bot : undefined);
+      const draft = await w.r.draft(w.user.id, message, tzOf(b.tz), typeof b.bot === "string" ? b.bot : undefined, takeDecision(w.user.id, message)?.repeat);
       if (!draft) return reply.code(422).send({ code: "not_a_routine", message: "Say how often, like “every morning at 8” or “every Friday”." });
       return reply.send({ draft });
     } catch (err) { return fail(req, reply, err); }

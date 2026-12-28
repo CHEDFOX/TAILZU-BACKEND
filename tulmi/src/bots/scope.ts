@@ -26,6 +26,8 @@ export interface Scope {
   needs: SkillName | null;
   tier: ModelTier;
   length: Length;
+  /** The length is plain from what is asked of it (small talk, a report, read aloud, "in detail"). Otherwise the bot that answers judges it. */
+  told: boolean;
   maxTokens: number;
   /** In words: anything the bot's skills kept it from doing. */
   notes: string[];
@@ -69,8 +71,10 @@ export function scopeMessage(bot: Pick<BotDef, "skills">, message: string, ctx: 
     intent = "answer";
     needs = null;
   }
-  const length = lengthOf(message, intent, ctx.mode);
+  // A question's length is the answering model's to judge: "is", "what" and "when" open short questions and long ones alike.
+  const told = intent !== "answer" || ctx.mode === "voice" || lengthOf(message, intent, ctx.mode) === "long";
+  const length = told ? lengthOf(message, intent, ctx.mode) : "medium";
   const tier: ModelTier = intent === "design" ? "code" : intent === "research" ? "code" : intent === "chat" ? "tiny" : "cheap";
   const maxTokens = intent === "design" ? 4_000 : REPLY_TOKENS[length];
-  return { intent, read, needs, tier, length, maxTokens, notes, reasons: [...new Set(reasons)] };
+  return { intent, read, needs, tier, length, told, maxTokens, notes, reasons: [...new Set(reasons)] };
 }

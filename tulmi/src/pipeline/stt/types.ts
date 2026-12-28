@@ -53,6 +53,8 @@ export interface SttResult {
   voicedSeconds?: number;
   /** Set when the recogniser's text was withheld, and why (see speechGate). */
   dropped?: GateReason;
+  /** An outro left off the end of `text`: theirs only if it belongs there, which is the writer's to read (speechGate). */
+  doubted?: string;
 }
 
 export interface SttInput {

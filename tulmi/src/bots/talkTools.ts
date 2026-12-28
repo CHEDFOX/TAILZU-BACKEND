@@ -2,16 +2,20 @@
  * WHAT TALK CAN OPEN, IN THE HANDS OF THE BOT THAT IS ANSWERING (docs/talk-door.md section 6p).
  *
  *   order_options    the order card: their usual, a dish, a product, the best of something, what is open now (sites/history/orderTool.ts)
+ *   order_area       the area X0 asked for, kept, and the look at the site carried on
  *   computer_task    a job handed to their own computer (src/computer), as "open Spotify on my laptop" is
  *   routine_draft    a card to save something done again on a schedule (src/routines), as "every Friday at 5, sum up my week" is
+ *   join_call        X0 goes into a call that is on now, to take its notes (src/meet)
+ *   plan_box         Nudj's one box: something waited for, a bill, a pasted notice, a day (botsBots/planTalk.ts)
+ *   errand           a job of several parts, done in the background and told about once (src/errands)
  *
- * Talk opens each of these from the person's own words, by rules, before any model is asked: quick and free, and blind to every other
- * way of saying it. The bot that then answered knew the feature was there and could only describe it, down to the words to type. So
- * whatever Talk can open, the answering bot can open too: the same service, the same card, the same limits. Pictures and the book were
- * already tools (tools.ts), and a new bot is the picker's to start (door.ts).
+ * WHAT WAS MEANT IS THE MODEL'S TO SAY. Talk read these off the words by rules once, before any model was asked: quick, and wrong for
+ * every sentence that only looked like one. Now the model that picks the bot names the first of them with its fields (act.ts), or the bot
+ * calls it itself: the same service, the same card, the same limits. Pictures, videos and the book are tools too (tools.ts), and a new
+ * bot is the picker's to start (door.ts).
  *
  * ONLY WHERE IT CAN BE DRAWN. Offered on a turn of Talk's own thread, and nowhere else: never through a key, never in a job working by
- * itself. The order card goes to whichever bot answers there; the computer and the schedule are Talk's own bot's.
+ * itself (the schedule's card is also drawn by Ask). The order card goes to whichever bot answers there; the rest are Talk's own bot's.
  *
  * NOTHING HERE IS A YES. An order card is tapped, a routine is saved, a job is stopped on the computer's own card or asked about there.
  * And a job for the computer may hold only words the person was shown or said (theirWords), and an address or a number only if they
@@ -19,6 +23,11 @@
  */
 import type { ToolDef } from "../code/brain/types.js";
 import { ORDER_OPTIONS_TOOL, runOrderOptions, type OrderPlanner } from "../sites/history/orderTool.js";
+import { meetingOf } from "../meet/words.js";
+import { orderDid } from "../sites/history/token.js";
+import { routineOf, type ReadRoutine } from "../routines/words.js";
+import type { ToolLine } from "./act.js";
+import { goLink } from "./cards.js";
 import type { BotSites } from "./ports.js";
 import type { BotAnswer } from "./types.js";
 
@@ -26,9 +35,17 @@ export interface TalkCards {
   /** The planner behind the order card, while sites are on. */
   orders?: OrderPlanner | null;
   /** Routines, for Talk's own bot. */
-  routines?: { draft(userId: string, message: string, tz: number): Promise<{ task: string; when: string; token: string } | null> } | null;
+  routines?: { draftOf(userId: string, read: ReadRoutine, tz: number, bot?: string): Promise<{ task: string; when: string; token: string }> } | null;
   /** Their computer, for Talk's own bot, when one is linked and the message was not sent from it. */
   computer?: { create(userId: string, goal: string, source: "phone"): Promise<{ online: boolean } | { full: true }> } | null;
+  /** Going into a call that is on now, for Talk's own bot: by its link, else the one on their calendar. `which`: neither could say. */
+  join?: ((userId: string, url?: string) => Promise<{ id: string } | { which: true } | { refused: string }>) | null;
+  /** Taking on a job of several parts, for Talk's own bot: its id, or null when it is not one. */
+  errand?: ((userId: string) => Promise<{ id: string; line: string } | null>) | null;
+  /** Nudj's one box (botsBots/planTalk.ts), for Nudj. */
+  plan?: { answer(userId: string, words: string, tz: number): Promise<{ text: string; opens: Array<{ label: string; url: string }> } | null> } | null;
+  /** A look at a site that waits for their area (sites/research), when that is what X0 asked last. */
+  area?: string;
   /** The message came from a phone. */
   phone: boolean;
   tz: number;
@@ -43,7 +60,13 @@ export interface TalkCards {
 export interface TalkRecord {
   order?: { did: NonNullable<BotAnswer["order"]>; line: string };
   routine?: { token: string; line: string };
+  /** A job taken on (src/errands): begun once the turn that says so is kept. */
+  errand?: string;
+  /** What stands over the last thing opened when no bot says anything (act.ts actLine). */
+  line?: ToolLine;
 }
+/** The record these write on: Talk's own, and the buttons every answer has. */
+type TurnRecord = TalkRecord & { opens: Array<{ label: string; url: string }> };
 
 interface Tool { def: ToolDef; run(a: Record<string, unknown>): Promise<{ content: string; ok: boolean }> }
 
@@ -56,11 +79,14 @@ export const COMPUTER_TASK_TOOL: ToolDef = {
   name: "computer_task",
   description:
     "Hand a job to their own computer, when they want something done there now (open, play, find, send, close, shut down). It is shown "
-    + "on the computer first, where they can stop it. Not for something to do here or on their phone, and never for a later time. "
+    + "on the computer first, where they can stop it. Not for something to do here or on their phone. "
     + "goal: the whole job in one line, in their own words and language.",
   parameters: {
-    type: "object", additionalProperties: false, required: ["goal"],
-    properties: { goal: { type: "string", minLength: 3, maxLength: 300, description: "What to do there, in their own words." } },
+    type: "object", additionalProperties: false, required: ["goal", "when"],
+    properties: {
+      goal: { type: "string", minLength: 3, maxLength: 300, description: "What to do there, in their own words." },
+      when: { type: "string", enum: ["now", "later"], description: "now, or when the computer is next on: now. At a set time, after something, or again and again: later." },
+    },
   },
 };
 
@@ -68,15 +94,51 @@ export const ROUTINE_DRAFT_TOOL: ToolDef = {
   name: "routine_draft",
   description:
     "Get a card ready, under your answer, to save something X0 does for them on a schedule. Only when it is known how often and what. "
-    + "Nothing runs until they save it. say: one line: how often, the time, then what to do.",
+    + "Nothing runs until they save it.",
   parameters: {
-    type: "object", additionalProperties: false, required: ["say"],
-    properties: { say: { type: "string", minLength: 6, maxLength: 400 } },
+    type: "object", additionalProperties: false, required: ["every", "task"],
+    properties: {
+      every: { type: "string", enum: ["day", "weekdays", "week", "month", "hours"] },
+      time: { type: "string", description: "HH:MM, 24 hour, on their clock. Leave out when they said none." },
+      days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "For week: 0 is Sunday. A weekend is [0,6]." },
+      month_day: { type: "integer", minimum: 1, maximum: 28, description: "For month." },
+      hours: { type: "integer", minimum: 1, maximum: 12, description: "For hours: how many hours apart." },
+      task: { type: "string", minLength: 3, maxLength: 300, description: "What to do each time, in their own words, without the schedule." },
+      by: { type: "string", maxLength: 60, description: "The slug of the bot whose job it is, when you know it." },
+    },
   },
 };
 
-/** For later, or again and again: the computer's jobs start now, or when it is next on, and the wrong hour is worse than not at all. */
-const FOR_LATER = /\b(?:tonight|tomorrow|later|every|daily|nightly|weekly|hourly|when|once|after|until|till|baje|roz|rozana)\b|\b(?:at|by|around|before)\s+(?:\d|noon|midnight|night)|\bkal\b(?!\s+(?:ki|ka|ke))|रोज़|रोज|बजे|हर\s/iu;
+export const ORDER_AREA_TOOL: ToolDef = {
+  name: "order_area",
+  description: "X0 asked which area an order should come to. When they have said it, give it here: it is kept for their later orders too, and the look at the site goes on. Never for anything that is not a place.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["area"],
+    properties: { area: { type: "string", minLength: 3, maxLength: 80, description: "The area and city as they said it." } },
+  },
+};
+
+export const JOIN_CALL_TOOL: ToolDef = {
+  name: "join_call",
+  description: "Go into a video call that is on NOW, to take its notes. Only when they ask you to; never for one later, one they only mention, or one they ask whether to join.",
+  parameters: {
+    type: "object", additionalProperties: false,
+    properties: { url: { type: "string", maxLength: 600, description: "The call's link, exactly as they gave it. Leave out when they gave none: the call on their calendar now is meant." } },
+  },
+};
+
+export const PLAN_BOX_TOOL: ToolDef = {
+  name: "plan_box",
+  description: "Keep what they just said on their plan, as its own box does: something they wait on somebody for, a bill or a fee and when it is due, or a notice they pasted with dates in it. Also what one day holds, when that is the whole question. It reads their own message. Not for an ordinary event or to-do.",
+  parameters: { type: "object", additionalProperties: false, properties: {} },
+};
+
+export const ERRAND_TOOL: ToolDef = {
+  name: "errand",
+  description: "Take on what they asked as a job done in the background, and tell them once when it is done. For several different things to do, one leading to another, or when they ask to be told once it is done. Not for a question or one thing you can do now.",
+  parameters: { type: "object", additionalProperties: false, properties: {} },
+};
+
 /**
  * What a job is told in, whoever words it: these say nothing about WHAT is opened or found. A word that shuts, sends, deletes or changes
  * something is not one of them: with it here, "shut down the computer" held no word that had to be theirs, and a page could ask for it.
@@ -101,9 +163,9 @@ export function theirWords(goal: string, said: readonly string[], own: readonly 
   return matters.length > 0 && matters.every((w) => known.some((k) => same(w, k)));
 }
 
-export function talkTools(userId: string, c: TalkCards, record: TalkRecord, sites: BotSites | null): Tool[] {
+export function talkTools(userId: string, c: TalkCards, record: TurnRecord, sites: BotSites | null): Tool[] {
   const out: Tool[] = [];
-  const { orders, routines, computer } = c;
+  const { orders, routines, computer, join, errand } = c;
 
   let looks = 0;
   if (orders) out.push({
@@ -115,9 +177,22 @@ export function talkTools(userId: string, c: TalkCards, record: TalkRecord, site
       const r = await runOrderOptions(orders, userId, a, { tz: c.tz, now: c.now, phone: c.phone, sites, own: c.own });
       // The last one asked for is the one shown: a second look with "veg" is a better answer, not a second card. The bot is told so, or it
       // speaks of two over one.
-      if (r.ok && r.did) record.order = { did: r.did, line: r.line ?? "Here's what I'd pick." };
+      if (r.ok && r.did) { record.order = { did: r.did, line: r.line ?? "Here's what I'd pick." }; record.line = { text: record.order.line }; }
       const note = !had ? "" : r.ok ? "This card takes the place of the one before it: only this one is shown. " : "The card before this one is still under your answer. Nothing came of this look: ";
       return { content: `${note}${r.content}`, ok: r.ok };
+    },
+  });
+
+  const area = c.area;
+  if (orders?.answer && area) out.push({
+    def: ORDER_AREA_TOOL,
+    async run(a) {
+      const said = line(a.area, 80);
+      const got = said ? await orders.answer!(userId, area, said).catch(() => null) : null;
+      if (!got) return { content: "That could not be kept as an area. Ask them for the area and the city, in one line.", ok: false };
+      record.order = { did: orderDid({ options: [], research: got.research }), line: got.line };
+      record.line = { text: got.line };
+      return { content: `Kept. The look at the site goes on, and its card fills in under your answer. Say only this, in their language: "${got.line}"`, ok: true };
     },
   });
 
@@ -129,11 +204,17 @@ export function talkTools(userId: string, c: TalkCards, record: TalkRecord, site
         const goal = line(a.goal, 300);
         if (goal.length < 3) return { content: "computer_task needs the job in one line.", ok: false };
         if (handed) return { content: "One job an answer: the first was handed over.", ok: false };
-        if (FOR_LATER.test(goal) || FOR_LATER.test(c.words[0] ?? "")) return { content: "Their computer does a job now, or as soon as it is on, never at a set time. Nothing was sent. Say that in a line.", ok: false };
+        // The computer's jobs start now, or when it is next on, and the wrong hour is worse than not at all.
+        if (a.when !== "now") return { content: "Their computer does a job now, or as soon as it is on, never at a set time. Nothing was sent. Say that in a line.", ok: false };
         if (!theirWords(goal, c.words, c.own)) return { content: "Nothing was sent: a job may hold only what they said themselves. Say it in their words, or ask them for what is missing.", ok: false };
         const made = await computer.create(userId, goal, "phone");
         if ("full" in made) return { content: "Nothing was sent: their computer already has twenty jobs waiting from them. Tell them it has to catch up first.", ok: false };
         handed = true;
+        record.line = {
+          state: true,
+          text: made.online ? `On it. Your computer's on, so I'm starting “${goal}” there now. You've got a few seconds to stop me on the screen.`
+            : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${goal}”. I'll tell you here when it's done.`,
+        };
         return {
           ok: true,
           content: made.online
@@ -147,11 +228,51 @@ export function talkTools(userId: string, c: TalkCards, record: TalkRecord, site
   if (routines) out.push({
     def: ROUTINE_DRAFT_TOOL,
     async run(a) {
-      const say = line(a.say, 400);
-      const d = say ? await routines.draft(userId, say, c.tz) : null;
-      if (!d) return { content: "No card yet: `say` has to start with how often and at what time (\"every weekday at 8 am\") and then what to do. Fix it and call again, or ask them for the one that is missing.", ok: false };
+      const read = routineOf(a, c.now, c.tz);
+      if (!read) return { content: "No card yet: it needs `every` (with `days` for week, `month_day` for month, `hours` for hours) and `task`. Fix it and call again, or ask them for the one that is missing.", ok: false };
+      const d = await routines.draftOf(userId, read, c.tz, line(a.by, 60) || undefined);
       record.routine = { token: d.token, line: `${d.when}: ${d.task}. Save it as a routine?` };
+      record.line = { text: record.routine.line };
       return { content: `A card to save it is under your answer: ${d.when}: ${d.task}. NOTHING is set up until they save it. Say what it will do and when, in one line, and that saving the card starts it.`, ok: true };
+    },
+  });
+
+  const plan = c.plan;
+  if (plan) out.push({
+    def: PLAN_BOX_TOOL,
+    async run() {
+      const r = await plan.answer(userId, c.own[0] ?? "", c.tz).catch(() => null);
+      if (!r) return { content: "The box could not make that out and nothing was kept. Do it with your other tools, or ask them what is missing.", ok: false };
+      record.opens.push(...r.opens);
+      record.line = { text: r.text, state: true };
+      return { content: `Done, and its buttons are under your answer. Say this, in their language: ${r.text}`, ok: true };
+    },
+  });
+
+  if (join) out.push({
+    def: JOIN_CALL_TOOL,
+    async run(a) {
+      // A link only they gave: one a page or a mail wrote is never gone into. The one in what they just said is the one they mean.
+      const asked = meetingOf(line(a.url, 600))?.url, mine = c.own.map((w) => meetingOf(w)?.url), url = mine[0] ?? asked;
+      if ((line(a.url, 600) && !asked && !mine[0]) || (url && !mine.includes(url))) return { content: "Nothing was joined: use only a link they gave themselves, exactly as they wrote it, or leave it out.", ok: false };
+      const r = await join(userId, url);
+      if ("which" in r) { record.line = { text: "Which meeting? Send me its link and I'll go in.", state: true }; return { content: "Nothing was joined: no call is on their calendar now. Ask them for its link, in one line.", ok: true }; }
+      if ("refused" in r) { record.line = { text: r.refused, state: true }; return { content: `Nothing was joined. Tell them this, in their language: "${r.refused}"`, ok: true }; }
+      record.opens.push(goLink("meeting", "Open this meeting", { ref: r.id, line: "Leave it, or read the notes so far" }));
+      record.line = { text: "I'm going in now. If the call has a waiting room, let me in. The notes are written up when it ends.", state: true };
+      return { content: "X0 is going into the call now. Say so, that a waiting room has to let it in, and that the notes are written up when it ends.", ok: true };
+    },
+  });
+
+  if (errand) out.push({
+    def: ERRAND_TOOL,
+    async run() {
+      if (record.errand) return { content: "It is taken on already.", ok: false };
+      const job = await errand(userId);
+      if (!job) return { content: "This is not a job for the background: do what you can of it here.", ok: false };
+      record.errand = job.id;
+      record.line = { text: job.line };
+      return { content: `Taken on: it is done in the background and they are told once, here. NOTHING of it is done yet. Say only this, in their language: "${job.line}"`, ok: true };
     },
   });
   return out;

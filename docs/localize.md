@@ -27,7 +27,9 @@ The agent does the code. The `localize` tool does the words, so the agent never 
 * **translate**: what is missing, in all the languages at once, written into the catalogs. One call goes on until nothing is missing.
 * **texts**: up to 100 strings translated and handed back, for a file the tool cannot write.
 
-Only a job that asks for translation has the tool and its brief (`brief.ts`). Every other job's tools and prompt stay as they were.
+Only a job that asks for translation has the tool and its brief (`brief.ts`): the plan or the classifier says it does (`localizes`), and its words only when
+no model did. A job the person has said something more to since it started has the tool too, and the brief once it is used, so "and in Tamil as well" works
+in any words. Every other job's tools and prompt stay as they were.
 
 ## 3. Knowing the project (`usage.ts`)
 

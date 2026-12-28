@@ -114,35 +114,35 @@ export interface IntentOn {
   decided?: { do: string; screen?: boolean } | null;
 }
 
-/** The ask's intent, from the run's first words. */
+/**
+ * The ask's intent, from the run's first words. WHERE THE BRAIN HEARD THEM, IT SETTLES IT: a send or a job is done, a question about what is in
+ * front of them is shown, and any other question may go and get its answer. The words below only make a run freer than that ("either"), never
+ * less: a run that only shows can open nothing, and no list of words knows every way of asking, in every language. Without the brain (typed,
+ * down, an older app) the lists read it, and what they do not know is "either": the planner has the words and settles it.
+ */
 export function intentOf(first: string, names: string[] = [], on: IntentOn = {}): Intent {
   const decided = on.decided?.do;
-  // The brain that heard it read a message to send: that is the order, however the message ends ("message Rahul: where are you?").
+  // However the message ends ("message Rahul: where are you?").
   if (decided === "send") return "act";
   const clean = commandText(first, names).toLowerCase().replace(/[’‘]/g, "'").replace(/[?!.\s]+$/, "");
-  // It read a job to do: a list or a name is then put somewhere. A poem is words, whoever read it.
-  const task = decided === "task" && !WRITTEN.test(clean);
+  const howTo = HOW_TO_DO.test(clean) || HOW_TO_HI.test(clean), fetched = SEEKS.test(clean) || MINE.test(clean);
+  const orders = modeOf(first, names) === "do", ordered = orders && (ORDER_FIRST.test(clean) || ORDERS.test(clean) || ORDERS_HI.test(clean));
+  // A job that reads like a question or like words asked for ("write me a haiku"): what is said may be all of it.
+  if (decided === "task") return howTo || fetched || WRITTEN.test(clean) || !!orderIn(first, names) ? "either" : "act";
   // Words asked for with nowhere to put them (a poem, three names) are the answer itself.
-  if (!task && wantsWords(first, names) && !on.textWaiting) return "look";
-  if (!task && !on.textWaiting && !on.acted && wantsAFact(clean) && !orderIn(first, names)) return MINE.test(clean) || AROUND.test(clean) ? "either" : "look";
-  const orders = modeOf(first, names) === "do";
+  if (wantsWords(first, names) && !on.textWaiting) return "look";
+  // Words that open as an order, or a question with an order after it ("which of these is cheapest, and add it to my cart"), may be done as well.
+  if (decided === "answer") return !ordered && !on.acted && on.decided?.screen === true && !orderIn(first, names) ? "look" : "either";
+
+  if (!on.textWaiting && !on.acted && wantsAFact(clean) && !orderIn(first, names)) return MINE.test(clean) || AROUND.test(clean) ? "either" : "look";
   // ("Has Priya sent the invoice" is asked, though it may open like nothing the mode rules know.)
-  if (orders && decided !== "answer") return ASKED.test(clean) && MINE.test(clean) ? "either" : "act";
-  // The brain that heard it read a question the rules took for an order ("ye pant sahi hai ya nahi", "pizza or biryani tonight"): it is one. But
-  // words that open as an order are still carried out, if it was the brain that misread them: only what cannot be taken back then asks first.
-  if (orders && (ORDER_FIRST.test(clean) || ORDERS.test(clean) || ORDERS_HI.test(clean))) return "either";
-  if (on.acted) return "either";
-  // A question with an order after it ("which of these is cheapest, and add it to my cart"): answered, and then done.
-  if (orderIn(first, names)) return "either";
-  if (!clean || HOW_TO_DO.test(clean) || HOW_TO_HI.test(clean)) return "look";
-  // "What if the heading was bigger" is an order; "which of my emails should I delete" is still a question, whose answer is to be fetched.
-  if (task) return SEEKS.test(clean) || MINE.test(clean) ? "either" : "act";
+  if (orders) return ASKED.test(clean) && MINE.test(clean) ? "either" : "act";
+  if (on.acted || orderIn(first, names)) return "either";
+  if (!clean || howTo) return "look";
+  // Plainly about what is in front of them, or a control of that name is on the screen: shown.
   if (HERE.test(clean) || (THIS.test(clean) && !SEEKS.test(clean)) || (wantsSight(first, on.app ?? "", names) && !(SEEKS.test(clean) && THIS.test(clean)))) return "look";
-  if (!SEEKS.test(clean) && !MINE.test(clean)) return "look";
-  // A control of that name is on the screen: shown, for nothing.
   const ask = resolverAsk(clean);
-  if (ask && on.elements?.length && resolve(ask, on.elements)) return "look";
-  return "either";
+  return ask && on.elements?.length && resolve(ask, on.elements) ? "look" : "either";
 }
 
 // ---- what a question's run has since been told to do -----------------------------------------------------------------

@@ -62,6 +62,8 @@ export interface Spec {
   /** What was guessed because the person did not say. */
   assumptions: string[];
   needs: Needs;
+  /** What they want it built with, as the model that wrote the spec read it. Absent: their words are gone by (spec.ts preferenceOf). */
+  wants?: StackWish;
   /** "model": written by the strong tier. "rules": the model could not be had, and this is what the answers say, plainly. */
   source: "model" | "rules";
 }
@@ -71,6 +73,23 @@ export interface Spec {
 /** Starters Tailzu can set up (scaffold.ts). */
 export const STACK_KINDS = ["next", "vite-react", "vite-vue", "vite-svelte", "expo", "flutter", "fastapi", "fastify", "express", "django"] as const;
 export type StackKind = (typeof STACK_KINDS)[number];
+
+/** What a person wants their project built with. Every kind is one X0 can set up. */
+export interface StackWish {
+  kind?: StackKind;
+  /** The framework as they call it. */
+  said?: string;
+  /** They asked for one X0 cannot set up: its name, with `kind` the nearest it can. */
+  unsupported?: string;
+  hosting?: string;
+  database?: string;
+  /** Python suits the work, or they asked for it. */
+  python?: boolean;
+  /** Who takes the payments, when it takes any. */
+  payments?: "Razorpay" | "Stripe";
+  /** What they ruled out: kinds, those built on a framework they refused included, and the names of hosts and databases. */
+  avoid?: string[];
+}
 
 export interface StackPart {
   role: "app" | "mobile" | "api" | "database" | "auth" | "hosting" | "payments" | "tests";
@@ -108,6 +127,12 @@ export interface PlanMilestone {
 
 // --------------------------------------------------------------------- intake
 
+/**
+ * The answers kept, by question. `read` is there once a model has read the person's words: the ids of the answers it found in them (they go when a new
+ * first message comes), and "who" when they named the product and not who it is for. Without it the words are read by rules (intake.ts answeredBy).
+ */
+export type IntakeAnswers = Partial<Record<QuestionId, string>> & { read?: string };
+
 export type IntakeState = "asking" | "ready" | "done";
 
 export interface IntakeRow {
@@ -116,7 +141,7 @@ export interface IntakeRow {
   state: IntakeState;
   /** The person's first message, as they wrote it. */
   request: string;
-  answers: Partial<Record<QuestionId, string>>;
+  answers: IntakeAnswers;
   /** The questions already put to them. */
   asked: QuestionId[];
   spec: Spec | null;

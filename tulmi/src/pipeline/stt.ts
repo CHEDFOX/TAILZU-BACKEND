@@ -22,7 +22,7 @@ import { transcribeDeepgram } from "./stt/deepgram.js";
 import { estimateDurationSeconds } from "./stt/duration.js";
 import { transcribeGroq } from "./stt/groq.js";
 import { sttModelName, transcribeOpenAI } from "./stt/openai.js";
-import { sanitizePlainTranscript } from "./stt/sanitize.js";
+import { collapseRepetitions } from "./stt/sanitize.js";
 import { transcribeSarvam } from "./stt/sarvam.js";
 import type { SttInput, SttResult } from "./stt/types.js";
 export { INDIC_SCRIPTS, detectScript, romanHindiHits } from "./script.js";
@@ -31,7 +31,6 @@ export { englishShare, mixesEnglishAndRomanHindi, transliterated, readsAsRomanHi
 export { transcriptsAgree, isUsableAlternative } from "./stt/compare.js";
 export { sttPrompt } from "./stt/prompt.js";
 export { estimateDurationSeconds } from "./stt/duration.js";
-export { sanitizePlainTranscript } from "./stt/sanitize.js";
 
 /**
  * An engine's leg, and how it ended on the team's call log (insights/calls.ts): the engine's model, that it answered or failed, how long
@@ -361,17 +360,17 @@ export async function transcribe(input: SttInput): Promise<SttResult> {
     speechConfidence: raw.speechConfidence,
     voicedSeconds: measure?.voicedSeconds,
     dropped: gate.dropped,
+    doubted: gate.doubted,
   };
 }
 
 /**
- * The flat-text scrub (outros, repetition loops) and then the no-speech gate.
+ * The repetition loops off, and then the no-speech gate.
  * Exported for the live socket, which judges each committed segment the same
  * way against its own measured window.
  */
 export function scrubAndGate(text: string, evidence: SpeechEvidence): GateResult {
-  const scrubbed = sanitizePlainTranscript(text, { trustSpeech: true });
-  if (!scrubbed) return text.trim() ? { text: "", dropped: "boilerplate" } : { text: "" };
+  const scrubbed = collapseRepetitions(text);
   // The operator's valve (SPEECH_MEASURE): without the measure the gate still
   // runs on the phrase lists and the other engine's reading.
   return gateTranscript(scrubbed, getConfig().SPEECH_MEASURE ? evidence : { ...evidence, measure: undefined });

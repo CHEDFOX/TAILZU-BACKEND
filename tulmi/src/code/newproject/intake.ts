@@ -12,26 +12,29 @@
  *
  * and a question is SKIPPED when the person's own words already answer it: "a booking
  * site for yoga studios, with login and payments, on Vercel, like Calendly" answers
- * all five. That is read off the words with rules and no model (answeredBy): the
- * platform words, a product word and an audience, the features named, the stack or
- * hosting or budget mentioned, a reference to another product. A message that names
+ * all five. A SMALL MODEL READS THAT (readWords, one short call when they have said
+ * something in words and a question is still open): "I do not want to use React" is a
+ * constraint, "a site like a notice board" names no site to take after, and "just start"
+ * leaves the rest to the planner. What it found is kept as the answer, in their own words.
+ * When it cannot be reached the words are read by rules (answeredBy). A message that names
  * a product but no audience gets only "Who is it for?". An answer given to a question
  * stands whatever it says; "skip" and "you decide" are answers too, and mean the
- * planner will choose and say what it assumed.
+ * planner will choose and say what it assumed. A tapped answer is not read by anyone.
  *
  * The state is kept per project (intakeStore.ts): the first message, the answers, which
- * questions were put. stepIntake() is the state machine and calls no model;
- * advanceIntake() goes on, once nothing is left to ask, to the spec (spec.ts, the strong
+ * questions were put. stepIntake() is the state machine; advanceIntake() goes on, once nothing is left to ask, to the spec (spec.ts, the strong
  * tier), the stack (rules) and PLAN.md, and keeps them. An intake that cannot be saved
  * is asked again from what it was given, never an error to the person.
  */
+import { z } from "zod";
+import { QUICK } from "../../botsCode/intake.js";
 import { redactText } from "../work/worklog.js";
-import type { ModelCtx } from "../work/model.js";
+import { askJson, cut, fence, forModel, type ModelCtx } from "../work/model.js";
 import { intakeStore, type IntakeStore } from "./intakeStore.js";
 import { planMarkdown } from "./planDoc.js";
 import { buildSpec, chooseStack } from "./spec.js";
 import { FEATURE_CUE_WORDS } from "./words.js";
-import { QUESTION_IDS, type IntakeRow, type Question, type QuestionId, type Spec, type Stack } from "./types.js";
+import { QUESTION_IDS, type IntakeAnswers, type IntakeRow, type Question, type QuestionId, type Spec, type Stack } from "./types.js";
 
 // ------------------------------------------------------------------ the questions
 
@@ -65,7 +68,7 @@ const EXAMPLE = /\b(?:like|similar to|inspired by|clone of|such as|e\.g\.|for ex
 
 export interface Reading { answered: Set<QuestionId>; /** The product is named but not who it is for. */ partialWhat: boolean }
 
-/** Which questions a piece of text already answers. */
+/** Which questions a piece of text already answers, by its words: for when no model has read it. */
 export function answeredBy(text: string): Reading {
   const t = String(text ?? "");
   const answered = new Set<QuestionId>();
@@ -82,6 +85,7 @@ export function answeredBy(text: string): Reading {
   return { answered, partialWhat };
 }
 
+const NONE = "(no preference: you decide)";
 const SKIP = /^(?:skip|no|none|nope|n\/?a|nothing|nothing in particular|don'?t know|no idea|you decide|you choose|up to you|anything|any|whatever|not sure|no preference|surprise me)\.?$/i;
 
 /** An answer as it is kept: cut, with nothing a secret scan flags; a "skip" is kept as what it means. */
@@ -89,19 +93,49 @@ export function cleanAnswer(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const t = raw.replace(/\s+/g, " ").trim();
   if (!t) return null;
-  return SKIP.test(t) ? "(no preference: you decide)" : redactText(t, 1500);
+  return SKIP.test(t) ? NONE : redactText(t, 1500);
 }
 
-/** The questions still to ask, in order, and those already answered, by the first message and by what has been said since. */
-export function nextQuestions(request: string, answers: Partial<Record<QuestionId, string>>): { questions: Question[]; answered: QuestionId[] } {
-  const read = answeredBy([request, ...Object.values(answers)].join("\n"));
+/** The questions still to ask, in order, and those already answered: by what a model read out of their words, else by the words themselves. */
+export function nextQuestions(request: string, answers: IntakeAnswers): { questions: Question[]; answered: QuestionId[] } {
+  const words = answers.read === undefined ? answeredBy([request, ...Object.values(answers)].join("\n")) : null;
+  const who = words ? words.partialWhat : readOf(answers).includes("who");
   const answered: QuestionId[] = [];
   const questions: Question[] = [];
   for (const id of QUESTION_IDS) {
-    if (answers[id] || read.answered.has(id)) { answered.push(id); continue; }
-    questions.push({ id, ...(id === "what" && read.partialWhat ? WHO : QUESTIONS[id]) });
+    if (answers[id] || words?.answered.has(id)) { answered.push(id); continue; }
+    questions.push({ id, ...(id === "what" && who ? WHO : QUESTIONS[id]) });
   }
   return { questions, answered };
+}
+
+const readOf = (a: IntakeAnswers): string[] => (a.read ?? "").split(" ").filter(Boolean);
+/** The answers alone, as the spec writer takes them. */
+const plain = ({ read: _read, ...answers }: IntakeAnswers): Partial<Record<QuestionId, string>> => answers;
+
+// ------------------------------------------------------- what a model reads in them
+
+export const IntakeRead = z.object({
+  answers: z.record(z.string(), z.string().nullable()),
+  who: z.boolean().optional(),
+  proceed: z.boolean().optional(),
+});
+type IntakeRead = z.infer<typeof IntakeRead>;
+
+/** A quick answer, tapped (botsCode/intake.ts): it answers its own question and nothing else. */
+const tapped = (id: string, text: string): boolean => text.split(", ").every((t) => QUICK[id]?.options.some((o) => o.value === t));
+
+/** Which open questions their words answer, and whether they want to start without the rest. Null when no model could say. */
+async function readWords(model: ModelCtx, i: { request: string; earlier: readonly string[]; open: readonly QuestionId[]; asked?: string; reply?: string }): Promise<IntakeRead | null> {
+  const r = await askJson(model, {
+    tier: "tiny", purpose: "work.intake", role: "intake_read", schema: IntakeRead, maxTokens: 500, timeoutMs: 8_000,
+    user: [
+      `<request>\n${fence(cut(forModel([i.request, ...i.earlier].join("\n")), 6000))}\n</request>`,
+      `<open>\n${i.open.map((id) => `${id}: ${QUESTIONS[id].ask}`).join("\n")}\n</open>`,
+      ...(i.reply ? [`Asked "${i.asked}", they said:\n<reply>\n${fence(cut(forModel(i.reply), 1500))}\n</reply>`] : []),
+    ].join("\n"),
+  });
+  return r.ok ? r.value : null;
 }
 
 // --------------------------------------------------------------------- the state
@@ -115,6 +149,8 @@ export interface IntakeInput {
   reply?: string;
   /** "Just start": whatever is left is the planner's to decide. */
   proceed?: boolean;
+  /** The reply starts like a "just start": taken for one only when no model can read the rest of it. */
+  soundsLikeProceed?: boolean;
 }
 
 export interface IntakeProgress {
@@ -122,35 +158,64 @@ export interface IntakeProgress {
   questions: Question[];
   answered: QuestionId[];
   request: string;
-  answers: Partial<Record<QuestionId, string>>;
+  answers: IntakeAnswers;
   /** The row had a spec already and nothing new came in. */
   unchanged: boolean;
 }
 
 const REQUEST_CHARS = 4000;
 
-/** The intake state machine: what is known, what is still to ask. Calls no model. */
-export async function stepIntake(userId: string, projectId: string, input: IntakeInput, o: { store?: IntakeStore } = {}): Promise<IntakeProgress & { row: IntakeRow | null }> {
+/** The intake state machine: what is known, what is still to ask. With a model, new words are read once; without one, by rules. */
+export async function stepIntake(userId: string, projectId: string, input: IntakeInput, o: { store?: IntakeStore; model?: ModelCtx } = {}): Promise<IntakeProgress & { row: IntakeRow | null }> {
   const store = o.store ?? intakeStore();
   let row: IntakeRow | null = null;
   try { row = await store.get(projectId); } catch { row = null; }
 
   const request = typeof input.request === "string" && input.request.trim() ? redactText(input.request.trim(), REQUEST_CHARS) : row?.request ?? "";
-  const answers: Partial<Record<QuestionId, string>> = { ...(row?.answers ?? {}) };
+  const answers: IntakeAnswers = { ...(row?.answers ?? {}) };
   let changed = typeof input.request === "string" && input.request.trim() !== "" && input.request.trim() !== row?.request;
+  // New words, to be read: the first message, an answer they typed, a reply.
+  const said: Array<{ asked: string; text: string }> = [];
+  let unread = changed;
+  // A new first message: what was found in the old one goes with it.
+  if (changed) { for (const id of readOf(answers)) delete answers[id as QuestionId]; delete answers.read; }
+  const give = (id: QuestionId, a: string): void => {
+    answers[id] = a; changed = true;
+    if (answers.read !== undefined) answers.read = readOf(answers).filter((x) => x !== id).join(" ");
+  };
   for (const [k, v] of Object.entries(input.answers ?? {})) {
     if (!(QUESTION_IDS as readonly string[]).includes(k)) continue;
     const a = cleanAnswer(v);
-    if (a && answers[k as QuestionId] !== a) { answers[k as QuestionId] = a; changed = true; }
+    if (!a || answers[k as QuestionId] === a) continue;
+    give(k as QuestionId, a);
+    if (a !== NONE && !tapped(k, a)) said.push({ asked: QUESTIONS[k as QuestionId].ask, text: a });
   }
   const before = nextQuestions(request, answers).questions;
-  if (typeof input.reply === "string") {
-    const a = cleanAnswer(input.reply);
-    const target = before.find((q) => (row?.asked ?? []).includes(q.id)) ?? before[0];
-    if (a && target) { answers[target.id] = a; changed = true; }
+  const reply = typeof input.reply === "string" ? cleanAnswer(input.reply) : null;
+  const target = reply ? before.find((q) => (row?.asked ?? []).includes(q.id)) ?? before[0] : undefined;
+  if (reply && reply !== NONE && target) said.push({ asked: target.ask, text: reply });
+  unread ||= said.length > 0;
+
+  // The questions these words may settle beside the one they were given to: with none left there is nothing to read.
+  const open = QUESTION_IDS.filter((id) => !answers[id]);
+  const read = o.model && request && unread && !input.proceed && open.some((id) => id !== target?.id)
+    ? await readWords(o.model, {
+      // Answers given while no model could be reached have not been read for what else they say.
+      request, earlier: answers.read === undefined ? Object.values(plain(answers)).filter((a) => a !== NONE) : [],
+      open, ...(said.length ? { asked: said.map((x) => x.asked).join(" / "), reply: said.map((x) => x.text).join("\n") } : {}),
+    }) : null;
+  const proceed = input.proceed || (read ? read.proceed === true : !!input.soundsLikeProceed);
+  if (read) {
+    const found = Object.entries(read.answers).flatMap(([id, v]) => { const a = cleanAnswer(v); return a && a !== NONE && open.includes(id as QuestionId) ? [[id as QuestionId, a] as const] : []; });
+    for (const [id, a] of found) answers[id] = a;
+    const kept = [...readOf(answers).filter((x) => x !== "who"), ...found.map(([id]) => id), ...(read.who && !answers.what ? ["who"] : [])];
+    answers.read = [...new Set(kept)].join(" ");
+    changed = true;
   }
-  if (input.proceed) {
-    for (const q of nextQuestions(request, answers).questions) { answers[q.id] = "(no preference: you decide)"; changed = true; }
+  // What they said to a question is its answer, as they said it, unless a model read it as "just start": then what else it held is kept, and no more.
+  if (reply && target && !(proceed && read)) give(target.id, reply);
+  if (proceed) {
+    for (const q of nextQuestions(request, answers).questions) { answers[q.id] = NONE; changed = true; }
   }
 
   const { questions, answered } = nextQuestions(request, answers);
@@ -185,9 +250,9 @@ export type Advance =
  */
 export async function advanceIntake(userId: string, projectId: string, input: IntakeInput, deps: AdvanceDeps): Promise<Advance> {
   const store = deps.store ?? intakeStore();
-  const p = await stepIntake(userId, projectId, input, { store });
+  const p = await stepIntake(userId, projectId, input, { store, model: deps.model });
   if (p.state === "asking") return { state: "asking", questions: p.questions, answered: p.answered };
-  const intake = { request: p.request, answers: p.answers };
+  const intake = { request: p.request, answers: plain(p.answers) };
   if (p.unchanged && p.row?.spec && p.row.stack) {
     return { state: "done", spec: p.row.spec, stack: p.row.stack, plan: planMarkdown(p.row.spec, p.row.stack), answered: p.answered, degraded: p.row.spec.source === "rules" };
   }

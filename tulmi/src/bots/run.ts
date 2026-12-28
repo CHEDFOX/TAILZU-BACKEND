@@ -29,7 +29,7 @@ import { blueprintWords } from "./blueprint/tools.js";
 import { randomUUID } from "node:crypto";
 import { BudgetExceeded, callModel, type GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
-import type { ChatMessage } from "../code/brain/types.js";
+import type { ChatMessage, ToolCall } from "../code/brain/types.js";
 import { scanForSecrets } from "../code/policy.js";
 import type { CallFn } from "../code/work/model.js";
 import { compose } from "../principles/index.js";
@@ -44,10 +44,11 @@ import { botUserMessage, cutTo, MEMORY_SHOWN, type Attached, type Turn } from ".
 import { scopeMessage } from "./scope.js";
 import { REPLY_TOKENS } from "../front/path.js";
 import type { BotStore } from "./store.js";
-import { aboutLine, buildTools, CALLS_PER_STEP, newRecord } from "./tools.js";
+import { actLine, type Act } from "./act.js";
+import { aboutLine, buildTools, CALLS_PER_STEP, newRecord, type ToolKit, type ToolRecord } from "./tools.js";
 import { BotError, type BotAnswer, type BotDef, type BotEvent } from "./types.js";
 import { ORACLE_SLUG, runOracle, type OracleDeps } from "../oracle/run.js";
-import { abilitiesText, asksAbilities } from "../abilities/list.js";
+import { abilitiesText } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
 import { builtinBots, CINEMA_SLUG, KEYBOT_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn, PLAN_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { builtinBrief } from "./door.js";
@@ -72,6 +73,7 @@ import { REASONING_ALLOWANCE } from "../agent/reasoning.js";
 import { tierTable, type ModelTier } from "../code/brain/tiers.js";
 import { computerTasks } from "../computer/index.js";
 import type { TalkCards } from "./talkTools.js";
+import { TAKEN } from "../errands/words.js";
 
 export interface RunDeps {
   store: BotStore;
@@ -90,6 +92,9 @@ export interface RunDeps {
   /** What Talk can open, for the bot answering in its thread (talkTools.ts): the planner behind its order card, and routines. */
   orders?: TalkCards["orders"];
   routines?: TalkCards["routines"];
+  /** Going into a call that is on now, and taking on a job of several parts: for Talk's own bot (talkTools.ts). */
+  join?: TalkCards["join"];
+  errands?: ((userId: string, i: { said: string; tz: number; before?: readonly string[] }) => Promise<{ id: string } | null>) | null;
 }
 
 export interface RunRequest {
@@ -126,8 +131,14 @@ export interface RunRequest {
    * a change asks the person first.
    */
   everyApp?: boolean;
-  /** Answered in Talk's own thread, which keeps and draws what a bot opens: the bot is given Talk's own cards to open (talkTools.ts). */
-  cards?: boolean;
+  /** Answered in Talk's own thread, which keeps and draws what a bot opens: the bot is given Talk's own cards to open (talkTools.ts). "routine": only the schedule's. */
+  cards?: boolean | "routine";
+  /** The first step, as the router named it in the call that picked this bot (act.ts). */
+  act?: Act;
+  /** The apps it needs, by id, connected or not, as the same call said; "all": every connected one. Absent: the words are read (apps.ts). */
+  apps?: string[] | "all";
+  /** A look at a site that waits for their area (Talk). */
+  area?: string;
   /**
    * A STEP OF A BACKGROUND JOB (src/errands): nobody is watching, so what it may do is held to connectors/background.ts, it runs under the
    * job's own run id, and what it is told to do (words X0 wrote) is not remembered as something the person said.
@@ -221,32 +232,19 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);
   const t0 = (d.now ?? Date.now)();
-  // Nudj's page reads a wait, a bill, a pasted notice or a day by rules and does it there and then (botsBots/planTalk.ts): the same here,
-  // before any model. What it does not understand goes on as it always did.
   const inXobe = r.everyApp === true && r.bot.ownerId === null && r.surface === "chat" && !r.work;
-  if (inXobe && r.bot.slug === PLAN_SLUG && d.ports.plan && !r.attached?.length) {
-    const boxed = await d.ports.plan.answer(r.userId, r.message, r.tzOffsetMinutes ?? 330).catch(() => null);
-    if (boxed) {
-      r.onText?.(boxed.text);
-      r.emit?.({ t: "text", text: boxed.text });
-      const out: BotAnswer = {
-        bot: { slug: r.bot.slug, name: r.bot.name, colour: r.bot.colour, builtin: true }, text: boxed.text, paise: r.extraPaise ?? 0, tools: [], approvals: [], artifacts: [],
-        opens: boxed.opens, notes: [], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ms: (d.now ?? Date.now)() - t0,
-      };
-      r.emit?.({ t: "result", result: out });
-      return out;
-    }
-  }
   // In Talk, the apps they connected that this message is about (the bot's own list first, then those, each once); every
   // one of them only when the words do not say which (apps.ts).
   const every = r.everyApp && d.ports.connectors ? await d.ports.connectors.catalog(r.userId).catch(() => []) : [];
   const theirs = every.filter((a) => a.connected).map((a) => ({ id: a.id, name: a.name }));
   // An app the words name that is not connected (Talk): the answer ends with its Connect, and Talk picks the ask up once it is
   // (botsBots/needs.ts). Named by its own name, as a word ("check my Gmail"), never guessed from what the ask is about.
-  const unconnected = every.find((a) => !a.connected && a.name.trim().length >= 3 && appMeant(r.message, a.name));
-  // Every app only for the bot whose job is their apps (Talk's own); any other gets the apps the words are about, or none.
+  const needs = r.apps;
+  const unconnected = every.find((a) => !a.connected && (Array.isArray(needs) ? needs.includes(a.id) : a.name.trim().length >= 3 && appMeant(r.message, a.name)));
+  // The apps the router named. With no router (a bot they chose, or the model down): the ones the words are about, else every one for the bot
+  // whose job is their apps (Talk's own) and none for any other.
   const talkOwn = r.bot.ownerId === null && r.bot.slug === TALK_BOT;
-  const connected = appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "", { all: talkOwn });
+  const connected = needs ? theirs.filter((a) => needs === "all" || needs.includes(a.id)).map((a) => a.id) : appsAbout(r.message, theirs, [...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? "", { all: talkOwn });
   const bot = connected.length
     ? { ...r.bot, skills: { ...r.bot.skills, connectors: [...new Set([...r.bot.skills.connectors, ...connected])] } }
     : r.bot;
@@ -265,6 +263,83 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const scope = scopeMessage(bot, r.message, { ...ctx, ...(r.projectId ? { projectId: r.projectId } : {}) }, { filesRead: !!r.attached?.length });
   notes.push(...scope.notes);
 
+  // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
+  const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
+  const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
+  const inTalk = r.cards === true && r.everyApp === true && !r.work && r.surface !== "api" && r.surface !== "test";
+  const linkedRead = talkOwn && !r.work && (r.surface === "chat" || r.surface === "command") ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
+  // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card and the schedule for whichever bot answers, the
+  // rest for Talk's own. A file sent along stays here, so a job about it is not the computer's.
+  const tz = r.tzOffsetMinutes ?? 330;
+  const saidBefore = [...ctx.recent].reverse().slice(0, 2);
+  const cardsOf = async (): Promise<TalkCards | null> => {
+    const said = { phone: ctx.device !== "desktop", tz, now: t0, words: [r.message, ...saidBefore.flatMap((t) => [t.said, t.answer ?? ""])], own: [r.message, ...saidBefore.map((t) => t.said)] };
+    if (r.cards === "routine" && !r.work && r.surface === "chat") return { ...said, orders: null, routines: d.routines ?? null };
+    if (!inTalk) return null;
+    const files = ctx.attachments.length > 0, take = d.errands;
+    return {
+      // Nudj's page has one box that keeps a wait, a bill, a pasted notice (botsBots/planTalk.ts): the same here, as its tool.
+      ...said, plan: inXobe && bot.slug === PLAN_SLUG && !files ? d.ports.plan ?? null : null,
+      orders: d.orders ?? null, routines: bot.ownerId === null ? d.routines ?? null : null, ...(r.area ? { area: r.area } : {}),
+      // Their computer only for a message just sent, which always says from what. An ask picked up by itself once something was connected
+      // (botsBots/talkResume.ts) says nothing: the first time may have handed that very job over already.
+      ...(talkOwn ? {
+        computer: !!ctx.device && ctx.device !== "desktop" && !files && await linkedRead ? computerTasks() : null,
+        join: files || !meetOn() ? null : d.join ?? null,
+        errand: files || !take ? null : async (userId: string) => {
+          const job = await take(userId, { said: r.message, tz, before: [...ctx.recent].slice(-3).map((t) => t.said) });
+          return job ? { id: job.id, line: TAKEN } : null;
+        },
+      } : {}),
+    };
+  };
+  const sentMedia = ctx.attachments.filter((a) => /^(?:image|video|audio)\//.test(a.mime)).map((a) => ({ id: a.id, name: a.name, mime: a.mime }));
+  const makeKit = async () => {
+    const cards = await cardsOf();
+    return buildTools({
+      // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
+      bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
+      ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
+      ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
+      ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
+      // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
+      // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
+      ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
+      ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
+    });
+  };
+
+  // THE FIRST STEP, ALREADY NAMED (act.ts): the router read this message in one small call and said what they want done, so this bot's own
+  // tool does it now, before anything is read for an answer and before any model is asked again. What it opened stands on its own: its
+  // line goes over it and that is the whole answer. A tool that could not, or that has something to say this bot must put into their
+  // language, goes into the conversation below as its first tool call, and the bot takes it from there.
+  let kit: ToolKit | null = null;
+  let began: { call: ToolCall; content: string } | null = null;
+  if (r.act) {
+    kit = await makeKit();
+    const { tool } = r.act;
+    if (kit.defs.some((t) => t.name === tool)) {
+      emit({ t: "status", stage: `tool:${tool}` });
+      const args = (tool === "make_picture" || tool === "make_media") && !(typeof r.act.args.words === "string" && r.act.args.words.trim().length > 1) ? { ...r.act.args, words: r.message } : r.act.args;
+      const toolCall: ToolCall = { id: "first", name: tool, arguments: JSON.stringify(args) };
+      const out = await kit.run(toolCall);
+      const line = out.ok ? actLine(record.line, r.act, r.message) : null;
+      if (line) {
+        await kit.settled().catch(() => undefined);
+        await d.ports.connectors?.settle(r.userId, runId, "done").catch(() => undefined);
+        r.onText?.(line);
+        emit({ t: "text", text: line });
+        const answer: BotAnswer = {
+          bot: { slug: bot.slug, name: bot.name, colour: bot.colour, builtin: bot.ownerId === null }, text: line, paise: meter.spent, tools: record.tools, approvals: [], artifacts: [], opens: record.opens,
+          notes: [...new Set([...notes, ...record.notes])], ...(r.pickedBy ? { pickedBy: r.pickedBy } : {}), ...opened(record), ms: (d.now ?? Date.now)() - t0,
+        };
+        emit({ t: "result", result: answer });
+        return answer;
+      }
+      began = { call: toolCall, content: out.content };
+    }
+  }
+
   // The context: what it kept of its owner, and the few chunks of its files that are about this.
   // What is true for them right now (moment.ts), read beside everything below: their own chat only, and never for a job in the background.
   const momentRead = remember && !r.work && !r.fresh
@@ -274,10 +349,8 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       ...(bot.ownerId !== null || kept === null ? { deviceOnly: true } : {}),
     }, { ...(d.shared ? { shared: d.shared } : {}), ...d.moment })
     : Promise.resolve([] as string[]);
-  // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in Talk always, elsewhere when that is what they ask.
-  const wantsAbilities = talkOwn && !r.work && (r.everyApp === true || asksAbilities(r.message));
-  const inTalk = r.cards === true && r.everyApp === true && !r.work && r.surface !== "api" && r.surface !== "test";
-  const linkedRead = wantsAbilities || (talkOwn && inTalk) ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
+  // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in every chat of theirs.
+  const wantsAbilities = talkOwn && !r.work && remember && (r.everyApp === true || !r.fresh);
   const aboutX0 = wantsAbilities ? d.store.listBots(r.userId).catch(() => []) : null;
   // What the owner told any of their bots (shared.ts), the few that matter here: only in their own chat, never to an API caller.
   const [mem, shared] = remember
@@ -336,7 +409,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const trip = remember && bot.ownerId === null && bot.slug === TRAVEL_SLUG && d.ports.trips ? await tripDigest(d.ports.trips, r.userId).catch(() => null) : null;
   // KUTT'S CARD: what they want made, read from the talk while the answer is written (cinema/propose.ts). Not for a question about what
   // is already made, nor for a video of theirs to subtitle or dub: those have pages of their own (ways.ts).
-  const ideaRead = inXobe && bot.slug === CINEMA_SLUG && d.ports.idea && !ASKS_ABOUT.test(r.message) && !asksSubs(r.message) && !asksDub(r.message)
+  const ideaRead = inXobe && bot.slug === CINEMA_SLUG && d.ports.idea && !began && !ASKS_ABOUT.test(r.message) && !asksSubs(r.message) && !asksDub(r.message)
     ? d.ports.idea(r.userId, [...history.map((t) => ({ role: t.role === "user" ? "me" as const : "bot" as const, text: t.content })), { role: "me" as const, text: r.message }]).catch(() => null)
     : null;
   // In Talk: what they connected and the sites they are signed in to, so the bot knows what it can reach and what it cannot.
@@ -355,53 +428,29 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const found = new Seen();
   for (const x of [read, found]) { x.add(r.message); for (const a of r.attached ?? []) x.add(a.text); }
 
-  // The photos make_picture works from: this message's own, else the one sent just before it (Talk sends those as ctx.photos).
-  const ownPhotos = ctx.attachments.filter((a) => a.mime.startsWith("image/")).map((a) => a.id);
-  const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
-  // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card for whichever bot answers, the computer and
-  // the schedule for Talk's own. A file sent along stays here, so a job about it is not the computer's.
-  const tz = r.tzOffsetMinutes ?? 330;
   const linked = await linkedRead;
-  const cards: TalkCards | null = inTalk ? {
-    phone: ctx.device !== "desktop", tz, now: t0, words: [r.message, ...[...ctx.recent].reverse().slice(0, 2).flatMap((t) => [t.said, t.answer ?? ""])],
-    own: [r.message, ...[...ctx.recent].reverse().slice(0, 2).map((t) => t.said)],
-    orders: d.orders ?? null,
-    // Their computer only for a message just sent, which always says from what. An ask picked up by itself once something was connected
-    // (botsBots/talkResume.ts) says nothing: the first time may have handed that very job over already.
-    ...(talkOwn ? { routines: d.routines ?? null, computer: linked && !!ctx.device && ctx.device !== "desktop" && !ctx.attachments.length ? computerTasks() : null } : {}),
-  } : null;
-  const sentMedia = ctx.attachments.filter((a) => /^(?:image|video|audio)\//.test(a.mime)).map((a) => ({ id: a.id, name: a.name, mime: a.mime }));
-  const kit = await buildTools({
-    // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
-    bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
-    ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
-    ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
-    ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
-    // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
-    // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
-    ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
-    ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
-  });
+  kit ??= await makeKit();
+  const tools = kit;
   notes.push(...record.notes.splice(0));
-  if (kit.notConnected.length) notes.push(`Not connected yet: ${kit.notConnected.join(", ")}. Connect ${kit.notConnected.length === 1 ? "it" : "them"} in X0 Bot to let this bot use ${kit.notConnected.length === 1 ? "it" : "them"}.`);
+  if (tools.notConnected.length) notes.push(`Not connected yet: ${tools.notConnected.join(", ")}. Connect ${tools.notConnected.length === 1 ? "it" : "them"} in X0 Bot to let this bot use ${tools.notConnected.length === 1 ? "it" : "them"}.`);
 
   // Where each kind of thing is, for the sources this turn really has (look.ts).
   const appNames = new Map(theirs.map((a) => [a.id, a.name]));
   const earlier = earlierRead ? await earlierRead : null;
   if (earlier?.paise) meter.add(earlier.paise);
   const look = lookLines({
-    tools: kit.defs.map((t) => t.name),
+    tools: tools.defs.map((t) => t.name),
     has: {
       memory: facts.length > 0, history: history.length > 0, earlier: !!earlier?.text, attached: !!r.attached?.length, files: !!know?.text?.trim(),
       digest: !!(mail || meet || lingo || cinema), reach: !!reach,
     },
-    apps: bot.skills.connectors.filter((id) => kit.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
+    apps: bot.skills.connectors.filter((id) => tools.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
   });
   const moment = await momentRead;
-  let abilities: { text: string; asked: boolean } | null = null;
+  let abilities = "";
   if (aboutX0) {
     const own = await aboutX0;
-    const has = (tool: string) => kit.defs.some((t) => t.name === tool);
+    const has = (tool: string) => tools.defs.some((t) => t.name === tool);
     // From the phone a job goes to the computer (computer/intent.ts); in a window on it, Ask is a key press away and does it there.
     const computer = linked && ctx.device !== "desktop";
     // Only what is truly on: the tools this very turn holds, the apps connected, the bots listed.
@@ -413,24 +462,26 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
         ...own.map((b) => ({ name: b.name, does: b.purpose })),
       ],
     });
-    abilities = {
-      asked: asksAbilities(r.message),
-      text: `${text}${!computer ? "" : has("computer_task") ? "\n- A job for their computer: hand it over with computer_task, and say only what that answers." : "\n- A job for their computer is not yours to hand over in this answer: never say one was done or sent."}`,
-    };
+    abilities = `${text}${!computer ? "" : has("computer_task") ? "\n- A job for their computer: hand it over with computer_task, and say only what that answers." : "\n- A job for their computer is not yours to hand over in this answer: never say one was done or sent."}`;
   }
   const user = botUserMessage({
     bot: { ...bot, ...(talkOwn && r.everyApp ? { name: XOBE } : {}), skills: bot.skills }, ...(moment.length ? { moment } : {}), ...(abilities ? { abilities } : {}), ...(look.length ? { look } : {}),
     ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
-    ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(kit.notConnected.length ? { notConnected: kit.notConnected } : {}),
+    ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached } : {}), ...(history.length ? { history } : {}), ...(tools.notConnected.length ? { notConnected: tools.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
     // Judged to need careful thought: a few lines cannot hold it (a "which" or a "should I" reads as a short question by its first word).
-    ...(scope.intent !== "design" ? { length: r.deep && scope.length === "short" ? "medium" as const : scope.length } : {}),
+    ...(scope.intent !== "design" ? { length: !scope.told ? "fit" as const : r.deep && scope.length === "short" ? "medium" as const : scope.length } : {}),
     message: r.message,
   });
   const messages: ChatMessage[] = compose("bot_run", [{ role: "user" as const, content: user }]);
+  if (began) {
+    read.add(began.content);
+    found.add(began.content);
+    messages.push({ role: "assistant", content: null, tool_calls: [began.call] }, { role: "tool", tool_call_id: began.call.id, content: began.content });
+  }
   // Never the tiny tier with tools in front of it: it picks a near miss among them. A tool turn gets room for the tool's own
   // arguments (an email's body, a picture's words), which the answer's length is no measure of; a cut call does not parse.
-  const plainTier = kit.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
+  const plainTier = tools.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
   // A TIER THAT THINKS GETS ROOM TO, ON TOP OF THE ANSWER'S. Its thinking is written into the same limit, and nothing adds to it for a
   // caller that sized its own (code/brain/gateway.ts tokensFor): with the answer's limit alone, the thinking took it all and the
   // answer came back cut or empty. A bot whose budget for one ask cannot hold that writes on its own tier instead (below), never an
@@ -440,7 +491,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // Given up when one ask's budget cannot hold it on a tier that is the ask's own (a page, research): the answer comes first.
   let room = true;
   const answerTokens = Math.max(scope.maxTokens, r.deep ? REPLY_TOKENS.medium : 0);
-  const turnTokens = (last: boolean): number => (kit.defs.length && !last ? Math.max(answerTokens, TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
+  const turnTokens = (last: boolean): number => (tools.defs.length && !last ? Math.max(answerTokens, TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
   /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
   const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {
     const left = meter.left();
@@ -451,7 +502,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     // would never come.
     const res = await call({
       tier: thinks(plainTier) ? "cheap" : plainTier, messages: squeezed, maxTokens: answerTokens, purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, left) },
-      ...(kit.defs.length ? { tools: kit.defs, toolChoice: "none" as const } : {}), ...(r.signal ? { signal: r.signal } : {}),
+      ...(tools.defs.length ? { tools: tools.defs, toolChoice: "none" as const } : {}), ...(r.signal ? { signal: r.signal } : {}),
     }, d.gateway);
     return res.truncated ? endedClean(res.text) : res.text.trim();
   };
@@ -471,7 +522,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       try {
         res = await call({
           tier, messages, maxTokens: turnTokens(last), purpose: "bot.run", userId: r.userId, budget: { maxPaise: Math.max(1, meter.left()) },
-          ...(kit.defs.length ? { tools: kit.defs, toolChoice: last ? ("none" as const) : ("auto" as const) } : {}), ...(r.signal ? { signal: r.signal } : {}),
+          ...(tools.defs.length ? { tools: tools.defs, toolChoice: last ? ("none" as const) : ("auto" as const) } : {}), ...(r.signal ? { signal: r.signal } : {}),
           ...(words ?? {}),
         }, d.gateway);
       } catch (err) {
@@ -497,7 +548,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       const calls = res.toolCalls.slice(0, CALLS_PER_STEP);
       for (const c of calls) {
         emit({ t: "status", stage: `tool:${c.name}` });
-        const out = await kit.run(c);
+        const out = await tools.run(c);
         read.add(out.content);
         found.add(out.content);
         messages.push({ role: "tool", tool_call_id: c.id, content: out.content });
@@ -506,14 +557,14 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       if (record.approvals.length) waiting = true;
     }
   } finally {
-    await kit.settled().catch(() => undefined);
+    await tools.settled().catch(() => undefined);
     await d.ports.connectors?.settle(r.userId, runId, text || waiting ? "done" : "error").catch(() => undefined);
   }
 
   if (!text) {
     // What a tool opened stands on its own: its own line goes over it, rather than "I couldn't" over a card that is there.
     text = waiting ? "I've put that in front of you to approve. Nothing has happened yet."
-      : record.order?.line ?? record.routine?.line ?? "I couldn't put an answer together. Try asking it a little differently.";
+      : record.line?.text ?? "I couldn't put an answer together. Try asking it a little differently.";
   }
   const clean = scrub(text);
   if (clean.cleaned) { notes.push("Part of the reply was left out: it looked like it held a secret."); words?.onReset(); }
@@ -550,7 +601,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   if (mailShort && !(meet && asksMeeting(r.message)) && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "mail_setup" }, mailShort)];
   if (unconnected && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: unconnected.id }, `Connect ${unconnected.name}`)];
   // An app this bot works with that is not connected: its Connect, whether or not the words named it.
-  const lacks = kit.notConnected.length ? every.find((a) => !a.connected && kit.notConnected.includes(a.name)) : undefined;
+  const lacks = tools.notConnected.length ? every.find((a) => !a.connected && tools.notConnected.includes(a.name)) : undefined;
   if (lacks && bot.ownerId !== null && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: lacks.id }, `Connect ${lacks.name}`)];
   if (inXobe) {
     // The way on to the page the answer was about (ways.ts), and Kutt's card for what it understood they want made.
@@ -563,14 +614,16 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // What the everyday tools found: kept for the answer's page, which draws them as cards.
   const finds = record.cards.length && d.ports.everyday ? d.ports.everyday.keep(r.userId, record.cards) : "";
   if (finds) answer.finds = finds;
-  if (record.images.length) answer.images = record.images;
-  if (record.make) answer.make = record.make;
-  // What the bot opened in Talk (talkTools.ts): kept on the turn and drawn as the same card a typed order or schedule gets.
-  if (record.order) answer.order = record.order.did;
-  if (record.routine) answer.routine = { token: record.routine.token };
+  Object.assign(answer, opened(record));
   emit({ t: "result", result: answer });
   return answer;
 }
+
+/** What the bot opened or made (talkTools.ts, tools.ts): kept on the turn and drawn under its words. */
+const opened = (r: ToolRecord): Pick<BotAnswer, "images" | "make" | "order" | "routine" | "errand"> => ({
+  ...(r.images.length ? { images: r.images } : {}), ...(r.make ? { make: r.make } : {}), ...(r.order ? { order: r.order.did } : {}),
+  ...(r.routine ? { routine: { token: r.routine.token } } : {}), ...(r.errand ? { errand: r.errand } : {}),
+});
 
 /**
  * WHAT THIS PERSON HAS CONNECTED, AS THE BOT IS TOLD IT (Talk). The apps by name, so "check my Gmail" is known to be

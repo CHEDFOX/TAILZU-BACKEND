@@ -8,9 +8,11 @@ It is **on whenever the bots platform is** (`BOTS=true`); `ROUTINES=false` turns
 
 ## 1. Saying it
 
-`POST /v1/shell/ask` reads the words first with **rules only** (`routines/words.ts readRoutine`, free, no model). Words that ask for something done again and again are not answered: the reply's `shell.routine` is a **draft** and Ask's answer page shows the routine's card instead of an answer. Nothing is kept yet.
+**The model that reads the message says it is a routine**, in the call that runs anyway: Talk's router (`routine_draft`, docs/talk-door.md 6q) or the one key's brain (`do: "routine"`, docs/ask-decide.md). It names how often, the time, the days and the task, and `routines/words.ts routineOf` checks them. So "Every 2 hours check my mail" is one and "My back hurts every morning" is not, in any language. The reply's `shell.routine` is a **draft** and Ask's answer page shows the routine's card instead of an answer. Nothing is kept yet. Typed on the Routines screen itself, or changed there, the words go to the same router with nothing else to pick from (`service.ts understood`).
 
-What it reads:
+The word rules (`readRoutine`) are what is left when no model can be asked.
+
+What the rules read, then:
 
 | Said | Schedule |
 | --- | --- |

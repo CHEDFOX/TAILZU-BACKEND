@@ -32,6 +32,7 @@
  */
 import type { TalkEvent, TalkFound } from "../../../shared/types/api.js";
 import { UNSURE, decideAsk, type AskBotLite, type AskDecision, type DecideInput } from "../askDecide/index.js";
+import { keepDecision } from "../askDecide/kept.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import { scrub } from "../bots/run.js";
 import { BudgetExceeded, PlanUsedUp, type GatewayDeps } from "../code/brain/gateway.js";
@@ -174,6 +175,8 @@ export async function talkTurn(i: TalkInput, d: TalkDeps, emit: (e: TalkEvent) =
   const left = d.daily ? d.daily.leftPaise(userId) : undefined;
   const decision: AskDecision = await decideAsk(input, userId, { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), signal, ...(left !== undefined ? { leftPaise: left } : {}) });
   charge(decision.paise);
+  // A routine said here is saved by the computer a moment later: it is read once (askDecide/kept.ts).
+  if (decision.repeat && !i.privateWindow) keepDecision(userId, { words, goal: decision.goal, do: decision.do, screen: decision.screen, repeat: decision.repeat });
   reasons.push(...decision.reasons);
   // Ask acts on the screen: it gets a handoff only when the brain was sure enough and more than a word was said. A lone "Riya", or a
   // guess under UNSURE, is asked about instead (a chat turn: the answer asks what they meant).

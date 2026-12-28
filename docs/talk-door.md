@@ -309,43 +309,39 @@ message being written:
 "Make a poster for Riya's birthday", "draw a cat on a skateboard", "logo banao mere cafe ke liye", or a photo sent with "remove
 the background": Talk makes the picture and the **Cinema** bot answers with it, under its words. A tap opens it to change (section 3c).
 
-* **What counts** is read off the words alone, with no model (`botsBots/pictureAsk.ts`): a verb of making and a picture word close
-  together, in English or Hinglish, or an edit with a photo attached. Narrow on purpose: a picture costs money and most of a
-  minute, so a question about a photo, a how-to ("…in Canva"), or finding and sending photos is never one.
+* **What counts** is the router's to say (section 6q), at 0.75 sure or more, because a picture costs money and most of a minute.
+  Less sure, the bot that answers decides, with the same tool. The old word rules (`botsBots/pictureAsk.ts`) are read only when no
+  model could be asked: they took "Draw the curtains at 7pm" and "What colour should I paint my bedroom?" for pictures.
 * **The engine is the cinema bot's** (`cinema/service.ts picture`): it reads the ask, picks the model for what the picture needs
   (words to spell, a face to keep, a logo), makes it, checks it, charges it to the person and keeps it, under the bot's own
   daily cap and the AI permission. The photos they attached go as its references (`server.ts` reads them from their files).
 * **The photo may be the one just sent** (7 Dec): "turn it into a cartoon" a message after the photo sends none of its own, so
   the newest photo on the person's last few turns is the reference (`botsTalk.ts threadPhotos`).
-* **Money, said plainly, is kept by the book** (`book.quick`, docs/book.md): after the picture road and before the orders road, a
-  whole message that is one plain money statement or question ("Rahul owes me 500", "how much does Rahul owe me") is kept or
-  answered by rules with no model and kept on the thread as Talk's. Anything the rules are not sure of goes through the door,
-  where the bot has `book_keep`, `book_find` and `book_change`. Off with `BOOK=false`.
-* **The model can ask for one too** (8 Dec, `bots/tools.ts make_picture`): the words rule above is the fast road. Whenever the
-  Cinema bot or Talk answers and the model sees an ask for a picture the rule missed, it makes it with the `make_picture` tool:
+* **Money, said plainly, is kept by the book** (docs/book.md): the router names `book_keep` or `book_find` as the first step and it is
+  kept or answered there, on the thread as Talk's. Anything else about money goes to the bot, which has `book_keep`, `book_find` and
+  `book_change`. Off with `BOOK=false`.
+* **The bot can make one too** (8 Dec, `bots/tools.ts make_picture`): the router's first step is the fast road. Whenever the
+  Cinema bot or Talk answers and sees an ask for a picture the router did not name, it makes it with the `make_picture` tool:
   the same engine, the same caps and refusals (a refusal comes back as the tool's words, so the bot can say why). The photo is
   this message's own, else the one just sent (`photos` on `/v1/shell/ask`, from `botsTalk.ts`). One picture an answer; it rides
-  on the answer as `answer.images` and is kept on the turn like the quick road's. No other bot has the tool.
+  on the answer as `answer.images` and is kept on the turn. No other bot has the tool.
 * **A file is read for whichever bot answers** (7 Dec, `routes/ask/front.ts`): in Talk the answering bot need not have the Files
   skill, and it is not told it cannot read what was already read for it (`bots/scope.ts filesRead`).
 * **Its refusals are the answer** (no AI permission yet, today's pictures used up), so the thread says why there is no picture.
 * **The turn keeps the picture's id and type** (`extra.images`); the thread draws it by a signed link made fresh each time
   (`cinema/media.ts`).
-* **Off with the cinema bot** (`CINEMA`): with no engine, an ask for a picture goes through the door like anything else.
-* The door is not asked for these, so a picture has no Activity row.
+* **Off with the cinema bot** (`CINEMA`): with no engine, a picture is never offered to the router.
 
 ### 3c. Videos, songs, and changing anything by saying it (25 Dec)
 
 "Make a 10 second vertical video of a chai stall in the rain", "make a birthday song for Riya", then "make it warmer", "cut the first 3
 seconds", "undo". It all happens in the thread. No form, no settings, no other page.
 
-1. **Read off the words** (`botsBots/makeAsk.ts`, no model asked): a song, a video, a picture brought to life, a change, or undo. A change is
-   about a file sent with the message, else the newest thing in the talk (`makeTarget`), and needs a doing word. Further back than the last
-   exchange, only words that can be about nothing else count ("remove the background", not "make it shorter"). Right there, plain ways of putting it count
-   too: "take out the red house", "play it backwards", "only the voice"; "play it again" and "take out the trash" do not. With a song right there, "make
-   the song longer", "take out the guitar" and "sing it in Hindi" change it; "make another song" is a new one. A question, a mail, a
-   reminder or a booking is never taken. A new picture, and several photos put together, stay with section 3b. What the rule misses, the bots
-   can still start with their `make_media` tool, in Talk only, one an answer.
+1. **The router says it** (section 6q, `make_media`): a song, a video, a picture brought to life, a change, or undo. A change is about a file
+   sent with the message, else the newest thing in the talk (`makeTarget`), and the router is told what that is. "Take out the red house" and
+   "make it warmer" change it; "make another song" is a new one; a mail, a reminder or a list of workout music is none of these. It must be 0.75
+   sure, because these cost money: less sure, the bots can still start one with their own `make_media` tool, in Talk only, one an answer. The old
+   word rules (`botsBots/makeAsk.ts readMake`) are read only when no model could be asked.
 2. **One question, only when something that matters is missing** (`missing`): a video's shape, when neither the words nor where it is going say
    it ("a reel" does), and what it is about, when they gave nothing. The shape is one card of three taps; typing or saying the answer does the
    same (`answered`). Said something else instead? The question is dropped. Everything smaller is chosen: ten seconds, a two-minute song.
@@ -987,7 +983,7 @@ and Blip acts it out. On the phone, **the voice carries the moods too**.
 
 The owner, at 3:23 in the morning and signed in to Swiggy: "See if any restaurant is taking orders". The answer said to name a
 dish, and "Anything veg" was then answered with 'Say "order ghee podi idli" and the Swiggy card will appear'. Talk could show
-that card all along. It opened it only for words its rules know, before any model is asked, and the bot that answered everything
+that card all along. It opened it only for words its rules knew, before any model was asked, and the bot that answered everything
 else had no way to open it and was told in its own message to hand the person the words. **The rule now: what a bot could tell
 them to say, it does itself.**
 
@@ -1000,9 +996,9 @@ them to say, it does itself.**
 Pictures (`make_picture`, 3b), the book (`book_*`) and signing in to a site (`site_connect`, 6g) were already tools, and a new
 bot is started by the router (`make`, 6f).
 
-* **The same service and the same card.** A tool hands the planner that the typed words go to (`Bots.useOrders`, set where
-  Talk's routes are registered) one plain sentence made of what the model understood (`orderWords`: "order the best veg
-  biryani from swiggy, open now"), which the same rules read back. What comes out rides on the answer (`answer.order`,
+* **The same service and the same card.** A tool hands the planner (`Bots.useOrders`, set where Talk's routes are registered) what
+  the model understood, field by field (`ask.ts askOf`), and no rule reads it again: turned back into a sentence, "toy train" came
+  out of the rules as nothing to buy. The sentence (`orderWords`) is only what the turn keeps. What comes out rides on the answer (`answer.order`,
   `answer.routine`), is kept on the turn as a typed order's is (`did.order`, `did.research`, `did.orderWait`,
   `did.routine`) and is drawn the same. Nothing else is drawn over it. An answer that comes back empty says the card's own line.
 * **Only in Talk's own thread**, where it is kept and drawn (`RunRequest.cards`, set by the front door for a drawn, every-app
@@ -1020,22 +1016,14 @@ bot is started by the router (`make`, 6f).
   area known the card is picks for that hour that each open the site's search, and the bot is told that none of it says a
   place is open. A dish they named is the site's search for it then, never the look that waits for "which area?": that draws
   nothing, and the bot's words would say it is looking. A look that finds nothing leaves picks that open the site.
-* **A short reply carries on from the card** (`ask.ts onto`): "anything veg", "koi bhi veg", "कुछ वेज", "paneer tikka", "for
-  breakfast". The words the card was planned from are on the turn (`did.orderAsk`) when they are not the person's own message, and
-  the reply is read onto them by the rules, with no model. The newest word on veg or not wins and takes a meat dish's meat with it.
-* **Only when the rules are sure it is about that order** (`ask.ts carriesOn`). A no, a nod, a place or anything they do not know
-  ("no thanks", "cancel", "near me", "Indiranagar") goes to the bot, which can open another card; read as a dish, each came back as
-  "Finding the best cancel on Swiggy". "Something cheaper" is the
-  rules' only for a thing named and compared on the site, which is compared again. No such word is kept as the area food comes to.
-* **"Something else" is another card, at once and with no model** (`orderTool.ts anotherCard`; "another one", "kuch aur dikhao"): the
-  same order without anything that was on it, then this hour's dishes, then the rest of the day's; where they asked what is open, a
-  look for another dish. What was turned down rides on the turn (", not ghee podi idli"), so asking again never brings it back. Said
-  with more ("something else, less oily") it is the bot's, which is told what was on the card, a finished look included
-  (`OrderPlanner.shown`), and passes `avoid`.
-* **The rules read an order only when they are sure of it** (`ask.ts`). The bot has the same card and understands any language, so a
-  doubtful one is its to read: anything turned down ("don't order anything" was an order, "something other than idli" a search for
-  those words), and a vague ask with words left over ("kuch meetha mangwao"). Filler is no dish: "kuch khilao yaar bhook lagi hai"
-  looked for the best "khilao bhook lagi".
+* **A short reply carries on from the card**: "anything veg", "कुछ वेज", "paneer tikka", "for breakfast", "something cheaper". The router
+  is shown the last order (`did.order`, `did.orderAsk`) and names the whole of the new one, so a reply in any language works, and "no
+  thanks" or "cancel" is not a dish. When X0 has just asked which area the order should come to, `order_area` is the reply's own act, so
+  "near me" and "Indiranagar" are places there and nowhere else.
+* **"Something else" is another card** ("another one", "kuch aur dikhao"): the router names the same order with what was on the last card in
+  `avoid`, a finished look included (`OrderPlanner.shown`). What was turned down is kept with the turn, so asking again does not bring it back.
+* **No word rule reads an order while a model can** (section 6q). `ask.ts` is asked only when the router could not be: it took "Book
+  dinner with Rahul on Friday" and "Get me a new password" for orders.
 * **The card speaks for itself.** The bot says one short sentence over it, in their language: not the names, the prices, how it works or
   what it cannot see. The part of the day, and "open now", count only when the person said so; models filled in both. For a thing
   they never ordered, a bot's card is its search alone.
@@ -1044,6 +1032,32 @@ bot is started by the router (`make`, 6f).
   them words to say or type to get it"; for the web, "a result that misses what they asked: search again in other words, and
   open the best page before you judge". The lines are at most ten, and when there are more sources than that the rules and the
   web's lines are the ones kept.
+
+### 6q. No word rule decides what they meant (28 Dec)
+
+The owner: "we don't need hardcoded rules - the smart routing and models should handle the things in the most efficient way". Talk read
+orders, routines, pictures, songs, computer jobs, calls, money and lessons off the words before any model was asked. It was quick, and wrong
+for every sentence that only looked like one: "My back hurts every morning" was a routine, "Get me a new password" an order.
+
+**The router says it, in the call that already runs.** `bot_pick` reads every message in Talk anyway. Its one answer now also names:
+
+| Field | What | Then |
+|---|---|---|
+| `act` | the first step, when they plainly ask for one thing a tool does and nothing about it is missing (`bots/act.ts`) | that bot's own tool runs at once, and its card or line is the answer |
+| `apps` | the connected apps the answer needs | the bot is handed those and no others |
+| `bot` = `page`, `research`, `hello` | a road in place of a bot | the front door goes there and asks nothing again |
+
+* **It costs less, not more.** An order or a routine is this one small call. A bot asked to open the same card is two more.
+* **Only what can be done on this turn is offered** (`service.ts canDo`): no computer job without a linked computer, no picture without the
+  engine, no `order_area` unless X0 has just asked for the area.
+* **Surer where it costs or acts.** A picture, song or video needs 0.75, a computer job or a call 0.7, a job of several parts 0.6, a card 0.5.
+  Less sure, the bot reads the message and has the same tools.
+* **Nothing is looser.** The tool that runs is the one the bot would have called, with its own checks: the card is tapped, the routine is
+  saved, a computer job holds only their own words. A tool that cannot do it hands over to the bot, which is told why.
+* **In their language.** The router writes the one line over the card. A tool's own line, which is English, is used for English and when the
+  tool has something to say that the router could not know.
+* **The word rules are the fallback** (`ruleAct`), read only when no model could be asked. Tap answers (a card's own label), "/" and "@" are
+  exact and stay.
 
 ## 7. The asks that moved with the landing
 
@@ -1112,6 +1126,7 @@ four above say otherwise.
 | the thread's turns (`by`, `did`, `forName`, `keepDoor`, `wordsOfPicks`) | `tulmi/src/botsBots/chat.ts` |
 | the door | `tulmi/src/routes/bots/botsTalk.ts` (registered from `routes/bots/botsBots.ts`) |
 | what the answering bot can open (6p) | `tulmi/src/bots/talkTools.ts`, `tulmi/src/sites/history/orderTool.ts` |
+| the first step the router names (6q) | `tulmi/src/bots/act.ts`, `tulmi/src/bots/door.ts` |
 | `draw` through the front door to a bot | `tulmi/src/routes/ask/front.ts`, `routes/bots/botsShell.ts` |
 | the screen | `tulmi/src/experience/bots/screens/bots/talkDoor.ts` |
 | the head (Xobe's name plate or face; the only one) | `tulmi/src/experience/bots/screens/shell/modeHead.ts` |

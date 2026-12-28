@@ -1,31 +1,24 @@
 /**
- * "ASK ANY BOT": THE FRONT DOOR PICKS THE BEST OF A PERSON'S BOTS FOR A MESSAGE, BY PURPOSE AND SKILLS. RULES FIRST, THE TINY TIER WHEN UNSURE.
+ * WHO ANSWERS, AND WHAT IS DONE FIRST: ONE SMALL MODEL CALL READS THE MESSAGE AND SAYS BOTH.
  *
- *   pickBot(deps, userId, message, bots, ctx) -> { bot | null, by, confidence, reasons }
+ *   pickBot(deps, userId, message, bots, ctx) -> { bot | null, by, confidence, reasons, act? }
  *
- * `bot: null` is "none of them": the message goes down the front door's own roads as it always has (docs/front-door.md), which is also where the
- * Xode's flows are. So picking Xode and picking nobody are the same road; the difference is only that the person is shown "Xode".
+ * `bot: null` is "none of them": Talk's own bot takes it there, and elsewhere the front door does (docs/front-door.md), which is also where
+ * Xode's flows are.
  *
- *   1. @name           the message opens with a bot's slug: that bot, for nothing, and the @name is taken off the words
- *   2. the rules       each bot is scored from what is known for free, the same words always giving the same answer:
- *                        - its purpose and name against the message (words stemmed, Hinglish and Hindi read through a small table of what people say)
- *                        - what a built-in is for (Keylessbord writes and rewrites, Plan plans, Travel travels, Chamen reads a sky) in English, Hinglish and Hindi
- *                        - the front door's own reading of the message (a question about code in a project is Xode's)
- *                        - the apps the message names or the job it describes, against the connected apps a bot was given (connectors/intent.ts)
- *                        - what the bot can do: an attached file wants Files, a chart wants Artifacts, "the latest" wants Web or Research
- *                      Sure when the best bot has 6 points and leads the next by 3; nothing scored two points: no bot, no model asked
- *   3. the small model in between: role bot_pick on the tiny tier, at most PICK_CAP_PAISE (worst case), shown each bot's slug, purpose and skills. A model that is
- *                      down or over budget costs nothing but the rules' own answer
+ *   1. @name       the message opens with a bot's slug: that bot, for nothing, and the @name is taken off the words
+ *   2. the model   role bot_pick, for EVERY message, in Talk and out of it, at most PICK_CAP_PAISE (worst case). It is shown what each bot does
+ *                  (BRIEF, and a made bot's own brief), what Talk can reach, and what was just said. In the one answer it names:
+ *                    - the bot, reasoning before it assigns (`think`)
+ *                    - `deep`: the answer needs careful thought, so it is written on a tier that thinks first (run.ts)
+ *                    - `act`: the first step, when they plainly ask for one thing a tool does (act.ts). It is done before any model is asked
+ *                      again, so an order, a routine or a picture costs this one call
+ *                    - `apps`: which of their connected apps the answer needs, so the bot is handed those and no others (apps.ts)
+ *                    - or a road instead of a bot (ROADS): a page to look at, a researched report, a hello. "make" is a new bot of theirs
+ *   3. the rules   ONLY WHEN THE MODEL CANNOT BE ASKED (down, late, over budget): the old word rules, then the points below, and only when they
+ *                  are sure (6 points, 3 ahead of the next). No word decides anything while a model can read the sentence it is in
  *
- * IN TALK (`understand`, Xobe: the one door) the model reads every message, whatever the rules say; the rules answer only when it
- * cannot be asked, and then only when they are sure. It reasons before it assigns (`think`, on the cheap tier) and says when the
- * answer itself needs careful thought (`deep`): the bot then writes it on a tier that thinks first (run.ts), and the front door's own
- * reply does too (front/decide.ts). The desktop's one key asks the same router (POST /v1/shell/route).
- *
- * TWO THINGS IT CAN NAME ARE NOT BOTS: "make" (a new bot of theirs) and "page" (a web page, a screen or a mockup to look at). Each is
- * offered in the message itself, and each comes back as a reason ("model:make", "model:page"), never as a bot.
- *
- * Nothing about the message is kept: `reasons` are short ids.
+ * The desktop's one key asks the same router (POST /v1/shell/route). Nothing about the message is kept: `reasons` are short ids.
  */
 import { JOB_APPS, readIntent } from "../connectors/intent.js";
 import { askJson, forModel, oneLine, type CallFn, type ModelCtx } from "../code/work/model.js";
@@ -37,6 +30,7 @@ import { z } from "zod";
 import { CODE_SLUG } from "./builtin.js";
 import { filmsOn } from "../cinema/films.js";
 import { dubOn, editOn, subsOn } from "../cinema/switches.js";
+import { actBot, actsBlock, readAct, ruleAct, type Act, type Can } from "./act.js";
 import { neutral } from "./prompt.js";
 import { SKILL_NAMES, type BotDef } from "./types.js";
 
@@ -48,6 +42,10 @@ export const BotPickReply = z.object({
   confidence: z.number().min(0).max(1),
   /** Answering it well needs careful thought (maths, a plan, a why, a choice with trade-offs): it is written on a tier that thinks first (run.ts). */
   deep: z.boolean().optional(),
+  /** The first step, when they plainly ask for one thing a tool does (act.ts reads it). Anything goes here: a badly written one never loses the pick. */
+  act: z.unknown().optional(),
+  /** The apps the answer needs, by name. Read by appsNamed; a badly written one never loses the pick. */
+  apps: z.unknown().optional(),
 }).strict();
 export type BotPickReply = z.infer<typeof BotPickReply>;
 
@@ -59,7 +57,7 @@ const SURE_LEAD = 3;
  * call outright for a long message from someone with a few bots of their own: the model was never asked, and the rules or the
  * normal answer took a message a bot should have had. 80 holds PICK_MOST bots, an 800-character message and PICK_MAX_TOKENS.
  */
-export const PICK_CAP_PAISE = 80;
+export const PICK_CAP_PAISE = 100;
 const STOP = new Set([
   "the", "and", "for", "with", "that", "this", "from", "into", "your", "you", "are", "was", "can", "will", "all", "any", "not", "but", "its", "has", "have", "who", "what", "when", "where", "how", "why",
   "bot", "bots", "tailzu", "please", "help", "make", "get", "give", "tell", "show", "want", "need", "like", "just", "about", "some", "more", "my", "me", "mera", "meri", "mere", "ka", "ki", "ke", "ko", "se", "me",
@@ -321,7 +319,14 @@ export interface Picked {
   paise: number;
   /** Talk: the router judged it needs careful thought to answer well (BotPickReply.deep). */
   deep?: boolean;
+  /** What to do first, named in the same reading (act.ts): the bot's run does it before any model is asked again. */
+  act?: Act;
+  /** The apps the model said it needs, by name (none: []). Absent: no model said. */
+  apps?: string[];
 }
+
+/** The apps named in the picker's answer: short lines only. Null when it named none and did not say so either. */
+const appsNamed = (v: unknown): string[] | null => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => oneLine(x, 60)).slice(0, 8) : null);
 
 export interface DoorDeps {
   /** The apps the person has connected, by id (see scoreBots). */
@@ -336,7 +341,11 @@ export interface DoorDeps {
    * message; when it cannot be asked, nobody is guessed at and the normal answer takes the message. `reach` is what Talk's own
    * bot can get at (their apps, their sites).
    */
-  understand?: { reach?: string; make?: boolean };
+  understand?: {
+    reach?: string; make?: boolean;
+    /** What this turn can do for them at once, for the picker to name as the first step (act.ts), and what the old rules need when it is down. */
+    acts?: { can: Can; now: number; tz: number; photos?: number; earlier?: boolean };
+  };
 }
 
 /**
@@ -366,7 +375,22 @@ export function builtinBrief(slug: string): { for: string; not?: string } | unde
   return more.length ? { ...b, for: `${b.for}, ${more.join(", ")}` } : b;
 }
 
-export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean } = {}): string {
+/**
+ * WHAT IS NOBODY'S AND HAS A ROAD OF ITS OWN: the front door makes the page, writes the researched report, and answers a hello in one quick
+ * line with no tools. Named by the model that read the message, never by a word in it ("screen", "menu", "find out").
+ */
+const ROADS = {
+  page: "a web page, an app screen or a mockup made for them to look at, only when they ask for one to be made, or to change the one just made. Never for finding, choosing or being shown a thing that exists.",
+  research: "a written report from many sources, only when they ask for something to be researched. Looking one thing up is talk's.",
+  hello: "a greeting, a thank you or an ok that asks for nothing. Not when it answers a question they were just asked.",
+} as const;
+export type Road = keyof typeof ROADS;
+/** A bot of theirs that has the same name is the bot. */
+const roadsFor = (bots: readonly BotDef[]): Road[] => (Object.keys(ROADS) as Road[]).filter((k) => !bots.some((b) => b.slug === k));
+/** The road the picker named, out of its reasons. */
+export const roadNamed = (reasons: readonly string[]): Road | null => (Object.keys(ROADS) as Road[]).find((k) => reasons.includes(`model:${k}`)) ?? null;
+
+export function pickerUser(message: string, bots: readonly BotDef[], o: { recent?: ReadonlyArray<{ said: string; by?: string; answer?: string }>; reach?: string; make?: boolean; can?: Can } = {}): string {
   const list = bots.map((b) => {
     const on = SKILL_NAMES.filter((s) => b.skills[s]);
     // A built-in's from code; a made bot's as written when it was made (bots/brief.ts), when it has one.
@@ -381,14 +405,16 @@ export function pickerUser(message: string, bots: readonly BotDef[], o: { recent
     return `- ${b.slug}${name}: ${about}${own} Skills: ${[...on, ...(b.skills.connectors.length ? ["connected apps"] : [])].join(", ") || "none"}.`;
   }).join("\n");
   // Who answered each, and how its answer began (Talk's thread): "a follow-up goes where the last ask went" needs to know where that was.
-  const said = (o.recent ?? []).slice(-2).map((t) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${neutral(oneLine(forModel(t.answer), 160))}` : ""}` : ""}`).join("\n");
+  // The newest answer is shown with its end: what its card held is written there, and "something else" and "the second one" are about that.
+  const told = (o.recent ?? []).slice(-2);
+  const brief = (a: string, whole: boolean): string => { const t = oneLine(forModel(a), 4_000); return neutral(!whole || t.length <= 460 ? oneLine(t, whole ? 460 : 160) : `${t.slice(0, 160)} … ${t.slice(-300)}`); };
+  const said = told.map((t, i) => `- ${neutral(oneLine(t.said, 200))}${t.by || t.answer ? ` -> ${t.by ?? "no bot"}${t.answer ? `: ${brief(t.answer, !!o.can && i === told.length - 1)}` : ""}` : ""}`).join("\n");
   return [
     `Bots:\n<<<\n${list}\n>>>`,
     ...(o.reach ? [`What talk can reach for them:\n<<<\n${neutral(oneLine(o.reach, 600))}\n>>>`] : []),
-    ...(o.make ? [
-      "Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\").",
-      "Also: page — a web page, an app screen or a mockup made for them to look at, only when they ask for one to be made, or to change the one just made. Never for finding, choosing or being shown a thing that exists.",
-    ] : []),
+    ...(o.make ? ["Also: make — making them a NEW bot of their own, only when they ask for a bot to be made or set up (\"make me a bot that…\", \"I want a bot to track…\")."] : []),
+    ...roadsFor(bots).map((k) => `Also: ${k} — ${ROADS[k]}`),
+    ...(o.can ? actsBlock(o.can) : []),
     ...(said ? [`What they said just before, and who answered:\n<<<\n${said}\n>>>`] : []),
     `Message:\n<<<\n${neutral(forModel(oneLine(message, 800)))}\n>>>`,
   ].join("\n");
@@ -402,10 +428,8 @@ const CHANGE_IT = /^\s*(?:(?:now|and|ok|also|please|can you)\s+)*(?:make|change|
 const CODE_ASKED = new Set(["answer:code_no_project", "answer:write_code"]);
 
 /**
- * WHAT IS NOBODY'S IN XOBE AND STILL THE FRONT DOOR'S: a hello or a thank you (one quick line needs no tools), and the roads only it
- * has: code, a page or a screen to look at, and research asked for. Everything else no bot is for goes to Talk's own bot, which knows
- * the date, the conversation and what it kept of them, and can look things up; the front door's plain reply has none of that, and it
- * answered "what's the date" and "who won last night" from a model's memory. Free: the front door's own rules, read again.
+ * THE SAME ROADS READ OFF THE WORDS: only when no model could be asked. Everything else no bot is for goes to Talk's own bot, which knows the
+ * date, the conversation and what it kept of them, and can look things up.
  */
 export type FrontRoad = "hello" | "code" | "design" | "research" | null;
 export function frontRoad(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">): FrontRoad {
@@ -428,20 +452,13 @@ function changesPage(message: string, ctx: Pick<FrontCtx, "projectId" | "attachm
   return readByRules(last.said, { ...ctx, recent: [] }).signals.some((x) => DESIGN_ASKED.has(x)) && (CHANGE_IT.test(message) || readByRules(message, ctx).intent === "design");
 }
 
-/**
- * THE SAME, ONCE THE PICKER HAS READ THE MESSAGE. The rules see a word ("screen", "card", "menu", "error"); the picker saw what was
- * asked. "Which SIM card is best", "show me the menu of that place" and "my phone screen is cracked" were sent by a word to a road
- * with no tools, though the picker had read them and named nobody. So a page is made when the picker says one was asked for (or the
- * message changes the page just made), code is that road's only with a project in hand (Xode was on the picker's list and was not named),
- * and the rules decide alone only when the picker could not be asked.
- */
+/** The road a message nobody's bot is for goes down in Talk, or null: Talk's own bot. With a project in hand, a page and code are that project's. */
 export function roadOf(message: string, ctx: Pick<FrontCtx, "projectId" | "attachments" | "recent" | "mode">, reasons: readonly string[]): FrontRoad {
-  // Files sent along are Talk's bot's to read, whatever is made of them. With a project in hand, a page is that project's own.
-  if (reasons.includes("model:page")) return ctx.projectId ? "code" : ctx.attachments.length ? null : "design";
-  const road = frontRoad(message, ctx);
-  if (!reasons.includes("model:none")) return road;
-  if (road === "code" && !ctx.projectId) return null;
-  return road === "design" && !changesPage(message, ctx) ? null : road;
+  if (!reasons.some((r) => r.startsWith("model:") && !r.startsWith("model:down"))) return frontRoad(message, ctx);
+  if (ctx.projectId) return "code";
+  // Files sent along are Talk's bot's to read, whatever is made of them.
+  const road = ctx.attachments.length ? null : roadNamed(reasons);
+  return road === "page" ? "design" : road;
 }
 
 /**
@@ -455,7 +472,7 @@ export const PICK_MOST = 24;
  * or another script a character is more than a quarter of a token — and a cut answer does not parse, so the model's pick was
  * lost and the rules guessed instead.
  */
-export const PICK_MAX_TOKENS = 560;
+export const PICK_MAX_TOKENS = 720;
 
 /** The bots the picker is shown for this message (PICK_MOST). */
 export function shortlist(
@@ -507,62 +524,52 @@ async function pickBotRequest(
     if (bot) return { bot, by: "name", confidence: 1, reasons: ["mention"], message: message.slice(mention[0].length).trim() || message, paise: 0 };
   }
 
-  // TALK UNDERSTANDS: the model reads what every bot does and picks, for every message. The rules below answer only when it
+  // THE MODEL READS WHAT EVERY BOT DOES AND PICKS, for every message, in Talk and out of it. The rules below answer only when it
   // cannot be asked (down, over budget), so a bot is never chosen because a word matched when it could have been understood.
-  if (d.understand) {
-    const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-    const all = shortlist(message, bots, ctx, d.connected);
-    // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.
-    const r = await askJson(model, {
-      tier: "cheap", purpose: "bot.pick", role: "bot_pick",
-      user: pickerUser(message, all, { recent: ctx.recent, ...(d.understand.reach ? { reach: d.understand.reach } : {}), ...(d.understand.make ? { make: true } : {}) }),
-      schema: BotPickReply, maxTokens: PICK_MAX_TOKENS,
-    });
-    if (r.ok) {
-      const deep = r.value.deep === true ? { deep: true } : {};
-      const why = r.value.deep === true ? ["model:deep"] : [];
-      // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
-      if (d.understand.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
-      if (d.understand.make && r.value.bot === "page" && r.value.confidence >= 0.5) return { ...none(["model:page", ...why]), paise: r.paise, ...deep };
-      const chosen = namedBot(r.value.bot, all);
-      // A follow-up to the bot that answered last needs less certainty (0.3): staying in the conversation is the safe guess,
-      // and dropping it to nobody lost what "and for tomorrow?" was about. Any other bot still needs 0.5.
-      const lastBy = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
-      const enough = chosen && chosen.slug === lastBy ? 0.3 : 0.5;
-      if (chosen && r.value.confidence >= enough) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep };
-      return { ...none(["model:none", ...why]), paise: r.paise, ...deep };
-    }
-    // The model could not be asked (down, over budget): the rules decide, but only when they are SURE (SURE_POINTS and a clear
-    // lead), so Xobe still routes a plain "find flights to delhi" to the bot whose job it is. Anything less sure is nobody's,
-    // and the normal answer takes it, as it takes anything no bot is for. The rules cost nothing.
-    const [best, second] = scoreBots(message, all, ctx, d.connected);
-    const sure = d.sure ?? { points: SURE_POINTS, lead: SURE_LEAD };
-    const lead = best ? best.points - (second?.points ?? 0) : 0;
-    if (best && best.points >= sure.points && lead >= sure.lead) {
-      return { bot: best.bot, by: "rules", confidence: 0.6, reasons: [...best.reasons, `model:down:${r.reason}`], message, paise: 0 };
-    }
-    return none([`model:down:${r.reason}`]);
-  }
-
-  const scored = scoreBots(message, bots, ctx, d.connected);
-  const [best, second] = scored;
-  const sure = d.sure ?? { points: SURE_POINTS, lead: SURE_LEAD };
-  if (!best || best.points < 2) return none(["rules:nothing"]);
-  const lead = best.points - (second?.points ?? 0);
-  if (best.points >= sure.points && lead >= sure.lead) {
-    return { bot: best.bot, by: "rules", confidence: Math.round((0.8 + Math.min(0.15, lead / 40)) * 100) / 100, reasons: best.reasons, message, paise: 0 };
-  }
-
-  // Not sure: the small model, once, between the bots that scored.
-  const contenders = scored.filter((s) => s.points >= 1).slice(0, 6).map((s) => s.bot);
+  const u = d.understand ?? {};
   const model: ModelCtx = { ...(d.call ? { call: d.call } : {}), ...(d.gateway ? { gateway: d.gateway } : {}), userId, budget: { maxPaise: PICK_CAP_PAISE }, ...(d.signal ? { signal: d.signal } : {}) };
-  const r = await askJson(model, { tier: "tiny", purpose: "bot.pick", role: "bot_pick", user: pickerUser(message, contenders), schema: BotPickReply, maxTokens: PICK_MAX_TOKENS });
+  const all = shortlist(message, bots, ctx, d.connected);
+  // Xobe's own reasoning: the cheap tier (as fast as the tiny one, and a better reader), which writes why before it picks.
+  const r = await askJson(model, {
+    tier: "cheap", purpose: "bot.pick", role: "bot_pick",
+    user: pickerUser(message, all, { recent: ctx.recent, ...(u.reach ? { reach: u.reach } : {}), ...(u.make ? { make: true } : {}), ...(u.acts ? { can: u.acts.can } : {}) }),
+    schema: BotPickReply, maxTokens: PICK_MAX_TOKENS,
+  });
+  const acts = u.acts;
+  /** Who does the first step: the bot named, when an order is all it is (any bot in Talk can open that card), else the one whose tool it is. */
+  const doer = (act: Act, chosen: BotDef | undefined): BotDef | undefined =>
+    act.tool === "order_options" && chosen && chosen.slug !== CODE_SLUG ? chosen : all.find((b) => b.ownerId === null && b.slug === actBot(act.tool));
   if (r.ok) {
-    const chosen = namedBot(r.value.bot, contenders) ?? namedBot(r.value.bot, bots);
-    if (chosen && r.value.confidence >= 0.5) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: [...best.reasons, "model:tiny"], message, paise: r.paise };
-    return { ...none(["model:none"]), paise: r.paise };
+    const deep = r.value.deep === true ? { deep: true } : {};
+    const why = r.value.deep === true ? ["model:deep"] : [];
+    const named = appsNamed(r.value.apps), needs = named ? { apps: named } : {};
+    // A new bot to be made (Talk): nobody answers it; the door makes it (routes/ask/front.ts).
+    if (u.make && r.value.bot === "make" && r.value.confidence >= 0.5) return { ...none(["model:make"]), paise: r.paise };
+    const road = roadsFor(all).find((k) => k === r.value.bot);
+    if (road && r.value.confidence >= (road === "page" ? 0.5 : 0.7)) return { ...none([`model:${road}`, ...why]), paise: r.paise, ...deep };
+    const chosen = namedBot(r.value.bot, all);
+    const act = acts ? readAct(r.value.act, acts.can, r.value.confidence) : null, does = act ? doer(act, chosen) : undefined;
+    if (act && does) return { bot: does, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", `act:${act.tool}`], message, paise: r.paise, act, ...needs };
+    // A follow-up to the bot that answered last needs less certainty (0.3): staying in the conversation is the safe guess,
+    // and dropping it to nobody lost what "and for tomorrow?" was about. Any other bot still needs 0.5.
+    const lastBy = [...(ctx.recent ?? [])].reverse().find((t) => t.by)?.by;
+    const enough = chosen && chosen.slug === lastBy ? 0.3 : 0.5;
+    if (chosen && r.value.confidence >= enough) return { bot: chosen, by: "model", confidence: Math.round(r.value.confidence * 100) / 100, reasons: ["model:understood", ...why], message, paise: r.paise, ...deep, ...needs };
+    return { ...none(["model:none", ...why]), paise: r.paise, ...deep, ...needs };
   }
-  // The model could not be asked: the rules' own best, when it clearly led; else nobody.
-  if (best.points >= sure.points - 2 && lead >= 2) return { bot: best.bot, by: "rules", confidence: 0.6, reasons: [...best.reasons, `model:skipped:${r.reason}`], message, paise: 0 };
-  return none([`model:skipped:${r.reason}`]);
+  // THE MODEL COULD NOT BE ASKED (down, over budget): only now do the rules decide. A plain "order my usual" still opens its card
+  // (act.ts ruleAct), and when they are SURE (SURE_POINTS and a clear lead) a plain "find flights to delhi" still goes to the bot
+  // whose job it is. Anything less sure is nobody's, and the normal answer takes it. The rules cost nothing.
+  const last = [...(ctx.recent ?? [])].at(-1);
+  const act = acts ? ruleAct(message, acts.can, {
+    now: acts.now, tz: acts.tz, ...(last ? { before: last.said } : {}), ...(acts.photos ? { photos: acts.photos } : {}), ...(acts.earlier ? { earlier: true } : {}), asked: /^Which meeting\?/.test(last?.answer ?? ""),
+  }) : null, does = act ? doer(act, undefined) : undefined;
+  if (act && does) return { bot: does, by: "rules", confidence: 0.6, reasons: [`act:${act.tool}`, `model:down:${r.reason}`], message, paise: 0, act };
+  const [best, second] = scoreBots(message, all, ctx, d.connected);
+  const sure = d.sure ?? { points: SURE_POINTS, lead: SURE_LEAD };
+  const lead = best ? best.points - (second?.points ?? 0) : 0;
+  if (best && best.points >= sure.points && lead >= sure.lead) {
+    return { bot: best.bot, by: "rules", confidence: 0.6, reasons: [...best.reasons, `model:down:${r.reason}`], message, paise: 0 };
+  }
+  return none([`model:down:${r.reason}`]);
 }

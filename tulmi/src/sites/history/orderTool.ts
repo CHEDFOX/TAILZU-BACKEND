@@ -8,12 +8,11 @@
  *
  *   ORDER_OPTIONS_TOOL                 what the model is offered (bots/tools.ts), only where the answer is drawn in Talk
  *   runOrderOptions(planner, ...)      one call of it: what goes under the answer, and what the model is told is there
- *   planOrderWords(planner, ...)       words, planned: the one way in for that tool and for a short reply to its card
- *   anotherCard(planner, ...)          "something else", said under a card: the same order without anything that was on it
+ *   planWish(planner, ...)             the order as it was understood, planned: for that tool, and for a step of a job (src/errands)
  *
- * ONE PLANNER. What the model understood is written as words (ask.ts orderWords) and handed to the planner a typed order goes to
- * (server.ts talkOrders), so a card is the same card whoever asked for it: their usual from their own orders, a dish by name, the
- * site's search when nothing is known, or a run that reads the site on their phone (sites/research).
+ * ONE PLANNER. What the model understood goes to it as it is, in fields (ask.ts askOf), and no rule reads it again: a card is the same card
+ * whoever asked for it (server.ts talkOrders): their usual from their own orders, a dish by name, the site's search when nothing is known,
+ * or a run that reads the site on their phone (sites/research). The words beside it (orderWords) are what the turn keeps.
  *
  * WHAT IS OPEN NOW IS READ, NEVER GUESSED. Only the site knows, and only its own page says. So on a phone that ask becomes a
  * reading of the site for the hour's dish (or the one they named), which leaves out what the page marks closed. It needs to be
@@ -25,7 +24,7 @@
 import type { ToolDef } from "../../code/brain/types.js";
 import type { BotSites } from "../../bots/ports.js";
 import { catalogFor } from "../catalog.js";
-import { asksWhatsOpen, dietOf, orderWords, readOrderAsk, searchFor, slotIn } from "./ask.js";
+import { askOf, dietOf, orderWords, searchFor, type OrderAsk, type OrderWish } from "./ask.js";
 import { kindOf } from "./kinds.js";
 import { dishesFor, localNow, planLine, starterPicks } from "./plan.js";
 import { hourOf, itemWords, slotOf } from "./portrait.js";
@@ -49,9 +48,10 @@ export interface OrderPlanner {
   /**
    * `wait`: no orders read on that site yet; the thread reads them on the phone and draws the picks then. `research`: a thing
    * they named is being looked into on the site (src/sites/research); the thread draws that run under the words. `phone`:
-   * the message came from a phone, the only client that can read a site's search for it.
+   * the message came from a phone, the only client that can read a site's search for it. `ask`: the order as a model already
+   * understood it, and `best`: to be compared first. `words` are what is kept of it, and never read for what it is.
    */
-  plan(userId: string, words: string, tz: number, o?: { phone?: boolean }): Promise<OrderPlan | null>;
+  plan(userId: string, words: string, tz: number, o: { ask: OrderAsk; phone?: boolean; best?: boolean }): Promise<OrderPlan | null>;
   /** The reply to a research run's own question ("which area?"), or null when these words do not answer it. */
   answer?(userId: string, researchId: string, said: string): Promise<{ line: string; research: string } | null>;
   /** What a finished run put under the words, and what it looked for: so "the second one" and "something else" are about something. Null while it reads. */
@@ -65,7 +65,7 @@ export interface OrderAround {
   phone: boolean;
   /** Their sites, to know which are signed in to and whether a delivery area is known. Null when sites are off. */
   sites: Pick<BotSites, "snapshot" | "about"> | null;
-  /** What they said themselves, now and just before: a part of the day counts only when it is in it. */
+  /** What they said themselves, now and just before: a part of the day counts only with words of theirs for it (`quote`). */
   own?: readonly string[];
   /** Whether a dish is one they turned down. */
   avoid?: (name: string) => boolean;
@@ -82,13 +82,13 @@ const turnedDown = (x: OrderOption, avoid?: (name: string) => boolean): boolean 
 
 /**
  * WHAT THEY TURNED DOWN IS NOT OFFERED BACK. "Bored of idli" was answered with their usual idli. What is left of a card is made up to three
- * with dishes to look for: this hour's first, then the rest of the day's. `words`: the order it is for, or "" when they named a thing.
+ * with dishes to look for: this hour's first, then the rest of the day's. Not when they named a thing.
  */
-function others(shown: readonly OrderOption[], avoid: (name: string) => boolean, logins: ReadonlyArray<{ site: string; again: boolean }>, words: string, o: OrderAround): { options: OrderOption[]; line: string } {
+function others(shown: readonly OrderOption[], avoid: (name: string) => boolean, logins: ReadonlyArray<{ site: string; again: boolean }>, wish: OrderWish, o: OrderAround): { options: OrderOption[]; line: string } {
   const left = shown.filter((x) => !turnedDown(x, avoid)), sites = logins.filter((l) => !l.again).map((l) => l.site);
-  const ask = words ? readOrderAsk(words, { sites }) : null, now = ask?.slot ?? slotOf(hourOf(localNow(o.now, o.tz)) ?? 20);
+  const ask = wish.kind === "food" && !wish.what ? askOf(wish) : null, now = ask?.slot ?? slotOf(hourOf(localNow(o.now, o.tz)) ?? 20);
   const has = (dish: string) => left.some((y) => y.place.toLowerCase() === dish.toLowerCase() || y.items.some((i) => i.name.toLowerCase().includes(dish.toLowerCase())));
-  if (ask && ask.kind !== "shopping") for (const slot of [now, ...SLOTS.filter((x) => x !== now)]) {
+  if (ask) for (const slot of [now, ...SLOTS.filter((x) => x !== now)]) {
     if (left.length >= 3) break;
     for (const x of starterPicks(sites, { ...ask, slot }, o.now, o.tz)) {
       if (left.length < 3 && x.search && !turnedDown(x, avoid) && !has(x.place)) left.push({ ...x, why: `${x.place} on ${catalogFor(x.site)?.name ?? x.site}` });
@@ -97,63 +97,37 @@ function others(shown: readonly OrderOption[], avoid: (name: string) => boolean,
   return { options: left, line: !left.length || left[0]!.search ? "Something different, then." : planLine(left) };
 }
 
-/** Words that ask for another card and say nothing else of what it should be. */
-const JUST_ANOTHER = /^(?:no[,.]?\s+)?(?:(?:show|give|get)\s+(?:me\s+)?)?(?:something\s+(?:else|different)|anything\s+else|what\s+else(?:\s+is\s+there)?|another(?:\s+one)?|(?:some\s+)?(?:other|more|different)\s+(?:options?|choices?|ideas?|ones?)|(?:kuch|koi)\s+(?:aur|dusra|doosra)|aur\s+(?:kuch|options?)|(?:dusra|doosra)(?:\s+kuch)?|कुछ\s+और|और\s+कुछ)(?:\s+(?:dikhao|batao|do|please|pls|yaar|दिखाओ|बताओ))?\s*[.!?]*$/iu;
-
 /**
- * "SOMETHING ELSE" UNDER A CARD is another card, at once and with no model: the same order without anything that was on it. Null when the
- * words say more than that, or there is nothing else to show: a bot reads those.
- */
-export async function anotherCard(planner: OrderPlanner, userId: string, said: string, base: string, shown: readonly OrderOption[], o: OrderAround & { looked?: string }): Promise<(OrderPlan & { ask: string }) | null> {
-  if (!JUST_ANOTHER.test(said.trim()) || !shown.length || !o.sites) return null;
-  const words = base.split(", not ")[0]!, before = base.split(", not ").slice(1).join(", ");
-  const ask = readOrderAsk(words);
-  if (!ask || ask.kind === "shopping" || searchFor(ask)) return null;
-  const flat = (v: string): string => v.toLowerCase().replace(/\s+/g, " ").trim();
-  const had = [...before.split(", "), o.looked ?? "", ...shown.flatMap((x) => (x.search ? [x.place] : x.items.map((i) => i.name)))].map(flat).filter(Boolean);
-  const avoid = (n: string): boolean => had.some((h) => flat(n).includes(h) || h.includes(flat(n)));
-  const kept = `${words}, not ${had.join(", ")}`.slice(0, 400);
-  // They asked what is open: the next dish is looked for the same way, on the site itself.
-  const live = await liveWords(planner, userId, words, { ...o, avoid }).catch(() => null);
-  const run = live ? await planner.plan(userId, live.words, o.tz, { phone: true }).catch(() => null) : null;
-  if (run?.research && !run.asking) return { ...run, ask: kept };
-  const snap = await o.sites.snapshot(userId).catch(() => null);
-  const plan = await planner.plan(userId, words, o.tz, { phone: false }).catch(() => null);
-  const next = others((plan?.options ?? []).filter((x) => !x.search), (n) => avoid(n), (snap?.logins ?? []).map((l) => ({ site: host(l.site), again: l.needsSignIn === true })), words, o);
-  return next.options.length ? { ...next, ask: kept } : null;
-}
-
-/**
- * The words of a live look at a food site for what is open: a dish to look for, on a site whose delivery area is known. Null when it
+ * A live look at a food site for what is open: a dish to look for, on a site whose delivery area is known. Null when it
  * can't be one. `chosen`: they named no dish, so X0 did: the first thing it would have offered them anyway, else the hour's own.
  */
-async function liveWords(planner: OrderPlanner, userId: string, words: string, o: OrderAround): Promise<{ words: string; chosen?: string } | null> {
-  if (!o.phone || !asksWhatsOpen(words) || !o.sites) return null;
+async function liveWish(planner: OrderPlanner, userId: string, w: OrderWish, o: OrderAround): Promise<{ words: string; ask: OrderAsk; chosen?: string } | null> {
+  if (!o.phone || !w.open || w.kind === "shopping" || !o.sites) return null;
   const signed = ((await o.sites.snapshot(userId).catch(() => null))?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => host(l.site));
-  const ask = readOrderAsk(words, { sites: signed });
-  if (!ask || ask.kind === "shopping") return null;
+  const ask = askOf(w);
   const known = (await o.sites.about?.(userId).catch(() => []) ?? [])
     .find((a) => a.canSearch && !!a.deliversTo && kindOf(host(a.site)).kind === "food" && signed.includes(host(a.site)) && (!ask.site || ask.site === host(a.site)));
   const thing = searchFor(ask), site = ask.site ?? (known ? host(known.site) : undefined);
   if (!thing && !known) return null;
   const slot = ask.slot ?? slotOf(hourOf(localNow(o.now, o.tz)) ?? 20), diet = dietOf(ask);
-  const first = thing ? undefined : (await planner.plan(userId, words, o.tz, { phone: false }).catch(() => null))?.options.find((x) => x.site === site && !turnedDown(x, o.avoid));
+  const first = thing ? undefined : (await planner.plan(userId, orderWords(w), o.tz, { phone: false, ask }).catch(() => null))?.options.find((x) => x.site === site && !turnedDown(x, o.avoid));
   const chosen = thing ? undefined : (first?.search ? first.place !== catalogFor(first.site)?.name && first.place : first?.items[0]?.name) || (dishesFor(slot, diet).find((d) => !o.avoid?.(d)) ?? dishesFor(slot, diet)[0]!);
   const what = thing || chosen!;
+  const wish: OrderWish = { kind: "food", what, veg: diet === "veg", best: true, open: true, ...(site ? { site } : {}), ...(ask.slot ? { slot: ask.slot } : {}) };
   return {
-    words: orderWords({ kind: "food", what, veg: diet === "veg", best: true, open: true, ...(site ? { site } : {}), ...(ask.slot ? { slot: ask.slot } : {}) }),
+    words: orderWords(wish), ask: askOf(wish),
     ...(chosen ? { chosen } : {}),
   };
 }
 
-/** An order in words, planned. `ask`: those words, kept on the turn so a short reply ("anything veg") carries on from them, never from a dish X0 chose. */
-export async function planOrderWords(planner: OrderPlanner, userId: string, words: string, o: OrderAround): Promise<(OrderPlan & { ask: string; chosen?: string }) | null> {
-  const live = await liveWords(planner, userId, words, o);
+/** An order as it was understood, planned. `ask`: its words, kept on the turn so what they say next carries on from them, never from a dish X0 chose. */
+export async function planWish(planner: OrderPlanner, userId: string, wish: OrderWish, o: OrderAround): Promise<(OrderPlan & { ask: string; chosen?: string }) | null> {
+  const words = orderWords(wish), live = await liveWish(planner, userId, wish, o);
   if (live) {
-    const p = await planner.plan(userId, live.words, o.tz, { phone: true });
+    const p = await planner.plan(userId, live.words, o.tz, { phone: true, ask: live.ask, best: true });
     if (p?.research) return { ...p, ask: words, ...(live.chosen ? { chosen: live.chosen } : {}) };
   }
-  const p = await planner.plan(userId, words, o.tz, { phone: o.phone });
+  const p = await planner.plan(userId, words, o.tz, { phone: o.phone, ask: askOf(wish), best: wish.best === true });
   return p ? { ...p, ask: words } : null;
 }
 
@@ -173,6 +147,7 @@ export const ORDER_OPTIONS_TOOL: ToolDef = {
       when: { type: "string", enum: [...SLOTS], description: "Only when they named a part of the day; otherwise it is the hour it is now." },
       best: { type: "boolean", description: "true when they want the best or a comparison." },
       open_now: { type: "boolean", description: "true when they ask what is open, or taking orders, now." },
+      quote: { type: "string", maxLength: 80, description: "With when or open_now: the words of theirs that said it, copied exactly." },
     },
   },
 };
@@ -209,11 +184,13 @@ export interface OrderOptionsResult {
 export async function runOrderOptions(planner: OrderPlanner, userId: string, a: Record<string, unknown>, o: OrderAround): Promise<OrderOptionsResult> {
   const str = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 80) : "");
   const what = str(a.what), wanted = host(str(a.site)), veg = a.veg === true;
-  // Asked of a card that is only about lunch, "open now" came back as a line about what could not be confirmed. It is theirs to ask.
-  const open = a.open_now === true && (!o.own || /\b(?:open|closed|(?:taking|accepting)\s+orders|deliver\w*|khul[aie]\w*|band)\b|खुल|बंद/iu.test(o.own[0] ?? ""));
+  // WHEN, AND WHAT IS OPEN, ARE THEIRS TO SAY, in any language: the model shows the words of theirs it read it in. Without them the hour is
+  // the clock's (at 13:10 a model asked for "the evening", and lunch became snacks) and "open now" is not claimed for a card about lunch.
+  const flat = (v: string): string => v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
+  const quote = flat(str(a.quote)), theirs = !o.own || (quote.length > 1 && o.own.some((w) => ` ${flat(w)} `.includes(` ${quote} `)));
+  const open = a.open_now === true && theirs;
   const avoid = avoiding(str(a.avoid));
-  // The hour is the clock's. A part of the day counts only when they said one: at 13:10 a model asked for "the evening", and lunch became snacks.
-  const slot = open || (o.own && !o.own.some((w) => slotIn(w) || /[^\u0000-\u024F\u2000-\u2BFF]/.test(w))) ? undefined : SLOTS.find((s): s is Slot => s === a.when);
+  const slot = open || !theirs ? undefined : SLOTS.find((s): s is Slot => s === a.when);
   const snap = o.sites ? await o.sites.snapshot(userId).catch(() => null) : null;
   // A read that failed says nothing of what they are signed in to: never told as "you are not".
   if (o.sites && !snap) return { ok: false, content: "Their sites could not be read just now, so there is no card. Say that in a line and help another way; do not say they are signed out of anything." };
@@ -224,15 +201,15 @@ export async function runOrderOptions(planner: OrderPlanner, userId: string, a: 
   const kind = a.kind === "shopping" ? "shopping" as const : a.kind === "food" || veg || slot || open ? "food" as const
     : named && kindOf(named.site).kind === "shopping" ? "shopping" as const : "food" as const;
   if (kind === "shopping" && !what) return { ok: false, content: "Say what to look for in `what`." };
-  const words = orderWords({ kind, ...(what ? { what } : {}), ...(named ? { site: named.site } : {}), ...(veg ? { veg } : {}), ...(slot ? { slot } : {}), ...(a.best === true ? { best: true } : {}), ...(open && kind === "food" ? { open } : {}) });
+  const wish: OrderWish = { kind, ...(what ? { what } : {}), ...(named ? { site: named.site } : {}), ...(veg ? { veg } : {}), ...(slot ? { slot } : {}), ...(a.best === true ? { best: true } : {}), ...(open && kind === "food" ? { open } : {}) };
   const around: OrderAround = { ...o, ...(avoid ? { avoid } : {}) };
-  let plan = await planOrderWords(planner, userId, words, around);
+  let plan = await planWish(planner, userId, wish, around);
   // A RUN THAT WAITS FOR THEIR AREA draws nothing: typed, its question is the answer itself, but here the bot's own words are, and they
   // would say it is looking while nothing is. The card opens the site instead, which knows the address they gave it.
-  if (plan?.research && plan.asking) plan = await planOrderWords(planner, userId, words, { ...around, phone: false });
+  if (plan?.research && plan.asking) plan = await planWish(planner, userId, wish, { ...around, phone: false });
   // A thing they never ordered: its search alone. Asked for something sweet, their usual idli and biryani under it answered nothing.
   if (what && what !== "usual" && plan?.options[0]?.search) plan = { ...plan, options: plan.options.filter((x) => x.search || x.fresh) };
-  if (plan?.options.length && avoid) plan = { ...plan, ...others(plan.options, avoid, logins, kind === "food" && !what ? words : "", o), ask: `${plan.ask}, not ${str(a.avoid)}` };
+  if (plan?.options.length && avoid) plan = { ...plan, ...others(plan.options, avoid, logins, wish, around), ask: `${plan.ask}, not ${str(a.avoid)}` };
   if (!plan || (!plan.options.length && !plan.wait && !plan.research)) {
     return { ok: false, content: "No site they are signed in to can show this, so there is no card. Offer one with site_connect if you have it, or help another way. Never tell them to ask for it in other words." };
   }

@@ -79,7 +79,7 @@ export interface BotPorts {
   idea?: (userId: string, turns: ReadonlyArray<{ role: "me" | "bot"; text: string }>) => Promise<{ kind: "film" | "scene"; concept: string; seconds: number; aspect: string } | null>;
   /** Keylessbord: how this person writes (personality/voice.ts), or "". */
   voice?: (userId: string) => Promise<string>;
-  /** Nudj: what its page's one box understands (botsBots/planTalk.ts), read before any model. */
+  /** Nudj: its page's one box (botsBots/planTalk.ts), as its plan_box tool in Talk. */
   plan?: PlanTalk | null;
   /** Nomaz: the trip kept on its page (botsBots/tripTool.ts). */
   trips?: TripPort | null;

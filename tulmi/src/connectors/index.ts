@@ -44,7 +44,7 @@ import { ConnectorHub } from "./client.js";
 import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, DEVICE_TOOLS, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
 import { buildNatives, type GoogleOAuth, type NotesSource } from "./google/index.js";
 import { linkKind, onPhone } from "./handoffs/index.js";
-import { lightHead } from "./light.js";
+import { lightHead, othersLine } from "./light.js";
 import { MAX_CONNECTORS, cardOf, route, toolCards, type Card, type Missing, type Route } from "./router.js";
 import type { SignInConfig } from "./oauth.js";
 import { directoryStore, type DirectoryStore } from "./registry.js";
@@ -54,14 +54,14 @@ import { isHinglish, wordsFor } from "./words.js";
 
 export const CONNECTOR_ADDENDUM = [
   "Connected apps. A <tools> list holds tools of apps they have connected, one a line: connector.tool, what it does, and its arguments as a short schema (a ? marks an optional one). X0 Bot's own lines may come first in it:",
-  "\"pick: connector.tool\" — the tool for this request, and the one that finds its id when it changes something already there",
+  "\"pick: connector.tool\" — a guess, from their words, at the tool for this, and the one that finds its id when it changes something already there",
   "\"not connected: App\" and \"not in X0 Bot: App\" — an app they named that is not connected, or that X0 Bot cannot use",
   "\"fix: connector.tool — …\" — your last USE did not run: its arguments did not fit; USE it again with them right, or ASK for a value they did not give",
   "You may also answer with:",
   "USE <connector>.<tool> <json arguments> — call one of them: one line, the arguments as JSON on that same line, nothing after it",
   ...[
     "Use a tool only for what they asked; when they asked for nothing in an app, ignore <tools> and answer as usual.",
-    "Use the app they named and never another in its place, else the pick, else the tool that fits the job.",
+    "Use the app they named and never another in its place, else the tool that fits the job: the pick, unless another plainly fits better.",
     "Something to remember is a task or a note, even when it is about a message, a call or a payment.",
     "Do the whole job in one USE, with no SAY before it; to add, just add, never search first.",
     "Look a thing up first only when the change needs an id you do not have, then ASK which only when several match.",
@@ -244,9 +244,12 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
       // so a file found two steps ago can still be opened by its name.
       const earlier = device ? deviceResults(req.history) : [];
       // Nothing to show in full: the names of what is there, less any app that just failed to say what it can do.
-      const light = (failed: string[] = []) => lightPlan(req, !!device, have
-        .filter((h) => h.def.auth !== "none" && !h.def.custom && !failed.includes(h.def.id))
-        .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).map((h) => h.def), earlier);
+      // On the phone, the apps it can open for them as well: on a computer, Ask opens those on the screen.
+      const phone = onPhone(req.platform);
+      const others = (but: readonly string[] = []) => have
+        .filter((h) => (h.def.auth !== "none" || (phone && h.def.kind !== "device")) && !h.def.custom && !but.includes(h.def.id))
+        .sort((a, b) => (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0)).map((h) => h.def);
+      const light = (failed: string[] = []) => lightPlan(req, !!device, others(failed), earlier);
       const routed = route(said, req.app, have);
       let r: Route;
       if (opts?.only) {
@@ -266,8 +269,9 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
       const missing = r.missing.filter((m) => !(onComputer(req.platform) && SHOP_SITES.has(m.label)) && !m.ids.some((id) => without.has(id))).map((m) => missingLine(m, hub.catalog));
       // The same stable block on a computer and on a phone, with apps and without; what teaches USE is the head of the message.
       const system = stableBlock("ask_planner");
-      // Named, not connected: no tools at all, so nothing else stands in for it.
-      if (!r.picks.length) return missing.length ? { system, message: (base, results, fix) => `${CONNECTOR_ADDENDUM}\n${withConnectorContext(base, [], [...earlier, ...results], [...fixLine(fix), ...missing])}` } : light();
+      // Named, not connected: no tools at all, so nothing else stands in for it; what is connected is named, as the name may be only a word.
+      const also = (but: readonly string[]) => { const line = opts?.only ? "" : othersLine(others(but)); return line ? `\n${line}` : ""; };
+      if (!r.picks.length) return missing.length ? { system, shown: [], message: (base, results, fix) => `${CONNECTOR_ADDENDUM}${also([])}\n${withConnectorContext(base, [], [...earlier, ...results], [...fixLine(fix), ...missing])}` } : light();
       // Each app has the same few seconds, and one that is slow or down takes only itself away, not the others or the files.
       let timer: NodeJS.Timeout | undefined;
       const late = new Promise<null>((done) => { timer = setTimeout(() => done(null), CARDS_WAIT_MS); timer.unref?.(); });
@@ -287,9 +291,10 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
       const ours = [...(pick ? [pickLine(pick, lookup)] : []), ...missing];
       // "This computer" has its own lesson, after the apps': "This computer" is only ever on a desktop.
       const teach = cards.some((c) => c.connector === DEVICE_ID) ? `${CONNECTOR_ADDENDUM}\n${DEVICE_ADDENDUM}` : CONNECTOR_ADDENDUM;
+      const shown = [...new Set(cards.map((c) => c.connector))], rest = also(r.picks.map((p) => p.id));
       return {
-        system,
-        message: (base, results, fix) => `${teach}\n${withConnectorContext(base, cards, [...earlier, ...results], [...fixLine(fix), ...ours])}`,
+        system, shown,
+        message: (base, results, fix) => `${teach}${rest}\n${withConnectorContext(base, cards, [...earlier, ...results], [...fixLine(fix), ...ours])}`,
       };
     },
     async use(runId, said, line, opts) {
@@ -351,9 +356,10 @@ export function deviceRuntime(profileLanguage?: () => Promise<string | undefined
   };
 }
 
-/** The short plan of a step no word of which pointed at an app (light.ts). A computer only, and only when there is something to tell of. */
+/** The short plan of a step no word of which pointed at an app (light.ts), when there is something to tell of. */
 function lightPlan(req: AgentStepRequest, device: boolean, apps: ConnectorDef[], earlier: string[]): ConnectorPlan | null {
-  const head = onComputer(req.platform) ? lightHead({ device, apps }) : null;
+  const phone = onPhone(req.platform);
+  const head = phone || onComputer(req.platform) ? lightHead({ device, apps, ...(phone ? { phone } : {}) }) : null;
   return head && {
     light: true,
     system: stableBlock("ask_planner"),

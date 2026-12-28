@@ -10,7 +10,7 @@ import { inlineValue } from "../../prompts.js";
 import { fenceTags, callBlock, toneGuidance, stripFenceTags } from "../assistPrompt.js";
 import { describeField } from "../field.js";
 import { complete, TEMPERATURE, MAX_TOKENS_CLEANUP } from "./model.js";
-import { quotesPrompt } from "./output.js";
+import { quotesPrompt, modelRefused } from "./output.js";
 import { expandSnippets, ctxFromOpts } from "./snippets.js";
 
 // --- Voice-edit-the-selection (POST /v1/edit) -------------------------------
@@ -105,10 +105,10 @@ export async function editSelection(
     messages: compose("edit_selection", [{ role: "user" as const, content: head + userMsg }]),
   });
   const out = stripFenceTags((res.choices[0]?.message?.content ?? "").trim(), EDIT_TAGS);
-  // A FAILED EDIT IS A NO-OP. An empty completion, or one that leaked its
-  // instructions, must never wipe or corrupt what they had selected — the
+  // A FAILED EDIT IS A NO-OP. An empty completion, a refusal ("I can't help
+  // with that request."), or one that leaked its instructions, must never wipe or corrupt what they had selected — the
   // selection stays as it was, the same policy as a failed refine. A
   // legitimate edit is whatever the model actually wrote.
-  const safe = out && !quotesPrompt(out, told) ? out : text.trim();
+  const safe = out && !quotesPrompt(out, told) && !modelRefused(out, `${text}\n${instruction}`, true) ? out : text.trim();
   return expandSnippets(safe, opts.personality?.snippets, ctxFromOpts(opts));
 }

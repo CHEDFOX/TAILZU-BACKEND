@@ -33,6 +33,9 @@
  * three more (toolCards()). The first is offered as "pick:" only when it is
  * plainly ahead of the next, and never for an app added by link.
  *
+ * WHAT IT PICKS IS A GUESS AND IS TOLD AS ONE: the planner sees the other connected apps by name beside it, and can look into any of
+ * them (light.ts othersLine), so a word taken wrongly costs one more round and never the answer.
+ *
  * Plain rules and lexical overlap, no model call and no embeddings: this runs
  * on every step of every run and must be free and the same every time.
  */

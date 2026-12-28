@@ -10,6 +10,10 @@
  *                where a cheap model's answer is most often confidently wrong. The front door's decision says so (front/decide.ts uses `deepCodeQuestion`)
  *   the picture  a flow is drawn from the graph (flow.ts), for nothing
  *
+ * THESE ARE GUESSES FROM WORDS, AND THEY ONLY WARM THE ANSWER UP. They choose what is laid out before the model that answers, never what it may look at: it is
+ * given the place the search found whatever the question sounds like, and with CODE_CHAT_LOOK on it reads more by itself. The project chat (converse.ts)
+ * asks none of this.
+ *
  * English, Hinglish and Hindi, like the front door's rules. Pure: the same words give the same answer.
  */
 

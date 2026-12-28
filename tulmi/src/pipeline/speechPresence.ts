@@ -41,6 +41,8 @@ export interface SpeechMeasure {
   voicedSeconds: number;
   /** Seconds louder than the room at all (voice, breath, a knock). */
   activeSeconds: number;
+  /** Seconds after the last of the voice: the quiet the recording ends in, where recognisers write an outro. */
+  quietEndSeconds: number;
   /** True when only the first MEASURE_MAX_S of a longer clip were analysed. */
   truncated: boolean;
 }
@@ -155,22 +157,26 @@ function roomFloorDb(frames: Frame[]): number {
   return levels[Math.floor(levels.length * 0.1)]!;
 }
 
-/** Voiced and active seconds in `frames`, judged against `floorDb`. */
-function summarizeFrames(frames: Frame[], floorDb = roomFloorDb(frames)): { voicedSeconds: number; activeSeconds: number } {
+/** Voiced and active seconds in `frames`, judged against `floorDb`, and the quiet after the last of the voice. */
+function summarizeFrames(frames: Frame[], floorDb = roomFloorDb(frames)): Omit<SpeechMeasure, "totalSeconds" | "truncated"> {
   const soundDb = Math.max(floorDb + ABOVE_ROOM_DB, SOUND_MIN_DB);
   // Capped: continuous speech has no quiet tenth, and its "room" is itself.
   const voiceDb = Math.min(soundDb, VOICE_CAP_DB);
   const pitched = frames.map((f) => f.db >= voiceDb && f.db >= SOUND_MIN_DB && f.periodicity >= PERIODICITY_MIN);
   let voiced = 0;
   let active = 0;
+  let last = -1;
   for (let i = 0; i < frames.length; i++) {
     if (frames[i]!.db >= soundDb) active++;
     // A voice holds its pitch for a vowel — 80 ms at the very least — so a
     // pitched frame counts only beside another. Noise throws up a lone
     // periodic-looking frame now and then; never two in a row.
-    if (pitched[i] && (pitched[i - 1] || pitched[i + 1])) voiced++;
+    if (pitched[i] && (pitched[i - 1] || pitched[i + 1])) { voiced++; last = i; }
   }
-  return { voicedSeconds: round2(voiced * FRAME_S), activeSeconds: round2(active * FRAME_S) };
+  return {
+    voicedSeconds: round2(voiced * FRAME_S), activeSeconds: round2(active * FRAME_S),
+    quietEndSeconds: round2((frames.length - 1 - last) * FRAME_S),
+  };
 }
 
 const round2 = (v: number) => Math.round(v * 100) / 100;

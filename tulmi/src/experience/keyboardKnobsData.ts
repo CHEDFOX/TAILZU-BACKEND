@@ -93,16 +93,6 @@ export const KEYBOARD_KNOBS: {
       "kb.dictation.dots.size": 14,
       "kb.dictation.dots.spread": 0.08,
       "kb.dictation.dots.velocityJitter": 0.05,
-      "kb.dictation.fillerMaxLen": 140,
-      "kb.dictation.fillerPatterns": [
-        "\\bi (didn'?t|couldn'?t|can'?t|could not|did not) (catch|hear|understand|make out) (that|it|you|anything)\\b",
-        "\\bi (don'?t|didn'?t) get anything\\b",
-        "\\b(could|can) you (say (that|it) again|repeat that)\\b",
-        "\\bsay (that|it) again\\b",
-        "\\b(please )?repeat that\\b",
-        "\\bno (speech|audio|input|sound) (was )?(detected|found|received|captured)\\b",
-        "\\bnothing (was said|to transcribe|was detected|was captured)\\b"
-      ],
       "kb.divider.color": "#FFFFFF14",
       "kb.divider.thicknessPx": 1,
       "kb.endpoints.personality": "/v1/personality",
@@ -621,16 +611,6 @@ export const KEYBOARD_KNOBS: {
       "kb.dictation.dots.size": 14,
       "kb.dictation.dots.spread": 0.08,
       "kb.dictation.dots.velocityJitter": 0.05,
-      "kb.dictation.fillerMaxLen": 140,
-      "kb.dictation.fillerPatterns": [
-        "\\bi (didn'?t|couldn'?t|can'?t|could not|did not) (catch|hear|understand|make out) (that|it|you|anything)\\b",
-        "\\bi (don'?t|didn'?t) get anything\\b",
-        "\\b(could|can) you (say (that|it) again|repeat that)\\b",
-        "\\bsay (that|it) again\\b",
-        "\\b(please )?repeat that\\b",
-        "\\bno (speech|audio|input|sound) (was )?(detected|found|received|captured)\\b",
-        "\\bnothing (was said|to transcribe|was detected|was captured)\\b"
-      ],
       "kb.divider.color": "#FFFFFF14",
       "kb.divider.thicknessPx": 1,
       "kb.endpoints.personality": "/v1/personality",

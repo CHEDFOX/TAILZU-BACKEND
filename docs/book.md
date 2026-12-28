@@ -29,10 +29,10 @@ rows (`routes/account/account.ts`); "Download my data" includes them (`you/data.
 
 ## 4. Talk's quick road
 
-In `routes/bots/botsTalk.ts`, after the picture road and before the orders road, a whole message that is ONE plain money
-statement ("Rahul owes me 500") or ONE plain money question ("how much does Rahul owe me") is kept or answered by rules
-(`book.quick`, `book/quick.ts`): no model, nothing spent. The answer is kept on the thread as Talk's own. Anything the rules are
-not sure of (a compound message, a message with "@" for someone, a question about something else) is not taken: it goes through the door, where the bot has the tools.
+A message that is one plain money statement ("Rahul owes me 500") or question ("how much does Rahul owe me") is named by Talk's router in the
+call that reads every message (`book_keep`, `book_find`, docs/talk-door.md 6q), in any language, and kept or answered at once: no second call. The
+answer is kept on the thread as Talk's own. Anything more than that goes to the bot, which has the tools. The word rules (`book/quick.ts`) are read
+only when no model can be asked, and are strict: one plain statement or question, or nothing.
 
 ## 5. The tools
 

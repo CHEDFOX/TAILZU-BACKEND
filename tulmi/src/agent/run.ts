@@ -65,7 +65,7 @@ import { aboutX0, X0_GUIDE, X0_NOTE } from "./x0Guide.js";
 import { abilitiesText, askAbilities, asksAbilities } from "../abilities/list.js";
 import { EITHER_NOTE, EITHER_SINCE_NOTE, intentOf, orderedSince, orderNeedsEyes, type Intent } from "./intent.js";
 import { offerTaken } from "./offer.js";
-import { deeper, depthOf, type Depth } from "../askDecide/depth.js";
+import { depthOf, type Depth } from "../askDecide/depth.js";
 import { onPhone } from "../connectors/handoffs/links.js";
 import { DEVICE_ID } from "../connectors/device.js";
 import { stableBlock } from "../principles/roles.js";
@@ -154,6 +154,8 @@ export interface ConnectorPlan {
   message(base: string, results: string[], fix?: string): string;
   /** No tool was picked by the words: the plan only names what there is, and a tool's card is loaded when the planner reaches for it. */
   light?: true;
+  /** The apps whose tools are in it. Any other is only named, and shown once the planner reaches for it. */
+  shown?: readonly string[];
 }
 
 /** The run's door to connected apps, already bound to the person. */
@@ -467,8 +469,8 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   const intent = had ?? (offer ? "act" : null) ?? intentOf(first, names, {
     app: req.app, elements: req.screen.elements, textWaiting, acted: history.some((t) => t.did && !SHOWS_TOO.test(t.did)), decided,
   });
-  // How hard it is, by the words of the whole run (the rules cost nothing), and by the brain that heard it when it did.
-  const depth = deeper(depthOf(everythingSaid(req, said)).depth, decided?.depth);
+  // How hard it is: as the brain that heard it said, else by the words of the whole run (the rules cost nothing).
+  const depth = decided?.depth ?? depthOf(everythingSaid(req, said)).depth;
   if (!had) ctx.intent?.keep(first, intent);
   const either = intent === "either";
   const mode = (ctx.image || ctx.video) && !hands ? "show" : intent === "look" ? "show" : "do";
@@ -546,8 +548,9 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   // (The hands that see go on below: the free paths read the same screen, and the planner has the same reach, picture or not.)
   if (ctx.image && !(hands && mode === "do")) return answerSeen(ctx, deps, sink, { said, image: ctx.image, audioSeconds, depth, ...(also ? { also } : {}) });
 
-  // Trusted only for a device told so: its own lowering then matches this one.
-  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }], names) } : {}) };
+  // Trusted only for a device told so: its own lowering then matches this one. `sends`: the brain read these words as a message to send, in
+  // whatever language. Only while nothing was said since: a later "don't send it" in a script the rules cannot read must not be missed.
+  const scene: Scene = { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}), ...(decided?.do === "send" && first === said ? { sends: first } : {}), ...(either ? { ordered: orderedSince(first, [...history, { said }], names) } : {}) };
   const clean = commandText(said, names);
   const acted = history.some((t) => t.did);
   const done = (path: StepPath, extra: Partial<StepResult> = {}): StepResult =>
@@ -840,6 +843,7 @@ async function planWithModel(
     const fix = hold.fix;
     hold.fix = undefined;
     hold.light = apps?.light === true;
+    hold.shown = apps?.shown;
     const plan = apps;
     const told = toldBlock(hold, how, (last && round > 0) || !!hold.enough, theirs);
     const withNotes = (base: string) => withStepNotes(base, hold.found.length ? notes.flatMap((n) => (n === WEB_NOTE ? [] : n === SEARCH_NOTE ? (last || hold.enough ? [] : [SEARCH_MORE_NOTE]) : [n])) : notes, told);
@@ -859,7 +863,7 @@ async function planWithModel(
       const loaded = await deps.connectors.cards(req, routeBy, { only: hold.want, without }).catch(() => null);
       if (loaded) apps = loaded;
       // Not theirs, or not answering: said once, so the rounds are not spent on asking for it again.
-      else hold.fix = `${hold.want} — not there to use now; do it on the screen, or say so`;
+      else hold.fix = `${hold.want} — not there to use now; ${onPhone(req.platform) ? "" : "do it on the screen, or "}say so`;
       hold.want = undefined;
     }
   }
@@ -923,6 +927,8 @@ interface UseHold {
   found: string[];
   /** The step's apps are only named (ConnectorPlan.light): one the planner reaches for is loaded first (`want`). */
   light?: boolean;
+  /** The apps whose tools the step was shown (ConnectorPlan.shown). */
+  shown?: readonly string[];
   want?: string;
   /** What the bots handed a task this step answered (botAnswerBlock), fed back to the next call. */
   handed: string[];
@@ -1356,7 +1362,7 @@ async function handBot(b: { to: string; message: string }, hold: UseHold | undef
 async function useTool(line: UseLine, req: AgentStepRequest, hold: UseHold | undefined, deps: StepDeps, sink: EventSink): Promise<void> {
   if (!hold || !deps.connectors) return;
   // An app that was only named: its tools are shown, and the planner asked again. (This computer's are all in the light plan.)
-  if (hold.light && line.connector !== DEVICE_ID) {
+  if (line.connector !== DEVICE_ID && (hold.light || line.tool === "show" || (hold.shown && !hold.shown.includes(line.connector)))) {
     hold.want = line.connector;
     hold.again = true;
     return;

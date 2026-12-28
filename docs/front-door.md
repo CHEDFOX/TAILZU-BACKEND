@@ -29,8 +29,9 @@ POST /v1/ask { message, device, mode, ... }
    │            a permit (global 64, 3 a person, 1 on the free plan) or 429 + Retry-After + place in the queue
    ▼
  decide(message, ctx) ──► Decision { intent, shape { length, visual }, route, tier, budgetPaise, confidence, clarify? }
-   │   1. the rules read it for nothing (English, Hinglish, Hindi), reusing the Code bot's free classifier
-   │   2. under 0.7 sure: the small model, once (role front_decide, the tiny tier, at most 100 paise)
+   │   1. read already (Talk's router said the road), or plain without reading (a reaction, a hand-off, a file): nothing is asked
+   │   2. else the small model reads it, once (role front_decide, the tiny tier, at most 100 paise)
+   │      the rules stand in only when it is down, late or over budget
    │   3. the shape: how long, and the cheapest visual that explains it (or none)
    │   4. the road: route, tier, budget
    │   5. under 0.45 sure AND a costly road (200 paise or more), or a change that names nothing ("fix it"): one question, 2 or 3 options
@@ -94,9 +95,9 @@ Errors: `400 bad_request` (the body), `413` (a message over 8,000 characters), `
 | `file_question` | `file` | vision for a picture, cheap for text | read what is attached (section 6), then the reply |
 | `unclear` | `reply` | tiny | says what it can do, in the person's language |
 
-**Rules first, for nothing** (`rules.ts`). Patterns in English, Hinglish (Hindi in Latin letters) and Hindi, plus the Code bot's own free classifier (`classifyRequest`) for the code signals (a bug, a change, a question about code, an error pasted in), plus what only the front door knows: a project, an attachment, the last turns (a short follow-up inherits what the turn before it was about). Evidence combines the way the classifier's does; a rival intent that also scored takes away from the confidence. The same words always give the same answer, and no word of a message is kept: the signals are short ids.
+**One small model reads the message** (`decide.ts`). In Talk the router has read it already (`bots/door.ts`) and says the road, so nothing is asked again. Everywhere else `front_decide` is asked once, on the tiny tier, for at most 100 paise, with the message, whether there is a project, the device and the mode, and what the rules made of it as a guess. The intent, the length, the visual and the question are its. A reaction ("??"), a hand-off ("ok, change it") and a file sent along are known without it. Its reply is checked against the schema.
 
-**The small model only below 0.7** (`decide.ts`). The confidence is first adjusted by what this person's history says of the rules (section 9). If it is still under 0.7, `front_decide` is asked once, on the tiny tier, for at most 100 paise, with the message, whether there is a project, the device and the mode, and what the rules thought. It wins on the intent, the length and the question; its view of the visual is one more piece of evidence. A model that is down or over budget costs nothing but the rules' own, less certain answer: `decide` never throws for it. The model's reply is checked again against the schema, so a malformed one is the rules' answer.
+**The rules stand in for it** (`rules.ts`) when it is down, late or over budget: patterns in English, Hinglish and Hindi, plus the Code bot's own free classifier (`classifyRequest`), plus what only the front door knows (a project, an attachment, the last turns). They used to answer first and keep the model for doubt, and were sure of sentences they had misread. `decide` never throws for a model that is down. No word of a message is kept: the signals are short ids.
 
 **Which of their projects** (`decide.ts` step 3b, `index.ts listed`). A message sent from no project shows the model the person's projects (up to 12, read through a list kept for one minute, so one just connected is seen soon), and the names it answers with are matched back to ids exactly and case-blind, on the full name or on the form it was shown (through `forModel`, one line, cut to 80); a shown form two projects share picks neither, and an invented name picks nothing. Before a picked project is put in hand it is looked up: one removed since the list was read is dropped, and the kept list with it.
 
@@ -231,7 +232,7 @@ What a message costs, in paise: the budgets `decide()` gives these messages from
 
 | Message | Intent / road | Tier | Budget (worst case) | Notes |
 | --- | --- | --- | ---: | --- |
-| "hi" | chat / reply | tiny | 31 | decided by the rules: no model call to decide |
+| "hi" | chat / reply | tiny | 31 | a hello; in Talk the router says so and nothing more is asked |
 | "what is the capital of France?" | answer / reply | cheap | 31 | a short fact: no visual |
 | "compare Postgres and MySQL for a small shop" | answer / reply | cheap | 51 | a table inline, in the same call |
 | "what is the latest version of Next.js?" | research quick | cheap | 150 | cited, from the web |
@@ -242,7 +243,7 @@ What a message costs, in paise: the budgets `decide()` gives these messages from
 | "fix the crash when the cart is empty" | code_job | code | 3,000 | the default job budget, scaled by difficulty (0.4, 1, 1.5); needs 0.7 sure |
 | "show me how a pricing card would look" | artifact (component) | code | 660 | in a project: the component, the project's kit and where it goes |
 
-Plus, when the rules are under 0.7 sure, **at most 100 paise** for `front_decide`. A visual beside an answer adds the rung's cost from section 4, only when it is made. The decision, the learning and the guards cost nothing. The daily cap (default 1,500 paise) holds the front door's own spend on one person.
+Plus **at most 100 paise** (the worst case; it is a few hundred tokens on the tiny tier) for `front_decide`, when nothing read the message before. A visual beside an answer adds the rung's cost from section 4, only when it is made. The decision, the learning and the guards cost nothing. The daily cap (default 1,500 paise) holds the front door's own spend on one person.
 
 ## 11. Configuration
 

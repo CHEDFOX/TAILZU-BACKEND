@@ -643,7 +643,7 @@ told of the sites, and an order for food matched one tool, Amazon's search. Now 
   hungry (it says two or three and offers) is its own reading, and so is the dish when they named none (`ideas`): their real past orders
   come first, and the fixed table of dishes by the hour (`history/plan.ts` STARTERS) is not used here.
 * **Amazon is not the answer to "order".** Where `ORDER` is there, the Shopping hand-off is not shown to the planner (`cards(…, { without })`).
-  The rules in `connectors/intent.ts` gave it every "order …", an uber to the airport included. On the phone they still do.
+  The rules in `connectors/intent.ts` gave it every "order …", an uber to the airport included. Everywhere else, the phone included, the rules' pick is now told as a guess beside the names of the person's other connected apps, and the model picks.
 * **Asked or told.** When the rules and the brain that heard it disagree (`agent/intent.ts` `either`), Ask was told "they did not order it".
   It is now told to settle that from their words. A send, a buy or a delete in such a run still asks.
 * **No card, no other app.** Ask is told that only what it says and opens reaches them, that an order is never a bot's, and a bot's answer

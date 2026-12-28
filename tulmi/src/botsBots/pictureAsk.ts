@@ -1,6 +1,6 @@
 /**
- * IS THIS AN ASK FOR A PICTURE? Read off the words alone, with no model, so it costs nothing and says the same every time
- * (routes/bots/botsTalk.ts). Yes, and Talk has the cinema bot's picture engine: the picture is made and is the answer.
+ * IS THIS AN ASK FOR A PICTURE? Read off the words alone: ONLY WHEN NO MODEL CAN BE ASKED (bots/act.ts ruleAct). Otherwise the model that
+ * reads the message says so, and the bot's own make_picture tool makes it.
  *
  * NARROW ON PURPOSE. A picture costs real money and takes the better part of a minute, so a "no" that should have been a
  * "yes" only means the bot answers in words (and can be asked again plainly), while a "yes" that should have been a "no"
@@ -52,9 +52,6 @@ const EDIT = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou
  * go to Xobe like any other message; "remove the background", "make it look like a sketch" still mean the photo.
  */
 const EDIT_EARLIER = /\b(?:remove|erase|replace|change|swap|edit|retouch|recolou?r|colou?ri[sz]e|blur|brighten|clean\s+up)\b[^.?!]{0,40}\b(?:background|sky|face|hair|lighting|(?:the\s+)?(?:photo|picture|image|pic)(?:'s)?\b)|\b(?:make|turn)\s+(?:it|this|that|me|him|her|them|the\s+photo|the\s+picture)\s+(?:into|look)\b|\b(?:cartoon|anime|ghibli|pixar|sketch|watercolou?r|oil\s+painting|pencil\s+drawing)\s+(?:style|version)\b/i;
-
-/** Whether these words ask for a new picture, whatever is in the talk already. */
-export const isNewPicture = (words: string): boolean => !NOT.some((r) => r.test(words)) && ASK.some((r) => r.test(words));
 
 /**
  * Whether these words ask for a picture to be made (or, with a photo attached, a photo to be changed). `earlier`: the photo is
