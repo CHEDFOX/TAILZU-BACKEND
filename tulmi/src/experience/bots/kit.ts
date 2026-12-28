@@ -1652,11 +1652,12 @@ function wakeOf(ctx: BotsCtx, o: PageOpts): WakeSpec | undefined {
   return { path: "/v1/botsapp/talk/wake", onWake: toTab("talk"), statePath: "wakeState" };
 }
 
-/** Whether anything in a tree carries vocabulary-2 motion (keyframes: `enter`, `exit`, `loop`, `drive`). */
+const MOTIONS = ["enter", "exit", "loop", "drive", "layout"];
+/** Whether anything in a tree carries vocabulary-2 motion (`enter`, `exit`, `loop`, `drive`, `layout`). */
 function movesIn(n: Node | undefined): boolean {
   if (!n || typeof n !== "object") return false;
   const m = (n as { motion?: unknown }).motion;
-  if (m && typeof m === "object" && ["enter", "exit", "loop", "drive"].some((k) => k in (m as object))) return true;
+  if (m && typeof m === "object" && MOTIONS.some((k) => k in (m as object))) return true;
   return (n.children ?? []).some(movesIn);
 }
 /**
@@ -1666,7 +1667,7 @@ function movesIn(n: Node | undefined): boolean {
  */
 function stilled(n: Node): Node | undefined {
   const m = (n as { motion?: { loop?: { opacity?: { k?: Array<[number, number]> } } } & Record<string, unknown> }).motion;
-  const moves = !!m && typeof m === "object" && ["enter", "exit", "loop", "drive"].some((k) => k in m);
+  const moves = !!m && typeof m === "object" && MOTIONS.some((k) => k in m);
   if (moves && m!.loop?.opacity?.k?.[0]?.[1] === 0) return undefined;
   const { motion: _gone, ...rest } = n as Node & { motion?: unknown };
   const kept = moves ? (rest as Node) : n;

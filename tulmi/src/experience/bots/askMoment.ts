@@ -24,7 +24,7 @@ import { ASK_STREAM_CAPABILITY, BOT_BUDDY_CARRY } from "../../../../shared/types
 import { STEP_BY } from "../../live/askStream.js";
 import type { CallColourName } from "./callXobe.js";
 import { REPLY, waitBeside, waitInLine, waitSign } from "./askWait.js";
-import { botBuddy, botMoment, canBuddy, canMoments, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
+import { botBuddy, botMoment, canBuddy, canMoments, canMove, C, col, icon, labelled, meta, row, statusMark, text, when, box, grow, FACE, type BotsCtx } from "./kit.js";
 
 /** A build whose BotBuddy carries an ask (a lane under it). */
 const canCarry = (ctx: BotsCtx): boolean => canBuddy(ctx) && ctx.can.has(BOT_BUDDY_CARRY);
@@ -32,8 +32,8 @@ const canCarry = (ctx: BotsCtx): boolean => canBuddy(ctx) && ctx.can.has(BOT_BUD
 export const canStream = (ctx: BotsCtx): boolean => ctx.can.has(ASK_STREAM_CAPABILITY);
 
 /** Where the moment keeps what it shows. */
-const SENT = "sent";
-const STOPPED = "stopped";
+export const SENT = "sent";
+export const STOPPED = "stopped";
 /** The person's words, as the call sends them (the box is cleared before it goes). */
 export const SENT_WORDS = `$state.${SENT}`;
 
@@ -43,7 +43,7 @@ export const SENT_WORDS = `$state.${SENT}`;
  * the moment it is sent, the box's own list emptied, and the call sends the copy (the box is cleared before it goes, exactly as
  * for the words). A send that fails puts them back on the box.
  */
-const SENT_FILES = "sentFiles";
+export const SENT_FILES = "sentFiles";
 export const SENT_SHOTS = "sentShots";
 const SENT_SIZES = "sentSizes";
 export const SENT_ATTACHMENTS = `$state.${SENT_FILES}`;
@@ -55,9 +55,13 @@ export interface MomentFiles { attach: string; shots: string; sizes?: string }
 /** As many as the box takes (ask.ts MOST). */
 const MOST_FILES = 8;
 
-/** Before the call: `message` (often "$state.<box>") up as the bubble, the box emptied, the last answer's words gone, busy. */
-export function start(o: { message: string; from?: string; busy: string; files?: MomentFiles }): ActionSpec[] {
+/**
+ * Before the call: `message` (often "$state.<box>") up as the bubble, the box emptied, the last answer's words gone, busy. `bare`: words with
+ * no files, in a chat where files can go: those of the message before, which it keeps until the next (talkDoor.ts), do not stand over them.
+ */
+export function start(o: { message: string; from?: string; busy: string; files?: MomentFiles; bare?: boolean }): ActionSpec[] {
   return [
+    ...(o.bare && !o.files ? [{ kind: "clearState", path: SENT_FILES }, { kind: "clearState", path: SENT_SHOTS }, { kind: "clearState", path: SENT_SIZES }] as ActionSpec[] : []),
     ...(o.files ? [
       { kind: "setState", path: SENT_FILES, value: `$state.${o.files.attach}` },
       { kind: "setState", path: SENT_SHOTS, value: `$state.${o.files.shots}` },
@@ -159,6 +163,10 @@ export interface MomentOpts {
    * still on its way by a quiet reload: Talk while a voice conversation is on). Without it, they show exactly as they always have.
    */
   shown?: Condition;
+  /** Holds while a next question under the answer stands for what was sent (askNext.ts), so the moment draws no bubble of its own. */
+  stood?: Condition;
+  /** Holds while what was sent was tapped in the thread and not typed: its bubble comes in, from where it was tapped. */
+  came?: Condition;
   /**
    * How far the screen's left edge is from where the moment is drawn (the page's own side padding): the bot's corner reaches
    * out to the edge, so when he pops out he goes off the screen, not into a wall. None: the phone page's 20; the window, 0.
@@ -212,7 +220,12 @@ function workLane(ctx: BotsCtx, o: MomentOpts, height: number, size: number): No
 }
 
 /** The creature beside the message that has just gone, where one waits here. */
-const beside = (ctx: BotsCtx, o: MomentOpts): Node[] => (o.wait ? [waitBeside(ctx, o.wait, o.busy)] : []);
+export const beside = (ctx: BotsCtx, o: Pick<MomentOpts, "wait" | "busy">): Node[] => (o.wait ? [waitBeside(ctx, o.wait, o.busy)] : []);
+
+/** The person's words, up. Tapped in the thread (`came`), they come in from there: down to over the box, or up where the thread ends. */
+const upAs = (ctx: BotsCtx, o: MomentOpts, bubble: Node, fromY: number): Node[] => (o.came && canMove(ctx)
+  ? [when({ all: [{ truthy: SENT }, o.came] }, { type: "Rise", props: { fromY, scaleFrom: 1, stiffness: 190, damping: 22, mass: 1 }, children: [bubble] }), when({ all: [{ truthy: SENT }, { not: o.came }] }, bubble)]
+  : [when({ truthy: SENT }, bubble)]);
 
 /** What it is doing, in a few words, and Stop; before the words the creature doing it, where one waits here (the line keeps his height throughout). */
 const doingLine = (ctx: BotsCtx, o: MomentOpts): Node => row([
@@ -245,7 +258,7 @@ export function askMoment(ctx: BotsCtx, o: MomentOpts): Node {
   const files = sentFiles(desk);
   return col([
     ...(o.files ? [o.shown ? when(and(files.visibleIf as Condition), files) : files] : []),
-    when(and({ truthy: SENT }), bubble),
+    ...upAs(ctx, o, bubble, -14).map((n) => when(and(n.visibleIf as Condition), n)),
     when(and({ truthy: `${REPLY}.text` }), words),
     ...lane,
     ...doing,
@@ -272,7 +285,7 @@ export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; s
   })], { justifyContent: "flex-end", ...(o.wait ? { gap: 6 } : {}) });
   const mine = col([
     ...(o.files ? [threadFiles()] : []),
-    when({ truthy: SENT }, bubble),
+    ...upAs(ctx, o, bubble, 14),
   ], { gap: 6 });
   // The answer's words as the kept turn's paragraphs are set (parts.ts answerBlocks at 15), under the line that says who answers.
   const words = text("", { size: 15, lineHeight: Math.round(15 * 1.45), color: C.ink, bind: `${REPLY}.text` });
@@ -282,7 +295,7 @@ export function askMomentInThread(ctx: BotsCtx, o: MomentOpts & { head?: Node; s
     ? [when(busy, doingLine(ctx, o))]
     : [];
   return [
-    when(and({ any: [{ truthy: SENT }, { truthy: `${SENT_FILES}.0` }] }), mine),
+    when(and({ all: [{ any: [{ truthy: SENT }, { truthy: `${SENT_FILES}.0` }] }, ...(o.stood ? [{ not: o.stood }] : [])] }), mine),
     when(and({ truthy: `${REPLY}.text` }), answer),
     ...lane,
     ...doing,

@@ -60,8 +60,11 @@ It runs after the words are whole, so the words stream as before; the drawing co
 
 ## 3. Answering a drawing
 
-* A one-tap **choice** or a **suggestion** sends its own words, as if typed (`POST /v1/botsapp/bots/chat/:slug { message }`).
+* A one-tap **choice** or a **suggestion** sends its own words, as if typed (`POST /v1/botsapp/bots/chat/:slug { message }`; in Talk, the box's own send, through the door).
 * A **choice of several** or a **form** keeps what is picked and typed on the screen, under `show.<key>` (the checker gives each its `k0`, `k1`...), and Send posts `{ picks: { turn, values } }`. The chat finds that turn among the person's own with that bot, and `show/answer.ts` turns the values back into words from the labels it kept: picks joined with commas, a field as "Label: value". A value that names no option is left out. Those words are the person's message: the bot, the history, Activity and the chat read them like anything typed.
+* **Up at once.** What was tapped is in the chat as the person's own message in the same frame, with the wait every message has under it. The tapped option of a choice is lit while it is out.
+* **Once.** While a message is out, a tap on anything that sends does nothing (`askNext.ts free`), and the suggestions are gone.
+* **In Talk, the suggestion becomes the message** (`experience/bots/askNext.ts`). The suggestions stand at the thread's own end, not inside the answer. The tapped one leaves its place and slides to where the person's words stand while the black container comes up round it, and the others go. It is one node throughout, and it ends exactly as the kept turn is drawn, so nothing shifts when that comes in. That takes a phone that plays the motion block; on any other build the suggestions go and the message comes in where it stands.
 
 ## 4. On the screen
 
