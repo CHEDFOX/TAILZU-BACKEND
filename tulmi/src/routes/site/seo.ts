@@ -5,7 +5,7 @@
  * (seo/facts.ts).
  *
  *   /languages, /languages/:slug, /faq   pages, in the site's own room
- *   /ai-keyboard…, /voice-typing…         the search pages (seo/landing.ts)
+ *   /ai-assistant, /ai-keyboard…, /voice-typing…   the search pages (seo/landing.ts)
  *   /sitemap.xml, /llms.txt, /llms-full.txt
  *   /robots.txt                           this host only (api.x0bot.com)
  */
@@ -38,7 +38,7 @@ export function registerSeoRoutes(app: FastifyInstance): void {
     return html(reply, page);
   });
   app.get("/faq", async (_req, reply) => html(reply, faqHtml()));
-  // The pages for what people search: AI keyboard, voice typing, and each device.
+  // The pages for what people search: an AI assistant, voice typing, and each device.
   for (const path of LANDING_PATHS()) app.get(path, async (_req, reply) => html(reply, landingHtml(path)!));
 
   app.get("/sitemap.xml", async (_req, reply) => text(reply, "application/xml", sitemapXml()));

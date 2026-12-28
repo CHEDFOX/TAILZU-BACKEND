@@ -4,9 +4,9 @@
  *   /sitemap.xml     every page a search engine should know, with the date it
  *                    last changed in a way worth re-reading
  *   /llms.txt        the site as an answer engine wants it (llmstxt.org): what
- *                    Tailzu is, in one paragraph, and where each answer lives
+ *                    X0 Bot is, in one paragraph, and where each answer lives
  *   /llms-full.txt   every fact in plain text, so an assistant asked about
- *                    Tailzu can answer from the source rather than a guess
+ *                    X0 Bot can answer from the source rather than a guess
  *   /robots.txt      for api.x0bot.com only. x0bot.com has its own
  *                    static file, so the site's crawl rules never depend on
  *                    this server being up.
@@ -28,7 +28,7 @@ import { landings } from "./landing.js";
  * worth anything while it is honest: bump this when the pages say something
  * new, not on every deploy.
  */
-const CONTENT_UPDATED = "2026-10-03";
+const CONTENT_UPDATED = "2026-12-28";
 
 const iso = (d: string) => {
   const t = Date.parse(d);
@@ -39,6 +39,7 @@ const iso = (d: string) => {
 export function sitePages(): Array<{ path: string; lastmod: string; priority: string }> {
   return [
     { path: "/", lastmod: CONTENT_UPDATED, priority: "1.0" },
+    { path: "/day", lastmod: CONTENT_UPDATED, priority: "0.9" },
     ...landings().map((l) => ({ path: l.path, lastmod: CONTENT_UPDATED, priority: l.parents ? "0.8" : "0.9" })),
     { path: "/languages", lastmod: CONTENT_UPDATED, priority: "0.9" },
     ...PAGED.map((l) => ({ path: `/languages/${l.slug}`, lastmod: CONTENT_UPDATED, priority: "0.8" })),
@@ -77,11 +78,12 @@ export function llmsTxt(): string {
 
 > ${DEFINITION}
 
-X0 Bot is a keyboard on iPhone and Android, so it works in every app: WhatsApp, Gmail, Instagram, Slack, ChatGPT. On Windows, Mac and Linux, tap Ctrl twice, talk, and the text is pasted at the cursor. It removes filler and adds punctuation but never rewrites: names, numbers and amounts stay exactly as said, and mixed languages stay mixed (Hinglish stays Hinglish). It writes in the native script or in English letters, the way the user types.
+It has a keyboard of its own on iPhone and Android, so it also types for you in every app: WhatsApp, Gmail, Instagram, Slack, ChatGPT. On Windows, Mac and Linux, tap Ctrl twice, talk, and the text is pasted at the cursor. It removes filler and adds punctuation but never rewrites: names, numbers and amounts stay exactly as said, and mixed languages stay mixed (Hinglish stays Hinglish). It writes in the native script or in English letters, the way the user types.
 
 ## Pages
 
-- [Home](${ORIGIN}/): the product, shown working
+- [Home](${ORIGIN}/): what X0 Bot is, shown working
+- [A day with X0](${ORIGIN}/day): one day of asking, from a wedding cake at breakfast to Italian at night
 ${landings().map((l) => `- [${l.parents ? `${l.parents[0]![0]} for ${l.name}` : l.name}](${ORIGIN}${l.path}): ${l.description}`).join("\n")}
 - [Languages](${ORIGIN}/languages): all ${INDIA.length + WORLD.length} languages, with real examples of what it writes
 - [FAQ](${ORIGIN}/faq): what it is, languages, apps, privacy and price
@@ -129,6 +131,8 @@ Made by Xooteq Lab Private Limited.
 
 ## What it does
 
+- One chat for everything you ask, out loud or typed: plans, letters, code, files and meeting notes, on your phone and your computer. Anything that matters waits for your yes.
+${landings().find((l) => l.path === "/ai-assistant")!.facts.map(([h, t]) => `- ${h}: ${t}`).join("\n")}
 - A keyboard on iPhone and Android: press the mic, talk, and clean text is typed into whatever app is open.
 - A desktop app for Windows, Mac and Linux: tap Ctrl twice (or Alt twice), talk, tap twice again; the text is pasted at the cursor, in any window, code editors included.
 - Cleans without rewriting: filler words go, punctuation arrives, misheard words are repaired; names, numbers and amounts are kept exactly.

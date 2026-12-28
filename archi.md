@@ -300,7 +300,7 @@ usage/             metering, the allowance, request cost, keyboard telemetry
 history/           what was written (store.ts) and the numbers from it (stats.ts)
 personality/       the person's style profile (store.ts) and learning from use (learn.ts)
 profile/           the profile row and the language a request is written in; username.ts the name a person is reached by (docs/username.md)
-seo/               the website's pages and facts (also written into TAILZU-WEB by scripts/sync-site.mts)
+seo/               the website's search pages, FAQ, languages, sitemap and llms.txt, all from facts.ts (the home page and /day are TAILZU-WEB's own)
 ads/               Meta and Google Tag Manager events
 ```
 
@@ -424,8 +424,6 @@ with signed calls both ways (`code/jobs/handoff/`).
   writes `experience/appKnobsData.ts` and `experience/keyboardKnobsData.ts`.
 - **The bots' looks and sounds**: TAILZU-FRONTEND and TAILZU-DESKTOP read `shared/bots/looks.json` and
   `shared/bots/sounds.json`.
-- **The website's head**: `tulmi/scripts/sync-site.mts` writes the SEO head of TAILZU-WEB's `index.html` from
-  `src/seo/`.
 - **Desktop releases**: TAILZU-DESKTOP's build workflow posts installers to `deploy/receive-download.sh`.
 - **The team's dashboard** (Xooteq-Mail): it reads the database's `insight_manifest` and `insight_calls` read only, keeps a copy
   of `src/insights/types.ts` (`dashboard/server/insights/types.ts`), and ships a copy of the map written by

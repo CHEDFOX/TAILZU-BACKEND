@@ -16,16 +16,13 @@
 export const ORIGIN = "https://x0bot.com";
 
 /** The card a shared link unfurls into, and the picture answer engines show
- *  beside a citation. Rendered once (tools/media/og.html) and served by the
- *  site as a static file. The alt says what is on it: the hero's first line,
- *  said and then written — on the 2026 card under "Talk instead of type.",
- *  on the one before it under "Talk. It writes." — so it stays true while
- *  the backend's pages and the site's card change on different days. */
+ *  beside a citation: the home page's own block, a static file of the site's
+ *  (TAILZU-WEB og.png). The alt says what is on it. */
 export const OG_IMAGE = {
   url: `${ORIGIN}/og.png`,
   width: 1200,
   height: 630,
-  alt: "X0 Bot: “trensfer 2500 rupeez to ramesh tomorow”, said roughly, written clean as “Transfer 2500 rupees to Ramesh tomorrow.”",
+  alt: "A day with X0. You say it, X0 does it: on your phone, then at your desk.",
 };
 
 /** The App Store id, for Safari's install banner. */

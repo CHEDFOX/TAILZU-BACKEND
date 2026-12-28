@@ -1,13 +1,14 @@
 /**
  * THE PAGES FOR WHAT PEOPLE TYPE INTO A SEARCH BOX.
  *
- * Nobody searches "Tailzu". They search "AI keyboard", "smart keyboard for
- * Android", "voice typing on Windows", "speech to text", "talk to ChatGPT".
- * The home page answers those in motion and almost no words, and /languages
- * answers only "<language> voice typing". These pages each answer one family
- * of searches, in words, with the product's own sentences as proof:
+ * People search "AI assistant", "assistant that does things for me", "voice
+ * typing on Windows", "speech to text", "talk to ChatGPT". The home page
+ * answers those in motion and almost no words, and /languages answers only
+ * "<language> voice typing". These pages each answer one family of searches,
+ * in words, with the product's own sentences as proof:
  *
- *   /ai-keyboard             AI keyboard, smart keyboard, intelligent keyboard
+ *   /ai-assistant            AI assistant, personal assistant, voice assistant for phone and computer
+ *   /ai-keyboard             AI keyboard, smart keyboard: the keyboard inside X0 Bot
  *   /voice-typing            voice typing, speech to text, voice to text, dictation
  *   /ai-keyboard/android     AI keyboard for Android, Android voice keyboard
  *   /ai-keyboard/iphone      AI keyboard for iPhone, iPhone voice keyboard
@@ -23,7 +24,7 @@
 import { siteShell } from "../routes/site/policies/shell.js";
 import { SITE_UI } from "../experience/site/copy.js";
 import {
-  INDIA, PAGED, WORLD, crumbsLd, faqLd, pageLd, plans,
+  ASSISTANT_QA, INDIA, PAGED, WORLD, crumbsLd, faqLd, pageLd, plans,
   type Example, type QA,
 } from "./facts.js";
 import { ID } from "./facts.js";
@@ -87,30 +88,65 @@ export function landings(): Landing[] {
   const n = total();
   return [
     {
+      path: "/ai-assistant",
+      name: "AI assistant",
+      headTitle: "AI Assistant for iPhone, Android, Windows & Mac — X0 Bot",
+      description: "One AI assistant for your phone and computer. Say what you need: X0 Bot plans, writes, takes meeting notes and fixes code, and asks before it matters.",
+      eye: "AI assistant",
+      h1: "The AI assistant that does it.",
+      lede: "Say what you need, out loud or typed. X0 does the work and shows you. Anything that matters waits for your yes.",
+      examples: [],
+      factsTitle: "What you can hand over",
+      facts: [
+        ["Your day", "Say \"dentist Friday 5 pm\" and it is on your day. X0 works out how long it takes to get there, tells you when to leave, and reminds you before it matters."],
+        ["A trip", "The dates, the tickets, the weather on your days, places to stay and a packing list, in one place. X0 finds the options. You press pay."],
+        ["A meeting", "Say \"take notes\" on your computer and just listen. You get a summary, the decisions, and the to-dos with who owns each one."],
+        ["A letter", "Say it the way it comes out. X0 turns it into something you would sign, in your voice. You press send."],
+        ["Code", "Say what to build or fix. X0 reads your project, works on a safe copy and tests every change. Nothing goes live until you say yes."],
+        ["The small jobs", "\"Tidy this up.\" \"Find the invoice.\" \"Give it a proper name.\" X0 does it on your computer's screen, and stops to ask before anything that matters."],
+      ],
+      steps: { title: "Start in a minute", items: [
+        "Get X0 Bot on your phone or your computer, and sign in.",
+        "Have both? On the computer, scan the code with your phone.",
+        "Say what you need, or type it.",
+        "See what X0 did, and say yes where it asks.",
+      ] },
+      faq: [
+        ASSISTANT_QA.what,
+        { q: "How is an AI assistant different from a chatbot?", a: "A chatbot gives you an answer, and the work is still yours. X0 Bot does the work: it puts the plan on your day, writes the letter, tests the fix, and asks for your yes where it matters." },
+        ASSISTANT_QA.asks,
+        ASSISTANT_QA.both,
+        ASSISTANT_QA.apps,
+        { q: "Can I talk to X0 Bot in my own language?", a: `Yes. X0 Bot understands ${n} languages, from Hindi, Hinglish and Tamil to Spanish, Arabic and Japanese, and two languages in one sentence.` },
+        priceQA("X0 Bot"),
+        privacyQA,
+      ],
+    },
+    {
       path: "/ai-keyboard",
-      name: "AI keyboard",
-      headTitle: "AI Keyboard for iPhone, Android, Windows & Mac — X0 Bot",
-      description: `X0 Bot is a smart AI keyboard: speak in any of ${n} languages and clean text lands in any app, or ask it to write a short message, reply or email for you.`,
-      eye: "AI keyboard",
-      h1: "The AI keyboard that writes what you mean.",
+      name: "Keyboard",
+      headTitle: "X0 Bot Keyboard: AI Voice Typing in Any App",
+      description: `The keyboard inside X0 Bot, your AI assistant. Speak in any of ${n} languages and clean text lands in any app, or ask it to write the message for you.`,
+      eye: "The keyboard",
+      h1: "The keyboard that writes what you mean.",
       lede: "Talk in any app. It writes it clean, in your voice. Ask, and it writes it for you.",
       examples: [...field("WhatsApp", 2), ...field("Mail", 2)],
-      factsTitle: "What makes it an AI keyboard",
+      factsTitle: "What it does while you talk",
       facts: [
         ["Speak, and it writes", "Filler goes, punctuation arrives, misheard words are repaired, and your names, numbers and amounts stay exactly as you said them."],
         ["It writes for you", "Ask for a birthday wish, a sorry message, a reply or a short email, and say who it is for. It writes it in your voice."],
         [`${n} languages`, `All 22 languages of India, Hinglish, English and ${WORLD.length - 1} more. Two languages in one sentence stay two.`],
         ["Your tone, every time", "Pick one of 16 voices, from Professional and Friendly to Shakespeare or Pirate, and every message is written in it."],
         ["Every app", "A keyboard on iPhone and Android. On Windows and Mac, tap Ctrl twice and talk into any window."],
-        ["It knows its job", "Short pieces only: no essays and no code. In ChatGPT or Claude it writes your prompt, never the answer."],
+        ["It knows its job", "The keyboard keeps to short pieces; for the long ones, ask X0 in its own chat. In ChatGPT or Claude it writes your prompt, never the answer."],
       ],
       faq: [
         { q: "What is an AI keyboard?", a: `A keyboard that understands what you mean, not only what it hears. X0 Bot takes your voice, in any of ${n} languages, and types clean, ready-to-send text into whatever app you are in.` },
         { q: "Is X0 Bot a smart keyboard?", a: "Yes. It removes filler, adds punctuation, repairs misheard words, keeps your names and numbers, and writes a short message for you when you ask." },
-        { q: "Can an AI keyboard write messages for me?", a: "X0 Bot can. Say what you want and who it is for, like a birthday wish for your sister or a kind reply to your landlord, and it writes it. It keeps to short pieces: no essays and no code." },
+        { q: "Can an AI keyboard write messages for me?", a: "X0 Bot can. Say what you want and who it is for, like a birthday wish for your sister or a kind reply to your landlord, and it writes it. The keyboard keeps to short pieces; for the long ones, ask X0 in its own chat." },
         { q: "How is it different from Gboard or the iPhone keyboard?", a: "Built-in voice typing types what it hears, ums and all. X0 Bot writes what you meant, in the tone you pick, and can write a message for you when you ask." },
         { q: "Does it work in WhatsApp, Gmail and Instagram?", a: "Yes. It is a keyboard, so it works in every app you type in." },
-        priceQA("the X0 Bot AI keyboard"),
+        priceQA("the X0 Bot keyboard"),
         privacyQA,
       ],
     },
@@ -143,12 +179,12 @@ export function landings(): Landing[] {
     },
     {
       path: "/ai-keyboard/android",
-      parents: [["AI keyboard", "/ai-keyboard"]],
+      parents: [["Keyboard", "/ai-keyboard"]],
       name: "Android",
-      headTitle: "AI Keyboard for Android: Voice Typing in Any App — X0 Bot",
-      description: "An AI keyboard for Android. Tap the mic in WhatsApp, Gmail or any app, talk in any language, and clean, ready-to-send text is typed for you.",
+      headTitle: "X0 Bot Keyboard for Android: AI Voice Typing in Any App",
+      description: "The X0 Bot keyboard for Android. Tap the mic in WhatsApp, Gmail or any app, talk in any language, and clean, ready-to-send text is typed for you.",
       eye: "Android",
-      h1: "The AI keyboard for Android.",
+      h1: "The keyboard for Android.",
       lede: "Tap the mic in any app, talk, and clean text is typed for you.",
       examples: [...field("WhatsApp", 2), ...field("Reminders", 1)],
       factsTitle: "On your Android phone",
@@ -174,12 +210,12 @@ export function landings(): Landing[] {
     },
     {
       path: "/ai-keyboard/iphone",
-      parents: [["AI keyboard", "/ai-keyboard"]],
+      parents: [["Keyboard", "/ai-keyboard"]],
       name: "iPhone",
-      headTitle: "AI Keyboard for iPhone: Voice Typing in Any App — X0 Bot",
-      description: "An AI keyboard for iPhone. Talk in iMessage, WhatsApp or any app, in any language, and clean, ready-to-send text is typed for you.",
+      headTitle: "X0 Bot Keyboard for iPhone: AI Voice Typing in Any App",
+      description: "The X0 Bot keyboard for iPhone. Talk in iMessage, WhatsApp or any app, in any language, and clean, ready-to-send text is typed for you.",
       eye: "iPhone",
-      h1: "The AI keyboard for iPhone.",
+      h1: "The keyboard for iPhone.",
       lede: "Switch to X0 Bot in any app, tap the mic, talk. It types it clean.",
       examples: [...field("Mail", 1), ...field("Message", 1), ...field("Notes", 1)],
       factsTitle: "On your iPhone",
@@ -297,7 +333,7 @@ const STEPS_CSS = `
 function related(current: string): string {
   const all = landings().filter((l) => l.path !== current);
   return `<h2 class="label">More</h2>
-<div class="chips">${all.map((l) => `<a class="chip" href="${l.path}">${words(l.parents ? `${l.parents[0]![0]} for ${l.name}` : l.name)}</a>`).join("")}<a class="chip" href="/languages">All ${total()} languages</a><a class="chip" href="/faq">FAQ</a></div>
+<div class="chips">${all.map((l) => `<a class="chip" href="${l.path}"><span>${words(l.parents ? `${l.parents[0]![0]} for ${l.name}` : l.name)}</span></a>`).join("")}<a class="chip" href="/languages">All ${total()} languages</a><a class="chip" href="/faq">FAQ</a></div>
 <h2 class="label">Popular languages</h2>
 <div class="chips">${PAGED.filter((l) => ["hindi", "hinglish", "tamil", "bengali", "telugu", "marathi", "spanish", "arabic", "french", "japanese"].includes(l.slug))
     .map((l) => `<a class="chip" href="/languages/${l.slug}">${esc(l.name)}</a>`).join("")}</div>`;
