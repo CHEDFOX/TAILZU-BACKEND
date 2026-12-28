@@ -17,10 +17,7 @@ import { PRIVACY_POLICY_EFFECTIVE } from "../routes/site/policies/privacy.js";
 import { TERMS_EFFECTIVE } from "../routes/site/policies/terms.js";
 import { SUPPORT_UPDATED } from "../routes/site/policies/support.js";
 import { ORIGIN, abs, esc } from "./head.js";
-import {
-  DEFINITION, INDIA, LANGS, PAGED, STORES, WORLD,
-  examplesFor, faqGroups, plans, sampleFor,
-} from "./facts.js";
+import { DEFINITION, INDIA, LANGS, PAGED, STORES, WORLD, examplesFor, faqGroups, plans, sampleFor, PLAN_USES, planRoom, TEAM_EMAIL } from "./facts.js";
 import { landings } from "./landing.js";
 
 /**
@@ -69,7 +66,9 @@ function priceLines(): string[] {
   return [
     // The words earned by coming back stay a surprise (see routes/site/policies/pricing.ts).
     `- Free: ${p.freeWords.toLocaleString("en-US")} words a month.`,
-    ...[p.lite, p.elite].filter((x) => !!x).map((x) => `- ${x!.name}: ${x!.price} a month, unlimited words, cancel any time.`),
+    ...([["lite", p.lite], ["elite", p.elite]] as const).flatMap(([tier, x]) => x ? [`- ${x.name}: ${x.price} a month, cancel any time. ${PLAN_USES[tier].who}: ${planRoom(tier)}. ${PLAN_USES[tier].can.join(" ")}`] : []),
+    `- Enterprise and custom plans: write to ${TEAM_EMAIL}.`,
+    "- Every plan has a monthly allowance shared by everything X0 Bot does, and the app shows how much of it is used.",
   ];
 }
 
