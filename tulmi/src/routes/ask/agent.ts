@@ -289,7 +289,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     /** The answer at the length a follow-up needs it (agent/recent.ts), and a task from the phone its message. */
     let answer = "";
     /** A task from the phone that this step ends, though the run would go on: its question for the chat, or a computer going off. */
-    let endsHere: "ask" | "done" | undefined;
+    let endsHere: "asked" | "done" | undefined;
     const sink = new EventSink((line) => {
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
@@ -312,7 +312,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           if (says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
           if (answer.length < 1_500) answer = `${answer} ${e.text}`.trim();
         }
-        else if (phone && e.t === "ask") { answer = `${answer} ${e.text}`.trim(); endsHere = "ask"; }
+        else if (phone && e.t === "ask") { answer = `${answer} ${e.text}`.trim(); endsHere = "asked"; }
         else if (phone && e.t === "error") answer = answer || e.message;
         else if (phone && e.t === "action" && e.act && e.risk === "free" && endsTheRun({ act: e.act, ...(e.inS ? { inS: e.inS } : {}) })) endsHere = "done";
       },

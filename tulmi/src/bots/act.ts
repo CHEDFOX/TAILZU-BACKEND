@@ -44,7 +44,7 @@ const HOW: Readonly<Record<ActTool, string>> = {
   order_options: `{"kind":"food"|"shopping","what"?:"the one dish or product, in English, or usual","site"?:"only one they named","veg"?:true,"avoid"?:"what they do not want; for something else, what was on the last card","best"?:true,"when"?:${SLOTS.join("|")},"open_now"?:true,"quote"?:"with when or open_now: their words for it, copied"} they want to eat or buy something, or answer or narrow the order just shown`,
   order_area: '{"area":"the place, as they said it"} X0 just asked which area the order should come to, and this is it',
   routine_draft: '{"every":"day"|"weekdays"|"week"|"month"|"hours","time"?:"HH:MM, 24 hour, only if said","days"?:[0-6, 0 is Sunday],"month_day"?:1-28,"hours"?:1-12,"task":"what X0 does each time, in their words","by"?:"slug of the bot whose job that is"} X0 is to do something for them again and again. Not a fact about their week, and not a reminder or an event to keep (plan\'s)',
-  computer_task: '{"goal":"the job, in their own words","when":"now"|"later"} something done now on their own computer or laptop, or looked up on it because only it can tell. Not a question about computers, or how to do something on one: that is answered here',
+  computer_task: '{"goal":"the job, in their own words","when":"now"|"later","blip"?:true when they want Blip himself on that screen: named, or to be shown, pointed at or told something there} something done now on their own computer or laptop, or looked up on it because only it can tell. Not a question about computers, or how to do something on one: that is answered here',
   make_picture: '{"words"?:"all of what it should show, when this message leans on one before"} a new picture, poster or logo, or a photo of theirs changed. It costs them money',
   make_media: '{"what":"video"|"song"|"animate"|"change"|"undo","shape"?:"vertical"|"wide"|"square","seconds"?:n,"original"?:true with undo: back to the very first,"words"?:"all of it, when they answer a question about it or lean on what was said before"} a video or a song made, the picture in this talk brought to life, or the thing just made here changed. It costs them money',
   join_call: '{"url"?:"the link they gave"} X0 goes into a call that is on now, to take its notes',
@@ -94,7 +94,7 @@ const startOf = (words: string): string => (words.length <= 80 ? words : words.s
 export function ruleAct(words: string, can: Can, o: { now: number; tz: number; before?: string; photos?: number; earlier?: boolean; asked?: boolean }): Act | null {
   const act = (tool: ActTool, args: Record<string, unknown>): Act | null => (can[tool] ? { tool, args, rules: true } : null);
   const goal = can.computer_task ? computerTask(words, o.before) : null;
-  if (goal) return act("computer_task", { goal, when: "now" });
+  if (goal) return act("computer_task", { goal, when: "now", ...(/\bblip\b/i.test(words) ? { blip: true } : {}) });
   const call = can.join_call ? joinAsk(words, { asked: o.asked === true }) : null;
   if (call) return act("join_call", call);
   const again = can.routine_draft ? readRoutine(words, o.now, o.tz) : null;

@@ -6,6 +6,7 @@
  *
  *   the computer is on when it is asked   it starts at once, with no countdown and nothing of Ask's on that screen (desktop
  *                                         ask.js askQuiet): only a small card with a Stop, when it takes more than a moment
+ *   they asked for Blip there             ("show me on my laptop", `blip`) he comes out for it, card and voice, as when he is called there
  *   the computer is off                   the task waits; the next time the computer comes on, the card asks first: Go, Later,
  *                                         or Cancel. Nothing starts on a computer that was off without a yes on it.
  *
@@ -31,7 +32,7 @@ const OPEN_MAX = 20;
 export type ComputerPushKind = "computer_task_done" | "computer_task_failed" | "computer_task_needs";
 export type ComputerNotify = (userId: string, msg: { kind: ComputerPushKind; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
 
-export interface ComputerTaskView { id: string; goal: string; state: ComputerTask["state"]; fresh: boolean; createdAt: number }
+export interface ComputerTaskView { id: string; goal: string; state: ComputerTask["state"]; fresh: boolean; blip?: true; createdAt: number }
 
 export interface ComputerTasksDeps {
   store: ComputerTaskStore; relay: Relay; notify?: ComputerNotify;
@@ -44,7 +45,7 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
   const now = deps.now ?? Date.now;
   const say = async (userId: string, text: string): Promise<void> => { try { await deps.say?.(userId, text); } catch { /* the push and Activities still have it */ } };
   const called = (t: ComputerTask) => `“${t.goal.length > 120 ? `${t.goal.slice(0, 119).trimEnd()}…` : t.goal}”`;
-  const view = (t: ComputerTask): ComputerTaskView => ({ id: t.id, goal: t.goal, state: t.state, fresh: now() - t.createdAt < FRESH_MS, createdAt: t.createdAt });
+  const view = (t: ComputerTask): ComputerTaskView => ({ id: t.id, goal: t.goal, state: t.state, fresh: now() - t.createdAt < FRESH_MS, ...(t.blip ? { blip: true as const } : {}), createdAt: t.createdAt });
   const tell = (userId: string, kind: ComputerPushKind, t: ComputerTask, line: string, key: string = kind) =>
     deps.notify?.(userId, { kind, key: `${t.id}:${key}`, vars: { task: t.goal.slice(0, 80), line: line.slice(0, 160) }, data: { taskId: t.id } })
       .catch(() => undefined);
@@ -57,19 +58,19 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
     const state = how === "ask" ? "done" : how;
     const t = await deps.store.move(userId, id, ["starting", "running"], { state, result: words, why, endedAt: now() }, now());
     if (!t) return;
-    const line = words || (how === "done" ? `Done: ${called(t)}.` : how === "needs" ? `${called(t)} is waiting for you on your computer.` : `I couldn't do ${called(t)} on your computer.`);
+    const line = words || (how === "done" ? `Done: ${called(t)}.` : how === "needs" ? `${called(t)} is waiting for you on your computer.` : why === "ended there" ? `${called(t)} wasn't finished on your computer.` : `I couldn't do ${called(t)} on your computer.`);
     await say(userId, line);
     const kind = how === "done" ? "computer_task_done" : how === "failed" ? "computer_task_failed" : "computer_task_needs";
     await tell(userId, kind, t, words.replace(/\s+/g, " ") || (how === "done" ? "Done." : how === "needs" ? "It's waiting for you on the computer." : "It couldn't be done."));
   };
 
   return {
-    /** A task from the phone. `online`: the computer's tasks surface is running right now, so it is shown there at once. */
-    async create(userId: string, goal: string, source: ComputerTask["source"] = "phone"): Promise<{ task: ComputerTask; online: boolean } | { full: true }> {
+    /** A task from the phone. `online`: the computer's tasks surface is running right now, so it starts there at once. `blip`: they want Blip there for it. */
+    async create(userId: string, goal: string, source: ComputerTask["source"] = "phone", blip = false): Promise<{ task: ComputerTask; online: boolean } | { full: true }> {
       const open = await still(userId, OPEN_STATES);
       if (open.length >= OPEN_MAX) return { full: true };
       const t: ComputerTask = {
-        id: randomUUID(), userId, goal: goal.slice(0, 500), source, state: "waiting", runId: null, result: "", why: "",
+        id: randomUUID(), userId, goal: goal.slice(0, 500), source, ...(blip ? { blip: true } : {}), state: "waiting", runId: null, result: "", why: "",
         createdAt: now(), startedAt: null, endedAt: null, updatedAt: now(),
       };
       await deps.store.add(t);
@@ -107,7 +108,8 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
       await tell(userId, "computer_task_needs", t, "The question is on its screen.", `yes:${now()}`);
     },
     /**
-     * The run is over there, as the computer saw it: "done" | "ask" | "left" | "error" | "stopped", with the last words of it. Nothing when
+     * The run is over there, as the computer saw it: "done" | "ask" | "left" | "error" | "stopped", with the last words of it, or "closed"
+     * (Blip was out for it, and has gone before it was finished). Nothing when
      * the server ended it already (onStep), which is nearly always: this is for the ends it never hears of.
      */
     async ended(userId: string, id: string, how: string, text: string): Promise<void> {
@@ -117,6 +119,7 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
         if (t) await say(userId, how === "stopped" ? `${called(t)} was stopped on your computer.` : words || `Not done: nobody said yes to ${called(t)} on your computer.`);
         return;
       }
+      if (how === "closed") { await over(userId, id, "failed", "", "ended there"); return; }
       await over(userId, id, how === "done" || how === "ask" ? how : "failed", words, how === "done" || how === "ask" ? "" : "ended there");
     },
     /** Called off, on the computer or the phone. */
@@ -127,21 +130,21 @@ export function makeComputerTasks(deps: ComputerTasksDeps) {
     /**
      * EACH STEP OF ASK ON A COMPUTER (the agent route, after the step): the first step of a run binds it to a task started there;
      * the step that ends the run ends the task, and the phone is told. `ending` is the step's (EventSink.ending): "done",
-     * "error:<code>", or, while it is still going, "action:…", "device:…", "look", "approve" or "handover". "ask" ends a task from the
-     * phone: its question is put in the chat, and what they answer there is the next thing they ask.
+     * "error:<code>", or, while it is still going, "action:…", "device:…", "look", "ask", "approve" or "handover". "asked" ends it: a
+     * quiet run's question is put in the chat, and what they answer there is the next thing they ask.
      */
     async onStep(userId: string, runId: string, step: number, ending: string | undefined, says: string): Promise<void> {
       if (step === 0) {
         const starting = (await deps.store.list(userId, ["starting"])).find((t) => t.startedAt !== null && now() - t.startedAt <= START_MS);
         if (starting) await deps.store.move(userId, starting.id, ["starting"], { state: "running", runId }, now());
       }
-      // It looked, wanted a yes or handed something over: that ends a STEP (agent/protocol.ts), and the same run goes on when it is answered there. One
+      // It looked, asked there, wanted a yes or handed something over: that ends a STEP (agent/protocol.ts), and the same run goes on when it is answered there. One
       // that nobody answers is told by the computer (ended), or stays "running" until nothing could be (tasks.ts RUN_MS).
-      if (!ending || /^(?:action|device|look|approve|handover)\b/.test(ending)) return;
+      if (!ending || /^(?:action|device|look|ask|approve|handover)\b/.test(ending)) return;
       const t = (await deps.store.list(userId, ["running"])).find((x) => x.runId === runId);
       if (!t) return;
       const words = says.trim();
-      if (ending === "done" || ending === "ask") { await over(userId, t.id, ending, words, ""); return; }
+      if (ending === "done" || ending === "asked") { await over(userId, t.id, ending === "done" ? "done" : "ask", words, ""); return; }
       // Stopped to wait for them (a yes on the computer that nobody gave), or not done at all.
       await over(userId, t.id, /^error:(?:deadline|confirm|needs|timeout)/.test(ending) ? "needs" : "failed", words, ending.slice(6, 120));
     },

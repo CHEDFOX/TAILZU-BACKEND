@@ -38,7 +38,7 @@ export interface TalkCards {
   /** Routines, for Talk's own bot. */
   routines?: { draftOf(userId: string, read: ReadRoutine, tz: number, bot?: string): Promise<{ task: string; when: string; token: string }> } | null;
   /** Their computer, for Talk's own bot, when one is linked and the message was not sent from it. */
-  computer?: { create(userId: string, goal: string, source: "phone"): Promise<{ online: boolean } | { full: true }> } | null;
+  computer?: { create(userId: string, goal: string, source: "phone", blip?: boolean): Promise<{ online: boolean } | { full: true }> } | null;
   /** Going into a call that is on now, for Talk's own bot: by its link, else the one on their calendar. `which`: neither could say. */
   join?: ((userId: string, url?: string) => Promise<{ id: string } | { which: true } | { refused: string }>) | null;
   /** Taking on a job of several parts, for Talk's own bot: its id, or null when it is not one. */
@@ -88,6 +88,7 @@ export const COMPUTER_TASK_TOOL: ToolDef = {
     properties: {
       goal: { type: "string", minLength: 3, maxLength: 300, description: "What to do there, in their own words." },
       when: { type: "string", enum: ["now", "later"], description: "now, or when the computer is next on: now. At a set time, after something, or again and again: later." },
+      blip: { type: "boolean", description: "true when they want Blip himself on that screen: they ask for him by name, or to be shown, pointed at or told something there. Otherwise leave it out: it is done quietly and the answer comes here." },
     },
   },
 };
@@ -209,18 +210,19 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
         // The computer's jobs start now, or when it is next on, and the wrong hour is worse than not at all.
         if (a.when !== "now") return { content: "Their computer does a job now, or as soon as it is on, never at a set time. Nothing was sent. Say that in a line.", ok: false };
         if (!theirWords(goal, c.words, c.own)) return { content: "Nothing was sent: a job may hold only what they said themselves. Say it in their words, or ask them for what is missing.", ok: false };
-        const made = await computer.create(userId, goal, "phone");
+        const blip = a.blip === true;
+        const made = await computer.create(userId, goal, "phone", blip);
         if ("full" in made) return { content: "Nothing was sent: their computer already has twenty jobs waiting from them. Tell them it has to catch up first.", ok: false };
         handed = true;
         record.line = {
           state: true,
-          text: made.online ? `On it. Starting “${goal}” on your computer now.`
+          text: made.online ? (blip ? `On it. Blip's on your computer for “${goal}” now.` : `On it. Starting “${goal}” on your computer now.`)
             : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${goal}”. I'll tell you here when it's done.`,
         };
         return {
           ok: true,
           content: made.online
-            ? `Handed over: their computer is on, and "${goal}" starts there now. It is NOT done yet: say it is starting, in one short line. What comes of it is written here by itself.`
+            ? `Handed over: their computer is on, and "${goal}" starts there now${blip ? ", with Blip out on that screen for it" : ""}. It is NOT done yet: say it is starting, in one short line. What comes of it is written here by itself.`
             : `Kept for their computer, which is off: it asks them there about "${goal}" the next time it is on. It is NOT done: say so.`,
         };
       },
