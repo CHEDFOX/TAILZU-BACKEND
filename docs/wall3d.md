@@ -20,8 +20,9 @@ in the apps changed for it: the pictures are ray traced ahead of time in Blender
 | --- | --- | --- |
 | `<key>.webp` | 720 × 960 | the whole bot, standing, on nothing (clear background, its shadow under it) |
 | `<key>-face.webp` | 240 × 240 | its head |
-| `<key>-move.webp` | 480 × 640 | its signature move, a loop of a few seconds, 12 ticks a second, like stop motion |
-| `<key>-call-<loop>.webp` | 432 × 864 | what it does on a video call, a loop each, on nothing (below, "Now and then, their own bot") |
+| `<key>-loop.webp` | 648 × 864 | its signature move, a loop of a few seconds, 12 ticks a second, like stop motion: as many points as a phone draws it on |
+| `<key>-move.webp` | 480 × 640 | the same from before they were that large: shown until somebody looks at the bot and its new one is made |
+| `<key>-call-<loop>.webp` | 540 × 1080 | what it does on a video call, a loop each, on nothing (below, "Now and then, their own bot") |
 
 `key` is a hash of the look alone (`portraitKey`), so two bots that look the same share their pictures, a changed look is another
 picture, and a file never changes: it is served to be kept for good. `PORTRAIT_V` in `wall/portrait.ts` is part of the hash: put it up
@@ -110,7 +111,7 @@ makes whatever is not there yet, and it is in every draw. Set its `ground` from 
 
 ## Xobe on the call
 
-The video call ([talk-door.md](talk-door.md) 6h) is Xobe, head and chest, filling the screen: a living creature in **one of eight colours, each another kind, in front of
+The video call ([talk-door.md](talk-door.md) 6h) is Xobe in a room, at the foot of the screen like somebody across a table: a living creature in **one of eight colours, each another kind, in front of
 a backdrop that suits it, both drawn at random each call and neither the same twice running** (`pickCall` in
 `tulmi/src/experience/bots/callXobe.ts`).
 
@@ -125,7 +126,13 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
   a blink and for nothing else: laughing, it stays open, or there would be nothing on his face.
 * **He moves as something with weight does.** `call3d.ts` has the poses he passes through; between them every number is drawn as by a spring, he breathes,
   his eyes are never quite still, and his antennae trail. Ten pictures a second, about 180 for a colour.
-* **He is on nothing**, 512 × 1024, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with
+* **How large he is.** His pictures are drawn over the foot of the screen, `CALL_TALL` (0.65) of its height, whole (`contain`): his face is a third of the way
+  down, clear of the captions, with the room round him. They are made for that, 592 × 1280 (`size` in `call3d.ts`; `tall` and `foot` are the frame, in heads), so a point
+  of the picture is about one of a phone's. Rose's are 770 wide, for her gills: as tall, so she is the size the others are. They used to fill the screen, which
+  stretched them to two and a half times what they had in them. The edge of a coat is softened in `xobe.py` (`soft`).
+* **Only one loop plays.** A loop is unpacked picture by picture for as long as it is on the page, seen or not. Those a call will need are kept open to be read for its
+  first `AHEAD_MS` and then let go; the phone has them by then.
+* **He is on nothing**, and the backdrop is one picture under him. So only one of his pictures may be drawn at a time. A build with
   `expr` has one Image whose address is worked out from what the call is doing: the phone keeps showing the loop it has until the
   next is read. An older one draws the loop that is wanted, read ahead of time.
 * **Who is seen, and where, is settled when the call starts.** The server draws a new pair every time the page is asked for (`c.pic`, and `c.next` for a second
@@ -137,7 +144,8 @@ a backdrop that suits it, both drawn at random each call and neither the same tw
   that puts the app in the background, where a live call is parked.
 
 **Now and then, their own bot.** For a person who has made a Wall bot, about one call in eight (`OWN_CHANCE`, never two running) is with that bot.
-The top still says X0, and it is still X0 talking, with the same voice and the same memory; only who is seen changes. Its loops
+The top still says X0, and it is still X0 talking, with the same voice and the same memory; only who is seen changes. It is photographed whole,
+so it stands over the keys at its own size (`OWN_TALL`, `OWN_FOOT`), its face where Xobe's is. Its loops
 (`CALL_STRIPS` in `portraitMoves.ts`, about forty pictures) are made by the server's queue the first time they open the call page, behind every still picture and every
 signature move that is waiting, and it is never drawn before they are all there. That is some tens of minutes of half the server's cores for each look, once.
 
@@ -153,7 +161,8 @@ It goes on from where it stopped when `WORK` is kept. Name colours after it to m
 ## Xobe while you wait
 
 The small creature in Xobe's chat ([talk-door.md](talk-door.md) 5a "While you wait"): the call's eight again, each with a loop for each thing it does,
-`<colour>-got.webp`, `-peek`, `-read`, `-search`, `-write`, `-say` and `-stop` (only its hand, with the stop sign) in `tulmi/faces/wait`, 98 × 132.
+`<colour>-got.webp`, `-peek`, `-read`, `-search`, `-write`, `-say` and `-stop` (only its hand, with the stop sign) in `tulmi/faces/wait`, 124 × 167,
+taken nearly three times as large and made smaller, so its coat and its edge are clean.
 `shared/bots/wall3d/waiting.py` is Xobe with a book, a glass, a pad, a stop sign and a tongue; `tulmi/scripts/wait3d.ts` has the poses, and moves him as the call does
 (`scripts/springs.ts`). Its fur has a third of the strands, each thicker: at that size it looks the same and takes half the time. After a change, put `WAIT_V` up in
 `tulmi/src/experience/bots/waitXobe.ts`, then:
@@ -162,4 +171,4 @@ The small creature in Xobe's chat ([talk-door.md](talk-door.md) 5a "While you wa
 cd tulmi && BLENDER=/path/to/blender WORK=/path/to/keep npx tsx scripts/wait3d.ts
 ```
 
-169 pictures a creature: about 7 minutes for a bare one, 20 for a furred one, on four cores.
+169 pictures a creature.

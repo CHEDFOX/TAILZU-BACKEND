@@ -55,11 +55,11 @@ const HOLDS: Partial<Record<WaitPicture, Held["hold"]>> = { read: "book", search
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = process.env.OUT || path.join(here, "..", "faces", "wait"), scene = path.join(here, "..", "..", "shared", "bots", "wall3d");
 const bin = process.env.BLENDER || "blender", threads = Number(process.env.THREADS) || 4;
-const SIZE = { width: 176, height: 352, samples: 10 };
+const SIZE = { width: 352, height: 704, samples: 6, soft: true };
 /** The sign and the hand are all there is in their picture, so it is taken closer. */
-const CLOSE = "crop=117:158:33:56";
-/** As it is shown (askWait.ts WAIT_TALL, 42 points), at a phone's three pixels a point; taken larger, so it is fine-grained. */
-const SHOWN = "scale=98:132:flags=lanczos";
+const CLOSE = "crop=234:316:66:112";
+/** As it is shown (askWait.ts WAIT_TALL, 42 points), at the four pixels a point of the sharpest phones; taken nearly three times larger, so its edge is smooth. */
+const SHOWN = "scale=124:167:flags=lanczos";
 
 const blender = (args: string[]): Promise<void> => new Promise((ok, no) => {
   const p = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -93,7 +93,7 @@ for (const name of names) {
   for (const [w] of loops) {
     const to = path.join(dir, waitPictureName(name, w));
     const r = await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-framerate", String(FPS), "-i", path.join(work, `x-${w}-%03d.png`), "-vf", `${w === "stop" ? `${CLOSE},` : ""}${SHOWN},${softEdge(15)}`,
-      "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6", `${to}.part.webp`], 120_000);
+      "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "86", "-compression_level", "6", `${to}.part.webp`], 120_000);
     if (r.code !== 0) throw new Error(r.stderr);
     await rename(`${to}.part.webp`, to);
   }
