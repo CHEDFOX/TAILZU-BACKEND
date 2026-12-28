@@ -74,8 +74,8 @@ const str = (description: string) => ({ type: "string", description });
 /** "Who it is for", which every message tool takes for what Tailzu says and nothing else. */
 const WHO = str("Who it is for, as they said it (\"Mom\", \"Rahul\"). Only for what X0 Bot says; never sent.");
 
-function tool(name: string, description: string, properties: Record<string, unknown>, required: string[], phoneOnly = false): NativeTool {
-  return { name, risk: "write", description, inputSchema: { type: "object", properties, required }, annotations: {}, ...(phoneOnly ? { phoneOnly } : {}) };
+function tool(name: string, description: string, properties: Record<string, unknown>, required: string[], phoneOnly = false, risk: NativeTool["risk"] = "write"): NativeTool {
+  return { name, risk, description, inputSchema: { type: "object", properties, required }, annotations: {}, ...(phoneOnly ? { phoneOnly } : {}) };
 }
 
 function message(v: unknown, app: string): string {
@@ -232,7 +232,7 @@ const MAPS: Spec[] = [
     tool: tool("directions",
       "Open Google Maps with directions from where the person is to a place.",
       { destination: str("Where to, as they said it."), mode: { type: "string", enum: [...MODES], description: "How they are going, only if they said." } },
-      ["destination"]),
+      ["destination"], false, "read"),
     make(a) {
       const place = query(a.destination, "Where to?");
       const mode = MODES.find((m) => m === a.mode);
@@ -243,7 +243,7 @@ const MAPS: Spec[] = [
     tool: tool("search",
       "Open Google Maps on a place or a search (\"chai near me\", \"Phoenix Mall\").",
       { query: str("What to find, as they said it.") },
-      ["query"]),
+      ["query"], false, "read"),
     make(a) {
       const q = query(a.query, "What should I look for in Maps?");
       return { url: mapSearchLink(q), words: { say: "maps.find", open: "maps.open", vars: { place: spoken(q) } } };
@@ -294,7 +294,8 @@ const BOOKING: Spec[] = [{
 
 function search(name: string, description: string, link: (q: string) => string, say: WordKey, open: WordKey, ask: string): Spec {
   return {
-    tool: tool(name, description, { query: str("What to look for, as they said it.") }, ["query"]),
+    // It opens a page of results and writes nothing: a question may do that too ("ask me as a command" was said to someone who had asked).
+    tool: tool(name, description, { query: str("What to look for, as they said it.") }, ["query"], false, "read"),
     make: (a) => {
       const q = query(a.query, ask);
       return { url: link(q), words: { say, open, vars: { query: spoken(q) } } };

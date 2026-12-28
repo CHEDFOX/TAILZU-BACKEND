@@ -824,6 +824,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     };
     // What Talk's bot knows of them, and the one thing it may do: watch one more page (read only, bots/ports.ts BotSites).
     botSites = {
+      logins: (userId) => sites.logins(userId),
       snapshot: async (userId) => ({
         logins: await sites.logins(userId), watches: await sites.list(userId),
         habits: (await histories.portraits(userId).catch(() => [])).flatMap(portraitLines).slice(0, 12),
@@ -1146,7 +1147,7 @@ registerAskRoutes(app, { rateLimit: AUTHED_RL, cfg, frontRoutes, tooLong, person
 const AGENT_RL = {
   rateLimit: { max: slowAwareMax(cfg.AGENT_RATE_LIMIT_MAX) as unknown as number, timeWindow: cfg.AGENT_RATE_LIMIT_WINDOW_MS },
 };
-registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext, bots });
+registerAgentRoutes(app, { rateLimit: AGENT_RL, cfg, ledger, connectors, context: personContext, bots, sites: () => botSites, orders: () => talkOrders });
 
 // --- The phone's Ask (REST): one command, no screen ------------------------
 //

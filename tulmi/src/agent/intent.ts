@@ -25,10 +25,14 @@ import { PICK, PICK_HI } from "../askDecide/depth.js";
 
 export type Intent = "look" | "act" | "either";
 
-/** X0 Bot's own line on the steps of an `either` run. */
-export const EITHER_NOTE = "They asked something; they did not order it. When what you have plainly holds the answer, SAY it, then DONE. "
-  + "When it does not, go where it is, then SAY what you found. "
-  + "Do only what finding the answer needs: send, change, buy or delete nothing.";
+/**
+ * X0 Bot's own line on the steps of an `either` run. The run is one when the rules below and the brain that heard it do not agree, or the rules
+ * cannot tell; it used to say "they asked something; they did not order it", which settled it by rule after all, and "I want you to order food
+ * for me" was answered instead of done. The planner reads the words themselves. Misread, a send, a buy or a delete still asks (Scene.ordered).
+ */
+export const EITHER_NOTE = "Settle from <said> and the talk whether they asked you something or told you to do something. Told to: do it. "
+  + "Asked: when what you have plainly holds the answer, SAY it, then DONE. When it does not, go where it is, then SAY what you found. "
+  + "To answer, do only what finding the answer needs: send, change, buy or delete nothing.";
 /** The same once they have said more in the run: what they said then may be an order ("yes, reply to him"), or only an answer. */
 export const EITHER_SINCE_NOTE = EITHER_NOTE.replace("send, change, buy or delete nothing.", "send, change, buy or delete nothing they have not since told you to.");
 

@@ -274,6 +274,9 @@ const PRODUCTS: readonly Product[] = [
   { label: "Hotstar", re: /\bhotstar\b/, ids: [], jobs: ["play"] },
 ];
 
+/** Shops X0 Bot has no app for, and that have a site: on a computer they are used there, so none of them is "not in X0 Bot". */
+export const SHOP_SITES: ReadonlySet<string> = new Set(PRODUCTS.filter((p) => !p.ids.length && p.jobs?.includes("shopping")).map((p) => p.label));
+
 /** The ids of every app a product name can stand for: what the router may take as named. */
 const NAMED_IDS: ReadonlySet<string> = new Set(PRODUCTS.flatMap((p) => p.ids));
 

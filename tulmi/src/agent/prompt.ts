@@ -64,7 +64,7 @@ import { reducePage } from "../talk/page.js";
 import { foldTurn, foundIn, foundLine } from "../talk/session.js";
 import { oneLine } from "../code/work/model.js";
 
-const AGENT_TAG_NAMES = "screen|said|history|thread|job|context|page|bot_answer|abilities|found|written";
+const AGENT_TAG_NAMES = "screen|said|history|thread|job|context|page|bot_answer|abilities|found|written|sites|order";
 const AGENT_TAGS = fenceTags(AGENT_TAG_NAMES);
 
 /** The "<" of anything a model would read as one of the fences' tags. */
@@ -325,9 +325,10 @@ export const batchNote = (n: number): string => [
  * planner took whichever it read last: an app opened for what it could have said, folders clicked through for a file it could have opened. So
  * the ones this step has are put in order once, the shortest way first. `on` is what this step really has.
  */
-export function waysNote(on: { system?: boolean; sketch?: boolean; files?: boolean; apps?: boolean; search?: boolean; bots?: boolean; look?: boolean }): string {
+export function waysNote(on: { system?: boolean; sketch?: boolean; files?: boolean; apps?: boolean; search?: boolean; bots?: boolean; look?: boolean; order?: boolean }): string {
   const ways = [
     "words alone answer it: SAY",
+    ...(on.order ? ["something for them to eat or to buy: ORDER"] : []),
     ...(on.system ? ["the computer itself: SYSTEM"] : []),
     ...(on.sketch ? ["something new to see on the screen: SKETCH; a mark on what is there: DRAW"] : []),
     ...(on.files ? ["their files and folders: USE this-computer"] : []),

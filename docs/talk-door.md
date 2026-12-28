@@ -506,7 +506,8 @@ marks its messages `everyApp` (`botsTalk.ts` → `/v1/shell/ask` → `/v1/ask`),
   (`bots/service.ts target`, `touchesWhatTheyConnected`: an app or site named, or what they hold, "my inbox", "my order").
   Plain chat keeps its road.
 
-Outside Talk nothing changes: a bot keeps to its own list, and no site is offered.
+Outside Talk nothing changes: a bot keeps to its own list, and no site is offered. Ask on the computer has their sites by a road of its
+own, with no card in it (docs/sites.md "In Ask on the computer").
 
 ### 6c. The thread, as the working side reads it (6 Dec)
 

@@ -108,6 +108,8 @@ export interface PicturePort {
 
 /** A person's signed-in sites, as a bot sees them (read only). */
 export interface BotSites {
+  /** Which sites, and nothing else read: what Ask is told at each run (agent/sites.ts). */
+  logins(userId: string): Promise<Array<{ site: string; needsSignIn?: boolean }>>;
   snapshot(userId: string): Promise<{
     logins: Array<{ site: string; onPhone?: boolean; needsSignIn?: boolean; places?: Array<{ kind: string; label: string; url: string }> }>;
     watches: Array<{ id: string; site: string; label: string; state: string; card?: { title: string; line: string; detail?: string; done?: boolean }; readAt?: number }>;

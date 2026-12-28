@@ -38,7 +38,7 @@ import { connectorOAuthClients, getConfig } from "../config.js";
 import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
 import { ALWAYS_ON, enabledCatalog, enabledIds, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
-import { nameServers } from "./intent.js";
+import { SHOP_SITES, nameServers } from "./intent.js";
 import { serversOn } from "../servers/service.js";
 import { ConnectorHub } from "./client.js";
 import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, DEVICE_TOOLS, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
@@ -227,7 +227,8 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const tasks = new TaskService({ store, hub, now: o.now, notify: o.notify });
 
   const runtimeFor = (userId: string, profileLanguage?: () => Promise<string | undefined>): ConnectorsRuntime => ({
-    async cards(req, said, opts?: { only?: string }): Promise<ConnectorPlan | null> {
+    async cards(req, said, opts?: { only?: string; without?: readonly string[] }): Promise<ConnectorPlan | null> {
+      const without = new Set(opts?.without ?? []);
       const have: Array<{ def: ConnectorDef; lastUsedAt: number | null }> = [];
       for (const c of (await store.listConnections(userId)).filter((x) => x.tokensEnc)) {
         const def = await hub.resolve(userId, c.connectorId);
@@ -235,7 +236,7 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
       }
       // An app that needs no permission is always among them; "This computer"
       // only on a request that carries its capability.
-      for (const def of hub.catalog) if (def.auth === "none" && (def.kind !== "device" || offersDevice(def, req))) have.push({ def, lastUsedAt: null });
+      for (const def of hub.catalog) if (def.auth === "none" && !without.has(def.id) && (def.kind !== "device" || offersDevice(def, req))) have.push({ def, lastUsedAt: null });
       if (!have.length) return null;
       const device = have.find((h) => h.def.kind === "device");
       // What this computer gave back on earlier steps of the run is another
@@ -261,7 +262,8 @@ export function createConnectors(o: ConnectorsOptions = {}): Connectors {
           ? { ...routed, sure: false, picks: [{ id: device!.def.id, score: 99, by: "job" as const, verb: null, verbs: [] }, ...routed.picks].slice(0, MAX_CONNECTORS) }
           : routed;
       }
-      const missing = r.missing.map((m) => missingLine(m, hub.catalog));
+      // Told "not in X0 Bot: Swiggy", Ask said that it could not order there, with the browser in front of it (agent/sites.ts).
+      const missing = r.missing.filter((m) => !(onComputer(req.platform) && SHOP_SITES.has(m.label)) && !m.ids.some((id) => without.has(id))).map((m) => missingLine(m, hub.catalog));
       // The same stable block on a computer and on a phone, with apps and without; what teaches USE is the head of the message.
       const system = stableBlock("ask_planner");
       // Named, not connected: no tools at all, so nothing else stands in for it.
