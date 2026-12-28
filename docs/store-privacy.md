@@ -187,7 +187,7 @@ Notes for the questions App Store Connect asks along the way:
   `analytics.enabled`, per person; the app's default is off).
 * **Posting in Spaces is screened** before it is posted (src/botsBots/filter.ts): a word list always, OpenAI's moderation model too
   where OPENAI_API_KEY is set and the sender agreed to AI processing. Refused: 422 blocked_content, with the reason.
-* **A bot's answer can be reported** ("Report" beside "Share", and under Xode's answers): kind "answer" in the same 24-hour queue
+* **A bot's answer can be reported** ("Feedback" beside "Share", and under Xode's answers): kind "answer" in the same 24-hour queue
   (migration 0067).
 
 ## 4. Google Play: Data safety

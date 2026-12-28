@@ -418,17 +418,17 @@ export function threadBreak(ctx: BotsCtx, prev: Pick<Turn, "at" | "session"> | u
 
 /**
  * Under a bot's answer: Copy (its words, as a person would paste them: copy.ts), "Share" to a space or a person, as a copy
- * (screens/spaces.ts bots.share), and Report. Copy only where there are words: a card with none (a job started) has nothing
+ * (screens/spaces.ts bots.share), and Feedback. Copy only where there are words: a card with none (a job started) has nothing
  * to copy.
  */
 export function answerShare(ctx: BotsCtx, slug: string, t: Turn, botName = slug): Node {
   const first = t.text.replace(/[*#>`]/g, "").split("\n").map((l) => l.trim()).find(Boolean) ?? "Answer";
   const words = plainWords(t.text);
-  // Report: App Review 1.2 and 4.7.1, what a bot makes can be reported (reportAction.ts).
+  // Feedback: App Review 1.2 and 4.7.1, what a bot makes can be reported (reportAction.ts).
   return row([
     ...(words ? [link("Copy", copyWords(ctx, words))] : []),
     ...(hasSpaces(ctx) ? [link("Share", shareTo({ kind: "answer", title: first.length > 60 ? `${first.slice(0, 59)}…` : first, text: t.text, bot: slug }))] : []),
-    link("Report", reportAnswer({ bot: botName, text: t.text, ...(t.id ? { id: t.id } : {}) })),
+    link("Feedback", reportAnswer({ bot: botName, text: t.text, ...(t.id ? { id: t.id } : {}) })),
   ], { paddingLeft: 0, gap: 16 });
 }
 
