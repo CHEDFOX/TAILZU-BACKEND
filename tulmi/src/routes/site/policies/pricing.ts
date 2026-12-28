@@ -34,8 +34,14 @@ const PLAN_CSS = `
   @media (max-width: 1000px) { .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 600px) { .plans { grid-template-columns: 1fr; } }
   .plans.one { grid-template-columns: minmax(0, 420px); }
-  .plan { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 18px; padding: 24px 22px 22px; background: #FFFFFF; }
-  .plan.lead { background: var(--ink2); color: var(--sun); border-color: var(--ink2); }
+  .plan { --on: #FFFFFF; --off: rgba(255,255,255,0); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 18px; background: var(--on); }
+  .plan.lead { --on: #0A0A0A; --off: rgba(10,10,10,0); color: var(--sun); border-color: var(--on); }
+  .plan > * { flex: none; }
+  /* the price stands still; the lines go by between it and the button */
+  .head, .foot { position: relative; z-index: 1; background: var(--on); margin: 0 22px; }
+  .head { padding: 24px 0 18px; border-bottom: 1px solid var(--line); }
+  .plan.lead .head { border-bottom-color: rgba(245,245,245,.18); }
+  .foot { margin-top: auto; padding-bottom: 22px; }
   .plan .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .plan h2 { font-family: var(--sans); font-weight: 600; font-size: 17px; letter-spacing: -.01em; margin: 0; }
   .badge { font-family: var(--mono); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; border: 1px solid currentColor; border-radius: 999px; padding: 3px 10px; opacity: .8; }
@@ -45,22 +51,33 @@ const PLAN_CSS = `
   .per { margin: 0; color: var(--ink2-soft); font-size: 14px; }
   .plan.lead .who, .plan.lead .per { color: rgba(245,245,245,.7); }
   /* how much a month holds: one dot is a month of Free */
-  .room { margin: 22px 0 18px; }
+  .room { margin: 22px 0 0; }
   .room svg { display: block; width: 180px; max-width: 100%; height: auto; fill: currentColor; }
   .room div { display: flex; align-items: flex-end; height: 120px; }
   .room p { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
-  .plan ul { list-style: none; padding: 0; margin: 0 0 20px; }
-  .plan li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
-  .plan li :is(b, span) { display: block; text-wrap: balance; }
-  .plan li b { font-weight: 600; }
-  .plan li span { margin-top: 2px; color: var(--ink2-soft); }
+  .plan ul { list-style: none; padding: 6px 22px 28px; margin: 0; }
+  .plan li { padding: 11px 0; border-top: 1px solid var(--line); font-size: 17px; font-weight: 600; line-height: 22px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .plan li:first-child { border-top: 0; }
+  .plan li span { display: inline-block; text-wrap: balance; }
   .plan.lead li { border-top-color: rgba(245,245,245,.18); }
-  .plan.lead li span { color: rgba(245,245,245,.7); }
-  .plan .btn { margin-top: auto; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
+  .plan .btn { width: 100%; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
   .plan.lead .btn { background: var(--sun); color: var(--ink2); }
   .plan .btn.quiet { background: transparent; color: var(--ink2); border: 1px solid var(--outline); }
   .under { margin: 16px 0 0; color: var(--dim); font-size: 14px; }
   @media (max-width: 1000px) { .who { min-height: 0; } }
+  /* with a pointer, a card is one height and its lines scroll inside it, wherever on the card the pointer is; past the last line the page goes on */
+  @media (hover: hover) and (pointer: fine) and (min-width: 601px) {
+    .plans:not(.one) .plan { height: clamp(620px, 100vh - 100px, 720px); overflow-y: auto; scrollbar-width: none; }
+    .plans:not(.one) .plan::-webkit-scrollbar { display: none; }
+    .plans:not(.one) .head { position: sticky; top: 0; }
+    .plans:not(.one) .foot { position: sticky; bottom: 0; }
+    .plans:not(.one) .foot::before { content: ""; position: absolute; inset: auto 0 100%; height: 64px; background: linear-gradient(var(--off), var(--on) 64%); pointer-events: none; }
+    .plans:not(.one) .head::after { content: ""; position: absolute; inset: calc(100% + 1px) 0 auto; height: 26px; background: linear-gradient(var(--on), var(--off)); opacity: 0; pointer-events: none; animation: under linear both; animation-timeline: scroll(nearest); animation-range: 0 26px; }
+    @keyframes under { from { opacity: 0; } to { opacity: 1; } }
+    /* a small arrow while there is more to see: only a card that scrolls has a scroll for it to follow */
+    .plans:not(.one) .foot::after { content: ""; position: absolute; left: 50%; bottom: calc(100% + 11px); width: 8px; height: 8px; margin-left: -4px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; rotate: 45deg; opacity: 0; pointer-events: none; animation: more linear both; animation-timeline: scroll(nearest); }
+    @keyframes more { from, 80% { opacity: 1; } to { opacity: 0; } }
+  }
   @media (max-width: 600px) { .room div { height: auto; } }
 `;
 
@@ -75,12 +92,28 @@ const OPEN_DOTS = `<svg viewBox="0 0 180 120" aria-hidden="true"><defs><pattern 
 /** The most dots a card draws: past it the field would be a grey block, so the words stand alone. */
 const DOTS_MAX = 150;
 
+interface Card { name: string; who?: string; price: string; per: string; room?: string; roomLine?: string; lines: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }
+/** One plan: what it costs, what it is like to have, one button. A line of two sentences breaks between them. */
+const card = (o: Card) => `
+    <section class="plan${o.lead ? " lead" : ""}">
+      <div class="head">
+        <div class="top"><h2>${esc(o.name)}</h2>${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ""}</div>
+        ${o.who ? `<p class="who">${esc(o.who)}</p>` : ""}
+        <p class="price${o.said ? " said" : ""}">${esc(o.price)}</p>
+        <p class="per">${esc(o.per)}</p>
+        ${o.roomLine ? `<div class="room"><div>${o.room ?? ""}</div><p>${esc(o.roomLine)}</p></div>` : ""}
+      </div>
+      <ul>${o.lines.map((l) => `<li>${l.split(/(?<=[.?]) /).map((x) => `<span>${esc(x)}</span>`).join(" ")}</li>`).join("")}</ul>
+      <div class="foot"><a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a></div>
+    </section>`;
+
 const CSS = `${PLAN_CSS}
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 56px; margin: 64px 0 0; max-width: 880px; }
   @media (max-width: 720px) { .facts { grid-template-columns: 1fr; } }
   .facts h2 { font-family: var(--mono); font-weight: 400; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
   .facts p { margin: 0 0 28px; color: var(--grey); text-transform: none; }
   .facts a { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+  .lede { text-wrap: balance; }
   .made { margin: 24px 0 0; color: var(--dim); font-size: 14px; }
 `;
 
@@ -96,21 +129,11 @@ export function pricingHtml(opts: {
   if (opts.free) return freePricingHtml(opts);
   const paid = (opts.plans ?? []).filter((p) => !p.free && p.price)
     .sort((a, b) => amount(a.price) - amount(b.price));
-  const card = (o: { name: string; who: string; price: string; per: string; room?: string; roomLine?: string; can: [string, string][]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }) => `
-    <section class="plan${o.lead ? " lead" : ""}">
-      <div class="top"><h2>${esc(o.name)}</h2>${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ""}</div>
-      <p class="who">${esc(o.who)}</p>
-      <p class="price${o.said ? " said" : ""}">${esc(o.price)}</p>
-      <p class="per">${esc(o.per)}</p>
-      <div class="room"><div>${o.room ?? ""}</div><p>${esc(o.roomLine ?? "")}</p></div>
-      <ul>${o.can.map(([b, line]) => `<li><b>${esc(b)}</b><span>${esc(line)}</span></li>`).join("")}</ul>
-      <a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a>
-    </section>`;
   // Words earned by coming back are a surprise in the app, never a promise
   // on a page: the reward only works if it is not a known price.
   const free = card({
     name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: "One dot is a month of Free",
-    can: PLAN_USES.free.can, cta: ["Get X0 Bot", "/download"], quiet: true,
+    lines: PLAN_USES.free.lines, cta: ["Get X0 Bot", "/download"], quiet: true,
   });
   const paidCards = paid.map((p) => {
     const tier = p.id === "elite" ? "elite" as const : "lite" as const;
@@ -119,12 +142,12 @@ export function pricingHtml(opts: {
     return card({
       name: p.label ?? "", who: PLAN_USES[tier].who, price: p.price ?? "", per: monthly ? "a month" : "a year",
       room: times && times <= DOTS_MAX ? dots(times, `d${tier}`) : "", roomLine: planRoom(tier),
-      can: PLAN_USES[tier].can, cta: [`Get ${p.label ?? "it"} in the app`, "/download"], lead: p.default === true, badge: p.badge ?? "", quiet: p.default !== true,
+      lines: PLAN_USES[tier].lines, cta: [`Get ${p.label ?? "it"} in the app`, "/download"], lead: p.default === true, badge: p.badge ?? "", quiet: p.default !== true,
     });
   });
   const custom = card({
     name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: "As much as you need",
-    can: [["Built around your team.", "Tell us how many you are and what you need."], ["A size and price that fit.", "We work them out with you."], ["One email to start.", TEAM_EMAIL]],
+    lines: ["Too big for a plan? Good.", "Arm the whole team.", "Bring the work nobody wants.", "Sized for you. Priced for you.", "One email starts it.", TEAM_EMAIL],
     cta: ["Contact the team", `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent("A custom X0 Bot plan")}`], quiet: true,
   });
 
@@ -137,7 +160,7 @@ export function pricingHtml(opts: {
   const description = "X0 Bot is free to start. " +
     paid.map((p) => {
       const monthly = /month/i.test(p.period ?? "") && !/year/i.test(p.period ?? "");
-      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}, ${p.id === "elite" ? "for serious creators and small businesses" : "for everyday work"}. `;
+      return `${p.label} is ${p.price} a ${monthly ? "month" : "year"}, ${p.id === "elite" ? "for builders, creators and mid-sized businesses" : "for everyday work"}. `;
     }).join("") + "Custom plans for teams.";
   return siteShell({
     title: "Pricing",
@@ -213,14 +236,8 @@ function freePricingHtml(opts: { terms: string; privacy: string }): string {
 <h1>Free. Every word.</h1>
 <p class="lede">Every voice, every language, every app, on your phone and your computer. There is no plan to pick and nothing to pay.</p>
 
-<div class="field tiers"><div class="plans one">
-    <section class="plan lead">
-      <div class="top"><h2>X0 Bot</h2></div>
-      <p class="price">$0</p>
-      <p class="per">Nothing to pay</p>
-      <ul><li>Every voice, every language, every app.</li><li>iPhone, Android, Windows and Mac.</li><li>Meeting notes on the computer.</li></ul>
-      <a class="btn" href="/download">Get X0 Bot</a>
-    </section>
+<div class="field tiers"><div class="plans one">${card({ name: "X0 Bot", price: "$0", per: "Nothing to pay", lead: true, cta: ["Get X0 Bot", "/download"],
+  lines: ["Every voice, every language, every app.", "iPhone, Android, Windows and Mac.", "Meeting notes on the computer."] })}
 </div></div>
 
 <div class="facts">
