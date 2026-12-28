@@ -106,24 +106,22 @@ export type PlanTier = "free" | "lite" | "elite";
  * gets all of X0; what differs is how much of it a month holds, so these are jobs of that size and never a count: a job costs what it
  * costs. No plan is unlimited (everything draws on one monthly allowance, you/usage.ts), so nothing here may say so.
  */
-export const PLAN_USES: Record<PlanTier, { who: string; can: string[] }> = {
+export const PLAN_USES: Record<PlanTier, { who: string; can: [string, string][] }> = {
   free: { who: "To try it out", can: [
-    "Limited access to everything.",
-    "Your day planned, with reminders.",
-    "A letter, a question or a picture now and then.",
+    ["Limited access to everything.", "Try all of X0 before you pay."],
   ] },
   lite: { who: "For your own everyday work", can: [
-    "Talk instead of typing, in every app, every day.",
-    "Your meetings written up, with who does what.",
-    "Letters, trips and plans, start to finish.",
-    "Small fixes and features in your code.",
-    "Pictures, and a short film now and then.",
+    ["Talk, don’t type.", "Say it in any app, and it’s written."],
+    ["Leave meetings with notes.", "What was said, and who does what."],
+    ["Letters and trips, sorted.", "You bring the idea. X0 does the rest."],
+    ["Fix your code by asking.", "Small fixes and features, done for you."],
+    ["Pictures, and the odd film.", "Describe it, and X0 makes it."],
   ] },
   elite: { who: "For serious creators and small businesses", can: [
-    "Pictures and films, week after week.",
-    "Code work every day: features, fixes and tests.",
-    "Every meeting written up, every letter drafted.",
-    "Big jobs that run while you do something else.",
+    ["New films every week.", "Pictures too, for your channel or your shop."],
+    ["Build every day.", "Features, fixes and tests, start to finish."],
+    ["Paperwork off your desk.", "Every meeting noted, every letter drafted."],
+    ["Hand over the big jobs.", "X0 works while you do something else."],
   ] },
 };
 

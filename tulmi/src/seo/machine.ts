@@ -66,7 +66,7 @@ function priceLines(): string[] {
   return [
     // The words earned by coming back stay a surprise (see routes/site/policies/pricing.ts).
     `- Free: limited access to everything, with ${p.freeWords.toLocaleString("en-US")} words a month.`,
-    ...([["lite", p.lite], ["elite", p.elite]] as const).flatMap(([tier, x]) => x ? [`- ${x.name}: ${x.price} a month, cancel any time. ${PLAN_USES[tier].who}: ${planRoom(tier)}. ${PLAN_USES[tier].can.join(" ")}`] : []),
+    ...([["lite", p.lite], ["elite", p.elite]] as const).flatMap(([tier, x]) => x ? [`- ${x.name}: ${x.price} a month, cancel any time. ${PLAN_USES[tier].who}: ${planRoom(tier)}. ${PLAN_USES[tier].can.flat().join(" ")}`] : []),
     `- Enterprise and custom plans: write to ${TEAM_EMAIL}.`,
     "- Every plan has a monthly allowance shared by everything X0 Bot does, and the app shows how much of it is used.",
   ];

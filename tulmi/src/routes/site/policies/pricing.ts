@@ -51,7 +51,11 @@ const PLAN_CSS = `
   .room p { margin: 12px 0 0; font-size: 14px; font-weight: 600; }
   .plan ul { list-style: none; padding: 0; margin: 0 0 20px; }
   .plan li { padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; }
+  .plan li :is(b, span) { display: block; text-wrap: balance; }
+  .plan li b { font-weight: 600; }
+  .plan li span { margin-top: 2px; color: var(--ink2-soft); }
   .plan.lead li { border-top-color: rgba(245,245,245,.18); }
+  .plan.lead li span { color: rgba(245,245,245,.7); }
   .plan .btn { margin-top: auto; min-height: 44px; padding: 0 16px; font-size: 14px; background: var(--ink2); color: var(--sun); }
   .plan.lead .btn { background: var(--sun); color: var(--ink2); }
   .plan .btn.quiet { background: transparent; color: var(--ink2); border: 1px solid var(--outline); }
@@ -92,21 +96,21 @@ export function pricingHtml(opts: {
   if (opts.free) return freePricingHtml(opts);
   const paid = (opts.plans ?? []).filter((p) => !p.free && p.price)
     .sort((a, b) => amount(a.price) - amount(b.price));
-  const card = (o: { name: string; who: string; price: string; per: string; room?: string; roomLine?: string; can: string[]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }) => `
+  const card = (o: { name: string; who: string; price: string; per: string; room?: string; roomLine?: string; can: [string, string][]; cta: [string, string]; lead?: boolean; badge?: string; said?: boolean; quiet?: boolean }) => `
     <section class="plan${o.lead ? " lead" : ""}">
       <div class="top"><h2>${esc(o.name)}</h2>${o.badge ? `<span class="badge">${esc(o.badge)}</span>` : ""}</div>
       <p class="who">${esc(o.who)}</p>
       <p class="price${o.said ? " said" : ""}">${esc(o.price)}</p>
       <p class="per">${esc(o.per)}</p>
       <div class="room"><div>${o.room ?? ""}</div><p>${esc(o.roomLine ?? "")}</p></div>
-      <ul>${o.can.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>
+      <ul>${o.can.map(([b, line]) => `<li><b>${esc(b)}</b><span>${esc(line)}</span></li>`).join("")}</ul>
       <a class="btn${o.quiet ? " quiet" : ""}" href="${esc(o.cta[1])}">${esc(o.cta[0])}</a>
     </section>`;
   // Words earned by coming back are a surprise in the app, never a promise
   // on a page: the reward only works if it is not a known price.
   const free = card({
     name: "Free", who: PLAN_USES.free.who, price: "$0", per: "no card needed", room: dots(1, "dfree"), roomLine: "One dot is a month of Free",
-    can: [PLAN_USES.free.can[0]!, `${n(opts.freeWords)} words a month, spoken into any app.`, ...PLAN_USES.free.can.slice(1)], cta: ["Get X0 Bot", "/download"], quiet: true,
+    can: PLAN_USES.free.can, cta: ["Get X0 Bot", "/download"], quiet: true,
   });
   const paidCards = paid.map((p) => {
     const tier = p.id === "elite" ? "elite" as const : "lite" as const;
@@ -120,7 +124,7 @@ export function pricingHtml(opts: {
   });
   const custom = card({
     name: "Custom", who: "For enterprises and bigger teams", price: "Let’s talk", per: "a plan made for you", said: true, room: OPEN_DOTS, roomLine: "As much as you need",
-    can: ["Tell us how many people you are, and what you want done.", "We work out the size and the price with you.", `Or write to ${TEAM_EMAIL}.`],
+    can: [["Built around your team.", "Tell us how many you are and what you need."], ["A size and price that fit.", "We work them out with you."], ["One email to start.", TEAM_EMAIL]],
     cta: ["Contact the team", `mailto:${TEAM_EMAIL}?subject=${encodeURIComponent("A custom X0 Bot plan")}`], quiet: true,
   });
 
