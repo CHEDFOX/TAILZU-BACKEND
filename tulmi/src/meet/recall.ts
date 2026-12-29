@@ -35,8 +35,24 @@ export interface BotInput {
   variant?: "web" | "web_4_core";
   /** Posted in the meeting's chat as it joins: who it is, and how to ask it or send it away. */
   intro: string;
-  language?: string;
+  /** How it hears (default "english"). */
+  hears?: Hearing;
 }
+
+/**
+ * HOW THE BOT HEARS. Recall's own live transcript is English only. Any language, and two in one sentence (Hinglish), comes two ways:
+ *
+ *   english   Recall's own, a second or two behind
+ *   any       Deepgram (nova-3, "multi") through Recall, a second or two behind: it needs our Deepgram key in Recall's dashboard (MEET_DEEPGRAM)
+ *   late      Recall's own accurate one, any language, no other key: its lines come three to ten minutes behind, so the bot takes the notes
+ *             and answers in the chat, and doesn't answer to its name. The whole transcript is fetched when the call is over (transcript()).
+ */
+export type Hearing = "english" | "any" | "late";
+const PROVIDER: Record<Hearing, Record<string, unknown>> = {
+  english: { recallai_streaming: { mode: "prioritize_low_latency", language_code: "en" } },
+  any: { deepgram_streaming: { model: "nova-3", language: "multi" } },
+  late: { recallai_streaming: { mode: "prioritize_accuracy", language_code: "auto" } },
+};
 
 /** The Create Bot request. A bot that speaks has no fixed picture (Output Media and automatic video cannot be used together). */
 export function botBody(i: BotInput): Record<string, unknown> {
@@ -47,7 +63,7 @@ export function botBody(i: BotInput): Record<string, unknown> {
     ...(i.joinAt ? { join_at: i.joinAt } : {}),
     metadata: i.metadata,
     recording_config: {
-      transcript: { provider: { recallai_streaming: { mode: "prioritize_low_latency", language_code: i.language ?? "en" } } },
+      transcript: { provider: PROVIDER[i.hears ?? "english"] },
       participant_events: {},
       realtime_endpoints: [{
         type: "webhook", url: i.liveUrl,
@@ -64,10 +80,12 @@ export function botBody(i: BotInput): Record<string, unknown> {
   };
 }
 
-/** What Recall bills an hour of a bot in a call for, in US dollars (docs/meet.md "What it costs"): the bot, its transcription, and the 4-core bot that speaks. */
-export const RECALL_USD_PER_HOUR = { bot: 0.5, fourCore: 0.6, transcription: 0.15 } as const;
+/** What Recall bills an hour of a bot in a call for, in US dollars (docs/meet.md "What it costs"): the bot, its transcription, and the 4-core bot that speaks;
+ *  and about what Deepgram bills us itself for an hour heard through our own key, in place of Recall's transcription. */
+export const RECALL_USD_PER_HOUR = { bot: 0.5, fourCore: 0.6, transcription: 0.15, deepgram: 0.55 } as const;
 
-export interface RecallBot { id: string; join_at?: string | null; status_changes?: Array<{ code: string; sub_code?: string | null; created_at: string }> }
+interface MediaPart { status?: { code?: string }; data?: { download_url?: string | null } }
+export interface RecallBot { id: string; metadata?: Record<string, string>; recordings?: Array<{ media_shortcuts?: { transcript?: MediaPart | null } }>; join_at?: string | null; status_changes?: Array<{ code: string; sub_code?: string | null; created_at: string }> }
 
 export interface RecallClient {
   createBot(input: BotInput): Promise<RecallBot>;
@@ -76,6 +94,8 @@ export interface RecallClient {
   leaveCall(id: string): Promise<void>;
   sendChat(id: string, message: string): Promise<void>;
   getBot(id: string): Promise<RecallBot>;
+  /** Everything that was said, once Recall has it whole (after the call): Recall's own entries, as transcript.data has them. Null while it isn't ready. */
+  transcript(id: string): Promise<unknown[] | null>;
 }
 
 type Fetch = typeof fetch;
@@ -139,6 +159,22 @@ export function recallClient(o: { key: string; region: string; fetchFn?: Fetch; 
       const r = await call<RecallBot>("GET", `/bot/${encodeURIComponent(id)}/`);
       if (r.status < 200 || r.status >= 300 || !r.json) return fail(r.status, r.json);
       return r.json;
+    },
+    async transcript(id) {
+      const bot = await this.getBot(id);
+      const parts = (bot.recordings ?? []).map((x) => x.media_shortcuts?.transcript).filter((t): t is MediaPart => !!t);
+      if (!parts.length || parts.some((t) => t.status?.code !== "done" || !t.data?.download_url)) return null;
+      const all: unknown[] = [];
+      for (const t of parts) {
+        const url = new URL(t.data!.download_url!);
+        if (url.protocol !== "https:") throw new RecallError(502, "The meeting service gave an address we don't open.", "recall_url");
+        // Its own key is in the address: ours is never sent with it.
+        const res = await f(url, { signal: AbortSignal.timeout(60_000) });
+        if (!res.ok) throw new RecallError(502, "The meeting's transcript couldn't be fetched.");
+        const got = await res.json() as unknown;
+        if (Array.isArray(got)) all.push(...got);
+      }
+      return all;
     },
   };
 }

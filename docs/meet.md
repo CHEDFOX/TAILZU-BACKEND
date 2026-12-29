@@ -71,11 +71,24 @@ share one: the second waits for the first and gets its meeting (`service.ts join
 | Live events, sent to `/v1/meet/live/<token>/` | the transcript, the chat, and who joins and leaves |
 | Its camera, when it answers out loud | our stage page (section 5), on Recall's 4-core bot by default |
 | Leaves by itself | after 10 minutes in the waiting room, 15 if nobody comes, 30 seconds after everyone has gone, 3 hours at the most |
-| Language it listens for | `MEET_LANGUAGE` (`en` by default) |
+| What it listens for | English, or any language: the person's own choice on the join card ("How it hears", below) |
 
 Each meeting has its own random **token**. It is in the live webhook's address and the stage page's address, and only its hash is stored
 (`meetings.token_hash`). A bot asked for less than ten minutes ahead may find no bot free at Recall (a 507): it is asked again every 30 seconds,
 ten times.
+
+**How it hears.** On the join card, "You'll be speaking": **English**, or **Hindi, Hinglish or another**. The choice is kept as the person's
+(`meet_settings.hears`, migration 0149; a member who hasn't said gets the server's own, `MEET_LANGUAGE` and `MEET_DEEPGRAM`). Three ways, `recall.ts` `Hearing`:
+
+| | Through | Its lines | The bot |
+| --- | --- | --- | --- |
+| `english` | Recall's own, low latency | a second or two behind | takes notes, answers out loud and in the chat |
+| `any` | Deepgram nova-3 "multi", by our key in Recall's dashboard, with `MEET_DEEPGRAM=true` | a second or two behind | the same, in any language |
+| `late` | Recall's own accurate one, language "auto", when `MEET_DEEPGRAM` is off | three to ten minutes behind | takes notes, answers in the chat, never to its name out loud, and has no camera |
+
+A call heard late is over before its last lines come. So when it ends, the whole transcript is asked for every 30 seconds, for a quarter of an
+hour at the most (`service.ts` `whole`), takes the place of the note's lines, and only then is the note organised and its push sent. When it never
+comes, the note keeps the lines that did. A server restarted meanwhile finishes it at its next start (`resumeEnded`: calls over in the last hour).
 
 **Where a meeting stands.** Recall's status webhook (set once, section 9) moves it:
 
@@ -322,14 +335,15 @@ one not yet sent, ask one to leave, post a chat message, read one. A `401` or `4
 | `tulmi/.env` | `MEET_MODEL` | optional: the model for answers and the notes so far (`anthropic/claude-haiku-5.5`) |
 | `tulmi/.env` | `MEET_SPEAKING_VARIANT` | optional: `web_4_core` (the default) or `web` for the bot that speaks |
 | `tulmi/.env` | `MEET_DAILY_MINUTES` | optional: minutes of meetings one person's bot may sit in, per 24 hours (240; 10 to 1440) |
-| `tulmi/.env` | `MEET_LANGUAGE` | optional: the language Recall's live transcript listens for (`en`) |
+| `tulmi/.env` | `MEET_LANGUAGE` | optional: what is heard for a person who hasn't said: `en` (the default) is English, anything else any language |
+| `tulmi/.env` | `MEET_DEEPGRAM` | optional (`false`): our Deepgram key is in Recall's dashboard, so any language is heard live. Put the key there first, or no bot sent for "any" can hear |
 | Recall's dashboard | Webhooks | the endpoint `<PUBLIC_ORIGIN>/v1/meet/recall`, set once, with the bot status events |
 
 **Migration 0082** (`tulmi/supabase/migrations/0082_meetings.sql`), which the deploy runs by itself:
 
 | Table | One row per | Holds |
 | --- | --- | --- |
-| `meet_settings` | person | auto-join, answers out loud by default, the name it shows in calls |
+| `meet_settings` | person | auto-join, answers out loud by default, the name it shows in calls, and what is spoken in them (0149) |
 | `meetings` | meeting | the link and platform, Recall's bot, the token's hash, where it stands, the note, the notes so far, who is in the call, why it failed, the calendar event's key |
 | `meeting_asks` | question | who asked, what, what it answered, out loud or in the chat |
 
@@ -340,7 +354,7 @@ Deploy steps are in DEPLOY.md ("Meetings"): the keys in `tulmi/.env`, the webhoo
 
 ## 10. Still to check
 
-**Needs a live check**: a real call. A Google Meet link pasted; the bot let in; "X0, what have we covered so far?" answered out loud and again in
+**Needs a live check**: a real call in Hindi and English mixed, once with `MEET_DEEPGRAM` off (the notes come after, whole) and once on (it answers live). And a real call. A Google Meet link pasted; the bot let in; "X0, what have we covered so far?" answered out loud and again in
 the chat with "answer out loud" off; "X0, stop" and "X0, leave"; the note and its push after; a calendar meeting joined by itself; the stage's
 event stream through nginx; and Recall's status webhook reaching the server signed.
 

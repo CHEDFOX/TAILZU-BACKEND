@@ -969,8 +969,13 @@ const EnvSchema = z.object({
   MEETING_BRIEF: bool(false),
   /** How often the document is written while the meeting goes on (the notes pass's own cadence by default). */
   MEETING_BRIEF_EVERY_S: z.coerce.number().int().min(30).max(900).default(180),
-  /** The language Recall's live transcript listens for (its recallai_streaming language_code). */
+  /** What the bot listens for in the calls of a person who hasn't said: "en" is English, anything else is any language (docs/meet.md, "How it hears"). */
   MEET_LANGUAGE: z.string().trim().default("en"),
+  /**
+   * Our Deepgram key is in Recall's dashboard (Transcription, Deepgram, in RECALL_REGION's account): any language is heard live. Off, it is still
+   * heard, by Recall's own accurate transcript, which comes minutes behind. On, it is also what a person who hasn't said gets.
+   */
+  MEET_DEEPGRAM: bool(false),
   /**
    * CALLS (src/rooms, docs/rooms.md): our own video and audio rooms. The mail bot's calls start here; a link (ROOM_LINK_ORIGIN/m/<code>)
    * lets anyone in after the host lets them in, and X0 Bot's own apps join from a call screen built as server data. The media goes through

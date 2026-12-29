@@ -82,11 +82,11 @@ describe.each<Client>(["phone", "desktop"])("the meeting bot's page on the %s", 
     expect(p.texts).toContain("Joins your calls, takes the notes, answers questions");
     expect(p.fields).toEqual(expect.arrayContaining(["mj_url", "mj_name"]));
     expect(p.live).toContain("bot:meet");
-    expect(p.state).toMatchObject({ mj_url: "", mj_day: "", mj_time: "", mj_for: "", mj_name: "" });
+    expect(p.state).toMatchObject({ mj_url: "", mj_day: "", mj_time: "", mj_for: "", mj_name: "", mj_hears: "en" });
     const join = callsOf(p.every()).find((c) => c.path === "/v1/meet/join")!;
     expect(join).toMatchObject({
       method: "POST",
-      body: { url: "$state.mj_url", forUser: "$state.mj_for", botName: "$state.mj_name", day: "$state.mj_day", time: "$state.mj_time", tz: IST },
+      body: { url: "$state.mj_url", forUser: "$state.mj_for", botName: "$state.mj_name", hears: "$state.mj_hears", day: "$state.mj_day", time: "$state.mj_time", tz: IST },
     });
     expect(JSON.stringify(join.onSuccess)).toContain("Done. Let it in if the call asks.");
     expect(JSON.stringify(join.onSuccess)).toContain('"mj_url"');
@@ -125,6 +125,17 @@ describe.each<Client>(["phone", "desktop"])("the meeting bot's page on the %s", 
     const guard = p.every().find((a) => a.kind === "condition" && JSON.stringify(a).includes("/v1/meet/join")) as { then: { if: unknown; then: { message: string } } };
     expect(guard.then.if).toEqual({ all: [{ truthy: "mj_day" }, { falsy: "mj_time" }] });
     expect(guard.then.then.message).toMatch(/time/);
+  });
+
+  it("asks what will be spoken, and says before they join when any language is heard late", async () => {
+    const late = await build({ overview: OVERVIEW({ hears: "any", anyIsLate: true }) });
+    expect(late.lint).toEqual([]);
+    expect(late.state).toMatchObject({ mj_hears: "any" });
+    expect(late.texts).toEqual(expect.arrayContaining(["You'll be speaking", "English", "Hindi, Hinglish or another"]));
+    const said = "It takes the notes and answers in the chat, not out loud. The notes come a few minutes after the call.";
+    expect(late.texts).toContain(said);
+    const live = await build({ overview: OVERVIEW({ hears: "en", anyIsLate: false }) });
+    expect(live.texts).not.toContain(said);
   });
 
   it("shows what is in a call now, what is coming up and the recent ones, each opening where it belongs", async () => {

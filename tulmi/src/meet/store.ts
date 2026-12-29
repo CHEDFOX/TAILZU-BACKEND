@@ -19,7 +19,8 @@ export type MeetStatus = "scheduled" | "joining" | "waiting" | "in_call" | "ende
 /** Where a meeting stands is one of these until it is over. */
 export const LIVE_STATUSES: ReadonlySet<MeetStatus> = new Set(["joining", "waiting", "in_call"]);
 
-export interface MeetSettings { autoJoin: boolean; voice: boolean; botName: string }
+/** `hears`: what is spoken in their calls. "any" is any language, two in one sentence too; absent when they haven't said. */
+export interface MeetSettings { autoJoin: boolean; voice: boolean; botName: string; hears?: "en" | "any" }
 export const DEFAULT_SETTINGS: MeetSettings = { autoJoin: false, voice: true, botName: "" };
 
 /** The notes so far, written every few minutes while the meeting goes on (brain.ts liveNotes). */
@@ -69,6 +70,8 @@ export interface MeetStore {
   update(id: string, patch: Partial<Omit<Meeting, "id" | "userId" | "createdAt">>): Promise<Meeting | null>;
   /** Newest first. */
   list(userId: string, limit?: number): Promise<Meeting[]>;
+  /** Everyone's calls that are over since then and whose notes are still being written ("ended"). */
+  unwritten(sinceMs: number): Promise<Meeting[]>;
   addAsk(meetingId: string, a: MeetAsk): Promise<void>;
   asks(meetingId: string, limit?: number): Promise<MeetAsk[]>;
 }
@@ -109,6 +112,9 @@ export class MemoryMeetStore implements MeetStore {
   }
   async list(userId: string, limit = 50): Promise<Meeting[]> {
     return [...this.rows.values()].filter((r) => r.userId === userId).sort((a, b) => b.createdAt - a.createdAt).slice(0, limit).map((m) => ({ ...m }));
+  }
+  async unwritten(sinceMs: number): Promise<Meeting[]> {
+    return [...this.rows.values()].filter((r) => r.status === "ended" && (r.endedAt ?? 0) >= sinceMs).map((m) => ({ ...m }));
   }
   async addAsk(meetingId: string, a: MeetAsk): Promise<void> {
     const list = this.asked.get(meetingId) ?? [];
@@ -163,13 +169,16 @@ export class SupabaseMeetStore implements MeetStore {
   constructor(private readonly db: SupabaseClient) {}
 
   async settings(userId: string): Promise<MeetSettings> {
-    const { data, error } = await this.db.from("meet_settings").select("auto_join,voice,bot_name").eq("user_id", userId).maybeSingle();
+    const { data, error } = await this.db.from("meet_settings").select("auto_join,voice,bot_name,hears").eq("user_id", userId).maybeSingle();
     if (error) throw new Error("meet_settings read failed");
-    return data ? { autoJoin: !!data.auto_join, voice: !!data.voice, botName: String(data.bot_name ?? "") } : { ...DEFAULT_SETTINGS };
+    return data ? {
+      autoJoin: !!data.auto_join, voice: !!data.voice, botName: String(data.bot_name ?? ""),
+      ...(data.hears === "en" || data.hears === "any" ? { hears: data.hears } : {}),
+    } : { ...DEFAULT_SETTINGS };
   }
   async saveSettings(userId: string, s: MeetSettings): Promise<MeetSettings> {
     const { error } = await this.db.from("meet_settings").upsert({
-      user_id: userId, auto_join: s.autoJoin, voice: s.voice, bot_name: s.botName, updated_at: new Date().toISOString(),
+      user_id: userId, auto_join: s.autoJoin, voice: s.voice, bot_name: s.botName, hears: s.hears ?? null, updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (error) throw new Error("meet_settings write failed");
     return { ...s };
@@ -202,6 +211,11 @@ export class SupabaseMeetStore implements MeetStore {
   async list(userId: string, limit = 50): Promise<Meeting[]> {
     const { data, error } = await this.db.from("meetings").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(Math.min(200, limit));
     if (error) throw new Error("meetings list failed");
+    return (data as Row[]).map(fromRow);
+  }
+  async unwritten(sinceMs: number): Promise<Meeting[]> {
+    const { data, error } = await this.db.from("meetings").select("*").eq("status", "ended").gte("ended_at", new Date(sinceMs).toISOString()).limit(200);
+    if (error) throw new Error("meetings unwritten failed");
     return (data as Row[]).map(fromRow);
   }
   async addAsk(meetingId: string, a: MeetAsk): Promise<void> {

@@ -998,6 +998,8 @@ registerMeetRoutes(app, {
 bots?.useJoin(joinCall(meetEvents ? { events: meetEvents } : {}));
 // In a space, its admin sees the meetings of the members who agreed to the line about the admin, is told when they take the bot to one,
 // and may send it to theirs (meet/people.ts; nobody while Spaces is off).
+// Calls whose notes were still being written when the last process stopped (a release, a restart) are finished by this one.
+void meetService()?.resumeEnded().catch((err) => app.log.warn({ err: (err as Error)?.message }, "meet: unfinished notes not resumed"));
 if (connectors && meetService()) {
   const stopAutoJoin = startAutoJoin({
     store: meetStore(),

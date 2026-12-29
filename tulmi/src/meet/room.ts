@@ -57,6 +57,17 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 const idText = (v: unknown): string => (typeof v === "string" ? v.slice(0, 80) : typeof v === "number" && Number.isFinite(v) ? String(v) : "");
 const seconds = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
 
+/** The meeting's lines come minutes behind (recall.ts Hearing "late"), as its bot's own label says. */
+export const isLate = (body: unknown): boolean => obj(obj(obj(obj(body).data).bot).metadata).hears === "late";
+
+/** Recall's whole transcript (recall.ts transcript) as the note keeps it: what was said, in order, without the bot. */
+export function wholeOf(entries: readonly unknown[], botName: string): NoteSegment[] {
+  return entries.map((data) => heardOf({ data: { data } }))
+    .filter((h): h is Heard => !!h && h.who.name !== botName)
+    .map((h) => ({ at: h.at, text: h.text, speaker: h.who.name }))
+    .sort((a, b) => a.at - b.at);
+}
+
 /** The event's inner `data.data`, where Recall puts what happened. */
 const inner = (body: unknown): Record<string, unknown> => obj(obj(obj(body).data).data);
 
@@ -115,6 +126,8 @@ export class Room {
   readonly owner: string;
   botId: string | null;
   voice: boolean;
+  /** Its lines come minutes behind (recall.ts Hearing "late"): a name said in one is no question to answer now. */
+  late = false;
   startedAt: number | null;
   noteId: string | null;
   /** The person deleted the meeting's note while the call went on: nothing more is written to it. */

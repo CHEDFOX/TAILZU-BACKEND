@@ -47,11 +47,13 @@ function rig(o: {
 } = {}) {
   const clock = { t: T0 };
   const store = new MemoryMeetStore();
-  const calls = { create: [] as BotInput[], deleted: [] as string[], left: [] as string[], chat: [] as Array<{ bot: string; message: string }> };
+  const calls = { create: [] as BotInput[], deleted: [] as string[], left: [] as string[], chat: [] as Array<{ bot: string; message: string }>, whole: [] as string[] };
   let bots = 0;
   const rc = {
     create: async (_i: BotInput): Promise<{ id: string }> => ({ id: `bot-${++bots}` }),
     deleteAnswer: true as boolean | Error,
+    /** What each ask for the whole transcript answers, in turn (null: not ready). */
+    whole: [] as Array<unknown[] | null | Error>,
   };
   const recall: RecallClient = {
     async createBot(i) { calls.create.push(i); return rc.create(i); },
@@ -59,6 +61,7 @@ function rig(o: {
     async leaveCall(id) { calls.left.push(id); },
     async sendChat(id, message) { calls.chat.push({ bot: id, message }); },
     async getBot(id) { return { id }; },
+    async transcript(id) { calls.whole.push(id); const next = rc.whole.shift() ?? null; if (next instanceof Error) throw next; return next; },
   };
   const st = { connected: o.connected ?? true, speaking: false, plays: [] as ClipInput[], stops: 0, states: [] as string[], closed: [] as string[] };
   const stage: StageHub = {
@@ -210,7 +213,7 @@ describe("joining a call", () => {
     const token = tokenOf(sent);
     expect(sent).toMatchObject({
       meetingUrl: MEET, botName: "X0 Bot", metadata: { meeting: view.id }, stageUrl: `https://api.test/v1/meet/stage/${token}`,
-      variant: "web_4_core", language: "en", intro: INTRO,
+      variant: "web_4_core", hears: "english", intro: INTRO,
     });
     expect(sent.joinAt).toBeUndefined();
     const kept = (await r.store.get(view.id))!;
@@ -323,6 +326,95 @@ describe("joining a call", () => {
     answer({ id: "late-bot" });
     await r.svc.idle();
     expect(r.calls.deleted).toEqual(["late-bot"]);
+  });
+});
+
+describe("a call in any language", () => {
+  const entry = (who: { id: number; name: string }, said: string, at: number) => (line(who, said, at).data.data);
+  const lateStatus = (event: string, botId: string, meeting: string) => {
+    const s = status(event, botId, meeting);
+    return { ...s, data: { ...s.data, bot: { id: botId, metadata: { meeting, hears: "late" } } } };
+  };
+  const lateLine = (who: { id: number; name: string }, said: string) => {
+    const l = line(who, said);
+    return { ...l, data: { ...l.data, bot: { id: "bot-1", metadata: { hears: "late" } } } };
+  };
+  async function lateCall(r: Rig) {
+    const view = await r.svc.join(USER, { url: MEET, title: "Dukaan", hears: "any", voice: true });
+    await r.svc.idle();
+    await r.svc.onStatus(lateStatus("bot.in_call_recording", "bot-1", view.id));
+    return { id: view.id, token: tokenOf(r.calls.create[0]!) };
+  }
+
+  it("is heard the accurate way, kept as their choice, and its bot says it answers in the chat alone", async () => {
+    const r = rig();
+    await lateCall(r);
+    const bot = r.calls.create[0]!;
+    expect(bot.hears).toBe("late");
+    expect(bot.metadata.hears).toBe("late");
+    expect(bot.stageUrl).toBeUndefined();
+    expect(bot.intro).toBe('Hi, I\'m X0 Bot, taking notes for Aanya. Write "X0 Bot" and your question here to ask me something. Write "X0 Bot, leave" to send me away.');
+    expect((await r.svc.overview(USER))).toMatchObject({ hears: "any", anyIsLate: true });
+  });
+
+  it("answers no name said minutes ago, but does answer the chat", async () => {
+    const r = rig();
+    const { token } = await lateCall(r);
+    await r.svc.onLive(token, lateLine(RAVI, "X0 budget kitna hai"));
+    await r.svc.idle();
+    expect(r.asked).toHaveLength(0);
+    await r.svc.onLive(token, chat(RAVI, "budget kitna hai?", "only_bot"));
+    await r.svc.idle();
+    expect(r.asked).toHaveLength(1);
+    expect(r.calls.chat.at(-1)!.message).toContain(REPLY);
+  });
+
+  it("waits for the whole transcript when it is over, puts it in the note without the bot's own words, and organises after", async () => {
+    const r = rig();
+    r.deps.wholeEveryMs = 1;
+    const svc = r.again();
+    r.svc = svc;
+    const { id, token } = await lateCall(r);
+    await svc.onLive(token, lateLine(ASHA, "Haan theek hai"));
+    r.rc.whole = [null, new Error("busy"), [
+      entry(RAVI, "Kal tak deck bhej dunga", 9), entry(ASHA, "Haan theek hai", 4), entry({ id: 9, name: "X0 Bot" }, "Hello", 1),
+    ]];
+    r.clock.t = T0 + 5 * MIN;
+    await svc.onStatus(lateStatus("bot.call_ended", "bot-1", id));
+    await svc.idle();
+    expect(r.calls.whole).toHaveLength(3);
+    const m = (await r.store.get(id))!;
+    expect(m.status).toBe("done");
+    const note = (await getNote({ id: USER }, m.noteId!))!;
+    expect(note.transcript.map((s) => [s.speaker, s.text])).toEqual([["Asha", "Haan theek hai"], ["Ravi", "Kal tak deck bhej dunga"]]);
+    expect(note.words).toBe(8);
+    expect(r.organised).toEqual([m.noteId]);
+  });
+
+  it("keeps the lines that did come when the whole transcript never does", async () => {
+    const r = rig();
+    Object.assign(r.deps, { wholeEveryMs: 1, wholeTries: 2 });
+    r.svc = r.again();
+    const { id, token } = await lateCall(r);
+    await r.svc.onLive(token, lateLine(ASHA, "Haan theek hai"));
+    await r.svc.onStatus(lateStatus("bot.call_ended", "bot-1", id));
+    await r.svc.idle();
+    const m = (await r.store.get(id))!;
+    expect(m.status).toBe("done");
+    expect((await getNote({ id: USER }, m.noteId!))!.transcript).toHaveLength(1);
+  });
+
+  it("is written up by the next process when this one stopped while it waited", async () => {
+    const r = rig();
+    const m = row({ id: randomUUID(), botId: "bot-7", status: "ended", title: "Dukaan", startedAt: T0 - 9 * MIN, endedAt: T0 - MIN });
+    await r.store.add(m);
+    await r.store.add(row({ botId: "bot-8", status: "ended", endedAt: T0 - 3 * 60 * MIN, url: "https://meet.google.com/old-abcd-old" }));
+    r.deps.recall!.getBot = async (id) => ({ id, metadata: { hears: "late" } });
+    r.rc.whole = [[entry(RAVI, "Kal tak deck bhej dunga", 9)]];
+    await r.svc.resumeEnded();
+    await r.svc.idle();
+    expect(r.calls.whole).toEqual(["bot-7"]);
+    expect((await r.store.get(m.id))!).toMatchObject({ status: "done", noteId: expect.any(String) });
   });
 });
 

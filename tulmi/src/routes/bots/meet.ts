@@ -14,7 +14,7 @@
  *   POST   /v1/meet/meetings/:id/leave                the bot leaves the call
  *   PUT    /v1/meet/meetings/:id                      { voice }: answers out loud, or in the chat, from now on
  *   DELETE /v1/meet/meetings/:id                      a scheduled one: its bot is called off
- *   PUT    /v1/meet/settings                          { autoJoin?, voice?, botName? }
+ *   PUT    /v1/meet/settings                          { autoJoin?, voice?, botName?, hears? }
  *
  *   POST   /v1/meet/recall                            RECALL'S, signed with RECALL_WEBHOOK_SECRET: the bot's status
  *   POST   /v1/meet/live/:token/                      RECALL'S: the live transcript, the chat, who joins and leaves; each bot has its own
@@ -141,11 +141,13 @@ export function registerMeetRoutes(app: FastifyInstance, deps: MeetRouteDeps): v
     // The page sends its "For" chip as it is: "" (Me) is the person themselves, as no forUser is.
     if (b.forUser !== undefined && b.forUser !== "" && (typeof b.forUser !== "string" || !UUID.test(b.forUser))) return bad(reply, "forUser is someone's id.");
     if (b.botName !== undefined && (typeof b.botName !== "string" || b.botName.length > 40)) return bad(reply, "The name is too long.");
-    const input: { url: string; title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string } = { url: b.url.trim() };
+    if (b.hears !== undefined && b.hears !== "en" && b.hears !== "any") return bad(reply, "hears is en or any.");
+    const input: { url: string; title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string; hears?: "en" | "any" } = { url: b.url.trim() };
     if (typeof b.title === "string") input.title = b.title;
     if (typeof b.voice === "boolean") input.voice = b.voice;
     if (typeof b.forUser === "string" && b.forUser) input.forUser = b.forUser;
     if (typeof b.botName === "string") input.botName = b.botName.replace(/\s+/g, " ").trim();
+    if (b.hears === "en" || b.hears === "any") input.hears = b.hears;
     // A day and a time to join at, read in the phone's own offset. Both or neither: a day without a time is no moment.
     if (b.day !== undefined && b.day !== "") {
       if (!isDayKey(b.day)) return bad(reply, "The day is a date like 2026-10-28.");
@@ -251,6 +253,7 @@ export function registerMeetRoutes(app: FastifyInstance, deps: MeetRouteDeps): v
       if (typeof b.botName !== "string" || b.botName.length > 40) return bad(reply, "The name is too long.");
       patch.botName = b.botName.replace(/\s+/g, " ").trim();
     }
+    if (b.hears !== undefined) { if (b.hears !== "en" && b.hears !== "any") return bad(reply, "hears is en or any."); patch.hears = b.hears; }
     try { return send(reply, { settings: await got.s.saveSettings(got.user.id, patch) }); } catch (err) { return fail(reply, err); }
   });
 
