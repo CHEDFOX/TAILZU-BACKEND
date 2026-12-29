@@ -20,7 +20,7 @@
 export interface LookInput {
   /** The names of the tools offered this turn (tools.ts). */
   tools: readonly string[];
-  has: { memory?: boolean; history?: boolean; earlier?: boolean; attached?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
+  has: { memory?: boolean; history?: boolean; earlier?: boolean; attached?: boolean; pictures?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
   /** The connected apps whose tools are offered, by name. */
   apps?: readonly string[];
 }
@@ -33,6 +33,7 @@ export function lookLines(i: LookInput): string[] {
   const any = (...names: string[]) => names.filter((n) => t.has(n));
   const out: string[] = [];
   if (i.has.attached) out.push("what they just sent: the attachment block");
+  if (i.has.pictures) out.push("the pictures with this message: look at them again for each question, and say so when one does not show it");
   if (i.has.history) out.push("what this talk is about: the history block");
   if (i.has.earlier) out.push("what was said before that: the earlier block, numbered, oldest first");
   if (i.has.memory) out.push("who they are and what they like: the memory block");

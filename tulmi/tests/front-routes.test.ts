@@ -108,7 +108,7 @@ describe("the body", () => {
     expect(refused({ ...BODY, threadId: "not-a-thread" }).message).toContain("threadId");
     expect(refused({ ...BODY, threadId: 7 }).status).toBe(400);
     expect(refused({ ...BODY, stream: "yes" }).status).toBe(400);
-    expect(refused({ ...BODY, recent: [{ said: "a" }, { said: "b" }, { said: "c" }, { said: "d" }] }).message).toContain("three");
+    expect(refused({ ...BODY, recent: Array.from({ length: 9 }, (_x, i) => ({ said: `q${i}` })) }).message).toContain("last 8 turns");
     expect(refused({ ...BODY, recent: [{ said: 3 }] }).status).toBe(400);
   });
 

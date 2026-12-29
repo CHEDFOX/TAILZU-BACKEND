@@ -60,7 +60,7 @@ The main assistant (`src/pipeline/`, `src/agent/`, `assistPrompt.ts`) is **not c
   visuals?: "auto" (default) | "ask" | "off",
   projectId?,                    a Code bot project: lets code questions, tasks and designs have somewhere to go
   attachments?: [{ id, name, mime, bytes, sha256, kind?, data? }],     see section 6
-  recent?: [{ said, did? }],     the last three turns, summarised by the client
+  recent?: [{ said, did? }],     the last eight turns at most, summarised by the client
   visual?: "table"|"diagram"|"chart"|"component"|"page",   takes an offer a result made
   bot?: "any" | a bot's slug,      "Ask any bot": the front door picks the best of the person's bots, or goes to the one named (`docs/bots.md`). Off unless `BOTS=true`: 404 `bots_off`
   draw?: boolean,                  the caller DRAWS the answer, so the bot is asked what to draw under its words (src/show, `docs/show.md` section 2).
@@ -146,11 +146,20 @@ A question is a result with `clarify` set and no road taken: no model call, no c
 
 | Kind | What happens | Model |
 | --- | --- | --- |
-| `image` (PNG, JPEG, WebP, GIF) | described once, for the question asked (role `front_look`); the description is what the reply is made from | the **vision** tier |
+| `image` (PNG, JPEG, WebP, GIF) | **shown to the bot that answers**, as a picture (`front/open.ts`): see below. The front door's own replies, and a picture that cannot be shown, have it described once for the question asked (role `front_look`) | the **vision** tier |
 | `text`, `code` | decoded as text, capped; **only the relevant part** goes on to the reply (the windows that share the most words with the question, with the head of the file for orientation and what was left out marked) | none to read it |
 | `audio`, `video`, `pdf`, `document`, `data`, `archive`, anything else | **"coming soon"**, in the person's language, with nothing guessed, **until the media feature is on** (`MEDIA_INGEST`): it then registers a handler for each kind, and the kind comes from the file's bytes, not what the client said (`docs/media.md`) | none to read it; a picture goes to the vision tier once |
 
-Caps: at most 4 files a message are read; images up to 4 MB; text and code up to 1 MB, of which the first 200,000 characters are read; at most 3,500 characters of one file reach a model; a text the secret scan flags is not sent at all. Handlers are a **registry** (`AttachmentRegistry.register`): the media feature (`docs/media.md`) adds the kinds above by registering one handler that has an `open` (it keeps its own files: read once by SHA-256 for good, a ref alone is enough in a later message, and only the chunks that answer the question come back, wrapped as untrusted data) and a typer (`useRetype`) that finds the kind from the bytes. The rows of a spreadsheet come back in `ReadResult.tables`, and `dispatch` offers a table and a chart with the answer.
+**The bot looks at the picture itself.** It used to be sent what one model had written of a photo, once, for the first question, and every later question
+was answered from that. Now `openFor` hands the photo to the bot that answers (metadata out, made smaller when it is over 1 MB), on the vision tier, whose
+every model sees. A message with no photo of its own is sent the one from just before it, or, when its words name a picture, the newest of the last few turns
+(`photosMeant`); any other message is sent none. `BOT_LOOKS=false` puts the description back for everyone.
+
+**How much of a file a bot is shown** follows what the ask may cost (`bots/prompt.ts fileRoom`): 16,000 characters over all the files at 300 paise or more, 8,000 at
+200, 3,500 a file under that. X0's own bots may spend up to 300 paise on an ask with a file (`service.ts askCap`). When the words of the question fill only part
+of the room, the rest is taken evenly from all through the file (`media/service.ts excerpt`), so "sum this up" is not about its first page.
+
+Caps: at most 4 files a message are read; images up to 4 MB; text and code up to 1 MB, of which the first 200,000 characters are read; at most 3,500 characters of one file reach the front door's own replies; a text the secret scan flags is not sent at all. Handlers are a **registry** (`AttachmentRegistry.register`): the media feature (`docs/media.md`) adds the kinds above by registering one handler that has an `open` (it keeps its own files: read once by SHA-256 for good, a ref alone is enough in a later message, and only the chunks that answer the question come back, wrapped as untrusted data) and a typer (`useRetype`) that finds the kind from the bytes. The rows of a spreadsheet come back in `ReadResult.tables`, and `dispatch` offers a table and a chart with the answer.
 
 ## 7. Dispatch
 

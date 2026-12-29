@@ -320,7 +320,7 @@ export class BotChat {
    */
   async send(userId: string, slug: string, message: unknown, signal?: AbortSignal, attached: Array<{ name: string; kind: string; text: string }> = [],
     live: Pick<AskInput, "onText" | "onReset" | "emit"> = {},
-    o: { call?: boolean; picks?: Picks; session?: string | null; shown?: string; forName?: string; files?: unknown } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
+    o: { call?: boolean; picks?: Picks; session?: string | null; shown?: string; forName?: string; files?: unknown; pictures?: AskInput["pictures"] } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
     const check = (m: unknown): string => {
       if (typeof m !== "string" || !m.trim()) throw new BotError("bad_request", "Type what you want to ask first.");
       if (m.length > LIMITS.message) throw new BotError("too_large", `A message may be ${LIMITS.message} characters at most.`, 413);
@@ -337,7 +337,7 @@ export class BotChat {
     const before = all.slice(-LIMITS.history.turns);
     const earlier = outlineOfTurns(all, before.length);
     const history = before.map((t) => ({ role: t.role === "me" ? "user" as const : "assistant" as const, content: t.text.slice(0, LIMITS.history.chars) }));
-    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
+    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...(o.pictures?.length ? { pictures: o.pictures } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     // THE PERSON'S OWN TURN AS THEY SENT IT, when this came through Talk with the bot chosen (routes/bots/botsTalk.ts `in`): the

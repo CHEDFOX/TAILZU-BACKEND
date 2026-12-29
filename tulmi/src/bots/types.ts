@@ -138,7 +138,7 @@ export const LIMITS = {
   facts: { perBot: 40, fact: 160 },
   summary: 800,
   message: 8_000,
-  history: { turns: 10, chars: 2_000 },
+  history: { turns: 16, chars: 2_000 },
 } as const;
 
 /** Slugs nobody may take: the built-in bots, Notes (its own tile on Home), and words the routes use. */

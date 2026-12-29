@@ -316,7 +316,7 @@ describe("the endpoint for the person's own apps", () => {
     expect((await post(k.key, { message: "   " })).statusCode).toBe(400);
     expect((await post(k.key, { message: "x".repeat(8001) })).statusCode).toBe(413);
     expect((await post(k.key, { message: "hi", history: "no" })).statusCode).toBe(400);
-    expect((await post(k.key, { message: "hi", history: Array.from({ length: 11 }, () => ({ role: "user", content: "x" })) })).statusCode).toBe(400);
+    expect((await post(k.key, { message: "hi", history: Array.from({ length: 17 }, () => ({ role: "user", content: "x" })) })).statusCode).toBe(400);
     expect((await post(k.key, { message: "hi", stream: "yes" })).statusCode).toBe(400);
     expect((await post(k.key, { message: "hi", history: [{ role: "user", content: "earlier" }, { role: "assistant", content: "answer" }] })).statusCode).toBe(200);
   });

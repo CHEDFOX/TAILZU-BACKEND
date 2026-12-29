@@ -1,7 +1,7 @@
 /**
  * THE FRONT DOOR'S WAY TO A FILE: A HANDLER FOR EVERY KIND THE REGISTRY USED TO ANSWER "COMING SOON" TO.
  *
- * `registerMedia(registry, media)` does two things to the attachment registry (front/attachments.ts):
+ * `registerMedia(registry, media)` does three things to the attachment registry (front/attachments.ts):
  *
  *   1. gives it a TYPER, so the kind of a file is found from its bytes (sniff.ts) and not from the name or MIME the client sent: a zip called
  *      `photo.png` is an archive, and a PDF called `notes.txt` is a PDF;
@@ -19,9 +19,11 @@
  *      and what comes out is the few chunks that answer the question, wrapped as untrusted data (untrusted.ts), with the rows of any spreadsheet
  *      so a chart or a table can be offered.
  *
+ *   3. hands over the pictures themselves for the bot that answers (pictureReader).
+ *
  * A refusal (a password, a bomb, a file too big, a kind we do not read) comes back as the sentence MediaError carries: nothing is guessed.
  */
-import { imageHandler, RELEVANT_CHARS, type AttachmentHandler, type AttachmentRegistry, type OpenOutcome, type ReadCtx } from "../front/attachments.js";
+import { imageHandler, RELEVANT_CHARS, sha256Of, type AttachmentHandler, type AttachmentRegistry, type OpenOutcome, type Picture, type PictureReader, type ReadCtx } from "../front/attachments.js";
 import type { AttachmentKind, AttachmentRef } from "../front/types.js";
 import { FRAMES_LOOKED_AT, MediaError, VISION_BYTES_MAX, attachmentKindOf, type MediaItem } from "./types.js";
 import type { MediaService } from "./service.js";
@@ -30,6 +32,44 @@ import { stripMetadata } from "./strip.js";
 
 /** Text and code this small, sent with the message, are read the front door's own way and not stored. */
 export const SMALL_TEXT_BYTES = 32 * 1024;
+
+/** A picture over this is made smaller before a bot is shown it: a model reads no more than a page's worth of it, and the rest is only slower. */
+const SHOWN_BYTES = 1_000_000;
+const SHOWN_SIDE = 1568;
+const SHOWN_FORMATS: ReadonlySet<string> = new Set(["jpeg", "png", "webp", "gif"]);
+
+/**
+ * THE PICTURES THEMSELVES, for the bot that answers (bots/run.ts). It used to be told only what another model had made of a picture, written once
+ * for the first question; the second question was answered from that. Now it looks, each time. A picture that cannot be shown (a kind the
+ * models do not take, one still too big) is left out and read the old way.
+ */
+export function pictureReader(media: Pick<MediaService, "ingest" | "bytesOf" | "store" | "worker">): PictureReader {
+  const shown = async (item: MediaItem, id: string, name: string, data: Buffer | undefined): Promise<Picture[]> => {
+    if (item.kind !== "image" || !SHOWN_FORMATS.has(item.format)) return [];
+    const bytes = data ? stripMetadata(data, item.format as "jpeg").data : await media.bytesOf(item);
+    if (!bytes) return [];
+    if (bytes.length > SHOWN_BYTES && media.worker) {
+      const small = await media.worker.image(bytes, { maxSide: SHOWN_SIDE, format: "jpeg", quality: 85 }).catch(() => null);
+      if (small && small.data.length < bytes.length) return [{ id, name, mime: small.mime, data: small.data }];
+    }
+    return bytes.length <= VISION_BYTES_MAX ? [{ id, name, mime: item.mime, data: bytes }] : [];
+  };
+  return async (userId, inputs, ids) => {
+    const each = [
+      ...inputs.filter(({ ref, data }) => (data ? retypeFromBytes(ref, data) : ref.kind) === "image").map(({ ref, data }) => async () => {
+        if (data && sha256Of(data) !== ref.sha256) return [];
+        const item = data ? (await media.ingest(userId, { name: ref.name, data })).item : await media.store.find(userId, ref.sha256, { light: true });
+        return item ? shown(item, ref.id, ref.name, data) : [];
+      }),
+      ...ids.map((id) => async () => {
+        const item = await media.store.get(userId, id);
+        return item ? shown(item, id, item.name, undefined) : [];
+      }),
+    ];
+    // One that fails is read the old way: never a message lost over a picture.
+    return (await Promise.all(each.map((f) => f().catch(() => [] as Picture[])))).flat();
+  };
+}
 
 /** The kind of a file from its bytes. A file that cannot be typed (a password, a bomb, a kind we do not read) is `other`, and `open` says why. */
 export function retypeFromBytes(ref: Pick<AttachmentRef, "name">, data: Buffer): AttachmentKind {
@@ -145,7 +185,7 @@ function mediaHandler(media: MediaService): AttachmentHandler {
         described = true;
       }
 
-      const text = await media.excerpt(userId, item, question, RELEVANT_CHARS);
+      const text = await media.excerpt(userId, item, question, ctx.chars ?? RELEVANT_CHARS);
       if (!text) return { ok: false, status: "unreadable", note: [...(item.meta.notes ?? [])].join(" ") || "I could not read that file as text." };
       notes.push(...(item.meta.notes ?? []));
       return {
@@ -164,5 +204,6 @@ export function registerMedia(registry: AttachmentRegistry, media: MediaService)
   const h = mediaHandler(media);
   registry.register(h);
   registry.useRetype(retypeFromBytes);
+  registry.usePictures(pictureReader(media));
   return h;
 }

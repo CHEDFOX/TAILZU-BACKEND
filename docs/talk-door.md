@@ -513,8 +513,8 @@ own, with no card in it (docs/sites.md "In Ask on the computer").
 
 Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
 
-* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
-  and what it answered: the newest one up to 2,000 characters, the two before it 500. "Tell me about the seventh" is about
+* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last eight exchanges, each with the bot that answered
+  and what it answered: the newest one up to 2,000 characters, the ones before it 500. "Tell me about the seventh" is about
   the list just given, and used to be read with its second half cut off. What was drawn under it (the options on an order
   card) is said in a bracket after it. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so
   a follow-up ("and Saturday?") goes where the last ask went.
@@ -530,7 +530,7 @@ Xobe is one thread, but each message used to be routed and answered as if it wer
 
 ### 6d. The whole talk, in the least room (6 Dec)
 
-Three exchanges are not a conversation. Everything before them is covered in two steps (`bots/thread.ts`):
+Eight exchanges are told as they were said (`bots/thread.ts` RECENT_EXCHANGES); a talk is longer than that. Everything before them is covered in two steps (`bots/thread.ts`):
 
 1. **The outline, for nothing.** Each earlier exchange is one numbered line: what they said, who answered, how the answer
    began (`botsTalk.ts earlierLines`, up to the newest 120). When the outline fits its room (2,400 characters, about ten
@@ -544,7 +544,7 @@ Three exchanges are not a conversation. Everything before them is covered in two
 It rides in `<earlier>`, and the bot's "where to look" lines name it. Tried on a made-up talk of 75 exchanges with the
 answer in the 12th: 11,168 characters became about 800, the right line was handed over, in 1.2 seconds, for well under
 a paisa. If the small model is down, the newest lines that fit are sent. Every bot's own chat is covered the same way
-(`botsBots/chat.ts send`, `outlineOfTurns`): its last ten turns whole, everything before them as the outline, beside the
+(`botsBots/chat.ts send`, `outlineOfTurns`): its last sixteen turns (the newest four whole, the others up to 500 characters: `bots/prompt.ts`), everything before them as the outline, beside the
 rolling summary it already keeps (`bots/memory.ts`).
 
 **What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
@@ -839,7 +839,7 @@ person's AI assistant, called on video as one calls a friend who knows a lot, th
 It used to be Talk's rules with five more, and it spoke of the app, the chat and the bots, because those were all it had been told of.
 
 - It never brings up the app, its chat, bots or features by itself; asked, it answers in a sentence.
-- It starts on nothing of the chat. Called back within half an hour, it is told the last three exchanges of the call before
+- It starts on nothing of the chat. Called back within half an hour, it is told the last six exchanges of the call before
   (TalkLive `lastSaid`, read from what is kept of the call, so a deleted one is not remembered). `ask` still knows the whole thread.
 - `ask` is described by what it does, not as asking X0. An answer that left a card in the chat is mentioned only when the card
   waits for their yes or their choice.

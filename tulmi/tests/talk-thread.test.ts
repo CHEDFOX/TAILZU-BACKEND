@@ -38,12 +38,12 @@ describe("what the door is told of the thread", () => {
     ]);
   });
 
-  it("keeps the last three, cuts an answer (the newest far later, since it is the one talked about), and never passes on a slug that is not one", () => {
-    const many = Array.from({ length: 5 }, (_x, i) => [turn({ id: `m${i}`, role: "me", text: `q${i}` }), turn({ id: `b${i}`, role: "bot", text: "x".repeat(2_500), by: { slug: "Not A Slug", name: "?", color: "" } })]).flat();
+  it("keeps the last eight, cuts an answer (the newest far later, since it is the one talked about), and never passes on a slug that is not one", () => {
+    const many = Array.from({ length: 10 }, (_x, i) => [turn({ id: `m${i}`, role: "me", text: `q${i}` }), turn({ id: `b${i}`, role: "bot", text: "x".repeat(2_500), by: { slug: "Not A Slug", name: "?", color: "" } })]).flat();
     const got = exchanges(many);
-    expect(got.map((t) => t.said)).toEqual(["q2", "q3", "q4"]);
+    expect(got.map((t) => t.said)).toEqual(["q2", "q3", "q4", "q5", "q6", "q7", "q8", "q9"]);
     expect(got.every((t) => t.by === undefined)).toBe(true);
-    expect(got.map((t) => t.answer!.length)).toEqual([500, 500, 2_000]);
+    expect(got.map((t) => t.answer!.length)).toEqual([500, 500, 500, 500, 500, 500, 500, 2_000]);
   });
 
   it("the picker reads who answered beside what was said", () => {
@@ -158,13 +158,13 @@ describe("where a bot looks", () => {
 describe("the whole talk, in the least room", () => {
   const ex = (n: number) => Array.from({ length: n }, (_x, i) => ({ said: `question ${i + 1} about the trip`, by: "travel", answer: `answer ${i + 1}: ${"detail ".repeat(30)}` }));
 
-  it("outlines every exchange before the last three, one short numbered line each", () => {
-    const turns = ex(5).flatMap((e, i) => [turn({ id: `m${i}`, role: "me", text: e.said }), turn({ id: `b${i}`, role: "bot", text: e.answer, by: { slug: "travel", name: "T", color: "#000000" } })]);
+  it("outlines every exchange before the last eight, one short numbered line each", () => {
+    const turns = ex(10).flatMap((e, i) => [turn({ id: `m${i}`, role: "me", text: e.said }), turn({ id: `b${i}`, role: "bot", text: e.answer, by: { slug: "travel", name: "T", color: "#000000" } })]);
     const lines = earlierLines(turns);
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^1\. question 1 about the trip -> travel: answer 1: detail/);
     expect(lines.every((l) => l.length < 280)).toBe(true);
-    expect(earlierLines(turns.slice(0, 6))).toEqual([]);
+    expect(earlierLines(turns.slice(0, 16))).toEqual([]);
   });
 
   it("a small talk is handed over as it is, and no model is asked", async () => {

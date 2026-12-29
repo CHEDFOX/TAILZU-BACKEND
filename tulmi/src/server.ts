@@ -731,13 +731,13 @@ if (errands) {
   const offConsent = onAiConsentOff((userId) => errands.stopAll(userId));
   app.addHook("onClose", async () => { stopErrands(); offConsent(); });
 }
-// `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
+// `files`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), makes: () => talkMakes, orders: () => talkOrders,
+  parts: botsParts, ...(front ? { files: front } : {}), makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book), for its page; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
 });

@@ -1053,6 +1053,11 @@ const EnvSchema = z.object({
    * before that: while it has any name in it, only those accounts get drawings, even with BOT_SHOW on. Empty, the switch alone decides.
    */
   BOT_SHOW: bool(false),
+  /**
+   * THE BOT LOOKS AT THE PICTURE ITSELF (front/open.ts). On: the bot that answers is sent the photo, on the tier that sees, and again for the next
+   * question about it. BOT_LOOKS=false sends it what one model wrote of the photo for the first question, as before.
+   */
+  BOT_LOOKS: bool(true),
   BOT_SHOW_USERS: orDefault(""),
   /**
    * A SCREEN NOBODY BUILT, DRAWN BY A MODEL (src/drawn, docs/screen-draw.md): an id the Bots app does not have a builder for is

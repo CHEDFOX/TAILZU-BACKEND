@@ -393,7 +393,8 @@ export class MediaService {
   /**
    * The part of a file a question is about, wrapped as untrusted data. A file whose text fits is given whole. Otherwise: the first chunk (for
    * orientation), then the chunks the full-text search ranks highest for the words of the question, in the order they come in the file, up to
-   * `max` characters, with what was left out said. With no word in common, the start of the file.
+   * `max` characters, with what was left out said. With no word in common, the start of the file. Asked for more than usual (a bot that
+   * can pay for it), the room those leave is filled from the whole of it, evenly: "sum this up" is about every page.
    */
   async excerpt(userId: string, item: MediaItem, question: string, max = EXCERPT_CHARS): Promise<string> {
     if (item.chars === 0) return "";
@@ -404,7 +405,8 @@ export class MediaService {
       chosen = await this.store.chunks(userId, item.id, CHUNKS_MAX);
     } else {
       const terms = queryTerms(question);
-      const found = terms.length ? await this.store.search(userId, item.id, terms, 8) : [];
+      const wide = max > EXCERPT_CHARS;
+      const found = terms.length ? await this.store.search(userId, item.id, terms, wide ? 16 : 8) : [];
       const head = (await this.store.chunks(userId, item.id, 1))[0];
       chosen = [];
       let used = 0;
@@ -418,7 +420,13 @@ export class MediaService {
       for (const c of found) take(c);
       if (!found.length) {
         for (const c of await this.store.chunks(userId, item.id, 4)) take(c);
-        note = "[no part of the file shares words with the question: this is the start of it]";
+        note = `[no part of the file shares words with the question: this is ${wide ? "the start of it, and parts from all through it" : "the start of it"}]`;
+      }
+      if (wide && used < max) {
+        const all = await this.store.chunks(userId, item.id, CHUNKS_MAX);
+        const each = Math.max(1, item.chars / Math.max(1, all.length) + 60);
+        const fit = Math.max(1, Math.floor((max - used) / each));
+        for (let i = 0; i < fit; i += 1) { const c = all[Math.floor(((i + 0.5) * all.length) / fit)]; if (c) take(c); }
       }
       chosen.sort((a, b) => a.seq - b.seq);
     }

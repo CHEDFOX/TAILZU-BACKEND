@@ -140,6 +140,8 @@ export interface AskInput {
   pickedBy?: BotAnswer["pickedBy"];
   /** Files attached to the message, already read, and what that cost (the front door reads them): see run.ts. */
   attached?: Attached[];
+  /** The pictures this message is about, for the bot to look at itself (run.ts). */
+  pictures?: RunRequest["pictures"];
   extraPaise?: number;
   /** The answer's words as they are written, and word that the ones so far are void (run.ts). */
   onText?: (piece: string) => void;
@@ -185,6 +187,14 @@ export interface AskInput {
  * keeps the budget they gave it.
  */
 const DEEP_ASK_PAISE = 400;
+/** And what one about a file or a picture of theirs may: the file is read whole where it can be, not its first page. */
+const FILE_ASK_PAISE = 300;
+
+/** The most one ask of a bot may cost, in paise, before what is left of its day. A bot of the person's own keeps the budget they gave it. */
+export function askCap(def: BotDef, o: { deep?: boolean; files?: boolean }): number {
+  const own = def.budgets.perRequestPaise;
+  return def.ownerId !== null ? own : Math.max(own, o.deep ? DEEP_ASK_PAISE : 0, o.files ? FILE_ASK_PAISE : 0);
+}
 
 export interface KeyAnswer {
   answer: BotAnswer;
@@ -716,7 +726,7 @@ export class Bots {
     return {
       ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.history?.length ? { history: i.history } : {}), ...(i.signal ? { signal: i.signal } : {}),
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
-      ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
+      ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.pictures?.length ? { pictures: i.pictures } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
       ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: i.cards } : {}), ...(i.act ? { act: i.act } : {}), ...(i.apps ? { apps: i.apps } : {}), ...(i.area ? { area: i.area } : {}),
       ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
@@ -765,7 +775,7 @@ export class Bots {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
       capPaise: input.call ? CALL_RUN_PAISE : input.work ? left
-        : Math.min(input.deep && def.ownerId === null ? Math.max(def.budgets.perRequestPaise, DEEP_ASK_PAISE) : def.budgets.perRequestPaise, left), ...this.rest(input),
+        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length }), left), ...this.rest(input),
     });
     if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;

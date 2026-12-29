@@ -150,7 +150,7 @@ Content-Type: application/json
 { "message": "put gym on my calendar tomorrow at 6", "history": [{ "role": "user", "content": "..." }, { "role": "assistant", "content": "..." }], "projectId": "<uuid>", "stream": false }
 ```
 
-`message` is up to 8,000 characters; `history` the last 10 turns, 2,000 characters each (an app keeps its own transcript: the endpoint does not use the owner's memory); `projectId` only for a bot with the Code skill. Idempotent with an `Idempotency-Key` header: a double send is one run.
+`message` is up to 8,000 characters; `history` the last 16 turns, 2,000 characters each (an app keeps its own transcript: the endpoint does not use the owner's memory); `projectId` only for a bot with the Code skill. Idempotent with an `Idempotency-Key` header: a double send is one run.
 
 ```
 curl https://api.example.com/v1/bots/workout-planner/ask \

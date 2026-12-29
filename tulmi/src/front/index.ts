@@ -5,6 +5,7 @@
  *   visual.ts       the cheapest picture that explains the answer, or none: a table, a diagram, a chart, a component, a page
  *   path.ts         the route, the tier and the budget an intent gets
  *   decide.ts       decide(): rules first, the small model only under 0.7, a question only under 0.45 and when the road is costly
+ *   open.ts         what a bot is handed of it: the pictures to look at, every other file read
  *   attachments.ts  what is attached: a registry of handlers by kind, a read that happens once (by SHA-256), only the relevant part sent on
  *   handlers.ts     the roads: reply, code answer (a hook), code job, research, plan, artifact
  *   dispatch.ts     dispatch(): carry a decision out, stream what streams, self-check the costly roads, write the decision down
@@ -25,7 +26,7 @@ import type { JobRouter } from "../code/jobs/router.js";
 import type { CallFn } from "../code/work/model.js";
 import { getConfig } from "../config.js";
 import { defaultGuard, type Guard } from "../guard/index.js";
-import { AttachmentRegistry, type ReadResult } from "./attachments.js";
+import { AttachmentRegistry, type Picture, type ReadResult } from "./attachments.js";
 import { decide, namesProject, onlyProjectNamed, PICK_ANSWER_MAX, type DecideDeps } from "./decide.js";
 import { addProject, listRepos } from "../code/projects.js";
 import { dispatch, type DispatchOptions } from "./dispatch.js";
@@ -92,7 +93,9 @@ export interface Front {
   /** What the person did with an answer: closed or kept its visual, a thumb. False when it is not theirs. */
   feedback(userId: string, id: string, outcome: Outcome): Promise<boolean>;
   /** What is attached, read the way the front door reads it (once, by SHA-256, only the part that matters): for a bot with the Files skill (docs/bots.md). */
-  readFiles(userId: string, refs: FrontCtx["attachments"], data: ReadonlyMap<string, Buffer>, question: string, o: { maxPaise: number; signal?: AbortSignal }): Promise<ReadResult>;
+  readFiles(userId: string, refs: FrontCtx["attachments"], data: ReadonlyMap<string, Buffer>, question: string, o: { maxPaise: number; chars?: number; signal?: AbortSignal }): Promise<ReadResult>;
+  /** The pictures among what is attached, or the ones named by a file id (a photo sent a moment ago), for a bot that looks at them itself (open.ts). */
+  pictures(userId: string, refs: FrontCtx["attachments"], data: ReadonlyMap<string, Buffer>, ids?: readonly string[]): Promise<Picture[]>;
 }
 
 /** The front door, or null while FRONT_DOOR is off. */
@@ -254,8 +257,9 @@ export function createFront(o: FrontOptions = {}): Front | null {
     }),
     readFiles: (userId, refs, data, question, opts) => inRequestSpend(() => attachments.read(
       userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })),
-      { question, lang: "en", budget: { maxPaise: opts.maxPaise }, model: { ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}), userId, ...(opts.signal ? { signal: opts.signal } : {}) } },
+      { question, lang: "en", budget: { maxPaise: opts.maxPaise }, ...(opts.chars ? { chars: opts.chars } : {}), model: { ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}), userId, ...(opts.signal ? { signal: opts.signal } : {}) } },
     )),
+    pictures: (userId, refs, data, ids) => attachments.pictures(userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })), ids),
     awaits(userId, message, ctx) {
       const wait = ctx.projectId || ctx.attachments.length ? undefined : waiting.get(userId);
       if (!wait || now() - wait.at > PICK_KEPT_MS) return false;

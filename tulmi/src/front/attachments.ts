@@ -52,6 +52,8 @@ export interface ReadCtx {
   model: FrontModel;
   /** The most the reading of one file may cost. */
   budget: Budget;
+  /** How many characters of each file are wanted; RELEVANT_CHARS when it is not said. */
+  chars?: number;
 }
 
 export interface Extracted {
@@ -284,6 +286,18 @@ export interface ReadResult {
   tables: DataTable[];
 }
 
+/** A picture as the bot that answers is shown it (bots/run.ts): the bytes themselves, not a description of them. */
+export interface Picture {
+  /** The file's id, as the message or the thread names it. */
+  id: string;
+  name: string;
+  mime: string;
+  data: Buffer;
+}
+
+/** Hands over the pictures among `inputs`, and the ones named by a file id alone (a photo sent a moment ago). What it cannot show it leaves out. */
+export type PictureReader = (userId: string, inputs: readonly AttachmentInput[], ids: readonly string[]) => Promise<Picture[]>;
+
 export const sha256Of = (data: Buffer): string => createHash("sha256").update(data).digest("hex");
 
 export class AttachmentRegistry {
@@ -292,6 +306,7 @@ export class AttachmentRegistry {
   private readonly bases = new Map<AttachmentKind, AttachmentHandler>();
   readonly cache: AttachmentCache;
   private retype: ((ref: AttachmentRef, data: Buffer) => AttachmentKind) | undefined;
+  private show: PictureReader | undefined;
 
   constructor(o: {
     cache?: AttachmentCache; handlers?: readonly AttachmentHandler[];
@@ -305,6 +320,20 @@ export class AttachmentRegistry {
 
   /** From now on a file's kind is decided from its bytes (media/attach.ts). */
   useRetype(fn: (ref: AttachmentRef, data: Buffer) => AttachmentKind): void { this.retype = fn; }
+
+  /** From now on pictures are handed over by the media feature: from what it keeps, with no metadata, and shrunk (media/attach.ts). */
+  usePictures(fn: PictureReader): void { this.show = fn; }
+
+  /**
+   * The pictures of a message as a bot that sees them is sent them, ATTACHMENTS_MAX at most. Without the media feature: the ones that came
+   * with their bytes and are small enough. A picture that is not here is read as any file is (`read`).
+   */
+  async pictures(userId: string, inputs: readonly AttachmentInput[], ids: readonly string[] = []): Promise<Picture[]> {
+    const some = inputs.slice(0, ATTACHMENTS_MAX);
+    if (this.show) return this.show(userId, some, inputs.length ? [] : ids.slice(0, ATTACHMENTS_MAX));
+    return some.flatMap(({ ref, data }) => (data && ref.kind === "image" && IMAGE_MIME.test(ref.mime) && data.length <= IMAGE_BYTES_MAX && sha256Of(data) === ref.sha256
+      ? [{ id: ref.id, name: ref.name, mime: ref.mime, data }] : []));
+  }
 
   /** A handler for the kinds it names; the media feature registers its own for audio, video and PDFs. */
   register(h: AttachmentHandler): void {
@@ -362,7 +391,7 @@ export class AttachmentRegistry {
         kept = { text: got.text, status: got.status, kind: ref.kind, ...(got.note ? { note: got.note } : {}) };
         this.cache.set(userId, sha, kept);
       }
-      const part = (handler.relevant ?? ((t: string, _q: string, m: number) => t.slice(0, m)))(kept.text, ctx.question, RELEVANT_CHARS, ref.kind);
+      const part = (handler.relevant ?? ((t: string, _q: string, m: number) => t.slice(0, m)))(kept.text, ctx.question, ctx.chars ?? RELEVANT_CHARS, ref.kind);
       out.files.push({ name: ref.name, kind: ref.kind, text: forModel(part) });
       note(cached ? "cached" : kept.status, kept.note);
     }
