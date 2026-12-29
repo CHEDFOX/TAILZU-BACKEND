@@ -30,14 +30,14 @@ const DESCRIPTION = "X0 Bot for Windows and Mac: tap Ctrl twice, talk, and clean
 
 const CSS = `
   .get { margin: 40px 0 0; }
-  .hint { color: var(--dim); font-size: 14px; margin: 12px 0 0; min-height: 22px; text-transform: none; }
+  .hint { color: var(--dim); font-size: 14px; margin: 12px 0 0; min-height: 22px; }
   .others { margin: 36px 0 0; display: flex; gap: 10px; flex-wrap: wrap; }
   .others:not(:empty)::before { content: "Also for"; display: block; width: 100%; font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
   .other { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border: 1px solid var(--rule); border-radius: 999px; color: var(--white); text-decoration: none; font-size: 14px; transition: border-color .2s; }
   .other:hover { border-color: var(--white); }
   .other.disabled { opacity: .4; pointer-events: none; }
-  .foot { margin: 56px 0 0; color: var(--dim); font-size: 14px; max-width: 60ch; text-transform: none; }
-  .alt { margin: 14px 0 0; font-size: 14px; color: var(--dim); text-transform: none; }
+  .foot { margin: 56px 0 0; color: var(--dim); font-size: 14px; max-width: 60ch; }
+  .alt { margin: 14px 0 0; font-size: 14px; color: var(--dim); }
   .alt a { color: var(--white); }
   .alt[hidden] { display: none; }
 `;
@@ -77,7 +77,7 @@ export function downloadPageHtml(winDl: string): string {
     script: `
   var FILES = {
     win:   { label: "Download for Windows", file: "/downloads/Tailzu-Setup.exe" },
-    mac:   { label: "Download for macOS",   file: "/downloads/Tailzu.dmg" },
+    mac:   { label: "Download for Mac",     file: "/downloads/Tailzu.dmg" },
     linux: { label: "Download for Linux",   file: "/downloads/Tailzu.AppImage" },
   };
   // The Microsoft-certified Windows build's direct download, when there is one.
@@ -132,7 +132,7 @@ export function downloadPageHtml(winDl: string): string {
           hint.textContent = "";
         } else {
           main.classList.add("disabled");
-          hint.textContent = "The " + (key === "win" ? "Windows" : key === "mac" ? "macOS" : "Linux") + " build isn’t published yet — check back soon.";
+          hint.textContent = "The " + (key === "win" ? "Windows" : key === "mac" ? "Mac" : "Linux") + " build isn’t published yet — check back soon.";
         }
       } else {
         var a = document.createElement("a");

@@ -92,7 +92,7 @@ describe("when a payment fails", () => {
   it("listens for Razorpay's failure and shows the buyer a code to quote", () => {
     expect(html).toContain('rzp.on("payment.failed"');
     expect(html).toContain('<p class="note failed">');
-    expect(html).toContain("support@x0bot.com with this code: <code></code>");
+    expect(html).toContain('<span class="nc">support@x0bot.com</span> with this code: <code></code>');
     expect(html).toContain('#pay[data-state="failed"] .note.failed');
   });
 

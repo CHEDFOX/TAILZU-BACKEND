@@ -61,15 +61,15 @@ const CSS = `
   .del .lede { margin-bottom: 30px; }
   .box { background: var(--raise); border: 1px solid var(--rule); border-radius: 22px; padding: 24px; margin: 0 0 36px; display: grid; gap: 14px; }
   .box p { margin: 0; }
-  .box label { display: grid; gap: 8px; font-size: 14px; color: var(--grey); text-transform: none; }
+  .box label { display: grid; gap: 8px; font-size: 14px; color: var(--grey); }
   .box input[type=email], .box input[type=text] { text-transform: none; font-size: 17px; color: var(--white); background: transparent; border: 1px solid var(--rule); border-radius: 14px; min-height: 50px; padding: 0 16px; }
   .box input:focus { outline: 2px solid var(--white); outline-offset: 1px; }
   .box .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
   .box .check { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; color: var(--grey); }
   .box .check input { margin-top: 5px; }
   .linkish { background: none; border: 0; color: var(--grey); text-decoration: underline; cursor: pointer; padding: 0; font-size: 14px; }
-  .when { font-family: var(--serif); font-size: 30px; line-height: 1.2; color: var(--white); text-transform: none; }
-  .err { color: var(--clay); min-height: 1.2em; text-transform: none; }
+  .when { font-family: var(--serif); font-size: 30px; line-height: 1.2; color: var(--white); }
+  .err { color: var(--clay); min-height: 1.2em; }
   .ok { color: var(--white); }
   [hidden] { display: none !important; }
 `;
@@ -93,7 +93,7 @@ export function deleteAccountHtml(o: { nonce: string; graceDays: number; captcha
     <p class="meta" style="margin-top:10px;font-size:14px;color:var(--dim)">We'll email you a code to sign in. This page never makes a new account.</p>
   </div>
   <div id="s-code" hidden>
-    <p>If an account uses <strong id="sent-to"></strong>, we've emailed it a code. It can take a minute.</p>
+    <p>If an account uses <strong id="sent-to" class="nc"></strong>, we've emailed it a code. It can take a minute.</p>
     <label>The code from the email
       <input id="code" type="text" autocomplete="one-time-code" inputmode="numeric" placeholder="123456" maxlength="10"></label>
     <p class="row"><button class="btn" id="verify" type="button">Sign in</button>
@@ -101,7 +101,7 @@ export function deleteAccountHtml(o: { nonce: string; graceDays: number; captcha
       <button class="linkish" id="other" type="button">Use another email</button></p>
   </div>
   <div id="s-ask" hidden>
-    <p>Signed in as <strong id="who"></strong>.</p>
+    <p>Signed in as <strong id="who" class="nc"></strong>.</p>
     <p>Your account will be deleted on <strong id="would-go"></strong>. Until then nothing is removed, your bots stop working, and you're signed out everywhere. Sign in before then and choose <strong>Keep my account</strong> to keep everything as it was.</p>
     <label class="check"><input type="checkbox" id="sure"> I understand that after ${days} days my account and everything listed below is deleted for good.</label>
     <p class="row"><button class="btn" id="delete" type="button" disabled>Delete my account</button></p>

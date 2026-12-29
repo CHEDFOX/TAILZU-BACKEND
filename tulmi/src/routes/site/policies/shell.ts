@@ -15,7 +15,8 @@
  */
 import { headTags } from "../../../seo/head.js";
 import { gtmBody, gtmHead } from "../../../ads/gtm.js";
-import { htmlCapitals } from "../capitals.js";
+import { titleCase } from "../../../experience/titleCase.js";
+import { asWritten } from "../capitals.js";
 
 /** The X0 dot mark (experience/bots/glyphs.ts tailzuMark): eight dots in a ring, two eyes. */
 const DOTS: Array<[number, number, number]> = [
@@ -48,6 +49,8 @@ const CSS = `
   html { background: var(--ink); -webkit-user-select: none; user-select: none; }
   input, textarea, select { -webkit-user-select: text; user-select: text; }
   a, img, svg { -webkit-user-drag: none; }
+  body, button { text-transform: capitalize; }
+  input, textarea, select, code, pre, .nc, body [lang]:not([lang|="en"]) { text-transform: none; }
   body { margin: 0; background: var(--ink); color: var(--white); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
   button, input { font-family: inherit; }
   a { color: inherit; }
@@ -147,14 +150,14 @@ export function siteShell(o: {
   const here = (href: string) => o.path === href || (o.path ?? "").startsWith(`${href}/`);
   const nav = NAV.map(([href, label]) =>
     `<a href="${href}"${here(href) ? ' aria-current="page"' : ""}>${label}</a>`).join("");
-  return htmlCapitals(`<!DOCTYPE html>
+  return asWritten(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 ${o.pixel === false ? "" : gtmHead()}<meta name="viewport" content="width=device-width, initial-scale=1">
 ${headTags({
   path: o.path ?? "/",
-  title: o.headTitle ?? `${o.title} — X0 Bot`,
+  title: titleCase(o.headTitle ?? `${o.title} — X0 Bot`),
   description: o.description ?? "",
   noindex: o.noindex || !o.path,
   ld: o.ld,

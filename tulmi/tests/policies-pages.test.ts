@@ -224,7 +224,7 @@ describe("the terms", () => {
 describe("the support page", () => {
   it("gives the address the app gives, and promises no reply time", () => {
     expect(SUPPORT_EMAIL).toBe("support@x0bot.com");
-    expect(SUPPORT_HTML).toContain(`<a href="mailto:support@x0bot.com">support@x0bot.com</a>`);
+    expect(SUPPORT_HTML).toContain(`<a href="mailto:support@x0bot.com"><span class="nc">support@x0bot.com</span></a>`);
     // The one time it names is the Terms' own, for acting on a report in Spaces (botsBots/safety.ts ACT_WITHIN_MS).
     expect(support).not.toMatch(/(reply|respond|answer|get back|hear from us)[^.]{0,60}within/i);
     expect(support.match(/within \d+ \w+/g)).toEqual(["within 24 hours"]);
