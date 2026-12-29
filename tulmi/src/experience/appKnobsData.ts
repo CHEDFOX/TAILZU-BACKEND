@@ -1760,6 +1760,7 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
   "desktop.plan.addThis.chars": 12000,
   "desktop.plan.addThis.minChars": 40,
   "desktop.plan.addThis.path": "/v1/botsapp/bots/plan/box",
+  "desktop.problems.perDay": 5,
   "desktop.progress.height": 6,
   "desktop.progressBar.height": 3,
   "desktop.reach.firstMs": 2000,

@@ -163,6 +163,7 @@ import { GoogleSession } from "./connectors/google/oauth.js";
 import { registerBlipRoutes } from "./routes/bots/blipCatalog.js";
 import { registerSurfaceRoutes } from "./routes/surfaces.js";
 import { registerLaunchRoutes } from "./routes/app/launchMotion.js";
+import { registerProblemRoutes } from "./routes/app/problem.js";
 import { registerBotSoundsRoutes } from "./routes/bots/botSounds.js";
 import { jobsHandoffFromConfig } from "./code/jobs/handoff/index.js";
 import { sessionOffers } from "./code/live/offers.js";
@@ -625,9 +626,12 @@ registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines });
 // The server watches its own disk, memory and CPU, and tells its owner before one runs out (src/ops/alerts.ts; OPS_ALERT_USER_ID).
 {
   const owner = getConfig().OPS_ALERT_USER_ID;
+  const tellOwner = async (m: { title: string; body: string; key: string }) => { if (owner) await pushEngine()?.notify(owner, { kind: "ops_alert", key: m.key, vars: { title: m.title, body: m.body } }); };
+  // The desktop app's own breaks (docs/app-problems.md). Open, so held to a few a minute.
+  registerProblemRoutes(app, { rateLimit: { rateLimit: { max: 10, timeWindow: 60_000 } }, ...(owner ? { alert: tellOwner } : {}) });
   if (owner) {
     const stopOps = startOpsAlerts({
-      send: async (m) => { await pushEngine()?.notify(owner, { kind: "ops_alert", key: m.key, vars: { title: m.title, body: m.body } }); },
+      send: tellOwner,
       log: app.log,
     });
     app.addHook("onClose", async () => { stopOps(); });

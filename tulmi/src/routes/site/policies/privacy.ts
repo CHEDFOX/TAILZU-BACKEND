@@ -56,7 +56,7 @@ const PRIVACY_POLICY_BODY = `
   <li><strong>Device model, OS version, app version, language, timezone</strong></li>
   <li><strong>Push notification tokens</strong> (via Apple Push Notification service / Firebase Cloud Messaging) — used to deliver notifications you have opted into</li>
   <li><strong>Advertising identifier</strong> — on Android, the device's advertising ID is read by Meta's SDK to tell whether an install came from one of our ads (see 1.6). You can reset or delete it in Android's settings. On iPhone, X0 Bot never asks for or reads the advertising identifier (IDFA), and shows no tracking prompt.</li>
-  <li><strong>Crash reports and error logs</strong> (via Sentry, only if enabled) — used to diagnose and fix bugs</li>
+  <li><strong>Crash reports and error logs</strong> (on our own servers, and via Sentry only if enabled) — used to diagnose and fix bugs. When the desktop app breaks it sends the kind of error, where in the app it happened, and the app's version and system, without who you are or anything you typed or said</li>
   <li><strong>Usage events</strong> (via PostHog, only if enabled) — anonymous aggregate metrics about which features are used, to guide product improvements</li>
 </ul>
 
