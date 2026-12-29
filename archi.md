@@ -328,7 +328,7 @@ ads/               Meta and Google Tag Manager events
 | A page a phone's crash guard held back is drawn anyway (its own tree as its fallback) | `tulmi/src/experience/phone/heldBack.ts`, wired in `routes/app/appScreens.ts` |
 | The phone's launch motion | `shared/launch/launch.json`, `tulmi/src/experience/phone/launch.ts`, routes `routes/app/launchMotion.ts` (docs/launch.md) |
 | The bootstrap | `tulmi/src/experience/bootstrap/bootstrap.ts` |
-| The keyboard config | `tulmi/src/experience/keyboard/config.ts` |
+| The keyboard config | `tulmi/src/experience/keyboard/config.ts`; the emoji and Hindi pages and sliding a person can turn on: `layers.ts`, `swipeWords.ts` beside it (docs/keyboard-pages.md) |
 | An SDUI node kind or action | `shared/types/sdui.ts` |
 | A request/response shape | `shared/types/api.ts` |
 | An API route | `tulmi/src/routes/<area>/<feature>.ts` (registered in `server.ts`) |

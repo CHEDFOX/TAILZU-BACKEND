@@ -69,7 +69,7 @@ export function buildKeyboardConfig(
   const letterRow2 = KB_ROW_LETTERS_2;
   const letterRow3 = KB_ROW_LETTERS_3;
 
-  // Emoji layer removed. Users can access the system emoji keyboard via the
+  // No emoji layer for everyone (a person can add one: layers.ts). Users can access the system emoji keyboard via the
   // globe key in the iOS extension bar below Tulmi, so shipping our own
   // grid was duplicating that at the cost of a keyboard slot.
 

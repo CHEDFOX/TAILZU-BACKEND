@@ -347,7 +347,7 @@ export function historyView(entries: HistoryEntry[], p: Personality, q?: string)
 
 export interface KeybotSettingsView {
   /** look "phone": nothing picked, so the keyboard follows the phone's light or dark. `skin` "": no skin, today's keys. */
-  keyboard: { look: "light" | "dark" | "phone"; haptics: "off" | "light" | "strong"; height: "short" | "normal" | "tall"; sounds: "on" | "off" | "phone"; holdSpace: boolean; keyAt: "left" | "right" | "top"; skin: string };
+  keyboard: { look: "light" | "dark" | "phone"; haptics: "off" | "light" | "strong"; height: "short" | "normal" | "tall"; sounds: "on" | "off" | "phone"; holdSpace: boolean; emoji: boolean; hindi: boolean; swipe: boolean; keyAt: "left" | "right" | "top"; skin: string };
   /** The languages they write in, in their order. */
   languages: Array<{ value: string; label: string }>;
   /**
@@ -367,6 +367,9 @@ function keyboardChoices(prefs: KeybotPrefs, p?: Personality): KeybotSettingsVie
     height: k.height ?? "normal",
     sounds: k.sounds === true ? "on" : k.sounds === false ? "off" : "phone",
     holdSpace: k.holdSpace ?? false,
+    emoji: k.emoji ?? false,
+    hindi: k.hindi ?? false,
+    swipe: k.swipe ?? false,
     keyAt: k.keyAt ?? "top",
     skin: k.skin ?? "",
   };

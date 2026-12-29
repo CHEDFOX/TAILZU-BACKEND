@@ -460,6 +460,9 @@ function settingsPhone(ctx: BotsCtx, d: KeybotSettingsView | undefined) {
       listCard([
         listRow({ label: "Languages", value: langs, onPress: open(SCREENS.language) }),
         switchRow("Hold space to speak", "kb.holdSpace", { sub: "Hold still to speak, like a tap on the X0 key. Slide to move the cursor.", onChange: kbSave("holdSpace") }),
+        switchRow("Slide to type", "kb.swipe", { sub: "Slide over the letters of a word without lifting. New, so it can guess wrong.", onChange: kbSave("swipe") }),
+        switchRow("Emoji key", "kb.emoji", { sub: "A key beside space that opens emoji.", onChange: kbSave("emoji") }),
+        switchRow("Hindi keys", "kb.hindi", { sub: "A key that switches to हिन्दी, laid out as India's standard keyboards are.", onChange: kbSave("hindi") }),
       ], { title: "Typing" }),
       col([sectionLabel("Keylessbord key"), card([
         tight(segmented([{ label: "Left of space", value: "left" }, { label: "Right of space", value: "right" }, { label: "Top row", value: "top" }], "kb.keyAt", { onChange: kbSave("keyAt") })),

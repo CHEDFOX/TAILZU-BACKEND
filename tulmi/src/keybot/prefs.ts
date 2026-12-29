@@ -47,6 +47,10 @@ export const prefsPatchSchema = z.object({
     /** Not set: the phone decides (keyboard.ts). The page's On / Off arrive as "on" / "off". */
     sounds: z.preprocess((v) => (v === "on" ? true : v === "off" ? false : v), z.boolean()).optional(),
     holdSpace: z.boolean().optional(),
+    /** An emoji key, Hindi's own keys, and words typed by sliding (experience/keyboard/layers.ts, keyboard.ts). */
+    emoji: z.boolean().optional(),
+    hindi: z.boolean().optional(),
+    swipe: z.boolean().optional(),
     keyAt: z.enum(["left", "right", "top"]).optional(),
     /** A skin the keyboard prints with (shared/native/skins, expanded by experience/keyboard/skin.ts). "" is none. */
     skin: z.string().trim().max(40).regex(/^[a-z0-9-]*$/).optional(),
