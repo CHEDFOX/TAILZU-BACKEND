@@ -92,8 +92,8 @@ for (const name of names) {
   if (process.env.EVERY) continue;
   for (const [w] of loops) {
     const to = path.join(dir, waitPictureName(name, w));
-    const r = await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-framerate", String(FPS), "-i", path.join(work, `x-${w}-%03d.png`), "-vf", `${w === "stop" ? `${CLOSE},` : ""}${SHOWN},${softEdge(15)}`,
-      "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "86", "-compression_level", "6", `${to}.part.webp`], 120_000);
+    const r = await run("ffmpeg", ["-nostdin", "-loglevel", "error", "-y", "-framerate", String(FPS), "-i", path.join(work, `x-${w}-%03d.png`), "-vf", `${w === "stop" ? `${CLOSE},` : ""}${SHOWN},${softEdge(7)}`,
+      "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "70", "-compression_level", "6", `${to}.part.webp`], 120_000);
     if (r.code !== 0) throw new Error(r.stderr);
     await rename(`${to}.part.webp`, to);
   }
