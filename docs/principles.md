@@ -119,6 +119,7 @@ A role is a one-line identity, a list of principle ids, its own principles where
 | `bot_pick` | `bots/door.ts`, the tiny tier, only when the free rules are between bots | JSON: `bot` (a slug from the list, or null), `confidence`. The message and the list of bots are fenced data |
 | `bot_run` | `bots/run.ts`, the cheap tier (tiny for small talk, code for a page or research) | plain text in the person's language and the bot's tone. The owner's rules, memory, summary, files and the person's words come after the block, each fenced (`bots/prompt.ts`); the block is the same for every bot |
 | `bot_memory` | `bots/memory.ts`, the tiny tier, now and then | JSON: `add` (stable facts the owner said about themselves), `drop` (numbers), `summary`. The facts, the summary and the turns are fenced data |
+| `portrait_read` | `portrait/read.ts`, the cheap tier, once a day for whoever turned their portrait on | JSON: `lines` (`part`, `text`, `mark` said or guess, `from` the evidence's numbers), `again`, `wrong`, `tone`. Their messages, the names of what they made and the lines there are fenced data; code keeps only what names its evidence (`portrait/fold.ts`) |
 | `ask_planner` | `agent/run.ts` (the text path of Ask, on a computer and on a phone, with and without connected apps) | lines, one command each: `SAY`, `POINT`, `STEPS`, `PRESS`, `SET`, `TYPE`, `WRITE`, `REWRITE`, `KEY`, `SCROLL`, `FOCUS`, `OPEN`, `ASK`, `LOOK`, `DRAW`, `DONE`, `USE` when apps are offered; the screen, the history and the notes in them are data |
 | `ask_vision` | `agent/run.ts` (a step that came with a picture) | the same lines, but only `SAY`, `POINT`, `DRAW`, `DONE`: it answers, never acts |
 | `writer` | `pipeline/cleanup.ts` (`assist`, the Training variants, `draftReply`) | `<intent>one line</intent><send>the text for the field</send>`, with `<asked>the words that were for it</asked>` before it only when there were any, and `<piece>` in place of `<send>` when they asked it to write something; or the text alone when the call says plain. The rules of what is theirs and what is the writer's are in it, and the checks after it go by those two tags (`pipeline/commands.ts` `heardAs`) |
@@ -225,6 +226,8 @@ The front door's six roles (`src/front/`), PR care's two (`care_review`, `care_c
 | bot_run | 1379 | 394 |
 | bot_memory | 1058 | 303 |
 | **total (14 new)** | **15181** | **4338** |
+
+`portrait_read` (`src/portrait/read.ts`) was written after that table and replaces nothing: 2062 characters (590 tokens), sent at most once a day for a person who turned their portrait on.
 
 The five of `/safety` were written after that table and replace nothing either: `safety_threat` 1623 characters (464 tokens), `safety_hunt` 3701 (1058), `safety_chain` 2890 (826), `safety_refute` 1566 (448), `safety_recheck` 1822 (521), what its second reader is told included. `safety_hunt` is the longest of the small roles because every rule in it is one that code then checks: a ruling on each class and each lead, the end marks, a guard that is a line.
 

@@ -152,7 +152,9 @@ export function topicsForScreen(screenId: string, params: Record<string, unknown
     case "bots.notes": return [notes];
     case "bots.note": return noteTopic(params.id) ? [noteTopic(params.id)] : [notes];
     case "bots.you": case "bots.billing": case "bots.notify": case "bots.privacy":
-    case "bots.apps": case "bots.app-connect": case "bots.language": return [you];
+    case "bots.apps": case "bots.app-connect": case "bots.language":
+    // Their portrait, once the day's reading has been written (src/portrait/service.ts).
+    case "bots.you.portrait": return [you];
     case "bots.settings": return [you, keybot];
     case "bots.budget": return [you, code];
     case "bots.bot": return list(bots, botTopic(params.slug));

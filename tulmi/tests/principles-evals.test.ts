@@ -74,6 +74,7 @@ const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { readMood } = await import("../src/talk/speak.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
+const { PortraitReply } = await import("../src/portrait/read.js");
 const { ShowReply } = await import("../src/show/design.js");
 const { DrawReply } = await import("../src/drawn/draw.js");
 const { checkShown } = await import("../src/show/check.js");
@@ -426,6 +427,10 @@ describe("a known-good answer for each role", () => {
     bot_memory: {
       text: '{"add":["Trains at 6am on weekdays.","Is vegetarian."],"drop":[],"summary":"Planning workouts around a 6am weekday routine and a vegetarian diet."}',
       reads: (t) => BotMemoryReply.parse(JSON.parse(t)),
+    },
+    portrait_read: {
+      text: '{"lines":[{"part":"thinking","text":"Asks for two options and a pick, then decides at once","mark":"guess","from":[1,4,5]},{"part":"drivers","text":"Wants the salon site live before March","mark":"said","from":[6]}],"again":[],"wrong":[],"tone":{"length":"short","manner":"direct","register":null}}',
+      reads: (t) => PortraitReply.parse(JSON.parse(t)),
     },
     bot_show: {
       text: '{"blocks":[{"type":"choice","question":"Which one should I plan?","options":[{"label":"Lonavala","note":"1.5 hours"},{"label":"Mahabaleshwar","note":"3 hours"},{"label":"Alibaug","note":"3 hours"}]}],"lists":"drawn"}',

@@ -162,7 +162,7 @@ export function registerAssistantRoutes(app: FastifyInstance, deps: AssistantRou
           runId, said: text, platform,
           ...(lang && lang !== "auto" ? { language: lang } : {}), history, nothing: w("ask.none"),
           ...(tz !== undefined ? { tzOffsetMinutes: tz } : {}), thread: await goesOn("phone", user.id, undefined, now()),
-          ...(context ? { context: (said) => context.for(user, { about: said, ...(tz !== undefined ? { tz } : {}) }).then((b) => b.text) } : {}),
+          ...(context ? { context: (said) => context.for(user, { about: said, how: true, ...(tz !== undefined ? { tz } : {}) }).then((b) => b.text) } : {}),
         },
         {
           plan: (system, userMessage, signal, picture, think) => deps.plan(system, userMessage, signal, picture, (call) => step.call(call), think),

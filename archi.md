@@ -289,6 +289,9 @@ keybot/            Keybot (the keyboard as a bot): its preferences, stats and vi
 you/               the You area: settings, limits, spend, usage meter, billing, data export, account deletion sweep;
                    your space: what bots know about you, in sections, pinned, moved, switched off (docs/user-space.md)
                    updateMail/ the day by email, for who turned it on: what it says, how it looks, when it goes, its way out (docs/update-mail.md)
+portrait/          the person's portrait, off until they turn it on: count.ts what they do and when, by code; sources.ts and outside.ts what it is
+                   made from; read.ts the daily reading, fold.ts what of it is kept, guard.ts what it may never say; pick.ts the few lines an
+                   answer gets, voice.ts the tone a draft gets; service.ts, store.ts, switch.ts, types.ts (docs/portrait.md)
 clock/             the person's clock: clock.ts whose offset any work is on, now.ts the time as a model is told it (docs/clock.md)
 calendar/          the person's own calendar and to-dos
 notes/             meeting notes: speakers, organising, extraction, store; translate.ts a note in another language with its originals
@@ -348,6 +351,7 @@ ads/               Meta and Google Tag Manager events
 | Speaking to Talk: the mic key in Talk's box and a bot's chat box (speech written into the box), and talking by voice right in Talk (the voice key in Talk's box starts a hands-free conversation; a strip above the box while it is on; the thread and the box go on working, and taps on the thread wait for the quiet reload instead of refreshing) | the keys and the mic card `tulmi/src/experience/bots/media.ts` (`micKeys`, `micAsk`), the boxes in `screens/bots/talkDoor.ts` (`bar`, the send's `whileTalking`) and `screens/bots/parts.ts` (`chatBar`), the conversation's state, actions, key, card and strip and the thread's `quietTaps` in `screens/bots/talkVoice.ts`, what is said and shown of an answer `botsBots/talkSpoken.ts`, the door's voice fields and telling a live conversation what was typed in `routes/bots/botsTalk.ts`; live: the session `botsBots/talkLive.ts`, its words and numbers `botsBots/talkLiveWords.ts`, its switch `botsBots/talkLiveSwitch.ts`, its doors `routes/bots/talkLive.ts` (docs/talk-door.md 6e) |
 | The person's own clock: any day, hour or date the server works out or writes for someone | `tulmi/src/clock/` (`clock.ts`: `myTz()` for whoever the work is for, `theirTz(userId)` for somebody else; `now.ts`: the time in a prompt), set by `http/hooks.ts` and `auth/supabase.ts`, kept in `plan_prefs.tz_min`, checked by `tulmi/scripts/check-clock.ts` (docs/clock.md) |
 | The person's context (what the brain and Ask know of someone) | `tulmi/src/context/`, `routes/ask/context.ts` (docs/context.md) |
+| The person's portrait (how someone works, in short lines they can read, fix and delete; used by Ask, Talk, their bots, Nudj and Keylessbord's drafts) | `tulmi/src/portrait/`, `routes/bots/botsYouPortrait.ts`, its page `experience/bots/screens/you/portrait.ts`, `PERSON_PORTRAIT=true` and the person's own switch, migration 0152, `scripts/portrait-compare.ts` (docs/portrait.md) |
 | The voice chat (POST /v1/talk) | `tulmi/src/talk/`, `routes/ask/talk.ts` (docs/talk.md) |
 | The Oracle bot (a reading of the person's sky) | `tulmi/src/oracle/`, `routes/bots/oracle.ts`, the page `experience/bots/screens/bots/oraclePage.ts` and its cards `oracleCards.ts`, the engine `oracle-worker/`, migration 0078 (docs/oracle.md) |
 | The mail bot (a business's email: mailboxes, filing, AI replies) | `tulmi/src/mail/`, `routes/bots/mail.ts`, the page `experience/bots/screens/bots/mailPage.ts`, its cards `mailCards.ts`, its other screens `mailScreens.ts`, its mailbox `mailInbox.ts` (a folder, a conversation, writing), a domain's addresses and rules `mailAliases.ts` (shared parts `mailParts.ts`), the engine `mail-worker/` (its API `mail-worker/server/routes/x0.ts`, its mailbox `mail-worker/server/inbox.ts`), `deploy/mail-up.sh`, migration 0080, the mail bot in a space `tulmi/src/mail/access.ts` and migration 0084 (docs/mail.md) |
@@ -467,8 +471,8 @@ with signed calls both ways (`code/jobs/handoff/`).
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
   `tulmi/supabase/migrations/` (docs/SUPABASE.md).
 - **Scripts run in the container**: `scripts/live-check.ts`, `scripts/speech-check.ts`, `scripts/song-check.ts`, `scripts/making-check.ts`,
-  `scripts/plan-maths.ts` and `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
-  `.dockerignore` lets these six into the image).
+  `scripts/plan-maths.ts`, `scripts/portrait-compare.ts` and `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
+  `.dockerignore` lets these seven into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
   `make-app-icons.ts`, `make-mail-signs.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
   Each says how to run it at its top.
@@ -478,7 +482,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/ARCHITECTURE.md` (the SDUI model and the keyboard), `docs/SUPABASE.md`, `docs/bots.md`, `docs/bots-app.md`, `docs/bots-gaps.md`,
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
 `docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/code-safety.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`, `docs/servers.md`,
-`docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
+`docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/portrait.md` (how someone works, and what is never said of them), `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/office.md`, `docs/gmail.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
 `docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/making-check.md` (the checks with the real models), `docs/pricing.md` (what the prices leave us, how to change one), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,

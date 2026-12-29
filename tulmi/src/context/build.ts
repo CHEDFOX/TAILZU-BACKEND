@@ -10,13 +10,14 @@
  *                   they told their bots (bots/shared.ts: confirmed), the script they ask in when nothing says (guessed)
  *   How they like things, Today, Their X0 Bot   only for a caller that asks for more of them (`more`: Ask's steps, context/more.ts):
  *                   how they write and what they call X0, their next event and to-dos, their plan and connected apps
+ *   How they work   only for a caller that answers them: their portrait's few lines for what they asked (src/portrait), each with how it is known
  *   People          who they message and through what, learned from their sends (keep.ts), most messaged lately first
  *   This conversation  the last asks in full, oldest first, after a short line of the ones before them
  *   Open work       read live: routines that are on or need them, Xode's questions, connected apps' calls waiting for a yes
  *   Recent results  what X0 did lately: an Ask run's last words on the ask it came from, a routine's last run
  *
  * THE CAP IS HARD (CONTEXT_MAX_CHARS, about 2,000 characters). Over it, in this order: the facts about them furthest from
- * what they asked go (YOU_FEW stay), then the summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
+ * what they asked go (YOU_FEW stay), then the portrait's past its nearest two, then the summary, then the older asks (the newest two stay), then the guessed facts, then the people past the first few; still over, lines go from the end. What was cut is in `trimmed`.
  *
  * NEVER THROWS. Each source is read on its own, within CONTEXT_WAIT_MS; one that fails or is slow leaves its section out.
  *
@@ -48,6 +49,8 @@ export interface ContextParts {
   likes?: string[];
   today?: string[];
   app?: string[];
+  /** How they work, from their portrait (src/portrait), the few lines that matter for what they asked; empty unless the caller asked. */
+  how?: string[];
   people: Person[];
   /** The summary of the asks before `turns`. */
   summary: string;
@@ -88,6 +91,8 @@ export interface ContextSources {
   open?: () => Promise<OpenWork>;
   /** More of them than the default: how they write, their day, their plan and apps. Not read when not given. */
   more?: () => Promise<MoreOfThem>;
+  /** Their portrait's few lines for `about` (portrait/service.ts forAnswer). Not read when not given. */
+  how?: (about: string) => Promise<string[]>;
   /** Is the switch on (privacy.personalise)? Off: nothing learned is shown. */
   on?: (userId: string) => Promise<boolean>;
   /** How long one source may take, in ms. */
@@ -133,6 +138,8 @@ const YOU_FEW = 8;
 const PEOPLE_SHOWN = 8;
 /** People kept when the cap cuts them. */
 const PEOPLE_FEW = 3;
+/** The portrait's lines kept when the cap must cut: the nearest to what they asked. */
+const HOW_FEW = 2;
 /** Asks kept when the cap cuts the older ones. */
 const TURNS_FEW = 2;
 const OPEN_SHOWN = 4;
@@ -215,6 +222,9 @@ function turnLine(t: KeptTurn, now: number): string {
   return `- ${head}: ${clean(t.said, 200)}${t.goal ? ` (meant: ${clean(t.goal, 160)})` : ""}`;
 }
 
+/** Said wherever the portrait's lines are: they fit an answer, and are never its subject. */
+export const HOW_HEAD = "How they work (fit the answer to it; never say it back, and a guess may be wrong):";
+
 /** The text of the parts, sections in their fixed order. */
 export function renderContext(p: ContextParts, now: number): string {
   const out: string[] = [];
@@ -222,6 +232,7 @@ export function renderContext(p: ContextParts, now: number): string {
   for (const [head, lines] of [["How they like things:", p.likes], ["Today:", p.today], ["Their X0 Bot:", p.app]] as const) {
     if (lines?.length) out.push(head, ...lines.map((l) => `- ${l}`));
   }
+  if (p.how?.length) out.push(HOW_HEAD, ...p.how.map((l) => `- ${l}`));
   if (p.people.length) {
     out.push("People they message:", ...p.people.map((x) => `- ${clean(x.name, 60)}${x.via ? `, on ${clean(x.via, 30)}` : ""}: ${x.count} time${x.count === 1 ? "" : "s"}, last ${ago(x.lastAt, now)}`));
   }
@@ -244,13 +255,14 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
   const about = o.about ?? "";
 
   // All at once, so the slowest source is the wait; what was learned is dropped after when the switch is off (or cannot be read).
-  const [on, keptRead, profile, factsRead, work, more] = await Promise.all([
+  const [on, keptRead, profile, factsRead, work, more, how] = await Promise.all([
     within(() => switchOn(userId, s), false, wait),
     within(() => (s.store ?? contextStore()).get(userId), null, wait),
     within(s.profile, null, wait),
     within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a, {}, FACTS_ASKED)))(about), [] as string[], wait),
     within(s.open ?? defaultOpen(userId, now, tzOr(tz)), { open: [], results: [] } as OpenWork, wait),
     within(s.more, NO_MORE, wait),
+    within(s.how && about ? () => s.how!(about) : undefined, [] as string[], wait),
   ]);
   const kept = on ? keptRead : null;
   const facts = on ? factsRead : [];
@@ -276,6 +288,7 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
     likes: [...more.likes, ...(on ? more.learned : [])],
     today: on ? more.today : [],
     app: more.app,
+    how: on ? how.map((l) => clean(l, 160)) : [],
     people: rankPeople(kept?.people ?? [], now).slice(0, forBudget(PEOPLE_SHOWN)),
     summary: kept?.summary ?? "",
     turns: [...turnsAll],
@@ -294,6 +307,7 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
     // The script they ask in, a guess, is last and has its own turn below.
     while (over() && parts.you.length > YOU_FEW) { parts.you.splice(parts.you.length - (parts.you[parts.you.length - 1]!.status === "guessed" ? 2 : 1), 1); redo(); }
   }
+  if (over() && parts.how!.length > HOW_FEW) { parts.how = parts.how!.slice(0, HOW_FEW); trimmed.push("how"); redo(); }
   if (over() && parts.summary) { parts.summary = ""; trimmed.push("summary"); redo(); }
   if (over() && parts.turns.length > TURNS_FEW) {
     trimmed.push("older_turns");

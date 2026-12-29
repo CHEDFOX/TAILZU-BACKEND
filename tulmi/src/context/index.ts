@@ -17,6 +17,7 @@ import type { AuthedUser } from "../auth/supabase.js";
 import { getConfig } from "../config.js";
 import { getPersonality } from "../personality/store.js";
 import { getProfile } from "../profile/store.js";
+import { portraits } from "../portrait/index.js";
 import { routineStore, type RoutineStore } from "../routines/index.js";
 import { clean, contextFor, routineWork, type BuiltContext, type OpenWork } from "./build.js";
 import type { UsageNow } from "../you/usage.js";
@@ -40,6 +41,8 @@ export interface PersonContextDeps {
   usage?: (userId: string, tz?: number) => Promise<UsageNow>;
   /** The names of the apps they connected. */
   apps?: (userId: string) => Promise<string[]>;
+  /** Their portrait's few lines for an ask; the server's own when not given. */
+  portrait?: (userId: string, about: string) => Promise<string[]>;
   now?: () => number;
 }
 
@@ -69,14 +72,16 @@ export class PersonContext {
   }
 
   /** The context for this person now. Never throws. */
-  async for(user: AuthedUser, { all, ...o }: { tz?: number; about?: string; now?: number; max?: number; /** More of them too: how they write, their day, their plan and apps (more.ts). */ all?: boolean } = {}): Promise<BuiltContext> {
+  async for(user: AuthedUser, { all, how, ...o }: { tz?: number; about?: string; now?: number; max?: number; /** More of them too: how they write, their day, their plan and apps (more.ts). */ all?: boolean; /** How they work, from their portrait: for a caller that answers them. `all` has it too. */ how?: boolean } = {}): Promise<BuiltContext> {
     const now = o.now ?? (this.d.now ?? Date.now)();
     const tz = o.tz ?? await theirTz(user.id);
+    const portrait = this.d.portrait ?? portraits()?.reader;
     return contextFor(user.id, { ...o, now }, {
       ...(this.d.store ? { store: this.d.store } : {}),
       ...(this.d.on ? { on: this.d.on } : {}),
       profile: () => getProfile(user),
       open: () => this.openWork(user.id, now, tz),
+      ...((all || how) && portrait ? { how: (about) => portrait(user.id, about) } : {}),
       ...(all ? { more: () => moreOfThem(user.id, { now, ...(o.tz !== undefined ? { tz: o.tz } : {}) }, {
         personality: () => getPersonality(user),
         ...(this.d.usage ? { usage: () => this.d.usage!(user.id, o.tz) } : {}),

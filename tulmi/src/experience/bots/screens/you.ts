@@ -27,6 +27,8 @@ import { orderScreens } from "./sites/order.js";
 import { siteActScreens } from "./sites/act.js";
 import { spaceScreens } from "./you/space.js";
 import { bookScreens } from "./you/book.js";
+import { portraitOn } from "../../../portrait/switch.js";
+import { portraitScreens } from "./you/portrait.js";
 import { devicesScreens } from "./you/devicesPage.js";
 import { serversPage, type ServersData } from "./you/serversPage.js";
 import { SERVERS_ID, serversOn } from "../../../servers/service.js";
@@ -338,6 +340,7 @@ function notifyPhone(ctx: BotsCtx, d: NotifyData | undefined) {
  */
 const keptRows = (ctx: BotsCtx): Array<[string, string, string]> => [
   ["Chats with your bots", "What they remember. Forget any of it", "Till you delete"],
+  ...(portraitOn() ? [["Your portrait", "How you work, if you turned it on. Numbers and short lines", "Till you delete"] as [string, string, string]] : []),
   ["What you ask on your phone", "The first 80 characters, for Activity", "30 days"],
   ["Keylessbord voice", "Only the text stays, if you keep history", "Not kept"],
   ["Screen pictures", "Only ones you allowed, while answering", "Not kept"],
@@ -813,6 +816,7 @@ const tz = (ctx: BotsCtx) => `tz=${Math.round(ctx.tzOffsetMinutes)}`;
 export const youScreens: BotsScreen[] = [
   ...tokenScreens, // Tokens: by task, by request (screens/you/tokens.ts)
   ...spaceScreens, // Your space (screens/you/space.ts)
+  ...portraitScreens, // Your portrait (screens/you/portrait.ts)
   ...bookScreens, // Your book: money owed, things lent, dates, promises (screens/you/book.ts)
   ...devicesScreens, // Terminal sign-ins (screens/you/devicesPage.ts)
   screen<YouData>({ id: SCREENS.you, load: (ctx, deps) => deps.api<YouData>("GET", `/v1/you?${tz(ctx)}`), build: (ctx, d) => (ctx.client === "desktop" ? youDesk(ctx, d) : youPhone(ctx, d)) }),

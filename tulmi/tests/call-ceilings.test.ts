@@ -25,6 +25,7 @@ const { PLAN_CAP_PAISE: EDIT_PLAN_CAP_PAISE, REWORD_CAP_PAISE } = await import("
 const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/cinema/recipes/ask.js");
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
+const { PORTRAIT_READ_PAISE, PORTRAIT_READ_TOKENS } = await import("../src/portrait/read.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
 const { WIDGET_DEFAULTS } = await import("../src/widgets/defaults.js") as never as { WIDGET_DEFAULTS?: Record<string, unknown> };
 const defaults = await import("../src/widgets/defaults.js");
@@ -50,6 +51,7 @@ function digestDefault(): number {
 const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a card read off a page", "site_read", "tiny", 400, SITE_READ_PAISE, 9000],
   ["the orders on a page", "site_orders", "tiny", 1800, SITE_ORDERS_PAISE, 12000],
+  ["the day's reading of a portrait", "portrait_read", "cheap", PORTRAIT_READ_TOKENS, PORTRAIT_READ_PAISE, 26_000],
   ["a taste from the orders", "site_taste", "cheap", 1600, SITE_TASTE_PAISE, 6000],
   ["advice on a watched film", "watch_advice", "cheap", 420, ADVISE_CAP_PAISE, 3000],
   ["a watched film described", "watch_describe", "vision", 60, DESCRIBE_CAP_PAISE, PICTURE],

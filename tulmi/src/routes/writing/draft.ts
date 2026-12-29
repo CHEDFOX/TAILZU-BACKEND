@@ -9,6 +9,8 @@ import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
 import { appendHistoryEntry } from "../../history/store.js";
 import { resolvePersonality } from "../../personality/store.js";
+import { portraits } from "../../portrait/index.js";
+import { withTone } from "../../portrait/voice.js";
 import { draftReply } from "../../pipeline/cleanup.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
@@ -51,7 +53,7 @@ export function registerDraftRoutes(app: FastifyInstance, deps: DraftRouteDeps):
         {
           targetApp: body.targetApp,
           language: lang,
-          personality,
+          personality: withTone(personality, body.personality ? null : await portraits()?.tone(user.id)),
           variables: { email: user.email, phone: user.phone },
           tzOffsetMinutes: myTz(),
         },

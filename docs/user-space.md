@@ -31,6 +31,9 @@ What a person's bots know about them, in one place, in sections. Only they see i
   - pinned lines (up to 40);
   - lines moved to another section.
 
+**Your portrait** is beside it and is another thing: how someone works, worked out from what they do, and off until they turn it on
+(docs/portrait.md). The space is what they told their bots.
+
 ## What a person can do
 
 - **Pin a line.** Every bot is shown it first.

@@ -89,6 +89,7 @@ import { SiteHistories } from "./sites/history/service.js";
 import { ChangeStore, ChangeWatch } from "./sites/changes.js";
 import { SITE_ORDERS_PAISE } from "./sites/history/orders.js";
 import { orderLine, portraitLines } from "./sites/history/portrait.js";
+import { usePortraitSources } from "./portrait/index.js";
 import { countryFor } from "./sites/whereabouts.js";
 import { historySite } from "./sites/history/service.js";
 import { kindOf } from "./sites/history/kinds.js";
@@ -880,6 +881,8 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
       forget: forgetLearned,
     });
+    // Their usual food order, for whoever turned their portrait on (src/portrait/outside.ts takes the food sites alone).
+    usePortraitSources({ food: (userId) => histories.portraits(userId) });
     registerSiteHistoryRoutes(app, botsAreaDeps, { histories, watches: (userId) => sites.list(userId), forget: forgetLearned });
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });

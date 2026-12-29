@@ -78,6 +78,7 @@ import { tierTable, type ModelTier } from "../code/brain/tiers.js";
 import { computerTasks } from "../computer/index.js";
 import type { TalkCards } from "./talkTools.js";
 import { TAKEN } from "../errands/words.js";
+import { portraits } from "../portrait/index.js";
 
 export interface RunDeps {
   store: BotStore;
@@ -93,6 +94,8 @@ export interface RunDeps {
   mail?: { worker?: MailWorker | null };
   /** Where the moment is read from (moment.ts): the server's own calendar and computers when not given. */
   moment?: MomentDeps;
+  /** Their portrait's few lines for a message (src/portrait); the server's own when not given. */
+  portrait?: (userId: string, about: string) => Promise<string[]>;
   /** What Talk can open, for the bot answering in its thread (talkTools.ts): the planner behind its order card, and routines. */
   orders?: TalkCards["orders"];
   routines?: TalkCards["routines"];
@@ -373,6 +376,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in every chat of theirs.
   const wantsAbilities = talkOwn && !r.work && remember && (r.everyApp === true || !r.fresh);
   const aboutX0 = wantsAbilities ? d.store.listBots(r.userId).catch(() => []) : null;
+  // How they work (src/portrait), the few lines that matter for this message: their own chat only, as everything kept of them is.
+  const readHow = d.portrait ?? portraits()?.reader;
+  const howRead = remember && readHow ? readHow(r.userId, r.message).catch(() => [] as string[]) : Promise.resolve([] as string[]);
   // What the owner told any of their bots (shared.ts), the few that matter here: only in their own chat, never to an API caller.
   const [mem, shared] = remember
     ? await Promise.all([memoryFor(d.store, r.userId, bot.id).catch(() => ({ facts: [], thread: null })), sharedFacts(r.userId, r.message, { store: d.store, ...d.shared })])
@@ -468,6 +474,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     apps: bot.skills.connectors.filter((id) => tools.defs.some((t) => t.name.startsWith(`${id.replace(/[^a-zA-Z0-9_-]/g, "_")}__`))).map((id) => appNames.get(id) ?? id),
   });
   const moment = await momentRead;
+  const how = await howRead;
   let abilities = "";
   if (aboutX0) {
     const own = await aboutX0;
@@ -487,7 +494,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   }
   const user = botUserMessage({
     bot: { ...bot, ...(talkOwn && r.everyApp ? { name: XOBE } : {}), skills: bot.skills }, ...(moment.length ? { moment } : {}), ...(abilities ? { abilities } : {}), ...(look.length ? { look } : {}),
-    ...(facts.length ? { facts } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
+    ...(facts.length ? { facts } : {}), ...(how.length ? { portrait: how } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached, attachedChars: fileRoom(r.attached.length, r.capPaise) } : {}), ...(history.length ? { history } : {}), ...(tools.notConnected.length ? { notConnected: tools.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),
     // Judged to need careful thought: a few lines cannot hold it (a "which" or a "should I" reads as a short question by its first word).

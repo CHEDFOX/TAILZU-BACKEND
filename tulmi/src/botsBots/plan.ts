@@ -143,17 +143,28 @@ export function placeText(e: Pick<PlanEvent, "place" | "where">): string | null 
   return t && !VIRTUAL.test(t) ? t : null;
 }
 
-/** The first free slot of `len` on each of the three days after `day` (not Sunday), 10 am to 6 pm on the half hour, clear of everything by 15 minutes. */
-function freeSlots(events: PlanEvent[], day: string, len: number, tz: number): number[] {
+/** Work that wants a clear head, by its name: what goes to the hours they get the most done in. A call, a visit or an errand goes wherever it fits. */
+const HEAD_WORK = /\b(?:focus|deep\s+work|heads?[\s-]?down|writ(?:e|ing)|study|revis(?:e|ion)|cod(?:e|ing)|design(?:ing)?|build(?:ing)?|edit(?:ing)?|research|prep(?:are|aration)?|practi[cs]e|homework|assignment|thesis|deck|report|proposal)\b/i;
+/** Hours of their day, from..to. */
+export interface Hours { from: number; to: number }
+
+/**
+ * A free slot of `len` on each of the three days after `day` (not Sunday), 10 am to 6 pm on the half hour, clear of everything by 15 minutes:
+ * the first that starts in `best`, when given and there is one, else the first of the day.
+ */
+function freeSlots(events: PlanEvent[], day: string, len: number, tz: number, best?: Hours | null): number[] {
   const out: number[] = [];
   for (let i = 1; i <= 3; i += 1) {
     const k = shiftDay(day, i);
     const wd = new Date(`${k}T00:00:00Z`).getUTCDay();
     if (wd === 0) continue;
     const busy = events.filter((e) => !e.allDay && dayOf(e.start, tz) === k);
-    for (let t = startOfDay(k, tz) + 10 * HOUR; t + len <= startOfDay(k, tz) + 18 * HOUR; t += 30 * MIN) {
-      if (busy.every((e) => t + len + 15 * MIN <= e.start || t >= e.end + 15 * MIN)) { out.push(t); break; }
+    const start = startOfDay(k, tz), free: number[] = [];
+    for (let t = start + 10 * HOUR; t + len <= start + 18 * HOUR; t += 30 * MIN) {
+      if (busy.every((e) => t + len + 15 * MIN <= e.start || t >= e.end + 15 * MIN)) free.push(t);
     }
+    const slot = (best ? free.find((t) => t >= start + best.from * HOUR && t < start + best.to * HOUR) : undefined) ?? free[0];
+    if (slot !== undefined) out.push(slot);
   }
   return out;
 }
@@ -188,7 +199,7 @@ function bestSlot(events: PlanEvent[], move: PlanEvent, tomorrow: string, slots:
  * three days. Two video calls back to back are fine: nobody travels between them. Null when tomorrow is fine, or every such suggestion
  * was kept as it was.
  */
-export function suggestionFor(events: PlanEvent[], tomorrow: string, tz: number, skipped: ReadonlySet<string>, travel?: TravelCtx): Suggestion | null {
+export function suggestionFor(events: PlanEvent[], tomorrow: string, tz: number, skipped: ReadonlySet<string>, travel?: TravelCtx, best?: Hours | null): Suggestion | null {
   const day = events.filter((e) => !e.allDay && dayOf(e.start, tz) === tomorrow).sort((a, b) => a.start - b.start);
   for (let i = 0; i + 1 < day.length; i += 1) {
     const a = day[i]!, b = day[i + 1]!;
@@ -203,7 +214,8 @@ export function suggestionFor(events: PlanEvent[], tomorrow: string, tz: number,
     const other = move === a ? b : a;
     const key = `move:${move.id}:${move.start}`;
     if (skipped.has(key)) continue;
-    const slots = freeSlots(events, tomorrow, move.end - move.start, tz);
+    const head = best && HEAD_WORK.test(move.title) ? best : null;
+    const slots = freeSlots(events, tomorrow, move.end - move.start, tz, head);
     if (!slots.length) continue;
     const { slot, saved } = bestSlot(events, move, tomorrow, slots, tz, travel);
     const to = `${dayWords(dayOf(slot, tz)).split(" ")[0]} ${clock(slot, tz)}`;
@@ -215,10 +227,12 @@ export function suggestionFor(events: PlanEvent[], tomorrow: string, tz: number,
         ? `${name(a)} ends at ${clock(a.end, tz)}${at(a)} and ${name(b)} starts at ${clock(b.start, tz)}${at(b)}, ${trip} min away.`
         : `${name(a)} ends at ${clock(a.end, tz)} and ${name(b)} starts at ${clock(b.start, tz)}${gap > 0 ? `, ${Math.round(gap)} min later` : ""}.`;
     const toDay = weekdayLong(dayOf(slot, tz));
+    // Said, so it is never a surprise that a later hour was picked over a free earlier one.
+    const inBest = head && slot >= startOfDay(dayOf(slot, tz), tz) + head.from * HOUR && slot < startOfDay(dayOf(slot, tz), tz) + head.to * HOUR ? " You usually get the most done around then." : "";
     const savedWords = saved !== undefined && saved >= 5 ? ` It saves about ${saved} min of travel.` : saved !== undefined && saved <= -5 ? ` It adds about ${-saved} min of travel on ${toDay}.` : "";
     return {
       key, eventId: move.id, title: move.title, question: `Move ${name(move)} to ${toDay} ${clock(slot, tz)}?`,
-      detail: `${why} ${toDay} ${clock(slot, tz)} is free.${savedWords} I'll move it only after you say yes.`,
+      detail: `${why} ${toDay} ${clock(slot, tz)} is free.${inBest}${savedWords} I'll move it only after you say yes.`,
       startIso: isoAt(slot, tz), fromDay: weekdayLong(tomorrow), toWords: to, ...(saved !== undefined && saved >= 5 ? { savedMin: saved } : {}),
     };
   }
@@ -267,6 +281,8 @@ export class PlanDays {
     private readonly now: () => number = Date.now,
     private readonly skips: Table<PlanSkipRow> = table<PlanSkipRow>("plan_skips"),
     private readonly travel: PlanTravelling | null = null,
+    /** The hours they get the most done in (src/portrait bestHours), for whoever turned their portrait on. */
+    private readonly best: ((userId: string) => Promise<Hours | null>) | null = null,
   ) {
     this.reader = reader ?? calendarPlanReader();
   }
@@ -297,10 +313,11 @@ export class PlanDays {
       tasks: tasks.filter((t) => t.due === key),
     }));
     const skipped = new Set((await this.skips.select({ user_id: userId }, { limit: 500 })).map((s) => s.key));
-    let suggestion = connected.calendar ? suggestionFor(events, tomorrow, tz, skipped) : null;
+    const best = connected.calendar && this.best ? await this.best(userId).catch(() => null) : null;
+    let suggestion = connected.calendar ? suggestionFor(events, tomorrow, tz, skipped, undefined, best) : null;
     let travel: PlanTravel | undefined;
     if (this.travel && connected.calendar) {
-      const r = await this.travel.plan(userId, { tz, events, tomorrow, suggest: (ctx) => suggestionFor(events, tomorrow, tz, skipped, ctx) }).catch(() => null);
+      const r = await this.travel.plan(userId, { tz, events, tomorrow, suggest: (ctx) => suggestionFor(events, tomorrow, tz, skipped, ctx, best) }).catch(() => null);
       if (r) { suggestion = r.suggestion; travel = r.travel; }
     }
     return {

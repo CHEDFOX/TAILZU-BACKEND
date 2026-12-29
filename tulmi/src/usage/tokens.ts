@@ -65,6 +65,7 @@ export const PARTS: Array<[RegExp, string, string]> = [
   [/^(plan|nudj)/, "plan", "Nudj"],
   [/^screen\b/, "screens", "Screens"],
   [/^widget\b/, "widget", "Widget"],
+  [/^portrait\b/, "portrait", "Your portrait"],
 ];
 
 /** The task a call was for: its job, or the part of X0 Bot. */

@@ -79,6 +79,7 @@ import { registerWorkRoutes } from "./work.js";
 import { registerBotsTripRoutes } from "./botsTrips.js";
 import { registerCalendarRoutes } from "./botsCalendar.js";
 import { registerYouSpaceRoutes, userSpace } from "./botsYouSpace.js";
+import { registerYouPortraitRoutes } from "./botsYouPortrait.js";
 import { registerYouBookRoutes } from "./botsYouBook.js";
 import { registerWidgetRoutes } from "./widgets.js";
 import { registerPlanInRoutes } from "./planIn.js";
@@ -239,6 +240,8 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
   registerCalendarRoutes(app, deps); // the person's own calendar and to-dos, and their reminders (routes/bots/botsCalendar.ts)
   // Your space: what your bots know about you, in sections, beside your own things (routes/bots/botsYouSpace.ts).
   registerYouSpaceRoutes(app, deps, { space: userSpace({ spaces: parts.spaces, trips: parts.trips }), groups: spacesArea.memory });
+  // Your portrait: how they work, theirs to read, change and take out (routes/bots/botsYouPortrait.ts). 404 portrait_off while it is off.
+  registerYouPortraitRoutes(app, deps);
   // Your book: money owed, things lent, dates, promises, kept exact (routes/bots/botsYouBook.ts, docs/book.md). 404 book_off while BOOK is off.
   registerYouBookRoutes(app, deps, { book: o.book ?? (() => null) });
 
