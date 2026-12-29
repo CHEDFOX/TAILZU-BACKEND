@@ -90,6 +90,8 @@ export interface EnqueueOptions {
   mode?: JobMode;
   /** "Always show me the plan first", when the request said; else the project's setting. */
   planFirst?: boolean;
+  /** The branch starts from a copy of the person's own folder (AgentState.folder). */
+  folder?: boolean;
   /** Why this job exists, when it is PR care's (code/prcare). */
   care?: CareContext;
   /** Lead and helpers (code/team): "on" always splits the goal into parts, "off" never does, "auto" lets the plan decide. Else the project's setting. */
@@ -315,6 +317,7 @@ export class AgentOrchestrator {
       const planFirst = o.planFirst ?? set?.planFirst ?? DEFAULT_PROJECT_SETTINGS.planFirst;
       state.mode = mode;
       if (planFirst) state.planFirst = true;
+      if (o.folder) state.folder = true;
       // Lead and helpers: the request's own word, else the project's setting; "auto" is left out of the state.
       const teamMode = o.team ?? set?.team ?? DEFAULT_PROJECT_SETTINGS.team;
       if (teamMode !== "auto") state.teamMode = teamMode;

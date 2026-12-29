@@ -355,11 +355,11 @@ export async function agentRig(o: AgentRigOptions = {}) {
   const orch = orchestrator();
 
   /** A work branch for a task, and an agent job on it, enqueued. */
-  async function start(task: string, over: { budgetPaise?: number | undefined; enqueue?: boolean; planFirst?: boolean } = {}) {
-    const { branch } = await createWorkBranch(d, "alice", project.id, task);
+  async function start(task: string, over: { budgetPaise?: number | undefined; enqueue?: boolean; planFirst?: boolean; from?: string } = {}) {
+    const { branch } = await createWorkBranch(d, "alice", project.id, task, over.from ? { from: over.from } : {});
     const job = await jobs.createJob("alice", project.id, branch, task, "budgetPaise" in over ? over.budgetPaise : undefined, { agent: true });
     // planFirst is how a test makes a plan wait for a yes: a plan no longer waits merely for being risky (phases.ts planPhase).
-    if (over.enqueue !== false) await orch.enqueue(job.id, task, over.planFirst !== undefined ? { planFirst: over.planFirst } : {});
+    if (over.enqueue !== false) await orch.enqueue(job.id, task, { ...(over.planFirst !== undefined ? { planFirst: over.planFirst } : {}), ...(over.from ? { folder: true } : {}) });
     return { job, branch };
   }
 

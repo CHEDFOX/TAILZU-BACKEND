@@ -36,6 +36,7 @@ const NOT_INSTRUCTIONS: Readonly<Record<string, string>> = {
   "tulmi/src/code/safety/controls.ts": "made-up project files with weak spots planted in them", "tulmi/src/code/safety/sweep/worth.ts": "lists of words found in code",
   "tulmi/src/experience/keyboard/swipeWords.ts": "the words a finger can slide through",
   "tulmi/src/routes/site/policies/deleteAccount.ts": "a web page",
+  "tulmi/src/routes/site/policies/privacy.ts": "a web page",
   "tulmi/src/connectors/catalog.ts": "notes for people on each app's connection",
   "tulmi/src/principles/roles.ts": "the forms of the roles' answers: their principles and their size are held by principles.test.ts",
 };

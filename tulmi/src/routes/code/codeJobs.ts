@@ -285,6 +285,9 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (b.planFirst !== undefined && typeof b.planFirst !== "boolean") {
       return reply.code(400).send({ code: "bad_request", message: "planFirst is true or false." });
     }
+    if (b.folder !== undefined && typeof b.folder !== "boolean") {
+      return reply.code(400).send({ code: "bad_request", message: "folder is true or false." });
+    }
     if (b.team !== undefined && b.team !== "auto" && b.team !== "on" && b.team !== "off") {
       return reply.code(400).send({ code: "bad_request", message: 'team is "auto", "on" or "off".' });
     }
@@ -330,7 +333,7 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
         // With jobs on the Worker, "nudged" is "handed over": a job the Worker could not be reached for comes back failed, with the reason.
         const made = deps.agent
           ? await deps.agent.enqueue(job.id, task, {
-            ...(b.mode ? { mode: b.mode as "guided" | "freeform" } : {}), ...(b.planFirst !== undefined ? { planFirst: b.planFirst as boolean } : {}),
+            ...(b.mode ? { mode: b.mode as "guided" | "freeform" } : {}), ...(b.planFirst !== undefined ? { planFirst: b.planFirst as boolean } : {}), ...(b.folder === true ? { folder: true } : {}),
             ...(b.team ? { team: b.team as "auto" | "on" | "off" } : {}), ...(projects.length ? { projects } : {}),
           })
           : null;

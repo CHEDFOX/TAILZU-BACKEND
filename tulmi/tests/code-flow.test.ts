@@ -168,19 +168,19 @@ describe("judging a message sent during the work", () => {
 
 // ------------------------------------------------------------------ the routes, end to end, over stand-ins for the routes they build on
 
-interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; budgetPaise?: number; task: string; planFirst: unknown; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[] }
+interface Rig { app: FastifyInstance; f: ReturnType<typeof fakeCall>; threads: MemoryThreadStore; brain: { status: string; pct: number; owner: Record<string, unknown> | null }; jobs: Array<{ id: string; budgetPaise?: number; task: string; planFirst: unknown; folder?: boolean; messages: string[]; state: string }>; asks: Array<Record<string, unknown>>; builds: string[]; cut: unknown[] }
 
 async function rig(brain?: { paths: string[]; texts: StoredText[] }): Promise<Rig> {
   const app = Fastify();
   const f = fakeCall();
   const threads = new MemoryThreadStore();
-  const r: Omit<Rig, "app"> = { f, threads, brain: { status: "building", pct: 30, owner: null }, jobs: [], asks: [], builds: [] };
+  const r: Omit<Rig, "app"> = { f, threads, brain: { status: "building", pct: 30, owner: null }, jobs: [], asks: [], builds: [], cut: [] };
   // The routes the flow builds on, as the server has them.
   app.get(`/v1/code/projects/:id/brain`, async () => ({ status: r.brain.status, progress: { pct: r.brain.pct, phase: "reading each file" }, ...(r.brain.owner ? { owner: r.brain.owner } : {}) }));
   app.get(`/v1/code/projects/:id/book`, async (_q, reply) => (r.brain.status === "ready" ? { book: { version: 1, project: "school-site", commit: "c", builtAt: 1, facts: [], gaps: [], questions: [] } } : reply.code(409).send({ code: "brain_not_ready" })));
   app.post(`/v1/code/projects/:id/book`, async (q) => { r.brain.owner = { ...(r.brain.owner ?? {}), ...((q.body as { answers: Record<string, unknown> }).answers), at: 1 }; return { ok: true }; });
-  app.post(`/v1/code/projects/:id/branches`, async () => ({ branch: "x0/results-page" }));
-  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown; budgetPaise?: number }; r.jobs.push({ id: JOB, task: b.task, ...(b.budgetPaise !== undefined ? { budgetPaise: b.budgetPaise } : {}), planFirst: b.planFirst, messages: [], state: "running" }); return { job: { id: JOB } }; });
+  app.post(`/v1/code/projects/:id/branches`, async (q) => { r.cut.push(q.body); return { branch: "x0/results-page" }; });
+  app.post("/v1/code/jobs", async (q) => { const b = q.body as { task: string; planFirst: unknown; budgetPaise?: number }; r.jobs.push({ id: JOB, task: b.task, ...(b.budgetPaise !== undefined ? { budgetPaise: b.budgetPaise } : {}), planFirst: b.planFirst, ...((b as { folder?: boolean }).folder ? { folder: true } : {}), messages: [], state: "running" }); return { job: { id: JOB } }; });
   app.get(`/v1/code/jobs/:id`, async () => ({ job: { id: JOB, projectId: PROJECT, branch: "x0/results-page", task: r.jobs[0]?.task ?? "", state: r.jobs[0]?.state ?? "running" }, agent: { phase: "work" } }));
   app.post(`/v1/code/jobs/:id/message`, async (q) => { r.jobs[0]!.messages.push((q.body as { text: string }).text); return { ok: true }; });
   app.post("/v1/ask", async (q) => {
@@ -231,6 +231,30 @@ describe("the flow's routes", () => {
     expect(go.body).toMatchObject({ plan: { v: 2, status: "working", jobId: JOB } });
     expect(s.jobs[0]!.planFirst).toBe(false);
     expect(s.jobs[0]!.task).toContain("3. Export to PDF");
+  });
+
+  it("a plan started from the person's folder: the branch is cut from the copy they sent, the job is told it is theirs, and only a commit id is taken", async () => {
+    const s = await rig();
+    Object.assign(s.brain, { status: "ready", pct: 100, owner: { skipped: true, at: 1 } });
+    s.f.on("flow.plan.open", { state: "A school site.", direction: "Results on phones.", suggested: true, goal: "Add a results page", steps: ["Route", "Page"] });
+    await get(s.app, `${F}/plan?thread=${THREAD}`);
+    const sha = "ab".repeat(20);
+    for (const from of ["main", "refs/heads/x", "", `${sha}0`, 7]) expect((await post(s.app, `${F}/approve`, { thread: THREAD, v: 1, from })).status).toBe(400);
+    expect(s.jobs).toEqual([]);
+    expect((await post(s.app, `${F}/approve`, { thread: THREAD, v: 1, from: sha })).status).toBe(200);
+    expect(s.cut).toEqual([{ task: "Add a results page", from: sha }]);
+    expect(s.jobs[0]).toMatchObject({ folder: true });
+    expect(s.jobs[0]!.task).toContain("This branch starts from the work in their folder");
+  });
+
+  it("a message with what a terminal puts after it is read whole, their own words first", async () => {
+    const s = await rig();
+    Object.assign(s.brain, { status: "ready", pct: 100, owner: { skipped: true, at: 1 } });
+    s.f.on("flow.plan.open", { state: "A school site.", direction: "Results on phones.", suggested: true, goal: "Add a results page", steps: ["Route", "Page"] });
+    s.f.on("flow.plan.keep", { kind: "keep", goal: "", steps: [], change: "" });
+    await get(s.app, `${F}/plan?thread=${THREAD}`);
+    const r = await post(s.app, `${F}/say`, { thread: THREAD, text: `why does this fail?\n\n${"x".repeat(9_000)} long` });
+    expect(r.body.answer).toBe("About an hour of work.");
   });
 
   it("asked for a mockup first: it is made in the project's look, and the plan's yes builds from it", async () => {

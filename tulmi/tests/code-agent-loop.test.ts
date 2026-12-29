@@ -126,6 +126,30 @@ describe("the happy path", () => {
   });
 });
 
+describe("a job that starts from the person's own folder", () => {
+  it("runs the checks on their copy before touching it, commits on top of it, and opens no pull request", async () => {
+    const r = await agentRig();
+    // What xode put on GitHub from the folder: a commit on a branch of its own, not on main.
+    const { branch: copied } = await r.start("something else", { enqueue: false });
+    const copy = r.fake.push(r.repo, copied, { "src/theirs.ts": "export const wip = 1;\n" }, "Work in progress");
+    r.json.on("work.plan", UTIL_PLAN);
+    r.model.push(call("edit_file", UTIL_EDIT), done("Trimmed the dashes."));
+    const { job, branch } = await r.start(UTIL_TASK, { from: copy });
+    await r.orch.idle();
+
+    const s = await r.stateNow(job.id);
+    expect((await r.jobNow(job.id)).state).toBe("done");
+    expect(s.baseline).toMatchObject({ status: "recorded", headSha: copy });
+    // Their copy's checks are not the project's own.
+    expect((await r.fixture.store.getBrain(r.fixture.projectId))!.baseline?.recorded ?? null).toBeNull();
+    expect(r.fake.files(r.repo, branch)).toMatchObject({ "src/theirs.ts": "export const wip = 1;\n" });
+    expect(r.fake.files(r.repo, branch)["src/util.ts"]).toContain('.replace(/^-+|-+$/g, "")');
+    expect(r.fake.pulls(r.repo)).toHaveLength(0);
+    expect(s.pr).toBeUndefined();
+    expect(s.report!.text).toContain("No pull request was opened");
+  });
+});
+
 describe("a check this change broke", () => {
   /** The test check fails while the staged edit has the bug in it. */
   const brokenWhileBugged = (r: Rig) => {
