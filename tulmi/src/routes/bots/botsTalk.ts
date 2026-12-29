@@ -52,7 +52,7 @@ import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import { orderToken, readOrderToken } from "../../sites/history/token.js";
-import { cardWords, type OrderPlanner } from "../../sites/history/orderTool.js";
+import { cardTold, type OrderPlanner } from "../../sites/history/orderTool.js";
 import { LAST_ANSWER_CHARS, MESSAGE_MAX } from "../ask/front.js";
 import { readRef, shapeTapped } from "../../botsBots/makeAsk.js";
 import type { TalkMakes } from "../../cinema/make.js";
@@ -122,7 +122,7 @@ export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; di
  * and "how much is it" were about nothing it could see. Names a site wrote, as every card's are.
  */
 function drew(t: ChatTurn | undefined): string {
-  if (t?.did?.order) { const said = cardWords(readOrderToken(t.did.order)); return said ? ` (cards under it: ${said})` : ""; }
+  if (t?.did?.order) return cardTold(readOrderToken(t.did.order), t.did.orderAsk);
   if (t?.images?.length) return " (the picture is under it)";
   const made = readRef(t?.did?.make);
   if (made && !("ask" in made)) return ` (the ${"film" in made ? "video" : made.kind} is under it)`;
