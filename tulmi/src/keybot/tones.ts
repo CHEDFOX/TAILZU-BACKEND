@@ -65,10 +65,29 @@ export const TONE_SAID = "main 10 min late hoon, shuru karo";
 
 export const presetById = (id: string | undefined): TonePreset | undefined => TONE_PRESETS.find((p) => p.id === id);
 
+/** The same apps by the other names they go by, and a few more of each kind: written in the tone of the one named here. */
+const ALSO: Record<string, string> = {
+  "whatsapp web": "WhatsApp", "whatsapp business": "WhatsApp", "telegram web": "Telegram", "telegram desktop": "Telegram",
+  messenger: "Messages", imessage: "Messages", "google messages": "Messages", snapchat: "Instagram",
+  "microsoft outlook": "Outlook", "outlook (new)": "Outlook", "yahoo mail": "Email", "proton mail": "Email", thunderbird: "Email", spark: "Email", superhuman: "Email",
+  "microsoft teams (work or school)": "Microsoft Teams", "google chat": "Slack",
+};
+
+/**
+ * The names an app's tone is looked up by, first that has one: as it was sent, the site a browser is on ("Chrome: Gmail" is Gmail, which
+ * is how the computer names it), and the one it is another name for.
+ */
+export function appNames(app: string | undefined): string[] {
+  const sent = String(app ?? "").trim().toLowerCase();
+  const site = /^[^:]{2,20}: (.+)$/.exec(sent)?.[1];
+  const names = [sent, site].filter((x): x is string => !!x);
+  return [...new Set(names.flatMap((x) => [x, ...(ALSO[x] ? [ALSO[x]!.toLowerCase()] : [])]))];
+}
+
 /** Which kind an app is, by its name (case-insensitive); undefined for one outside the three. */
 export function groupOfApp(app: string | undefined): ToneGroupDef | undefined {
-  const a = String(app ?? "").trim().toLowerCase();
-  return a ? TONE_GROUP_DEFS.find((g) => g.apps.some((x) => x.toLowerCase() === a)) : undefined;
+  const names = appNames(app);
+  return TONE_GROUP_DEFS.find((g) => g.apps.some((x) => names.includes(x.toLowerCase())));
 }
 
 /** The style one kind's choice writes for each of its apps: the preset's, with the little things in its note. */
