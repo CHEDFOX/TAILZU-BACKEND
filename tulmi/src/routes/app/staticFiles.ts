@@ -36,8 +36,11 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
     });
     // The Mac's build for older systems, under the one name the website passes on (its proxy knows three names and no
     // folder) and installed copies accept: Tailzu.dmg?older=1 (experience/desktopRelease.ts).
-    files.get("/downloads/Tailzu.dmg", { config: { rateLimit: false } }, (req, reply) =>
-      reply.sendFile((req.query as { older?: unknown } | undefined)?.older === "1" ? "older/Tailzu.dmg" : "Tailzu.dmg"));
+    // HEAD is named here: the one Fastify adds to a GET by itself says the file is 0 bytes long.
+    files.route({
+      method: ["GET", "HEAD"], url: "/downloads/Tailzu.dmg", config: { rateLimit: false },
+      handler: (req, reply) => reply.sendFile((req.query as { older?: unknown } | undefined)?.older === "1" ? "older/Tailzu.dmg" : "Tailzu.dmg"),
+    });
   });
 
   // --- Typefaces for the phone app ---------------------------------------------
