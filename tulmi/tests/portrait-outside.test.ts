@@ -37,8 +37,9 @@ describe("what is lent", () => {
     expect(await texts({ food: [site({ usual: { ...site().usual!, count: 2 } })] })).toEqual([]);
     expect(await texts({ trips: [["luxury", 0.9], ["beach", 0.1]] })).toEqual([]);
   });
-  it("a course left for a month is not something they are doing, and who it is for is not said", async () => {
-    expect(await texts({ courses: [course({ updatedMs: NOW - 40 * DAY })] })).toEqual([]);
+  it("a course left for a month is one they were doing, and who it is for is not said", async () => {
+    expect(await read({ courses: [course({ updatedMs: NOW - 40 * DAY })] })).toMatchObject([{ text: "Was learning Spanish for work", past: true }]);
+    expect((await read({ courses: [course()] }))[0]).not.toHaveProperty("past");
     for (const why of ["someone", "family"]) expect(await texts({ courses: [course({ why, streakDays: 0 })] }), why).toEqual(["Learning Spanish, 15 minutes a day"]);
   });
   it("one part that cannot be read leaves the others", async () => {

@@ -119,7 +119,7 @@ export class MemorySceneStore implements SceneStore {
   }
   async save(r: SceneRecord): Promise<void> { if (this.rows.has(r.id)) this.rows.set(r.id, { ...r, kept: { ...r.kept } }); }
   async list(userId: string, limit: number): Promise<SceneRecord[]> {
-    return [...this.rows.values()].filter((r) => r.ownerId === userId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, Math.min(100, limit));
+    return [...this.rows.values()].filter((r) => r.ownerId === userId).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, Math.min(1_000, limit));
   }
   async latest(userId: string, creation: string): Promise<SceneRecord | null> {
     const mine = [...this.rows.values()].filter((r) => r.ownerId === userId && r.creation === creation).sort((a, b) => b.version - a.version);
@@ -152,7 +152,7 @@ export class SupabaseSceneStore implements SceneStore {
     if (error) throw new Error("cinema_scenes update failed");
   }
   async list(userId: string, limit: number): Promise<SceneRecord[]> {
-    const { data, error } = await this.db.from("cinema_scenes").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(Math.min(100, limit));
+    const { data, error } = await this.db.from("cinema_scenes").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(Math.min(1_000, limit));
     if (error) throw new Error("cinema_scenes list failed");
     return (data as Row[]).map(fromRow);
   }

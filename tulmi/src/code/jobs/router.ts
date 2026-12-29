@@ -577,7 +577,7 @@ export class JobRouter {
   }
 
   async listJobs(userId: string, limit = 50): Promise<CodeJob[]> {
-    return this.store.listJobs(userId, Math.max(1, Math.min(200, Math.floor(limit))));
+    return this.store.listJobs(userId, Math.max(1, Math.min(300, Math.floor(limit))));
   }
 
   // ----------------------------------------------------- the person's rules

@@ -189,7 +189,7 @@ export class ArtifactService implements Docs {
     return { artifact, version: v, content: await this.contentOf(artifact.id, v), ...(kit ? { kit } : {}) };
   }
 
-  async list(userId: string, o: { projectId?: string } = {}): Promise<Artifact[]> {
+  async list(userId: string, o: { projectId?: string; limit?: number } = {}): Promise<Artifact[]> {
     return this.store.list(userId, o);
   }
 

@@ -12,8 +12,14 @@ import { supabase } from "../auth/supabase.js";
 
 export type Row = Record<string, unknown>;
 
-/** Which of the matching rows: `not` leaves out what has this, `among` keeps what has one of these; both before the limit counts. */
-export interface Which<R extends Row> { order?: keyof R & string; desc?: boolean; limit?: number; not?: Partial<R>; among?: { [K in keyof R]?: ReadonlyArray<R[K]> } }
+/**
+ * Which of the matching rows: `not` leaves out what has this, `among` keeps what has one of these, `over` and `under` what is above and below a
+ * number; all before the limit counts. `cols`: only these columns, where the database is asked (the memory twin gives the row).
+ */
+export interface Which<R extends Row> {
+  order?: keyof R & string; desc?: boolean; limit?: number; not?: Partial<R>; among?: { [K in keyof R]?: ReadonlyArray<R[K]> };
+  over?: { [K in keyof R]?: number }; under?: { [K in keyof R]?: number }; cols?: string;
+}
 
 export interface Table<R extends Row> {
   select(match: Partial<R>, o?: Which<R>): Promise<R[]>;
@@ -34,7 +40,8 @@ export class MemoryTable<R extends Row> implements Table<R> {
 
   async select(match: Partial<R>, o: Which<R> = {}): Promise<R[]> {
     let out = this.rows.filter((r) => matches(r, match) && !Object.entries(o.not ?? {}).some(([k, v]) => r[k] === v)
-      && Object.entries(o.among ?? {}).every(([k, l]) => (l as readonly unknown[]).includes(r[k])));
+      && Object.entries(o.among ?? {}).every(([k, l]) => (l as readonly unknown[]).includes(r[k]))
+      && Object.entries(o.over ?? {}).every(([k, n]) => Number(r[k]) > Number(n)) && Object.entries(o.under ?? {}).every(([k, n]) => Number(r[k]) < Number(n)));
     if (o.order) {
       const k = o.order;
       out = [...out].sort((a, b) => (Number(a[k]) - Number(b[k])) * (o.desc ? -1 : 1));
@@ -75,14 +82,16 @@ export class SupabaseTable<R extends Row> implements Table<R> {
   constructor(private readonly sb: SupabaseClient, private readonly name: string) {}
 
   async select(match: Partial<R>, o: Which<R> = {}): Promise<R[]> {
-    let q = this.sb.from(this.name).select("*").match(match as Record<string, unknown>);
+    let q = this.sb.from(this.name).select(o.cols ?? "*").match(match as Record<string, unknown>);
     for (const [k, v] of Object.entries(o.not ?? {})) q = q.neq(k, v);
+    for (const [k, n] of Object.entries(o.over ?? {})) q = q.gt(k, n);
+    for (const [k, n] of Object.entries(o.under ?? {})) q = q.lt(k, n);
     for (const [k, l] of Object.entries(o.among ?? {})) q = q.in(k, l as unknown[]);
     if (o.order) q = q.order(o.order, { ascending: !o.desc });
     if (o.limit) q = q.limit(o.limit);
     const { data, error } = await q;
     if (error) fail(this.name, "read", error);
-    return (data ?? []) as R[];
+    return (data ?? []) as unknown as R[];
   }
 
   async insert(row: R): Promise<R> {

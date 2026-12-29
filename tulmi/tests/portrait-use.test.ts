@@ -22,7 +22,8 @@ const { asSaid, pickFor, PICKED_CHARS, PICKED_MAX } = await import("../src/portr
 const { withTone } = await import("../src/portrait/voice.js");
 const { Portraits } = await import("../src/portrait/service.js");
 const { portraits } = await import("../src/portrait/index.js");
-const { begin, change, getRow } = await import("../src/portrait/store.js");
+const { saidFrom } = await import("./support/portraitSaid.js");
+const { begin, change, emptyRow, getRow } = await import("../src/portrait/store.js");
 const { contextFor, HOW_HEAD } = await import("../src/context/build.js");
 const { runBot } = await import("../src/bots/run.js");
 const { botUserMessage } = await import("../src/bots/prompt.js");
@@ -37,8 +38,8 @@ const { brain } = await import("./bots-rig.js");
 const { fakeReader, WEEK } = await import("./bots-bots-data.js");
 import type { DayCount, PortraitLine } from "../src/portrait/types.js";
 
-const DAY = 86_400_000;
-const line = (id: string, part: PortraitLine["part"], text: string, o: Partial<PortraitLine> = {}): PortraitLine => ({ id, part, text, mark: "guess", from: "chats", at: [1], n: 4, first: 1, last: 1, ...o });
+const DAY = 86_400_000, SEEN = Date.parse("2026-12-28T10:00:00Z");
+const line = (id: string, part: PortraitLine["part"], text: string, o: Partial<PortraitLine> = {}): PortraitLine => ({ id, part, text, mark: "guess", from: "chats", at: [1], n: 4, first: SEEN, last: SEEN, ...o });
 const LINES: PortraitLine[] = [
   line("energy.peak", "energy", "Most active from 9 pm to 12 am", { mark: "seen", from: "counts" }),
   line("doing.most", "doing", "Mostly does code and pictures and video with X0", { mark: "seen", from: "counts" }),
@@ -159,7 +160,7 @@ describe("the service, for the answers", () => {
   const evenings = (): DayCount[] => Array.from({ length: 14 }, (_, i) => ({ d: `2026-12-${String(10 + i).padStart(2, "0")}`, k: { code: 2 }, b: { code: 3 }, h: Array.from({ length: 24 }, (_x, h) => (h === 15 || h === 16 ? 4 : h === 22 ? 6 : 0)), w: 0, v: 0 }));
   const rig = async () => {
     const you = new MemoryYouStore();
-    const p = new Portraits({ you, now: () => Date.parse("2026-12-30T10:00:00Z"), tz: async () => 330, sources: { work: async () => { throw new Error("not now"); }, said: async () => ({ list: [], cut: false }), meter: async () => [], people: async () => [], names: async () => new Map([["code", "Xode"]]), food: async () => [], outside: async () => [] } });
+    const p = new Portraits({ you, now: () => Date.parse("2026-12-30T10:00:00Z"), tz: async () => 330, sources: { work: async () => { throw new Error("not now"); }, ...saidFrom(() => []), meter: async () => [], people: async () => [], names: async () => new Map([["code", "Xode"]]), food: async () => [], outside: async () => [] } });
     await p.use(ME, true);
     await change(ME, 1, (r) => ({ ...r, days: evenings(), counted_day: "2026-12-30", read_day: "2026-12-30", lines: LINES.filter((l) => l.from === "chats"), tone: { manner: "direct" } }));
     p.drop(ME);
@@ -189,7 +190,7 @@ describe("the service, for the answers", () => {
     const you = new MemoryYouStore(), real = you.getSettings.bind(you);
     let go: (() => void) | null = null, slow = false;
     you.getSettings = async (u: string) => { const s = await real(u); if (slow) { slow = false; await new Promise<void>((r) => { go = r; }); } return s; };
-    const p = new Portraits({ you, now: () => Date.parse("2026-12-30T10:00:00Z"), tz: async () => 330, sources: { work: async () => { throw new Error("not now"); }, said: async () => ({ list: [], cut: false }), meter: async () => [], people: async () => [], names: async () => new Map(), food: async () => [], outside: async () => [] } });
+    const p = new Portraits({ you, now: () => Date.parse("2026-12-30T10:00:00Z"), tz: async () => 330, sources: { work: async () => { throw new Error("not now"); }, ...saidFrom(() => []), meter: async () => [], people: async () => [], names: async () => new Map(), food: async () => [], outside: async () => [] } });
     await p.use(ME, true);
     await change(ME, 1, (r) => ({ ...r, counted_day: "2026-12-30", read_day: "2026-12-30", lines: LINES.filter((l) => l.from === "chats") }));
     p.drop(ME);
@@ -222,7 +223,7 @@ describe("clearing, deleting and downloading, through the real routes", () => {
   };
   afterAll(() => { setYouStoreForTests(null); });
 
-  it("Clear what your bots know, and Delete my data, empty it; off, the row goes", async () => {
+  it("Clear what your bots know, and Delete my data, empty it; off too, and one turned on later never reads from before it", async () => {
     const go = await app();
     for (const url of ["/v1/you/personal/clear", "/v1/you/data/delete"]) {
       await withOne();
@@ -231,8 +232,30 @@ describe("clearing, deleting and downloading, through the real routes", () => {
       expect((await getRow(ME))!.since, url).toBeGreaterThan(Date.now() - DAY);
       await withOne(false);
       await go("POST", url);
-      expect(await getRow(ME), url).toBeNull();
+      expect(await getRow(ME), url).toMatchObject({ lines: [], days: [], months: [] });
+      expect((await getRow(ME))!.since, url).toBeGreaterThan(Date.now() - DAY);
+      // Nor for somebody who never had one.
+      resetAreaTablesForTests();
+      await go("POST", url);
+      expect((await getRow(ME))!.since, url).toBeGreaterThan(Date.now() - DAY);
     }
+  });
+  it("the first count, as the server is wired, goes back to when they joined", async () => {
+    const { computerTaskStore, resetComputerTaskStoreForTests } = await import("../src/computer/tasks.js");
+    resetComputerTaskStoreForTests();
+    await app();
+    await withOne();
+    await change(ME, 1, () => ({ ...emptyRow(ME, 1), lines: [] }));
+    // More of them than Activities shows, and further back.
+    for (let days = 3; days < 1000; days += 40) {
+      const at = Date.now() - days * DAY;
+      await computerTaskStore().add({ id: `t${days}`, userId: ME, goal: "Sort the downloads", source: "phone", state: "done", runId: null, result: "Done.", why: "", createdAt: at, startedAt: at, endedAt: at, updatedAt: at } as never);
+    }
+    await portraits()!.pass(ME);
+    const row = (await getRow(ME))!;
+    expect([...row.months, ...row.days].reduce((n, d) => n + (d.k.handed ?? 0), 0)).toBe(25);
+    expect(row.months.length).toBeGreaterThan(20);
+    resetComputerTaskStoreForTests();
   });
   it("it is in their download, and stays theirs to clear when the server's switch is turned off", async () => {
     const go = await app();

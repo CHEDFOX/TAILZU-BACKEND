@@ -297,6 +297,6 @@ is ever told where the person is or that they arrived. No tracking, no route, no
   re-answer both stores' forms.
 * iOS purpose strings live in `app/app.config.ts` (`ios.infoPlist`); each kept key says why it is there. Add a key only in the
   release that asks for it.
-* **Waiting: the person's portrait** (`PERSON_PORTRAIT`, off; docs/portrait.md §7). Before it is switched on: the policy's 10.6 gets its new words,
-  and "Product interaction" and "Other user content" are read again in both forms, because what is kept is then also used to work out how someone
-  works. It is for the app's own features and personalising: no ads, no tracking, no new third party.
+* **Waiting: the person's portrait** (`PERSON_PORTRAIT`, off; docs/portrait.md §7). Before it is switched on, "Product
+  interaction" and "Other user content" are read again in both forms, because what is kept is then also used to work out how someone works. It is
+  for the app's own features and personalising: no ads, no tracking, no new third party. What it reads is said on its own page, before they turn it on.

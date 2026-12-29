@@ -3,7 +3,7 @@
  *
  *   off   what it is, what it reads and what it never does, and one button: their yes. Nothing is read before it
  *   on    six parts, each line with how it is known (You wrote, You said, Seen, A guess). Tap one: what it rests on, Fix, Delete.
- *         A line of your own, the switch, and Delete my portrait
+ *         What was true before is under its own heading. A line of your own, the switch, and Delete my portrait
  *
  * A guess always says it is one, here as in every prompt.
  */
@@ -13,13 +13,13 @@ import { type BotsCtx, C, button, call, chips, col, grow, icon, listCard, listRo
 import { SCREENS } from "../../ids.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import type { IconName } from "../../glyphs.js";
-import { dayMonth, oops, plural, refresh, toast } from "./parts.js";
+import { dayMonth, local, oops, plural, refresh, toast } from "./parts.js";
 
 export const PORTRAIT_API = "/v1/bots/you/portrait";
 
 type PartId = "doing" | "energy" | "interacting" | "saying" | "thinking" | "drivers";
-export interface PortraitLineView { id: string; part: PartId; text: string; mark: "said" | "seen" | "guess"; from: "counts" | "chats" | "people" | "sites" | "travel" | "lingo" | "you"; n: number; first: number; last: number; mine: boolean }
-export interface PortraitData { on: boolean; held: boolean; making: boolean; total: number; countedAt: number | null; parts: Array<{ part: PartId; lines: PortraitLineView[] }> }
+export interface PortraitLineView { id: string; part: PartId; text: string; mark: "said" | "seen" | "guess"; from: "counts" | "chats" | "people" | "sites" | "travel" | "lingo" | "you"; n: number; first: number; last: number; mine: boolean; past?: true }
+export interface PortraitData { on: boolean; held: boolean; making: boolean; total: number; countedAt: number | null; readTo: number | null; parts: Array<{ part: PartId; lines: PortraitLineView[] }>; before: PortraitLineView[] }
 
 const PART: Record<PartId, { name: string; icon: IconName }> = {
   doing: { name: "What you do", icon: "folder" },
@@ -34,10 +34,16 @@ const PART_IDS = Object.keys(PART) as PartId[];
 /** How a line is known, in two words. */
 export const markWords = (l: Pick<PortraitLineView, "mark" | "mine">): string => (l.mine ? "You wrote" : l.mark === "said" ? "You said" : l.mark === "seen" ? "Seen" : "A guess");
 
+/** A day, with its year when it is not this one: a portrait goes back to when they joined. */
+function dayOf(ctx: BotsCtx, t: number): string {
+  const year = (at: number) => local(ctx, at).getUTCFullYear(); // clock: read on their own offset (parts.ts local)
+  return year(t) === year(ctx.live.now) ? dayMonth(ctx, t) : `${dayMonth(ctx, t)} ${year(t)}`;
+}
+
 /** What a line rests on: how much, and from when to when. Never what was said. */
 export function restsOn(ctx: BotsCtx, l: PortraitLineView): string {
-  if (l.mine) return `Yours, since ${dayMonth(ctx, l.last)}. Nothing changes it but you.`;
-  const a = dayMonth(ctx, l.first), b = dayMonth(ctx, l.last), span = a === b ? `on ${a}` : `from ${a} to ${b}`;
+  if (l.mine) return `Yours, since ${dayOf(ctx, l.last)}. Nothing changes it but you.`;
+  const a = dayOf(ctx, l.first), b = dayOf(ctx, l.last), span = a === b ? `on ${a}` : `from ${a} to ${b}`;
   switch (l.from) {
     case "chats": return !l.n ? "From how you write to your bots. It may be wrong: fix it or delete it." : `From ${plural(l.n, "thing")} you said, ${span}.${l.mark === "guess" ? " It may be wrong: fix it or delete it." : ""}`;
     case "people": return "From who you ask X0 Bot to message.";
@@ -54,7 +60,7 @@ function field(path: string, placeholder: string): Node {
   return {
     type: "TextField", id: path, bind: { value: path },
     props: { placeholder, placeholderColor: C.idle, multiline: true, numberOfLines: 2, background: "transparent", borderWidth: 0, color: C.ink },
-    style: { minHeight: 72, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, fontSize: 15, color: C.ink, textAlignVertical: "top" },
+    style: { minHeight: 72, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: "transparent", fontSize: 15, color: C.ink, textAlignVertical: "top" },
   } as Node;
 }
 
@@ -94,8 +100,8 @@ function askPage(ctx: BotsCtx): ScreenResponse {
         meta("X0 Bot can work out how you work: what you do, where your energy goes, how you decide and what you want. Then its answers fit you.", { size: 13 }),
       ], { gap: 4 }),
       bullets("What it reads", [
-        "What you do in X0 Bot, like jobs, notes, pictures and to-dos, and when. The last 30 days.",
-        "What you tell your bots. Once a day our AI partners read it to update your portrait.",
+        "What you do in X0 Bot, like jobs, notes, pictures and to-dos, and when. All of it, since you joined.",
+        "Everything you've told your bots. Our AI partners read it to make your portrait, then once a day what's new.",
         "When you use Keylessbord and how many words. Never the words.",
         "What X0 Bot already keeps for you: who you ask it to message, your usual food order, the trips you like, your lessons.",
       ]),
@@ -142,12 +148,18 @@ function build(ctx: BotsCtx, d: PortraitData | undefined): ScreenResponse {
         text("It's waiting", { size: 14, weight: 600, lineHeight: 19 }),
         meta("“Use what you've told your bots” is off in Privacy, so your portrait isn't updated or used.", { size: 12 }),
       ], { gap: 2, padding: 14, borderRadius: 16, backgroundColor: C.surface }, open(SCREENS.privacy))] : []),
-      ...(d.making ? [meta("Reading your last 30 days. This takes a minute, then it shows here by itself.", { size: 13 })]
+      ...(d.making ? [meta("Reading everything since you joined. The first lines take a minute and show here by themselves.", { size: 13 })]
         : !d.total ? [meta("Not enough to go on yet. It fills in as you use X0 Bot.", { size: 13 })] : []),
+      ...(d.readTo && !d.making ? [meta(`Still reading your older chats: back to ${dayOf(ctx, d.readTo)} so far. It goes on by itself.`, { size: 13 })] : []),
       ...d.parts.map((p) => col([
         row([icon(PART[p.part].icon, { size: 16, color: C.meta }), sectionLabel(PART[p.part].name)], { gap: 8, alignItems: "center" }),
         listCard(p.lines.map((l) => lineRow(ctx, l))),
       ], { gap: 8 })),
+      ...(d.before.length ? [col([
+        sectionLabel("Before"),
+        meta("True of you once, and not seen for a while. An answer uses one only when you ask about it.", { size: 12 }),
+        listCard(d.before.map((l) => lineRow(ctx, l))),
+      ], { gap: 8 })] : []),
       ...(d.on ? [col([
         sectionLabel("Add a line of your own"),
         chips(PART_IDS.map((id) => ({ label: PART[id].name, value: id })), "addPart"),

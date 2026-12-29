@@ -42,9 +42,9 @@ function person() {
   const deps = { bots, code: null, jobs: null, connectors: null, media: null, artifacts: null } as never;
   const at = (ms: number) => vi.setSystemTime(ms);
   const talk = async (said: string, text: string, more: object = {}) => { await parts.chat!.keepDoor(U, "talk", { said, text, by, ...more }); vi.setSystemTime(Date.now() + 1000); };
-  const read = async () => {
+  const read = async (whole?: "all" | "recent") => {
     at(NOW);
-    const d = await readActivity(deps, { chat: parts.chat, trips: parts.trips }, { id: U } as never, { now: NOW, tz: 330, over: async () => ({ body: null, failed: false }) });
+    const d = await readActivity(deps, { chat: parts.chat, trips: parts.trips }, { id: U } as never, { now: NOW, tz: 330, ...(whole ? { whole } : {}), over: async () => ({ body: null, failed: false }) });
     return { ...d, tab: tabOf(d.board, { now: NOW, tz: 330 }) };
   };
   const one = (id: string) => readOne(deps, parts.chat, { id: U } as never, id, { now: NOW, tz: 330, look });
@@ -341,5 +341,23 @@ describe("the list", () => {
     p.at(NOW - D);
     for (let i = 0; i < 60; i++) await p.talk(`what is ${i} times ${i}`, "A number.");
     expect(says((await p.read()).board.earlier)).toEqual(["60 questions answered | In Talk"]);
+  });
+});
+
+describe("for the portrait's count (src/portrait)", () => {
+  it("each list as long as it is, over the tab's days or since the beginning; the tab itself is as it was", async () => {
+    const p = person();
+    const add = (id: string, at: number) => computerTaskStore().add({ id, userId: U, goal: `Task ${id}`, source: "phone", state: "done", runId: null, result: "Done.", why: "", createdAt: at, startedAt: at, endedAt: at, updatedAt: at } as never);
+    for (let i = 0; i < 60; i += 1) await add(`new${i}`, NOW - H - i * 6 * H);
+    for (let i = 0; i < 40; i += 1) await add(`old${i}`, NOW - (200 + i) * D);
+    const n = async (whole?: "all" | "recent") => (await p.read(whole)).work.filter((w) => w.kind === "computer" && w.state === "done").length;
+    expect([await n(), await n("recent"), await n("all")]).toEqual([20, 100, 100]);
+  });
+  it("and what they asked for in Talk longer ago than the tab reads", async () => {
+    const p = person();
+    p.at(NOW - 300 * D);
+    await p.talk("order my usual", "Ready.", { did: { order: orderToken([DINNER as never]) } });
+    const kinds = async (whole?: "all" | "recent") => (await p.read(whole)).work.length;
+    expect([await kinds(), await kinds("recent"), await kinds("all")]).toEqual([0, 0, 1]);
   });
 });

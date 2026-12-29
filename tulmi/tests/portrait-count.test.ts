@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 process.env.OPENROUTER_API_KEY ??= "k";
 process.env.GROQ_API_KEY ??= "k";
 process.env.NODE_ENV = "test";
-const { busiest, countDays, linesFromDays } = await import("../src/portrait/count.js");
+const { addDays, busiest, countDays, linesFrom } = await import("../src/portrait/count.js");
 const { judges, readable, sayable, writable } = await import("../src/portrait/guard.js");
 
 const IST = 330, DAY = 86_400_000, MIN = 60_000;
@@ -17,7 +17,9 @@ const NOW = Date.parse("2026-12-30T18:00:00Z");
 const at = (days: number, hour: number, min = 0): number => Date.parse(new Date(NOW + IST * MIN - days * DAY).toISOString().slice(0, 10) + "T00:00:00Z") - IST * MIN + (hour * 60 + min) * MIN;
 const work = (kind: string, t: number, o: Partial<{ group: string; state: string }> = {}) => ({ kind, group: "x", state: "done", at: t, ...o });
 const count = (i: Partial<Parameters<typeof countDays>[0]>) => countDays({ work: [], turns: [], meter: [], now: NOW, tz: IST, ...i });
-const textOf = (lines: ReturnType<typeof linesFromDays>) => Object.fromEntries(lines.map((l) => [l.id, l.text]));
+/** The same, with everything before it: the last ninety days one by one, and the months. */
+const kept = (i: Parameters<typeof count>[0]) => addDays({ days: [], months: [] }, count(i), "", "2026-12-30");
+const textOf = (lines: ReturnType<typeof linesFrom>) => Object.fromEntries(lines.map((l) => [l.id, l.text]));
 
 describe("what is counted", () => {
   it("only the kinds on its own list, done: never an app of theirs, mail, a payment, an order, a meeting or a call", () => {
@@ -35,9 +37,9 @@ describe("what is counted", () => {
     expect(d!.h[1]).toBe(1);
   });
 
-  it("nothing older than thirty days, from before it may read, or from the future", () => {
-    const turns = [{ bot: "a", at: at(40, 9) }, { bot: "b", at: at(5, 9) }, { bot: "c", at: at(1, 9) }, { bot: "d", at: NOW + DAY }];
-    expect(count({ turns }).flatMap((d) => Object.keys(d.b))).toEqual(["b", "c"]);
+  it("everything since they joined; nothing from before it may read, or from the future", () => {
+    const turns = [{ bot: "z", at: at(1100, 9) }, { bot: "a", at: at(40, 9) }, { bot: "b", at: at(5, 9) }, { bot: "c", at: at(1, 9) }, { bot: "d", at: NOW + DAY }];
+    expect(count({ turns }).flatMap((d) => Object.keys(d.b)).sort()).toEqual(["a", "b", "c", "z"]);
     expect(count({ turns, since: at(3, 0) }).flatMap((d) => Object.keys(d.b))).toEqual(["c"]);
   });
 
@@ -49,6 +51,34 @@ describe("what is counted", () => {
   it("counted twice, it is the same", () => {
     const i = { work: [work("job", at(2, 21))], turns: [{ bot: "code", at: at(2, 21) }] };
     expect(count(i)).toEqual(count(i));
+  });
+});
+
+describe("all of it, kept small", () => {
+  const some = Array.from({ length: 500 }, (_, i) => ({ work: work(i % 3 ? "job" : "film", at(i, 9 + (i % 12))), turn: { bot: i % 2 ? "code" : "plan", at: at(i, 20) }, meter: { at: at(i, 8), words: i, voice: i % 2 === 0 } }));
+  const until = (day: number) => some.filter((_, i) => i >= day);
+  const all = (day: number) => ({ work: until(day).map((x) => x.work), turns: until(day).map((x) => x.turn), meter: until(day).map((x) => x.meter) });
+  const nameOf = (day: number) => new Date(at(day, 12) + IST * MIN).toISOString().slice(0, 10);
+
+  it("the last ninety days one by one and the months before them: nothing lost and nothing twice", () => {
+    const k = kept(all(0));
+    expect(k.days.length).toBeLessThanOrEqual(91);
+    expect(k.months.length).toBeLessThanOrEqual(15);
+    const n = (f: (d: { k: Record<string, number>; b: Record<string, number>; w: number }) => number) => [...k.months, ...k.days].reduce((a, d) => a + f(d), 0);
+    expect([n((d) => (d.k.code ?? 0) + (d.k.made ?? 0)), n((d) => (d.b.code ?? 0) + (d.b.plan ?? 0)), n((d) => d.w)]).toEqual([500, 500, (499 * 500) / 2]);
+    expect(k.months.reduce((a, m) => a + m.n, 0) + k.days.length).toBe(500);
+  });
+
+  it("counted day after day, only the last thirty again, it comes to what counting it all at once does", () => {
+    let k = addDays({ days: [], months: [] }, count({ ...all(120), now: at(120, 23, 59) }), "", nameOf(120));
+    for (let day = 119; day >= 0; day -= 1) k = addDays(k, count({ ...all(day), now: at(day, 23, 59), since: at(day + 29, 0) }), nameOf(day + 29), nameOf(day));
+    expect(k).toEqual(addDays({ days: [], months: [] }, count({ ...all(0), now: at(0, 23, 59) }), "", nameOf(0)));
+  });
+
+  it("what is deleted at its source goes from the last days, and a number older than that stands", () => {
+    const k = addDays(kept(all(0)), [], nameOf(29), nameOf(0));
+    expect(k.days.some((d) => d.d >= nameOf(29))).toBe(false);
+    expect(k.days.length + k.months.reduce((a, m) => a + m.n, 0)).toBe(470);
   });
 });
 
@@ -68,7 +98,7 @@ const NAMES: Record<string, string> = { code: "Xode", plan: "Nudj" };
 
 describe("what the numbers say", () => {
   it("when, on which days, on what and with whom", () => {
-    const t = textOf(linesFromDays(count(nightCoder()), { nameOf: (s) => NAMES[s] ?? null }));
+    const t = textOf(linesFrom(kept(nightCoder()), { nameOf: (s) => NAMES[s] ?? null }));
     expect(t["energy.peak"]).toMatch(/^Most active from (8|9) pm to (11 pm|12 am)$/);
     expect(t).toMatchObject({
       "doing.most": "Mostly does code and pictures and video with X0", "energy.days": "Active on weekdays, hardly at weekends",
@@ -77,7 +107,7 @@ describe("what the numbers say", () => {
   });
 
   it("every one is 'seen', and says how much it rests on", () => {
-    for (const l of linesFromDays(count(nightCoder()), { nameOf: (s) => NAMES[s] ?? null })) {
+    for (const l of linesFrom(kept(nightCoder()), { nameOf: (s) => NAMES[s] ?? null })) {
       expect(l).toMatchObject({ mark: "seen", from: "counts" });
       expect(l.n).toBeGreaterThan(0);
       expect(l.last).toBeGreaterThanOrEqual(l.first);
@@ -86,35 +116,51 @@ describe("what the numbers say", () => {
 
   it("a few busy days are not a habit", () => {
     const three = Array.from({ length: 60 }, (_, i) => ({ bot: "code", at: at(1 + (i % 3), 22) }));
-    expect(linesFromDays(count({ turns: three }), { nameOf: () => "Xode" })).toEqual([]);
+    expect(linesFrom(kept({ turns: three }), { nameOf: () => "Xode" })).toEqual([]);
   });
 
   it("no best hours when it is spread through the day", () => {
     const even = Array.from({ length: 24 * 10 }, (_, i) => ({ bot: "x", at: at(1 + Math.floor(i / 24), i % 24) }));
-    expect(busiest(count({ turns: even }))).toBeNull();
+    expect(busiest(kept({ turns: even }))).toBeNull();
   });
 
   it("the busiest stretch within the working day, for the planner, apart from the busiest of all", () => {
     const turns = Array.from({ length: 20 }, (_, i) => [{ bot: "x", at: at(1 + i, 22) }, { bot: "x", at: at(1 + i, 22, 30) }, { bot: "x", at: at(1 + i, 23) }, { bot: "x", at: at(1 + i, 15) }, { bot: "x", at: at(1 + i, 16) }]).flat();
-    const days = count({ turns });
+    const days = kept({ turns });
     expect(busiest(days, { width: 2, from: 10, to: 18 })).toEqual({ from: 15, to: 17 });
     expect(busiest(days)!.from).toBeGreaterThanOrEqual(20);
   });
 
   it("says a change lately, against the weeks before", () => {
     const w = [...Array.from({ length: 12 }, (_, i) => work("job", at(14 + i, 11))), ...Array.from({ length: 16 }, (_, i) => work("film", at(1 + (i % 8), 11)))];
-    expect(textOf(linesFromDays(count({ work: w })))["energy.shift"]).toBe("Lately more on pictures and video, less on code");
+    expect(textOf(linesFrom(kept({ work: w })))["energy.shift"]).toBe("Lately more on pictures and video, less on code");
   });
 
   it("speaking against typing, only once there is enough of it", () => {
     const month = (words: number, voice: boolean) => Array.from({ length: 10 }, (_, i) => ({ at: at(1 + i, 10), words, voice }));
-    expect(textOf(linesFromDays(count({ meter: month(300, true) })))["saying.voice"]).toBe("Speaks what they write far more than they type it");
-    expect(textOf(linesFromDays(count({ meter: month(300, false) })))["saying.voice"]).toBe("Types far more than they speak");
-    expect(textOf(linesFromDays(count({ meter: month(20, true) })))["saying.voice"]).toBeUndefined();
+    expect(textOf(linesFrom(kept({ meter: month(300, true) })))["saying.voice"]).toBe("Speaks what they write far more than they type it");
+    expect(textOf(linesFrom(kept({ meter: month(300, false) })))["saying.voice"]).toBe("Types far more than they speak");
+    expect(textOf(linesFrom(kept({ meter: month(20, true) })))["saying.voice"]).toBeUndefined();
+  });
+
+  it("an old habit counts, and a newer one for more: half as much for every half year", () => {
+    const years = (then: string, now: string, each: number) => [...Array.from({ length: 60 }, (_, i) => work(then, at(700 + i, 11))), ...Array.from({ length: each }, (_, i) => work(now, at(1 + i, 11)))];
+    // Two years ago for two months, against the last few weeks: both are said, what is now first.
+    expect(textOf(linesFrom(kept({ work: years("film", "job", 20) })))["doing.most"]).toBe("Mostly does code and pictures and video with X0");
+    // Nothing new since: it is still who they are here.
+    expect(textOf(linesFrom(kept({ work: years("film", "job", 0) })))["doing.most"]).toBe("Mostly does pictures and video with X0");
+    expect(linesFrom(kept({ work: years("film", "job", 20) }))[0]).toMatchObject({ n: 80 });
+  });
+
+  it("a year of it in months says when they work as well as the days did", () => {
+    const year = Array.from({ length: 360 }, (_, i) => i + 1).filter((i) => ![0, 6].includes(new Date(at(i, 12)).getUTCDay())).flatMap((i) => [work("job", at(i, 22)), work("job", at(i, 23))]);
+    const t = textOf(linesFrom(kept({ work: year })));
+    expect(t).toMatchObject({ "energy.days": "Active on weekdays, hardly at weekends", "doing.most": "Mostly does code with X0" });
+    expect(t["energy.peak"]).toMatch(/^Most active from (9|10) pm to (12|1) am$/);
   });
 
   it("a bot that is gone has no name to say", () => {
-    expect(textOf(linesFromDays(count(nightCoder()), { nameOf: () => null }))["interacting.bots"]).toBeUndefined();
+    expect(textOf(linesFrom(kept(nightCoder()), { nameOf: () => null }))["interacting.bots"]).toBeUndefined();
   });
 });
 

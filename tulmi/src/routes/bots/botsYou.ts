@@ -127,14 +127,14 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   setPushGate(pushGate(spending));
   setSpendSource(async (botsDeps, tz) => botsDeps.api<{ limitPaise: number; monthPaise: number; usage?: LiveUsage }>("GET", `/v1/you/live?tz=${Math.round(tz)}`));
   /** Their Activities (botsBots/activityRead.ts), without the two parts that are asked for as the person (their mail, Xode's schedules): nobody is signed in here. */
-  const activityOf = (userId: string, { now, tz }: { now: number; tz: number }) =>
-    readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
+  const activityOf = (userId: string, { now, tz, whole }: { now: number; tz: number; whole?: "all" | "recent" }) =>
+    readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, ...(whole ? { whole } : {}), over: async () => ({ body: null, failed: false }), log: app.log });
   // What the portrait counts (src/portrait/count.ts takes only the kinds on its own list), and the bots' names for it. A part that could not
-  // be read stops the count: a hole would read as a quiet month.
+  // be read stops the count: a hole would read as a quiet month, and stay one. Their mail is not asked for here, nor counted.
   usePortraitSources({
     work: async (userId, at) => {
-      const { work, missing } = await activityOf(userId, at);
-      if (missing.some((m) => m === "code" || m === "made" || m === "plan" || m === "rest")) throw new Error("activities: a part could not be read");
+      const { work, missing } = await activityOf(userId, { ...at, whole: at.whole ? "all" : "recent" });
+      if (missing.some((m) => m !== "mail")) throw new Error("activities: a part could not be read");
       return work;
     },
     // Talk is every bot in one thread: "talks to X0 the most" says nothing.

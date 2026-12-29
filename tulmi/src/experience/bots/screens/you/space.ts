@@ -183,7 +183,7 @@ function field(path: string, placeholder: string, lines: number): Node {
   return {
     type: "TextField", id: path, bind: { value: path },
     props: { placeholder, placeholderColor: C.idle, multiline: lines > 1, numberOfLines: lines, background: "transparent", borderWidth: 0, color: C.ink },
-    style: { minHeight: lines > 1 ? 72 : 44, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, fontSize: 15, color: C.ink, textAlignVertical: "top" },
+    style: { minHeight: lines > 1 ? 72 : 44, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: "transparent", fontSize: 15, color: C.ink, textAlignVertical: "top" },
   } as Node;
 }
 

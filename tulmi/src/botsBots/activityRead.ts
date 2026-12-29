@@ -83,6 +83,8 @@ import type { Trip } from "./trips.js";
 
 /** No part is waited for longer than this. */
 const READ_MS = 4_000;
+/** With `whole`: this many of each kind, fewer jobs (each comes with all it has worked out), and this long for a part. */
+const WHOLE_MAX = 1_000, WHOLE_JOBS = 300, WHOLE_READ_MS = 20_000;
 /** Mail is waited for this long; what it said last stands in for this long after. */
 const MAIL_WAIT_MS = 1_500, MAIL_KEEP_MS = 10 * 60_000;
 /** How far ahead the calendar is read. */
@@ -109,6 +111,11 @@ export interface ActivityOptions {
   tz: number;
   /** The parts behind a route of their own, asked for as this person: the answer, or null (there is none of it for them, or it failed: `failed` says which). */
   over: <T>(url: string) => Promise<{ body: T | null; failed: boolean }>;
+  /**
+   * For the portrait's count (src/portrait), which nobody waits for: each list as long as it is, not cut to what the tab shows. "all" goes back to
+   * the beginning, "recent" over the tab's own days (EARLIER_DAYS).
+   */
+  whole?: "all" | "recent";
   log?: Pick<FastifyBaseLogger, "warn">;
 }
 
@@ -286,8 +293,8 @@ async function cartsOf(me: string, since: number): Promise<WorkCart[]> {
  * latest asks kept for Ask's own memory stand in: only what was to be done and came to something, because the rest of a day is not all there and a number of it would
  * be a wrong one.
  */
-export async function asksOf(me: string, since: number): Promise<WorkAsk[]> {
-  const [noted, kept] = await Promise.all([eventStore().list(me, since, ASKS_MAX, "did"), contextStore().get(me)]);
+export async function asksOf(me: string, since: number, most = ASKS_MAX): Promise<WorkAsk[]> {
+  const [noted, kept] = await Promise.all([eventStore().list(me, since, most, "did"), contextStore().get(me)]);
   const out: WorkAsk[] = noted.map((e) => ({ id: e.id, said: e.title, result: e.result ?? "", acted: !!e.acted, at: e.at }));
   const said = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
   for (const t of kept?.turns ?? []) {
@@ -297,7 +304,7 @@ export async function asksOf(me: string, since: number): Promise<WorkAsk[]> {
   return out;
 }
 
-const errandsOf = async (me: string, since: number): Promise<WorkErrand[]> => (await errandStore().list(me, 20)).filter((e) => e.updatedAt >= since).map((e) => ({
+const errandsOf = async (me: string, since: number, most: number): Promise<WorkErrand[]> => (await errandStore().list(me, most)).filter((e) => e.updatedAt >= since).map((e) => ({
   id: e.id, title: e.title || e.said, state: e.state, createdAt: e.createdAt, updatedAt: e.updatedAt, nextAt: e.nextAt,
   steps: e.steps.map((s) => ({ state: s.state, ...(s.needsAt ? { needsAt: s.needsAt } : {}) })),
 }));
@@ -316,7 +323,8 @@ export function looksOf(bots: ReadonlyArray<{ slug: string; name: string; colour
 export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, user: AuthedUser, o: ActivityOptions): Promise<ActivityData> {
   const { now, tz } = o;
   const me = user.id;
-  const since = now - EARLIER_DAYS * DAY;
+  const since = o.whole === "all" ? 0 : now - EARLIER_DAYS * DAY;
+  const most = (n: number, whole = WHOLE_MAX): number => (o.whole ? whole : n), turnsMost = most(TURNS_MAX);
   const missing = new Set<Missing>();
 
   /** One part: what it gives; nothing, and its name said, when it fails or takes too long. */
@@ -325,7 +333,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     try {
       const asked = read();
       if (!asked) return none;
-      return await Promise.race([asked, new Promise<never>((_ok, no) => { timer = setTimeout(() => no(new Error("took too long")), READ_MS); })]);
+      return await Promise.race([asked, new Promise<never>((_ok, no) => { timer = setTimeout(() => no(new Error("took too long")), o.whole ? WHOLE_READ_MS : READ_MS); })]);
     } catch (err) {
       missing.add(part);
       o.log?.warn({ part, err: (err as Error)?.name }, "activities: a part could not be read");
@@ -344,28 +352,28 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
   ] = await Promise.all([
     from("rest", [], () => deps.bots?.list(me)),
     from("code", [], () => readProjects(deps, me)),
-    from("code", [], () => deps.jobs?.listJobs(me, 50)),
+    from("code", [], () => deps.jobs?.listJobs(me, most(50, WHOLE_JOBS))),
     from("code", new Map<string, "merged" | "closed">(), () => pullsOf(deps, me)),
     // Every ask that so much as looked into an app leaves a record, and most of them are no row: fifty would be gone through in days.
     from("apps", [], () => deps.connectors?.tasks.list(me, 200).then((l) => l.filter((t) => t.updatedAt >= since))),
     from("rest", [], () => eventStore().list(me, since, 100, "paid")),
-    from("rest", [], () => parts.chat?.recent(me, TALK, TURNS_MAX)),
+    from("rest", [], () => parts.chat?.recent(me, TALK, turnsMost, turnsMost)),
     from("rest", [], () => parts.chat?.elsewhere(me, TALK, 300)),
     from("plan", [], () => deps.routines?.list(me)),
-    from("apps", [], () => computerTaskStore().recent(me, 20).then((l) => settleTasks(computerTaskStore(), l, now))),
+    from("apps", [], () => computerTaskStore().recent(me, most(20)).then((l) => settleTasks(computerTaskStore(), l, now))),
     from("apps", [], () => (mayUseCloudBrowser(me) ? siteStore().watchesOf(me, ["open", "done", "lost", "ended"]).then((l) => l.filter((x) => x.label !== ORDERS_LABEL)) : null)),
     from("apps", [], () => (mayUseCloudBrowser(me) ? historyStore().placedSince(me, since, 20) : null)),
-    from("made", [], () => (cinemaService() ? cinemaStore().listFilms(me, 12) : null)),
-    from("made", [], () => (cinemaService() ? cinemaStore().listPictures(me, 40) : null)),
-    from("made", [], () => sceneService()?.list(me, 12)),
+    from("made", [], () => (cinemaService() ? cinemaStore().listFilms(me, most(12)) : null)),
+    from("made", [], () => (cinemaService() ? cinemaStore().listPictures(me, most(40)) : null)),
+    from("made", [], () => sceneService()?.list(me, most(12))),
     from("made", [], () => subtitleService()?.list(me)),
     from("made", [], () => dubService()?.list(me)),
     from("made", [], () => watchCheck()?.list(me)),
-    from("made", [], () => deps.artifacts?.service.list(me)),
+    from("made", [], () => deps.artifacts?.service.list(me, o.whole ? { limit: WHOLE_MAX } : {})),
     from("meetings", null, () => meetService()?.overview(me)),
     // Notes need an account: without one there are none, which is not a fault.
-    from("meetings", [], () => listNotes(user, 30).catch((err: unknown) => { if (err instanceof NotesNeedAccount) return []; throw err; })),
-    from("meetings", [], () => (config.ROOM ? room().list(me, 10) : null)),
+    from("meetings", [], () => listNotes(user, most(30, 500)).catch((err: unknown) => { if (err instanceof NotesNeedAccount) return []; throw err; })),
+    from("meetings", [], () => (config.ROOM ? room().list(me, most(10)) : null)),
     from("meetings", [], () => callKeep().list(me, 20)),
     // By when the link was made, and the one of every morning was made long ago; which ones were used lately is the rule's to say.
     from("meetings", [], () => (roomsOn() ? roomStore().list(me, { limit: 100 }) : null)),
@@ -373,7 +381,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("plan", [], () => cal.openTasks(me)),
     // From yesterday: a party that began at nine last night is still on at one.
     from("plan", [], () => cal.list(me, { from: dayKey(now - DAY, tz), to: until, tz }).then((l) => l.events)),
-    from("plan", [], () => cal.doneTasks(me, since, 100)),
+    from("plan", [], () => cal.doneTasks(me, since, most(100))),
     from("plan", [], () => planCapture()?.briefs(me)),
     from("plan", [], () => planCapture()?.addedSince(me, since)),
     from("plan", [], () => planEase().asks(me, tz)),
@@ -386,8 +394,8 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     from("code", [] as PlanCodeSchedule[], () => o.over<{ schedules?: PlanCodeSchedule[] }>("/v1/code/schedules").then((r) => { if (r.failed) throw new Error("schedules"); return r.body?.schedules ?? []; })),
     from("rest", null, () => youStore().getSettings(me)),
     from("apps", [], () => (mayUseCloudBrowser(me) ? cartsOf(me, since) : null)),
-    from("rest", [], () => asksOf(me, since)),
-    from("rest", [], () => (config.ERRANDS ? errandsOf(me, since) : null)),
+    from("rest", [], () => asksOf(me, since, most(ASKS_MAX))),
+    from("rest", [], () => (config.ERRANDS ? errandsOf(me, since, most(20)) : null)),
     // What the phone cannot be given to read now, it is given the next time: nothing is missing from the page for it.
     mayUseCloudBrowser(me) ? phoneReads(siteStore(), me, now).catch(() => []) : [],
   ]);
@@ -407,7 +415,7 @@ export async function readActivity(deps: BotsAreaDeps, parts: ActivityParts, use
     jobs: jobs.map((j) => workJob(j, jobOf.get(stateOf(j.checkpoint)?.part?.parentId ?? ""), went)),
     tasks,
     events: events.map((e) => ({ ...e, amountPaise: 0, paise: 0 })),
-    turns: turns.filter((t) => t.at >= since), turnsCut: turns.length >= TURNS_MAX && turns[0]!.at >= since, elsewhere, research, carts, asks, errands,
+    turns: turns.filter((t) => t.at >= since), turnsCut: turns.length >= turnsMost && turns[0]!.at >= since, elsewhere, research, carts, asks, errands,
     routines: routines.map((r) => ({ id: r.id, bot: r.bot, task: r.task, when: r.when, status: r.status, pausedWhy: r.pausedWhy, next: r.next, last: r.last ? { at: r.last.at, status: r.last.status } : null })),
     computer,
     // Where it has got to, in the site's words, and never what is owed there (`card.owed`), nor an amount it wrote beside it.

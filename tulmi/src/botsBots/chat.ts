@@ -299,8 +299,8 @@ export class BotChat {
   }
 
   /** The last `limit` turns, oldest first. */
-  async recent(userId: string, slug: string, limit = 30): Promise<ChatTurn[]> {
-    const rows = await this.turns.select({ user_id: userId, bot: slug }, { order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, CHAT_KEEP)) });
+  async recent(userId: string, slug: string, limit = 30, most = CHAT_KEEP): Promise<ChatTurn[]> {
+    const rows = await this.turns.select({ user_id: userId, bot: slug }, { order: "at_ms", desc: true, limit: Math.max(1, Math.min(limit, most)) });
     return rows.map(turnOf).reverse();
   }
 

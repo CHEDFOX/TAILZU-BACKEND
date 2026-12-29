@@ -27,6 +27,8 @@ export interface PortraitLine {
   n: number;
   first: number;
   last: number;
+  /** Worked out when it is shown, never stored: nothing has shown it for a long while (fold.ts isPast). True of them once, and told as that. */
+  past?: true;
 }
 
 /** One day of what they did, in numbers: no word they said, no name of an app they dictated into. */
@@ -44,11 +46,27 @@ export interface DayCount {
   v: number;
 }
 
+/** The days of a month that are too old to be kept one by one, added up. Its `d` is "YYYY-MM". */
+export interface MonthCount extends DayCount {
+  /** Its first and last day with something in it. */
+  f: string;
+  t: string;
+  /** Days with something in them, and how much of all that went on was at a weekend. */
+  n: number;
+  e: number;
+}
+
+/** Everything counted, since they joined: the last days one by one, and the months before them. No day is in both. */
+export interface Counted { days: DayCount[]; months: MonthCount[] }
+
 /** How they like to be written for, from a closed list: it can carry no fact about them into a message. */
 export interface Tone { length?: "short" | "long"; manner?: "direct" | "gentle"; register?: "casual" | "formal" }
 
-/** Something taken out: which part, and when its evidence was, so the same evidence never makes it again. Never its words. */
-export interface Gone { part: Part; at: number[] }
+/**
+ * Something taken out: which part, when its evidence was, and its words as short codes that mean nothing without the server's key (fold.ts
+ * codes). So neither the same evidence nor older evidence of the same thing makes it again.
+ */
+export interface Gone { part: Part; at: number[]; w?: string[] }
 
 export interface PortraitRow {
   [k: string]: unknown;
@@ -58,6 +76,7 @@ export interface PortraitRow {
   /** Nothing from before this is read: when they cleared it, or turned it on again. */
   since: number;
   days: DayCount[];
+  months: MonthCount[];
   lines: PortraitLine[];
   gone: Gone[];
   /** The rules' names of counted lines they took out. */
@@ -66,14 +85,18 @@ export interface PortraitRow {
   /** Their day it was last counted on, and last read on; "" for never. */
   counted_day: string;
   read_day: string;
-  /** What they said up to here has been read. */
+  /** What they said between these two has been read. It starts with the newest and goes back a stretch at a time until read_from is `since`. */
   read_at: number;
+  read_from: number;
   updated_at: number;
 }
 
 export const EVIDENCE_KEPT = 6;
 export const LINE_MAX = 120;
-/** Read and written lines kept in one part. */
+/** Read lines kept in one part, and as many again of what was true before. */
 export const PART_MAX = 8;
-export const DAYS_KEPT = 30;
+/** Days kept one by one; older ones are added to their month. */
+export const DAYS_KEPT = 90;
+/** Counted again each day, so what was deleted or came late is right: what Activities reads back (botsBots/activityBoard.ts EARLIER_DAYS). */
+export const DAYS_AGAIN = 30;
 export const DAY_MS = 86_400_000;

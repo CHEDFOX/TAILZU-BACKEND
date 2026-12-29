@@ -33,6 +33,8 @@ export const NOTE_MAX = 300;
 export const VERSIONS_LIST_MAX = 200;
 /** A person's artifacts a list returns at most. */
 export const LIST_MAX = 100;
+/** For who asks for more by number: a person's whole history (botsBots/activityRead.ts). */
+export const WHOLE_LIST_MAX = 1_000;
 /** Artifacts one person may keep. */
 export const ARTIFACTS_PER_PERSON = 500;
 /** The longest saved-data key. */

@@ -1235,8 +1235,8 @@ const EnvSchema = z.object({
   /**
    * THE PERSON'S PORTRAIT (src/portrait, docs/portrait.md): what someone does, where their energy goes, what they use, talk about, how they
    * decide and what they want, in short lines with their evidence, for Ask, Talk, their bots, Nudj and Keylessbord. Off by default, and with
-   * it on nobody has one until they turn it on themselves (You, Your space, Your portrait). Needs migration 0152, and the privacy policy's
-   * 10.6 to say it first (docs/portrait.md "Before it is switched on"). Off: its routes answer 404 portrait_off and nothing is read or used.
+   * it on nobody has one until they turn it on themselves (You, Your space, Your portrait). Needs migration 0152
+   * (docs/portrait.md "Before it is switched on"). Off: its routes answer 404 portrait_off and nothing is read or used.
    */
   PERSON_PORTRAIT: bool(false),
   /**

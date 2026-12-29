@@ -289,9 +289,10 @@ keybot/            Keybot (the keyboard as a bot): its preferences, stats and vi
 you/               the You area: settings, limits, spend, usage meter, billing, data export, account deletion sweep;
                    your space: what bots know about you, in sections, pinned, moved, switched off (docs/user-space.md)
                    updateMail/ the day by email, for who turned it on: what it says, how it looks, when it goes, its way out (docs/update-mail.md)
-portrait/          the person's portrait, off until they turn it on: count.ts what they do and when, by code; sources.ts and outside.ts what it is
-                   made from; read.ts the daily reading, fold.ts what of it is kept, guard.ts what it may never say; pick.ts the few lines an
-                   answer gets, voice.ts the tone a draft gets; service.ts, store.ts, switch.ts, types.ts (docs/portrait.md)
+portrait/          the person's portrait, off until they turn it on, from everything since they joined: count.ts what they do and when, by code;
+                   sources.ts and outside.ts what it is made from; read.ts the reading, fold.ts what of it is kept and what is of before, guard.ts
+                   what it may never say; pick.ts the few lines an answer gets, voice.ts the tone a draft gets; service.ts, store.ts, switch.ts,
+                   types.ts (docs/portrait.md)
 clock/             the person's clock: clock.ts whose offset any work is on, now.ts the time as a model is told it (docs/clock.md)
 calendar/          the person's own calendar and to-dos
 notes/             meeting notes: speakers, organising, extraction, store; translate.ts a note in another language with its originals

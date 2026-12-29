@@ -3,7 +3,8 @@
  * it has nothing to do with what was just asked. Pure.
  *
  *   pickFor(lines, about)   what matters for these words: how they decide and what they want (nearly always useful), then whatever shares a
- *                           word with the ask or answers its kind of question. None for a greeting or a thank you
+ *                           word with the ask or answers its kind of question. What was true of them before, only when the ask is about it.
+ *                           None for a greeting or a thank you
  *   asSaid(line)            the line as a model reads it, with how it is known: a guess is told as one, every time
  */
 import { wordsOf } from "./fold.js";
@@ -30,7 +31,7 @@ const FROM_CUES: Partial<Record<From, RegExp>> = {
 };
 const MARK_SAID = { said: "they said so", seen: "seen in what they do", guess: "a guess" } as const;
 
-export const asSaid = (l: Pick<PortraitLine, "text" | "mark">): string => `${l.text} (${MARK_SAID[l.mark]})`;
+export const asSaid = (l: Pick<PortraitLine, "text" | "mark" | "past">): string => `${l.text} (${l.past ? "before, and it may have changed" : MARK_SAID[l.mark]})`;
 
 export function pickFor(lines: readonly PortraitLine[], about: string): PortraitLine[] {
   const asked = wordsOf(about), cued = new Set(CUES.filter(([re]) => re.test(about)).flatMap(([, parts]) => parts));
@@ -38,6 +39,8 @@ export function pickFor(lines: readonly PortraitLine[], about: string): Portrait
   const scored = lines.map((l, i) => {
     const shares = [...wordsOf(l.text)].filter((w) => asked.has(w)).length;
     const own = FROM_CUES[l.from];
+    // True of them before: only when they ask about that very thing.
+    if (l.past) return { l, i, near: shares, score: shares >= 2 || (own?.test(about) ?? false) ? shares : 0 };
     const near = shares * 2 + ((own ? own.test(about) : cued.has(l.part)) ? 1.5 : 0);
     const standing = own ? 0 : l.id === "saying.tone" || l.part === "thinking" || l.part === "drivers" ? 1 : 0;
     // Surer first: what they wrote or said, then what is counted, then a guess.
