@@ -242,3 +242,14 @@ npm publish --access public --otp=<the 6-digit code from the authenticator app>
 
 `curl -fsSL https://x0bot.com/install.sh | bash` (macOS, Linux) or `irm https://x0bot.com/install.ps1 | iex` (Windows): they
 check for Node.js 20+, then run `npm install -g @xooteqlab/xode@latest` (TAILZU-WEB `install.sh`, `install.ps1`).
+
+### In VS Code
+
+`TAILZU-DESKTOP/vscode` is an extension for VS Code, and for the editors made from it (Cursor, Windsurf). It adds a button that opens xode
+in the project's folder, "Ask Xode About This" on a selection or a file, and "Fix With Xode" on a problem. It has no chat of its own:
+its terminal runs `xode` itself, not a shell, so words meant for Xode can never run as a command. Words are put at the prompt and wait
+for the person's Enter; a new terminal gets them as `XODE_TYPED`, an open one as a paste, which a question on the screen ignores.
+
+To try it: `cd vscode && npm run package`, then `code --install-extension xode.vsix`. To publish it (once): make the publisher `xooteqlab` at
+marketplace.visualstudio.com/manage and the namespace at open-vsx.org; then Actions → **xode-vscode** → Run workflow gives the file to
+upload, or uploads it itself with the secrets `VSCE_PAT` and `OVSX_PAT`. Publish the terminal tool first: the extension installs it.
