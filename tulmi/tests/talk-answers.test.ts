@@ -20,6 +20,7 @@ vi.mock("../src/auth/supabase.js", async (orig) => {
 
 const { talkRig, ALICE } = await import("./talk-rig.js");
 const { rig, toolCall, def } = await import("./bots-rig.js");
+const { getConfig } = await import("../src/config.js");
 const { pickerUser, roadOf } = await import("../src/bots/door.js");
 const { lookLines } = await import("../src/bots/look.js");
 const { botUserMessage } = await import("../src/bots/prompt.js");
@@ -125,6 +126,44 @@ describe("an ask that needs thought", () => {
     await plain.bots.ask(ALICE, "talk", { message: "should I repair my ten year old AC or replace it", everyApp: true });
     expect(plain.model.of("bot.run")[0]).toMatchObject({ tier: "cheap" });
     expect(plain.model.of("bot.run")[0]!.capPaise).toBeLessThanOrEqual(builtinBot("talk")!.budgets.perRequestPaise);
+  });
+
+  it("goes to the strong tier for the people BOT_STRONG names, and down a step at a time when one ask cannot hold it", async () => {
+    const { BudgetExceeded } = await import("../src/code/brain/gateway.js");
+    const c = getConfig();
+    const was = c.BOT_STRONG;
+    const ask = { message: "should I rent or buy", everyApp: true, deep: true };
+    const tiers = async (who: typeof was, o: { pays?: boolean; deep?: boolean; over?: string[]; pictures?: boolean } = {}) => {
+      c.BOT_STRONG = who;
+      const over = () => new BudgetExceeded({ needPaise: 900, spentPaise: 0, budgetPaise: 400, scope: "call", purpose: "bot.run" });
+      const r = await rig((s) => (o.over?.includes(s.tier) ? over() : "Rent."), { pays: o.pays === true });
+      const a = await r.bots.ask(ALICE, "talk", { ...ask, deep: o.deep !== false, ...(o.pictures ? { pictures: [{ name: "a.png", mime: "image/png", data: Buffer.from("x") }] } : {}) });
+      expect(a.text).toBe("Rent.");
+      return r.model.of("bot.run").map((s) => s.tier);
+    };
+    try {
+      expect(await tiers("off", { pays: true })).toEqual(["code"]);
+      expect(await tiers("paid")).toEqual(["code"]);
+      expect(await tiers("paid", { pays: true })).toEqual(["strong"]);
+      expect(await tiers("all")).toEqual(["strong"]);
+      expect(await tiers("all", { deep: false })).toEqual(["cheap"]);
+      expect(await tiers("all", { over: ["strong"] })).toEqual(["strong", "code"]);
+      expect(await tiers("all", { over: ["strong", "code"] })).toEqual(["strong", "code", "cheap"]);
+      expect(await tiers("all", { pictures: true, over: ["strong"] })).toEqual(["strong", "vision"]);
+      c.BOT_STRONG = "all";
+      const r = await rig();
+      await r.bots.ask(ALICE, "talk", ask);
+      expect(r.model.of("bot.run")[0]!.capPaise).toBeGreaterThan(1_400);
+      // Theirs has its own day: the bot's is untouched. And a bot of their own keeps to its budget.
+      expect(await r.bots.leftToday(ALICE, "talk")).toBe(builtinBot("talk")!.budgets.dailyPaise);
+      const { bot } = await r.bots.create(ALICE, def({ slug: "buddy", budgets: { perRequestPaise: 60, dailyPaise: 500 } }));
+      await r.bots.ask(ALICE, bot.slug, { message: "should I train today or rest", deep: true });
+      expect(r.model.of("bot.run").at(-1)!.tier).toBe("code");
+      // Four dear ones, and the day has no room for a fifth.
+      const dear = await rig(() => "Rent.", { paise: 1_300 });
+      for (let i = 0; i < 5; i += 1) await dear.bots.ask(ALICE, "talk", ask).catch(() => null);
+      expect(dear.model.of("bot.run").map((s) => s.tier)).toEqual(["strong", "strong", "strong", "strong"]);
+    } finally { c.BOT_STRONG = was; }
   });
 
   it("a bot of their own keeps the budget they gave it, and the day still holds everyone", async () => {

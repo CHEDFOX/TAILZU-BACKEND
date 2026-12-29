@@ -319,6 +319,18 @@ describe("discovery", () => {
     expect(spare.calls).toEqual([]); // the paid one is not spent while a free one answers
   });
 
+  it("with the paid one first, asks it before the free ones, which answer only when it fails; first without a key changes nothing", async () => {
+    const env = { searxngUrl: "https://s.example.com", braveKey: "k", paidFirst: true };
+    const ask = (sources: Record<string, unknown>, e: Record<string, unknown> = env) => search("x", { plan: plan({ intent: "general", sources: [] }), store: null, now, env: e, sources: sources as never });
+    const free = src("searxng", web(1, "searxng"));
+    expect((await ask({ searxng: free, ddg: src("ddg", web(1)), brave: src("brave", web(2, "brave")) })).via).toEqual(["brave"]);
+    expect(free.calls).toEqual([]);
+    const log: string[] = [];
+    const down = await ask({ searxng: src("searxng", web(1, "searxng"), log), ddg: src("ddg", web(1), log), brave: src("brave", new WebError("http_429"), log) });
+    expect([log, down.via, down.notes]).toEqual([["brave:zod", "searxng:zod"], ["searxng"], ["brave:http_429"]]);
+    expect((await ask({ ddg: src("ddg", web(1)), brave: src("brave", web(1, "brave")) }, { paidFirst: true })).via).toEqual(["ddg"]);
+  });
+
   it("leaves out an engine with nothing to use: no SearXNG address, no Brave key", async () => {
     const searx = src("searxng", web(1, "searxng"));
     const ddg = src("ddg", web(1));
@@ -487,6 +499,10 @@ describe("a source that fails", () => {
     process.env.STACKEXCHANGE_KEY = "se-key";
     resetConfigForTests();
     expect(searchEnvFromConfig()).toEqual({ searxngUrl: "https://search.example.com", braveKey: "brave-key", stackKey: "se-key" });
+    process.env.WEB_SEARCH_PAID = "first";
+    resetConfigForTests();
+    expect(searchEnvFromConfig()).toMatchObject({ braveKey: "brave-key", paidFirst: true });
+    delete process.env.WEB_SEARCH_PAID;
     delete process.env.WEB_SEARXNG_URL;
     delete process.env.BRAVE_SEARCH_KEY;
     delete process.env.STACKEXCHANGE_KEY;

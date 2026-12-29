@@ -742,7 +742,9 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
   answer cost ₹1.40 to ₹2.20, and the second call was refused at the ordinary ₹2). A bot of the person's own keeps the budget
   they gave it, and the day's cap holds everyone. If the money runs short after the looking, the answer is written from what
   was found on a tier that does not think. An ask that goes down the front door's own roads thinks there (`FrontCtx.think:
-  "deep"` → `front/decide.ts` `xobe:deep`). A lookup, a task and small talk stay cheap.
+  "deep"` → `front/decide.ts` `xobe:deep`). With `BOT_STRONG=paid` (or `all`; `off` by default) such an ask is written by the
+  strong tier for those people, held to ₹15 for one (`BOT_STRONG_PAISE`) and ₹60 a day for all of theirs
+  (`BOT_STRONG_DAILY_PAISE`), a day apart from the bot's own; when one cannot be paid for, the code tier writes it. A lookup, a task and small talk stay cheap.
 * **Nobody's ask goes to Talk's own bot, not to a word in it** (`bots/door.ts roadOf`). The front door's rules see a word
   ("screen", "card", "menu", "error"); the router read the message. "Which SIM card is best", "show me the menu of that place"
   and "my phone screen is cracked" were sent by a word to the page maker or to a code reply with no tools. Now the router can

@@ -88,6 +88,8 @@ export interface SearchEnv {
   /** The self-hosted SearXNG, https. */
   searxngUrl?: string;
   braveKey?: string;
+  /** The paid engine is asked before the free ones (WEB_SEARCH_PAID=first), not after them. */
+  paidFirst?: boolean;
   stackKey?: string;
   /** A GitHub token: raises the search limit from 10 a minute to 30. Never cached with results. */
   githubToken?: string;

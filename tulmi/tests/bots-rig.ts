@@ -169,6 +169,8 @@ export interface Rig {
 }
 
 export async function rig(answer: (sent: Sent, n: number) => Answer = () => "ok", o: {
+  /** Whether the person is on a paid plan (BOT_STRONG). */
+  pays?: boolean;
   paise?: number; limits?: BotsOptions["limits"]; pepper?: string | null; connected?: boolean; level?: "look" | "draft" | "send"; ports?: Partial<BotPorts>; artifacts?: BotPorts["artifacts"];
 } = {}): Promise<Rig> {
   const model = brain(answer, o.paise !== undefined ? { paise: o.paise } : {});
@@ -180,7 +182,7 @@ export async function rig(answer: (sent: Sent, n: number) => Answer = () => "ok"
   const bots = new Bots({
     store, call: model.call, pepper: o.pepper === undefined ? PEPPER : o.pepper, now: () => now.t,
     ports: { connectors: connectorsPort(conn.connectors), media, web: web.make, artifacts: o.artifacts ?? null, ...(o.ports ?? {}) },
-    ...(o.limits ? { limits: o.limits } : {}),
+    ...(o.limits ? { limits: o.limits } : {}), pays: async () => o.pays === true,
   });
   return { bots, store, media, model, web, conn, now };
 }

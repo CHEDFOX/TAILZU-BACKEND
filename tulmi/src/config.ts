@@ -1058,6 +1058,16 @@ const EnvSchema = z.object({
    * question about it. BOT_LOOKS=false sends it what one model wrote of the photo for the first question, as before.
    */
   BOT_LOOKS: bool(true),
+  /**
+   * THE STRONG MODELS FOR A HARD QUESTION (bots/run.ts). Xobe's router marks the few asks that need careful thought; they are written on the
+   * `code` tier, which thinks and is cheap. BOT_STRONG names who gets the `strong` tier for them instead: "off" (nobody, the default),
+   * "paid" (the people on a paid plan) or "all". One such answer really costs a few rupees and is held to BOT_STRONG_PAISE, and one
+   * person's in a day to BOT_STRONG_DAILY_PAISE; past that the `code` tier writes them again. The cost is on the person's own month like
+   * any other answer's.
+   */
+  BOT_STRONG: z.enum(["off", "paid", "all"]).catch("off").default("off"),
+  BOT_STRONG_PAISE: z.coerce.number().int().min(100).max(10_000).default(1500),
+  BOT_STRONG_DAILY_PAISE: z.coerce.number().int().min(100).max(100_000).default(6000),
   BOT_SHOW_USERS: orDefault(""),
   /**
    * A SCREEN NOBODY BUILT, DRAWN BY A MODEL (src/drawn, docs/screen-draw.md): an id the Bots app does not have a builder for is
@@ -1738,6 +1748,8 @@ const EnvSchema = z.object({
    * DuckDuckGo's HTML page comes next with no setting: free and for low volume
    * only (one request every two seconds), and not something to build on.
    * BRAVE_SEARCH_KEY: the paid fallback. SECRET: .env only.
+   * WEB_SEARCH_PAID: "last" (the default: asked only when the free ones failed or found nothing) or "first" (asked for every question about
+   * the world, the free ones only when it fails): better answers, at Brave's price for each search, on the plan of the person who asked.
    * STACKEXCHANGE_KEY: an app key from stackapps.com, which raises Stack Overflow's
    * 300 calls a day per address to 10,000. SECRET: .env only.
    *
@@ -1757,6 +1769,7 @@ const EnvSchema = z.object({
     }
   }),
   BRAVE_SEARCH_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  WEB_SEARCH_PAID: z.enum(["last", "first"]).catch("last").default("last"),
   STACKEXCHANGE_KEY: z.string().trim().optional().transform((v) => v || undefined),
   WEB_SEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(200)),
   WEB_RESEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(30)),

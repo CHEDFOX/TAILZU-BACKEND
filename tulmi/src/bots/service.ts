@@ -38,6 +38,8 @@ import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { CallFn } from "../code/work/model.js";
 import { compose } from "../principles/index.js";
 import { getConfig } from "../config.js";
+import { isEntitled } from "../billing/entitlements.js";
+import { payerFor } from "../billing/planShare.js";
 import type { Guard } from "../guard/index.js";
 import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug, lingoOn, meetOn } from "./builtin.js";
@@ -96,6 +98,8 @@ export interface BotsOptions {
    * answer nobody, the owner included, and their keys do not work, until Keep my account.
    */
   stopped?: (userId: string) => Promise<boolean>;
+  /** Whether a person is on a paid plan, their own or one shared with them (for BOT_STRONG); the billing records when not given. */
+  pays?: (userId: string) => Promise<boolean>;
   /** A made bot's own rows (bots/blueprint/records.ts): memory or Supabase by default. */
   records?: RecordStore;
   /** Where the moment a bot is told of is read from (moment.ts); the server's own by default. */
@@ -272,9 +276,11 @@ export class Bots {
   readonly guard: Guard | undefined;
   private readonly daily: SpendMeter;
   private readonly keyDaily: SpendMeter;
+  private readonly strongDaily: SpendMeter;
   private readonly keyRate: Limiter;
   private readonly draftRate: Limiter;
   private readonly stopped: (userId: string) => Promise<boolean>;
+  private readonly pays: (userId: string) => Promise<boolean>;
   private readonly moment: MomentDeps | undefined;
 
   constructor(o: BotsOptions = {}) {
@@ -290,9 +296,11 @@ export class Bots {
     const clock = { now: this.now };
     this.daily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
     this.keyDaily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
+    this.strongDaily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
     this.keyRate = new Limiter(this.limits.keyRatePerMin, 60_000, clock);
     this.draftRate = new Limiter(this.limits.draftsPerHour, 3_600_000, clock);
     this.stopped = o.stopped ?? ((userId) => isLeaving(userId));
+    this.pays = o.pays ?? (async (userId) => isEntitled({ id: (await payerFor(userId)).userId }));
     // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
     this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), routines: () => this.routines, now: this.now });
     if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
@@ -758,6 +766,16 @@ export class Bots {
     return def ? this.dailyLeft(userId, def) : 0;
   }
 
+  /**
+   * Whether this person's hard question is written by the strong tier: BOT_STRONG (nobody, the people who pay, or everyone), while what such
+   * answers cost them today leaves room for one more. They have a day of their own, so one of them never leaves a bot with nothing to say.
+   */
+  private async strongFor(userId: string): Promise<boolean> {
+    const c = getConfig();
+    if (c.BOT_STRONG === "off" || this.strongDaily.usedPaise(userId) + c.BOT_STRONG_PAISE > c.BOT_STRONG_DAILY_PAISE) return false;
+    return c.BOT_STRONG === "all" || this.pays(userId).catch(() => false);
+  }
+
   /** The owner talks to a bot. A message that starts with /name and names one of its commands runs the command. */
   async ask(userId: string, ref: string, input: AskInput): Promise<BotAnswer> {
     const found = await this.resolve(userId, ref);
@@ -771,13 +789,16 @@ export class Bots {
     // A call asks no day budget and adds nothing to one: it is never stopped for money. Everything else is held to its day as before.
     const left = input.call ? CALL_RUN_PAISE : input.work ? input.work.capPaise : this.dailyLeft(userId, def);
     if (left <= 0) throw new BotError("bot_daily_limit", `${def.name} has used its budget for today. It starts again tomorrow, or you can raise it in the bot's settings.`, 429);
+    // Only X0's own bots, and never in the background: a job's money is the job's, and a bot of theirs keeps the budget they gave it.
+    const strong = input.deep === true && def.ownerId === null && !input.call && !input.work && await this.strongFor(userId);
     const answer = await runBot(this.runDeps(), {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
-      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left
-        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length }), left), ...this.rest(input),
+      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left : strong ? getConfig().BOT_STRONG_PAISE
+        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length }), left), ...(strong ? { strong: true } : {}), ...this.rest(input),
     });
-    if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
+    if (strong) this.strongDaily.add(userId, answer.paise);
+    else if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;
   }
 

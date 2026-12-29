@@ -112,6 +112,8 @@ export interface RunRequest {
   /** The pictures this message is about, for the bot to look at itself (front/attachments.ts pictures). The answer is written on a tier that sees. */
   pictures?: ReadonlyArray<{ name: string; mime: string; data: Buffer }>;
   extraPaise?: number;
+  /** An ask that needs careful thought is written by the strong tier, for the people BOT_STRONG names (service.ts strongFor). */
+  strong?: boolean;
   /** The most this request may cost, in paise. */
   capPaise: number;
   signal?: AbortSignal;
@@ -500,7 +502,11 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // caller that sized its own (code/brain/gateway.ts tokensFor): with the answer's limit alone, the thinking took it all and the
   // answer came back cut or empty. A bot whose budget for one ask cannot hold that writes on its own tier instead (below), never an
   // error over a question that could have been answered.
-  let tier: ModelTier = pictures.length ? "vision" : r.deep && scope.tier !== "code" ? "code" : plainTier;
+  // The tiers it may be written on, the best first: each is given up for the next when one ask's budget cannot hold it.
+  const ladder = [...new Set<ModelTier>([
+    ...(r.deep && r.strong ? ["strong" as const] : []), ...(r.deep && !pictures.length && scope.tier !== "code" ? ["code" as const] : []), plainTier,
+  ])];
+  let tier: ModelTier = ladder[0]!;
   const thinks = (t: ModelTier): number => { const e = (d.gateway?.tiers ?? tierTable())[t].reasoning; return e === "none" ? 0 : REASONING_ALLOWANCE[e]; };
   // Given up when one ask's budget cannot hold it on a tier that is the ask's own (a page, research): the answer comes first.
   let room = true;
@@ -542,7 +548,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       } catch (err) {
         if (isAbort(err)) throw err;
         const over = err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded";
-        if (turn === 0 && over && tier !== plainTier) { tier = plainTier; turn -= 1; continue; }
+        if (turn === 0 && over && tier !== plainTier) { tier = ladder[ladder.indexOf(tier) + 1]!; turn -= 1; continue; }
         if (turn === 0 && over && room && thinks(tier)) { room = false; turn -= 1; continue; }
         if (turn === 0) {
           throw over
