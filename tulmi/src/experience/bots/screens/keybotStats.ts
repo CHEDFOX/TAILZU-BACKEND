@@ -98,7 +98,7 @@ function monthPage(ctx: BotsCtx, s: Stats | undefined) {
     ]),
   ];
   const allowance: Node[] = !a ? [] : a.unlimited
-    ? [block("Words this month", [rows([["Plan", "No limit"], ["Used", n(a.used)], ...(a.streakDays ? [["Day streak", plural(a.streakDays, "day", "days")] as [string, string]] : [])])])]
+    ? [block("Words this month", [rows([["Used", n(a.used)], ...(a.streakDays ? [["Day streak", plural(a.streakDays, "day", "days")] as [string, string]] : [])])])]
     : [block("Words left", [
       meter(a.remaining, a.total, { label: `${n(a.remaining)} of ${n(a.total)} left`, valueText: "back on the 1st", color: CLAY }),
       rows([["Your plan's words", n(a.base)], ["Earned by turning up", n(a.earned)], ["Used", n(a.used)], ["Left", n(a.remaining)],

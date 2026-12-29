@@ -26,6 +26,7 @@
  * in those modules.
  */
 // First: the addresses a server keeps until its .env says the move to x0bot.com is done (domainHold.ts).
+import { onClock } from "./clock/clock.js";
 import { startTokenLog } from "./usage/tokens.js";
 import "./domainHold.js";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -232,7 +233,7 @@ import { createErrands, startErrands } from "./errands/index.js";
 import { registerErrandRoutes } from "./routes/bots/errands.js";
 import { OWN_BY as TALK_BY } from "./routes/bots/botsTalk.js";
 import { onAiConsentOff } from "./botsBots/planCallSeam.js";
-import { registerComputerTaskSurface } from "./computer/index.js";
+import { registerComputerTaskSurface, useComputerSay } from "./computer/index.js";
 import { registerPersonalityRoutes } from "./routes/account/personality.js";
 import { registerAppScreenRoutes } from "./routes/app/appScreens.js";
 import { registerProfileRoutes } from "./routes/account/profile.js";
@@ -550,6 +551,7 @@ const codeSchedules = code && codeJobs && cfg.CODE_SCHEDULES
   : null;
 if (codeSchedules) {
   const stopSchedules = startCodeSchedules(codeSchedules, app.log);
+  onClock((userId, tz) => { void codeSchedules.clockMoved(userId, tz).catch(() => undefined); });
   app.addHook("onClose", async () => { stopSchedules(); });
 }
 registerCodeScheduleRoutes(app, { rateLimit: AUTHED_RL, code, jobs: codeJobs, agent: codeAgent, schedules: codeSchedules, log: app.log });
@@ -620,6 +622,7 @@ const routines = createRoutines({
 bots?.useRoutines(routines);
 if (routines) {
   const stopRoutines = startRoutines(routines, app.log);
+  onClock((userId, tz) => { void routines.clockMoved(userId, tz).catch(() => undefined); });
   app.addHook("onClose", async () => { stopRoutines(); });
 }
 registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines });
@@ -699,6 +702,14 @@ if (botsParts.chat) {
   // A job that waited for it goes on (src/errands); otherwise the ask that did.
   onNeedMet((userId, given) => {
     void (async () => { if (!(await errands?.given(userId, given).catch(() => false))) await resumer.met(userId, given); })().catch(() => undefined);
+  });
+}
+// What came of a task sent from the phone to their computer is answered in Talk, where it was asked (src/computer). Its push is its own.
+if (botsParts.chat) {
+  const chat = botsParts.chat;
+  useComputerSay(async (userId, text) => {
+    await chat.note(userId, TALK_BY.slug, text, { quiet: true, extra: { by: TALK_BY } });
+    livePublish(userId, [`bot:${TALK_BY.slug}`, "home", "activity"]);
   });
 }
 // JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and

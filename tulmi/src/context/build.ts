@@ -23,6 +23,7 @@
  * Every value is one line, a secret is withheld (forModel), and our fences are broken inside it (neutral), so the text can sit inside
  * the decide prompt's <<< >>> or Ask's <context> as it is.
  */
+import { tzOr } from "../clock/clock.js";
 import { neutral } from "../bots/prompt.js";
 import { sharedFacts } from "../bots/shared.js";
 import { forModel, oneLine } from "../code/work/model.js";
@@ -248,7 +249,7 @@ export async function contextFor(userId: string, o: ContextOptions = {}, s: Cont
     within(() => (s.store ?? contextStore()).get(userId), null, wait),
     within(s.profile, null, wait),
     within(() => (s.facts ?? ((a: string) => sharedFacts(userId, a, {}, FACTS_ASKED)))(about), [] as string[], wait),
-    within(s.open ?? defaultOpen(userId, now, tz ?? 330), { open: [], results: [] } as OpenWork, wait),
+    within(s.open ?? defaultOpen(userId, now, tzOr(tz)), { open: [], results: [] } as OpenWork, wait),
     within(s.more, NO_MORE, wait),
   ]);
   const kept = on ? keptRead : null;

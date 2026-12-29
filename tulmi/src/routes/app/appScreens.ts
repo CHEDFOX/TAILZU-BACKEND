@@ -2,6 +2,7 @@
  * The server-driven app: POST /v1/app/bootstrap, POST /v1/app/screen, and the screens' cache version.
  */
 
+import { myTz } from "../../clock/clock.js";
 import { unselectable } from "../../experience/unselectable.js";
 import { storeUpdateCard as deskStoreUpdateCard, updateCard as deskUpdateCard } from "../../experience/desk/screens.js";
 import { DESKTOP_LATEST, desktopOs, publishedRelease, storeUpdateFor, updateFor } from "../../experience/desktopRelease.js";
@@ -11,6 +12,7 @@ import { randomBytes } from "node:crypto";
 import { reportMilestones } from "../../ads/meta.js";
 import { resolveUser } from "../../auth/supabase.js";
 import { getEntitlement, isEntitled } from "../../billing/entitlements.js";
+import { paidPlanName } from "../../you/usage.js";
 import { payLink } from "../../billing/razorpay.js";
 import type { Bots } from "../../bots/service.js";
 import type { JobRouter } from "../../code/jobs/router.js";
@@ -338,6 +340,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // 2.1 asks that the reviewer can exercise the paid functionality; it does
       // not ask them to buy it.
       entitled: entitled || isReviewer,
+      planName: ent ? paidPlanName(ent, cfg) : undefined,
       billingStore: ent?.store,
       // Known for a Razorpay subscription: false once it has been cancelled.
       billingRenews: ent?.renews,
@@ -616,7 +619,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       else if (user && (botsId === "bots.activity" || botsId === "bots.activities")) void markSeen(user.id, { all: true });
       // Seen: which session in the app this screen belongs to (experience/bots/appSession.ts), for what comes up once a session.
       if (user) appSessions().touch(user.id);
-      const tz = typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes) ? body.tzOffsetMinutes : 0;
+      const tz = myTz();
       // Through the looks' own gate: with BOTS_SCENES off, a BotMoments2 build is treated as a format-1 one here
       // too, so momentProps, idleSurprises, playable and canScenes all send what today's builds already get.
       const comps = looksCan(new Set(Array.isArray(body.capabilities?.components) ? body.capabilities!.components!.map(String) : []), user?.id);
@@ -706,23 +709,11 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     // the desk a slow sum is the "Loading…" a person sees between two pages.
     // Each read keeps its own failure rule; only the waiting changed.
     const usageRead = user && USAGE_SCREENS.has(screenId)
-      ? usageSummary(user, typeof body.tzOffsetMinutes === "number" ? body.tzOffsetMinutes : undefined)
+      ? usageSummary(user)
       : undefined;
     // "month" window: the Stats tab charts 14-day bars + 30-day streaks, which
     // a 7-day projection can't feed. tzOffsetMinutes keeps "today"/"evening"
     // meaning the user's clock.
-    // THE ONLY PLACE THE APP EVER TELLS US ITS CLOCK. Remembered on the portrait
-    // so the usage roll-up can turn a row's UTC timestamp into the hour the user
-    // actually wrote it — without it, `rhythms` stays empty, because a day-part
-    // computed against the wrong timezone is a confident lie that the writing
-    // model would then act on for months.
-    if (user && typeof body.tzOffsetMinutes === "number" && Number.isFinite(body.tzOffsetMinutes)) {
-      const tz = Math.max(-14 * 60, Math.min(14 * 60, Math.round(body.tzOffsetMinutes)));
-      void updatePersonality(user, (existing) => ({
-        ...existing,
-        stylePortrait: { ...existing.stylePortrait, tzOffsetMinutes: tz },
-      })).catch(() => { /* a stats call must never fail over this */ });
-    }
     // The Stats tab AND the You tab both chart these now — the You cards carry
     // a ring each for the thing they are about — so both pay for the read.
     // The training tab charts what the app has been learning FROM — the days
@@ -747,7 +738,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     const STATS_BLOCKING = new Set(["stats", "desk_insights", "desk_day", "desk_app"]);
     const STATS_DEADLINE_MS = 700;
     const statsRead = user && STATS_SCREENS.has(screenId)
-      ? statsForUser(user, "month", Number(body.tzOffsetMinutes) || 0,
+      ? statsForUser(user, "month", myTz(),
                      savedWords(personality), personality?.languages ?? []).catch(() => undefined)
       : undefined;
     const statsWait = statsRead

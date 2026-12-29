@@ -302,6 +302,18 @@ export function nextRun(s: Schedule, tz: number, after: number): number {
   return after + DAY;
 }
 
+/**
+ * The next run once their clock is another one (summer time, a trip): the hour they said, on the clock they have now. A day it has already
+ * run on is not run again.
+ */
+export function movedRun(r: { schedule: Schedule; tz: number; nextAt: number | null; lastAt: number | null }, tz: number, now: number): number {
+  const next = nextRun(r.schedule, tz, now);
+  if (r.schedule.every === "hours" || r.lastAt === null || r.nextAt === null) return next;
+  // Its run for today was made by the clock it had: what was next there is on a later day.
+  const ran = dayOf(r.nextAt, r.tz) > dayOf(now, r.tz) && dayOf(r.lastAt, tz) === dayOf(next, tz);
+  return ran ? nextRun(r.schedule, tz, next) : next;
+}
+
 /** When it runs next, as a person says it: "Today at 8 pm", "Tomorrow at 8 am", "Fri 7 Nov at 5 pm". */
 export function nextWords(at: number, tz: number, now: number): string {
   const today = dayOf(now, tz), day = dayOf(at, tz);

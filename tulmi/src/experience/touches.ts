@@ -19,6 +19,7 @@
  * This module imports nothing that imports the phone's screens, so the desk
  * (which must not import them) can use it as the phone's screens do.
  */
+import { tzOr } from "../clock/clock.js";
 import type { Node } from "../../../shared/types/sdui.js";
 import { blipSize, blipUrl } from "./blipLoops.js";
 import type { BlipLoop } from "./blipLoops.js";
@@ -70,12 +71,12 @@ export type DayPart = "morning" | "afternoon" | "evening" | "night";
 /**
  * The part of the day in the PERSON'S time zone: `tzOffsetMinutes` is the
  * caller's UTC offset the clients send on every screen fetch (ScreenContext).
- * Absent, the server's own clock in UTC is all there is to go by. Five to
+ * Absent, theirs as it is kept (clock/clock.ts). Five to
  * eleven is morning, noon to four afternoon, five to eight evening, and the
  * rest (nine at night to four in the morning) is night.
  */
 export function dayPart(tzOffsetMinutes?: number, nowMs: number = Date.now()): DayPart {
-  const offset = Math.max(-840, Math.min(840, Math.round(Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes! : 0)));
+  const offset = tzOr(tzOffsetMinutes);
   const hour = new Date(nowMs + offset * 60_000).getUTCHours();
   // Night is the small hours only: 9 or 10 pm is still the evening, and "Still up?" then reads wrong.
   return hour >= 5 && hour < 12 ? "morning" : hour >= 12 && hour < 17 ? "afternoon" : hour >= 17 && hour < 23 ? "evening" : "night";

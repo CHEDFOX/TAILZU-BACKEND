@@ -76,13 +76,12 @@ function monthCard(s: KeybotStatsView): Node {
   ], { gap: 10, radius: 18, onPress: open(SCREENS.keyMonth) });
 }
 
-/** The words this month against the plan: what is left (and what turning up earned), or no limit at all. */
+/** The words this month against the plan: what is left (and what turning up earned), or only the count, where the plan has no word count of its own. */
 function wordsLeft(s: KeybotStatsView): Node[] {
   const a = s.allowance;
   if (!a) return [];
   if (a.unlimited) {
-    return [divider(), row([text("Words this month", { size: 14, lineHeight: 19 }), grow(), text(n(a.used), { size: 14, weight: 600, lineHeight: 19 })]),
-      meta("No limit on your plan.", { size: 12 })];
+    return [divider(), row([text("Words this month", { size: 14, lineHeight: 19 }), grow(), text(n(a.used), { size: 14, weight: 600, lineHeight: 19 })])];
   }
   return [
     divider(),

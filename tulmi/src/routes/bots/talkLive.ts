@@ -21,6 +21,7 @@
  * non-200 as "carry on turn by turn", so a refusal here is never an error the person sees. Bodies and SDP are never logged.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { offsetOf, tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { chargeUsd, fileEngines, sttUsd } from "../../usage/cost.js";
 import { enforceQuota, quotaBody, quotaHeaders, usageRefusal } from "../../usage/metering.js";
@@ -117,8 +118,7 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
       if (!deps.bots || !o.chat) return reply.code(404).send({ code: "bots_off", message: "Bots are not switched on." });
       const body = bodyOf(req.body);
       const fromBody = typeof body.in === "string" ? body.in.trim().toLowerCase() : "";
-      const tzBody = typeof body.tz === "number" && Number.isFinite(body.tz) ? Math.max(-720, Math.min(840, Math.round(body.tz))) : 330;
-      const at = where ?? { in: fromBody === "talk" || fromBody === "tailzu" || fromBody === "xobe" ? "" : fromBody, tz: tzBody };
+      const at = where ?? { in: fromBody === "talk" || fromBody === "tailzu" || fromBody === "xobe" ? "" : fromBody, tz: tzOr(body.tz) };
       const bot = await botOf(user.id, at.in);
       if (bot === null) return reply.code(404).send({ code: "not_found", message: "That bot isn't one of yours." });
       // Live here, or half-way through starting: `start` claims its slot again before its first await.
@@ -176,10 +176,7 @@ export function registerTalkLiveRoutes(app: FastifyInstance, deps: Pick<BotsArea
 
   // THE VIDEO CALL (docs/talk-door.md "Video call"): the same live conversation with Xobe, with the look and show tools, and the
   // pictures the person shows it. The phone posts its offer to TALK_VIDEO/<tz>, then …/ready and …/stop, as for Talk's own.
-  const tzOf = (req: FastifyRequest): number | null => {
-    const n = Number((req.params as { tz?: unknown }).tz);
-    return Number.isFinite(n) && n >= -720 && n <= 840 ? Math.round(n) : null;
-  };
+  const tzOf = (req: FastifyRequest): number | null => offsetOf((req.params as { tz?: unknown }).tz) ?? null;
   app.post(`${TALK_VIDEO}/:tz`, tight(6), async (req, reply) => {
     const tz = tzOf(req);
     return tz === null ? notFound(reply) : start(req, reply, { in: "", tz }, true);

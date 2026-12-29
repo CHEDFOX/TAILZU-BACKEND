@@ -16,11 +16,11 @@
  * like any other, with the person's context; it only leaves nothing behind.
  */
 import type { FastifyInstance } from "fastify";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { Bots } from "../../bots/index.js";
 import { defaultGuard } from "../../guard/index.js";
 import { ASK_DOS, GRANTS, decideAsk, type AskTurn, type DecideInput, type GrantState } from "../../askDecide/index.js";
-import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
 import { keepDecision } from "../../askDecide/kept.js";
 import { otherReading } from "../../pipeline/stt/otherReading.js";
@@ -77,7 +77,7 @@ export function readDecideBody(b: Record<string, unknown>): DecideInput | null {
     ...(last.length ? { last } : {}),
     ...(Object.keys(grants).length ? { grants } : {}),
     ...(b.notesOn === true ? { notesOn: true } : {}),
-    ...(b.tz !== undefined && b.tz !== null && Number.isFinite(Number(b.tz)) ? { tz: tzOf(b.tz) } : {}),
+    tz: tzOr(b.tz),
   };
 }
 

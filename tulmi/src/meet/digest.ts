@@ -8,6 +8,7 @@
  * decide with Asha?" or "what is open from Monday?" is answered from the real notes, with one model call and no tool.
  * What was said in a meeting is other people's words: the whole text is fenced as data, and our tags and the fence are broken inside it.
  */
+import { tzOr } from "../clock/clock.js";
 import { neutral } from "../bots/prompt.js";
 import { asUntrustedFile } from "../media/untrusted.js";
 import type { AuthedUser } from "../auth/supabase.js";
@@ -38,7 +39,7 @@ export async function meetDigest(userId: string, o: {
 } = {}): Promise<string | null> {
   const store = o.store ?? meetStore();
   const getNote = o.getNote ?? defaultGetNote;
-  const tz = o.tzOffsetMinutes ?? 330;
+  const tz = tzOr(o.tzOffsetMinutes);
   const meetings = await store.list(userId, RECENT);
   if (!meetings.length) return NONE;
 

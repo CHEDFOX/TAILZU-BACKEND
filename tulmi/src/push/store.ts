@@ -11,6 +11,7 @@
  */
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { heardTz, offsetOf } from "../clock/clock.js";
 import type { LogEntry } from "./plan.js";
 import type { Moment } from "./timing.js";
 
@@ -95,10 +96,11 @@ export class SupabasePushStore implements PushStore {
     const ids = [...byUser.keys()];
     for (let i = 0; i < ids.length; i += 200) {
       const chunk = ids.slice(i, i + 200);
-      const [profiles, ents, pers] = await Promise.all([
+      const [profiles, ents, pers, clocks] = await Promise.all([
         this.sb.from("profiles").select("user_id, last_seen_at, created_at, language").in("user_id", chunk),
         this.sb.from("entitlements").select("user_id, active, expires_at").in("user_id", chunk),
         this.sb.from("personalities").select("user_id, tz:data->stylePortrait->tzOffsetMinutes").in("user_id", chunk),
+        this.sb.from("plan_prefs").select("user_id, tz:tz_min").in("user_id", chunk),
       ]);
       if (profiles.error) this.warn(`[push] profiles read failed: ${profiles.error.message}`);
       for (const p of (profiles.data ?? []) as Array<{ user_id: string; last_seen_at?: string | null; created_at?: string | null; language?: string | null }>) {
@@ -114,11 +116,13 @@ export class SupabasePushStore implements PushStore {
         const exp = ms(e.expires_at);
         c.entitled = e.active === true && (exp === null || exp > now);
       }
-      for (const p of (pers.data ?? []) as Array<{ user_id: string; tz?: unknown }>) {
+      // Their clock as this server heard it, else as it is kept (clock/clock.ts), else as their portrait had it before that.
+      for (const p of [...(pers.data ?? []), ...(clocks.data ?? [])] as Array<{ user_id: string; tz?: unknown }>) {
         const c = byUser.get(p.user_id);
-        const tz = typeof p.tz === "number" ? p.tz : typeof p.tz === "string" ? Number(p.tz) : NaN;
-        if (c && Number.isFinite(tz) && Math.abs(tz) <= 14 * 60) c.tzOffsetMin = Math.round(tz);
+        const tz = offsetOf(p.tz);
+        if (c && tz !== undefined) c.tzOffsetMin = tz;
       }
+      for (const id of chunk) { const c = byUser.get(id), tz = heardTz(id); if (c && tz !== undefined) c.tzOffsetMin = tz; }
     }
     return [...byUser.values()];
   }

@@ -56,7 +56,7 @@ export function abilitiesText(on: AbilitiesOn): string {
     lines.push("Plans, reminders, to-dos and events for their days, and things done again on a schedule.");
     if (on.pictures) lines.push(`Make pictures, posters and logos${on.films ? ", and films" : ""}.`);
     lines.push(on.computer
-      ? "Do a job on their computer: Blip there works its apps, files and settings (open, find, send, shut down) when asked from here."
+      ? "Do a job on their computer: Blip there works its apps, files and settings (open, find, send, shut down) when asked from here, and comes out on its screen to show them when they want him."
       : "On their computer, Blip works its apps, files and settings for them: they press the X0 key there, or link the computer to ask from here.");
   }
   if (on.search) lines.push("Look up anything current on the web: news, prices, scores, weather, how something is done.");

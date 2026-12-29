@@ -312,6 +312,10 @@ export interface PlanConfig {
   CODE_USD_INR: number;
 }
 
+/** The name of a paid plan, "Lite" or "Elite", as every screen says it: no plan is unlimited, so none is called that. */
+export const paidPlanName = (e: { entitlement?: string; product?: string }, c: PlanConfig): string =>
+  planOf({ entitlement: e.entitlement ?? "", active: true, ...(e.product ? { product: e.product } : {}) }, c).name;
+
 /**
  * The plan a person is on, from their entitlement (null: free) and our config.
  *

@@ -18,6 +18,7 @@
  * the two share without changing the call is imported from planCallLiveWords.ts: the cost record, the tamper check, the turn
  * taking's numbers and the transcription model.
  */
+import { offsetOf } from "../clock/clock.js";
 import { SILENCE_MS, STT_MODEL, VAD_THRESHOLD, speedOf, type Locked, type RealtimeTool } from "./planCallLiveWords.js";
 import { layOut } from "../principles/rule.js";
 
@@ -75,8 +76,8 @@ export function whoOfPath(who: unknown, tz: unknown): { in: string; tz: number }
   if (!w || w.length > 40 || !SLUG.test(w)) return null;
   const t = String(tz ?? "");
   if (!/^-?\d{1,4}$/.test(t)) return null;
-  const n = Number(t);
-  if (n < -720 || n > 840) return null;
+  const n = offsetOf(t);
+  if (n === undefined) return null;
   return { in: w === "xobe" || w === "talk" || w === "tailzu" ? "" : w, tz: n };
 }
 

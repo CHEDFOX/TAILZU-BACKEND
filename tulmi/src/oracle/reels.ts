@@ -14,6 +14,7 @@
  * WHOSE. The chart is the one picked on Chamen's page (people.ts readFor): their own, someone they added, or a chart shared with them. A reel
  * is kept per chart, so Mom's tarot is not theirs.
  */
+import { tzOr } from "../clock/clock.js";
 import { DEFAULT_USD_INR, usdToPaise } from "../code/brain/money.js";
 import { builtinBot } from "../bots/builtin.js";
 import type { Sky } from "./birth.js";
@@ -71,7 +72,7 @@ export function resetReelCatalog(): void { kept = null; }
 /** Until when a reel holds: an hour for a moment, a throw or a draw; else the end of the person's day (their clock; India's when unknown). */
 export function freshUntil(fresh: "hour" | "day", now: number, tzOffsetMinutes?: number): number {
   if (fresh === "hour") return now + 60 * 60_000;
-  const off = (Number.isFinite(tzOffsetMinutes) ? tzOffsetMinutes! : 330) * 60_000;
+  const off = tzOr(tzOffsetMinutes) * 60_000;
   const local = now + off;
   const endOfDay = Math.floor(local / 86_400_000) * 86_400_000 + 86_400_000;
   return endOfDay - off;

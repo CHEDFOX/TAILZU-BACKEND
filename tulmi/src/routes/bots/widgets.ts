@@ -22,6 +22,7 @@
  * nothing the person's app would not (no amounts, a message's words only as the server allows, marked private).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { jobLite } from "../../experience/bots/deps.js";
 import { CONNECTOR_BOT, type JobLite } from "../../experience/bots/live.js";
@@ -58,7 +59,6 @@ const bodyOf = (b: unknown): Body => (b && typeof b === "object" && !Array.isArr
 const queryOf = (req: FastifyRequest): Record<string, unknown> => (req.query as Record<string, unknown> | undefined) ?? {};
 const header = (req: FastifyRequest, k: string): string => { const v = req.headers[k]; return typeof v === "string" ? v : Array.isArray(v) ? v[0] ?? "" : ""; };
 const platformOf = (v: unknown): string | undefined => (v === "ios" || v === "android" ? v : undefined);
-const tzOf = (v: unknown): number => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(-720, Math.min(840, n)) : 0; };
 
 export interface WidgetRouteOptions {
   tokens?: WidgetTokens;
@@ -219,7 +219,7 @@ export function registerWidgetRoutes(app: FastifyInstance, deps: BotsAreaDeps, p
     if (!user) return reply;
     const payload = cfgFor(req, user.id);
     try {
-      const doc = buildNow(await gather(user, tzOf(queryOf(req).tz), payload), payload);
+      const doc = buildNow(await gather(user, myTz(), payload), payload);
       return reply.header("cache-control", "private, no-store").send(doc);
     } catch (err) {
       req.log.error({ err: (err as Error)?.name }, "widgets: now failed");

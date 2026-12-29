@@ -3,6 +3,7 @@
  */
 
 import type { FastifyInstance } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import type { DraftRequest, DraftResponse, Personality } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
@@ -52,6 +53,7 @@ export function registerDraftRoutes(app: FastifyInstance, deps: DraftRouteDeps):
           language: lang,
           personality,
           variables: { email: user.email, phone: user.phone },
+          tzOffsetMinutes: myTz(),
         },
         body.recipient,
       );

@@ -6,6 +6,7 @@
  */
 
 import type { FastifyRequest, FastifyReply, FastifyInstance } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import type { RefineRequest, RefineResponse, Personality } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
@@ -19,7 +20,7 @@ import { capSurroundings } from "../../pipeline/sensitive.js";
 import { recentDictations } from "../../pipeline/session.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
-import { unauthorized, reqTz, countWords, desktopDictated } from "../../http/helpers.js";
+import { unauthorized, countWords, desktopDictated } from "../../http/helpers.js";
 
 export interface RefineRouteDeps {
   tooLong: (text: string | undefined) => string | null;
@@ -86,7 +87,7 @@ export function registerRefineRoutes(app: FastifyInstance, deps: RefineRouteDeps
           language: lang,
           personality,
           variables: { email: user.email, phone: user.phone },
-          tzOffsetMinutes: reqTz(body.tzOffsetMinutes, personality.stylePortrait?.tzOffsetMinutes),
+          tzOffsetMinutes: myTz(),
         };
         // TEXT WAS SELECTED (the live path's dictation, said with a selection):
         // what they said is about it, so the selection is rewritten, the same

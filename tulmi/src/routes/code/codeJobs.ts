@@ -664,6 +664,7 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     conflict: r.state.conflict ? { outcome: r.state.conflict.outcome, note: r.state.conflict.note } : null,
     waiting: r.state.waiting ? { jobId: r.state.waiting.jobId, text: r.state.waiting.text } : null,
     working: r.state.jobs.filter((j) => !j.done).map((j) => ({ jobId: j.jobId, kind: j.kind })),
+    // clock: the same day the cap is counted in (code/prcare/types.ts dayOf)
     fixesToday: r.ciRounds[new Date().toISOString().slice(0, 10)] ?? 0, notes: r.state.notes.slice(-8),
   });
 

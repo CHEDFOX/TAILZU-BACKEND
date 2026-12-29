@@ -12,6 +12,7 @@ import { captureException } from "../../observability.js";
 
 const PROBLEM_ROUTE = "/v1/app/problem";
 const ALERTS_A_DAY = 3;
+const DAY_MS = 86_400_000;
 const SEEN_MAX = 500;
 
 /** One word or name of the app's own: nothing that could be a sentence, an address or markup. */
@@ -44,7 +45,7 @@ export interface ProblemDeps {
 export function registerProblemRoutes(app: FastifyInstance, deps: ProblemDeps): void {
   const now = deps.now ?? Date.now;
   const seen = new Set<string>();
-  let day = "", told = 0;
+  let since = 0, told = 0;
 
   app.post(PROBLEM_ROUTE, { bodyLimit: 8 * 1024, config: deps.rateLimit as never }, async (req, reply) => {
     const got = Problem.safeParse(req.body);
@@ -53,8 +54,8 @@ export function registerProblemRoutes(app: FastifyInstance, deps: ProblemDeps): 
     req.log.warn({ problem: p }, "app problem");
     const err = new Error(p.said); err.name = p.name || "Error"; err.stack = `${err.name}: ${p.said}\n${p.stack.map((l) => `    at ${l}`).join("\n")}`;
     captureException(err, { from: "desktop", ...p, stack: undefined });
-    const key = [p.version, p.platform, p.what, p.name, p.where ?? "", p.stack[0] ?? ""].join("|"), today = new Date(now()).toISOString().slice(0, 10);
-    if (day !== today) { day = today; told = 0; }
+    const key = [p.version, p.platform, p.what, p.name, p.where ?? "", p.stack[0] ?? ""].join("|"), at = now();
+    if (at - since >= DAY_MS) { since = at; told = 0; }
     if (!seen.has(key)) {
       if (seen.size >= SEEN_MAX) seen.clear();
       seen.add(key);
@@ -63,7 +64,7 @@ export function registerProblemRoutes(app: FastifyInstance, deps: ProblemDeps): 
         // Only fields this route holds to a fixed shape: it is open, so nothing somebody wrote is put on the owner's phone.
         const place = /^((?:src|cli)\/[\w./-]+:\d+)/.exec(p.stack[0] ?? "")?.[1];
         const broke = p.what === "page" ? "A page of the app went away" : p.what === "helper" ? "A part of the app stopped" : "The app hit an error";
-        await deps.alert({ title: `${COMPUTER[p.platform]} app ${p.version} broke`, body: `${broke}${place ? ` at ${place}` : ""}. Not seen before in this version. The server's log has it.`, key: `ops:app:${today}:${told}` }).catch(() => {});
+        await deps.alert({ title: `${COMPUTER[p.platform]} app ${p.version} broke`, body: `${broke}${place ? ` at ${place}` : ""}. Not seen before in this version. The server's log has it.`, key: `ops:app:${since}:${told}` }).catch(() => {});
       }
     }
     return reply.code(204).send();

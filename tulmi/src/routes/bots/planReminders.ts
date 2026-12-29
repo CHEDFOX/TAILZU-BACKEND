@@ -22,6 +22,7 @@
  * Only the person's own signed-in session; a bot API key is 403. Logged: how many items and how many of each op, never a title.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { theirTz } from "../../clock/clock.js";
 import { resolveUser } from "../../auth/supabase.js";
 import { looksLikeKey } from "../../bots/keys.js";
 import type { Calendar } from "../../calendar/index.js";
@@ -111,7 +112,7 @@ export function registerPlanRemindersRoutes(app: FastifyInstance, deps: Pick<Bot
   /** What the merge said to write here, written. Each failure is logged by its name and the rest still goes. */
   const apply = async (userId: string, w: SyncWrites, req: FastifyRequest): Promise<void> => {
     // The zone the day and the time are worked out in is the zone they are handed back in, so the instant survives the trip.
-    const tz = o.calendar.tzFor(userId);
+    const tz = await theirTz(userId);
     for (const c of w.change) {
       const { day, time } = localDue(c.dueIso, c.dueHasTime, tz);
       await o.calendar.changeTask(userId, c.id, {

@@ -32,6 +32,7 @@
  *
  * Every route is the signed-in person's own (401 without a session). A part that is off reads as empty.
  */
+import { myTz, tzOr } from "../../clock/clock.js";
 import { MESSAGE_MAX } from "../ask/front.js";
 import { greetingName } from "./botsFirstRun.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -53,7 +54,6 @@ import { CLIENT_ID, sentAskKeeper, sentAskStore, type Claim, type SentAskStore }
 import type { BotsAreaDeps } from "./botsArea.js";
 import { calendar, todayForShell, upcomingForShell } from "../../calendar/index.js";
 import { getConfig } from "../../config.js";
-import { tzOf as calendarTz } from "../../calendar/words.js";
 import { isHinglish } from "../../connectors/words.js";
 import { getProfile } from "../../profile/store.js";
 import { withCleared } from "../../you/settings.js";
@@ -102,11 +102,6 @@ export interface ShellRoutesOptions {
 const typedAtOf = (v: unknown, t: number): number | undefined =>
   typeof v === "number" && Number.isFinite(v) && v <= t + 5 * 60_000 && v >= t - 30 * 86_400_000 ? Math.round(v) : undefined;
 
-const tzOf = (q: unknown): number => {
-  const n = Number((q as { tz?: unknown } | null)?.tz);
-  return Number.isFinite(n) && Math.abs(n) <= 14 * 60 ? Math.round(n) : 0;
-};
-
 export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: ShellRoutesOptions = {}): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
@@ -150,7 +145,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
   app.get("/v1/shell/activity", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const tz = tzOf(req.query);
+    const tz = myTz();
     const q = (req.query ?? {}) as { bot?: unknown; type?: unknown };
     try {
       const [{ rows }, minutes, cleared] = await Promise.all([
@@ -190,7 +185,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
     const q = String((req.query as { q?: unknown } | null)?.q ?? "").slice(0, 200);
     try {
       if (!q.trim()) return reply.send(searchAll("", {}));
-      return reply.send(searchAll(q, await readSearchSources(deps, user, tzOf(req.query))));
+      return reply.send(searchAll(q, await readSearchSources(deps, user, myTz())));
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -275,7 +270,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
       // Their clock, when the device said it: "tomorrow at 9" is theirs, not India's. An app that sends none gets the default there.
-      ...(typeof b.tz === "number" && Number.isFinite(b.tz) ? { tz: calendarTz(b.tz) } : {}),
+      tz: tzOr(b.tz),
     };
     const key = req.headers["idempotency-key"] ? String(req.headers["idempotency-key"]) : clientId ? `ask:${clientId}` : "";
     let r: Awaited<ReturnType<typeof app.inject>>;
@@ -342,7 +337,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
   app.get("/v1/shell/tasks", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const tz = tzOf(req.query);
+    const tz = myTz();
     try {
       const today = dayStartOf(now(), tz);
       const [{ rows, voiceRows }, upcoming] = await Promise.all([feedFor(user, tz, 1), upcomingForShell(calendar(), user.id, now(), tz)]);
@@ -360,7 +355,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
   app.get("/v1/shell/today", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const tz = tzOf(req.query);
+    const tz = myTz();
     try {
       const today = dayStartOf(now(), tz);
       const [{ rows, voiceRows }, days] = await Promise.all([feedFor(user, tz, 1), todayForShell(calendar(), user.id, now(), tz)]);
@@ -480,7 +475,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
   app.get("/v1/shell/glance", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const tz = tzOf(req.query);
+    const tz = myTz();
     if (String((req.query as { v?: unknown } | null)?.v ?? "") === "2") {
       try { return await glanceV2(req, reply, user, tz); } catch (err) { return fail(req, reply, err); }
     }

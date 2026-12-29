@@ -6,6 +6,7 @@
  * Supabase is disabled (DEV_SKIP_AUTH local testing) we log instead of writing,
  * so the pipeline still runs end-to-end without a database.
  */
+import { myTz, tzOr } from "../clock/clock.js";
 import { dataClientFor, type AuthedUser } from "../auth/supabase.js";
 import { isEntitled } from "../billing/entitlements.js";
 import { getConfig } from "../config.js";
@@ -168,16 +169,14 @@ async function readUsageRows(
   return { rows: rows.filter((r) => isAmount(r.audio_seconds) && isAmount(r.word_count)) };
 }
 
-export async function usageSummary(user: AuthedUser, tzOffsetMinutes?: number): Promise<UsageSummary> {
+export async function usageSummary(user: AuthedUser, tzOffsetMinutes = myTz()): Promise<UsageSummary> {
   const empty = () => ({ words: 0, audioSeconds: 0, requests: 0 });
-  const out: UsageSummary = { month: empty(), total: empty() };
-  // TODAY, IN THE CALLER'S DAY. Only when their clock was given: a "today"
-  // bucketed on Greenwich would put an Indian evening into tomorrow.
-  const withToday = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes);
-  const tzMs = withToday ? Math.max(-840, Math.min(840, Math.round(tzOffsetMinutes!))) * 60_000 : 0;
+  const today = empty();
+  const out: UsageSummary = { month: empty(), total: empty(), today };
+  // TODAY, IN THE CALLER'S DAY: one bucketed on Greenwich would put an Indian evening into tomorrow.
+  const tzMs = tzOr(tzOffsetMinutes) * 60_000;
   const shifted = new Date(Date.now() + tzMs);
   const todayStartMs = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - tzMs;
-  if (withToday) out.today = empty();
   if (isStaticUser(user)) {
     const now = new Date();
     const monthStartMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
@@ -187,8 +186,8 @@ export async function usageSummary(user: AuthedUser, tzOffsetMinutes?: number): 
       if (e.at >= monthStartMs) {
         out.month.words += e.words; out.month.audioSeconds += e.audioSeconds; out.month.requests += n;
       }
-      if (out.today && e.at >= todayStartMs) {
-        out.today.words += e.words; out.today.audioSeconds += e.audioSeconds; out.today.requests += n;
+      if (e.at >= todayStartMs) {
+        today.words += e.words; today.audioSeconds += e.audioSeconds; today.requests += n;
       }
     }
     return out;
@@ -209,8 +208,8 @@ export async function usageSummary(user: AuthedUser, tzOffsetMinutes?: number): 
     if ((r.created_at ?? "") >= monthStart) {
       out.month.words += w; out.month.audioSeconds += a; out.month.requests += n;
     }
-    if (out.today && Date.parse(r.created_at ?? "") >= todayStartMs) {
-      out.today.words += w; out.today.audioSeconds += a; out.today.requests += n;
+    if (Date.parse(r.created_at ?? "") >= todayStartMs) {
+      today.words += w; today.audioSeconds += a; today.requests += n;
     }
   }
   return out;
@@ -382,7 +381,7 @@ export async function enforceQuota(
     const now = Date.now();
     const today = (pictures.get(user.id) ?? []).filter((at) => now - at < PICTURE_WINDOW_MS).length;
     if (today >= capPictures) {
-      return `You've asked about ${capPictures} pictures today. Upgrade for unlimited, or ask again tomorrow.`;
+      return `You've asked about ${capPictures} pictures today. Upgrade for more, or ask again tomorrow.`;
     }
   }
 
@@ -421,7 +420,7 @@ export async function enforceQuota(
         ? ` (${capWords.toLocaleString()} free + ${allowance.earned.toLocaleString()} earned)`
         : "";
       return `You've used your ${allowance.total.toLocaleString()} words this month${earnedNote}. ` +
-        `Upgrade for unlimited, or wait until ${monthResetDate()}.`;
+        `Upgrade for more, or wait until ${monthResetDate()}.`;
     }
   }
   if (capAsk > 0) {
@@ -430,7 +429,7 @@ export async function enforceQuota(
     const askedSeconds = moments.reduce((n, m) => n + (asked(m.source) ? m.audioSeconds : 0), 0);
     if (askedSeconds >= capAsk) {
       return `You've used this month's ${Math.round(capAsk / 60)} minutes of questions to Ask. ` +
-        `Upgrade for unlimited, or wait until ${monthResetDate()}.`;
+        `Upgrade for more, or wait until ${monthResetDate()}.`;
     }
   }
   return null;

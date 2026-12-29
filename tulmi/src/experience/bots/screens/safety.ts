@@ -137,7 +137,7 @@ function noteField(path: string, placeholder: string): Node {
 }
 
 /**
- * A BOT GOT IT WRONG — the card under an answer's "Report" (reportAction.ts).
+ * A BOT GOT IT WRONG — the card under an answer's "Feedback" (reportAction.ts).
  *
  * The eight reasons on the page below are written for reporting a PERSON: hate, harassment, self-harm, something
  * illegal. Asking which of those applies to a bot that gave a wrong flight time is asking the wrong question, and it
@@ -183,7 +183,7 @@ function answerCard(ctx: BotsCtx, d: Preview) {
       })]
     // A build without the living card gets the same words on a plain one, with the page's own Back above it.
     : [col(steps, { borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.paper, paddingTop: 16, maxWidth: 520, alignSelf: "center" })];
-  return page(ctx, { back: !canMove(ctx), title: "Report an answer", nav: "you", maxWidth: 720, state: { note: "" }, body });
+  return page(ctx, { back: !canMove(ctx), title: "Feedback on an answer", nav: "you", maxWidth: 720, state: { note: "" }, body });
 }
 
 function reportPage(ctx: BotsCtx, d: Preview | undefined) {

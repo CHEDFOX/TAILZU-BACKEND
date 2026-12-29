@@ -49,6 +49,8 @@ export const GROUPS = {
     p("core.ask", "Ask one question with two or three options, and only when a wrong guess would cost real work."),
     p("core.theirs", "Write only what they gave you: add no fact, greeting, closing or answer of your own."),
     p("core.look", "Look where you are told before you answer; what is in none of those, say you cannot see."),
+    // Every role that answers a person has it, and the time with it, without asking (roles.ts onTheirClock; clock/now.ts).
+    p("core.clock", "Every day, hour and date is on their clock, as Now or Today gives it; never assume another."),
   ],
   help: [
     p("help.verdict", "Asked to judge or choose, give the verdict first, then what decides it."),

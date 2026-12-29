@@ -14,6 +14,7 @@
  *
  * A figure that was not read is absent or null, never a zero standing in for it.
  */
+import { tzOr } from "../clock/clock.js";
 import type { Personality, UsageSummary } from "../../../shared/types/api.js";
 import type { DayDetail, StatsForUser } from "../history/stats.js";
 import type { Allowance } from "../usage/allowance.js";
@@ -95,7 +96,7 @@ export interface KeybotStatsView {
   };
   /** The month's words against the plan (null when it could not be read). */
   allowance: null | {
-    /** No limit applies: a paid plan, or Tailzu is free for everyone. */
+    /** No word count applies: a paid plan (its month is one allowance for everything), or Tailzu is free for everyone. */
     unlimited: boolean;
     used: number; total: number; remaining: number; base: number; earned: number; maxed: boolean; streakDays: number;
     /** What each visit earned, oldest first (the last eight). */
@@ -146,7 +147,7 @@ const HOW: Record<string, string> = { voice: "said", typing: "typed", draft: "dr
 
 /** The day buckets' dates in the person's own day (oldest first, today last): history/stats.ts counts into the same. */
 function windowDays(count: number, now: number, tzOffsetMinutes: number): Array<Pick<KeybotStatsDay, "label" | "short" | "date" | "weekday">> {
-  const tz = Math.max(-840, Math.min(840, Math.round(tzOffsetMinutes)));
+  const tz = tzOr(tzOffsetMinutes);
   return Array.from({ length: count }, (_, i) => {
     const d = new Date(now + tz * 60_000 - (count - 1 - i) * DAY);
     const short = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;

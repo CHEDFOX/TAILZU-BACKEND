@@ -46,6 +46,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { tzOr } from "../clock/clock.js";
 import { inRequestSpend } from "../code/brain/spend.js";
 import { askJson, forModel, oneLine, type Asked, type CallFn, type ModelCtx } from "../code/work/model.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
@@ -339,7 +340,7 @@ function shape(i: DecideInput, words: string, r: AskDecideReply, by: AskDecision
   // WHAT THE MODEL CALLED IT STANDS. No list of words turns an answer into a send, or a task into a bot's: a list knew "email Priya sent me"
   // as an order to mail Priya, and no sentence it was not written for. The risk in the words is still marked (risk.ts), so money, a delete or a
   // send is asked about before it happens, whoever was wrong.
-  const repeat = kind === "routine" ? routineOf(r.repeat, now, i.tz ?? 0) ?? readRoutine(words, now, i.tz ?? 0) : null;
+  const repeat = kind === "routine" ? routineOf(r.repeat, now, tzOr(i.tz)) ?? readRoutine(words, now, tzOr(i.tz)) : null;
   // A routine is saved with how often it is done. With none said it cannot be: a one-off, which their bots keep.
   if (kind === "routine" && !repeat) { kind = "bot"; reasons.push("routine_once"); }
   if (kind === "bot") {

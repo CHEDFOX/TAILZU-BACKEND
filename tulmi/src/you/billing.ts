@@ -9,6 +9,7 @@ import { supabase } from "../auth/supabase.js";
 import { getEntitlement } from "../billing/entitlements.js";
 import { fetchPlan, formatPeriod, formatPrice, razorpayReady, SUB_ID } from "../billing/razorpay.js";
 import { getConfig } from "../config.js";
+import { paidPlanName } from "./usage.js";
 
 export interface Invoice { id: string; number: string; date: number; amountPaise: number; amount: string; status: string; url: string | null; what: string }
 
@@ -75,7 +76,7 @@ async function invoicesOf(subscriptionId: string): Promise<Invoice[]> {
     const paise = Number(i.amount_paid || i.amount || 0);
     return {
       id: i.id, number: i.invoice_number || i.id, date: (i.paid_at || i.date || i.issued_at || 0) * 1000, amountPaise: paise,
-      amount: rupees(paise, i.currency || "INR"), status: i.status ?? "", url: i.short_url || null, what: i.line_items?.[0]?.name || "X0 Pro",
+      amount: rupees(paise, i.currency || "INR"), status: i.status ?? "", url: i.short_url || null, what: i.line_items?.[0]?.name || "X0 Bot",
     };
   }).sort((a, b) => b.date - a.date);
   if (r) invoiceCache.set(subscriptionId, { at: Date.now(), list });
@@ -106,7 +107,7 @@ export async function billingView(user: AuthedUser): Promise<BillingView> {
   const until = ent?.expiresAt ? Date.parse(ent.expiresAt) || null : row?.period_end ? Date.parse(String(row.period_end)) || null : null;
   return {
     plan: {
-      name: active ? "Pro" : "Free", active, store, renews: active && ent?.renews !== false, until, since: row?.created_at ? Date.parse(String(row.created_at)) || null : null,
+      name: ent?.active ? paidPlanName(ent, getConfig()) : "Free", active, store, renews: active && ent?.renews !== false, until, since: row?.created_at ? Date.parse(String(row.created_at)) || null : null,
       price, period, paidBy,
       cancel: !active ? null : viaRazorpay ? "razorpay" : STORE_PAGES[store ?? ""] ? "store" : null,
       manageUrl: STORE_PAGES[store ?? ""] ?? null,

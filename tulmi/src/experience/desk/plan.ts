@@ -5,12 +5,15 @@
 import type { ScreenResponse, ActionRef } from "../../../../shared/types/sdui.js";
 import type { DeskContext } from "./context.js";
 import { screen, page, text, row, link, stack, n } from "./kit.js";
+import { getConfig } from "../../config.js";
+import { paidPlanName } from "../../you/usage.js";
 
-export function planWords(ctx: DeskContext): { used: number; of: number; paid: boolean } {
+export function planWords(ctx: DeskContext): { used: number; of: number; paid: boolean; name: string } {
   return {
     used: ctx.allowance?.used ?? ctx.usage?.month.words ?? 0,
     of: ctx.allowance?.total ?? 0,
     paid: !!ctx.entitlement,
+    name: ctx.entitlement ? paidPlanName(ctx.entitlement, getConfig()) : "Free",
   };
 }
 
@@ -37,7 +40,7 @@ export function deskPlan(ctx: DeskContext): ScreenResponse {
 
   return screen("desk_plan", "Plan", [page([
     text("Plan", "d-eyebrow"),
-    text(q.paid ? "Unlimited words, on every device." : out ? "This month's free words are used." : "Unlimited words, when you want them.", "d-h1", { marginTop: 6 }),
+    text(q.paid ? `You're on ${q.name}.` : out ? "This month's free words are used." : "More of X0, when you want it.", "d-h1", { marginTop: 6 }),
     text(q.paid
       ? "Your subscription covers your phone and this computer."
       : `${n(q.used)} of ${n(q.of)} free words used this month. They come back on the 1st.`, "d-lede", { marginTop: 8 }),

@@ -42,7 +42,7 @@ import { PUSH_STATE, withPushCheck, pushOffRow } from "./pushAsk.js";
 import { type AiConsent, AI_CONSENT_PATH } from "./firstRun/aiConsentCard.js";
 import { type DeleteData, goesAway, planWarning, type AccountData, deleteDesk } from "./you/deleteDesk.js";
 import {
-  when2, type NotifyData, notifyState, alwaysOn, doneSeg, timeChip, summarySwitch, timePicker, summaryPreview, botSwitch, botSub, holdRows,
+  when2, type NotifyData, notifyState, alwaysOn, doneSeg, timeChip, summarySwitch, mailSwitch, mailLine, timePicker, summaryPreview, botSwitch, botSub, holdRows,
   quietSwitch, quietTimes, save, notifyDesk, callsSave, callsLine, followRows, followFromRows,
   addSureRow,
 } from "./you/notifyDesk.js";
@@ -294,6 +294,12 @@ function notifyPhone(ctx: BotsCtx, d: NotifyData | undefined) {
           col([text("Daily summary", { size: 15 }), row([meta("One note at", { size: 12 }), timeChip("sum", s.notify.summaryAt)], { gap: 8 })], { flexGrow: 1, flexShrink: 1, gap: 6 }),
           box([switchMark("summary")], { minHeight: 44, justifyContent: "center" }, summarySwitch()),
         ], { gap: 12, paddingVertical: 10, paddingHorizontal: 16 }),
+        // The day by email too (src/you/updateMail): only where the server can send it and the account has an address.
+        ...(d.mail ? [row([
+          glyph(G.mail, 18),
+          col([text("Email update", { size: 15 }), mailLine(d.mail)], { flexGrow: 1, flexShrink: 1, gap: 2 }),
+          box([switchMark("mail")], { minHeight: 44, justifyContent: "center" }, mailSwitch()),
+        ], { gap: 12, paddingVertical: 10, paddingHorizontal: 16 })] : []),
       ]),
       timePicker("sum", "summaryAt", "Summary time changed"),
       when({ truthy: "summary" }, summaryPreview(ctx, d)),

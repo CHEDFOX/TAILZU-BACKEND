@@ -10,6 +10,7 @@
  * The weather needs no setting (MET Norway, and the city list for the place); the distances need a geocoder and a router
  * (places/index.ts). Without them the stays are still compared on price and rating. Nothing is booked or paid for here.
  */
+import { tzOr } from "../clock/clock.js";
 import type { Credit, Forecast, LatLon, Places } from "../places/index.js";
 import { countryForOffset, distanceKm } from "../places/index.js";
 import { botTopic } from "../live/topics.js";
@@ -135,7 +136,7 @@ export class TripExtrasReader {
   get canFind(): boolean { return !!this.o.source; }
 
   async read(userId: string, trip: Trip, opts: { tz: number }): Promise<TripExtras> {
-    const tz = Math.max(-720, Math.min(840, Math.round(opts.tz) || 0));
+    const tz = tzOr(opts.tz);
     const places = this.o.places;
     const today = dayOf(this.now, tz);
     const dates = datesOfTrip(trip, tz);

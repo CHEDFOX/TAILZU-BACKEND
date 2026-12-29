@@ -190,7 +190,7 @@ A part that is off adds nothing. One that could not be read is said in a line on
 list with a hole in it never looks like a quiet day.
 
 **To add a kind:** a rule in `activityWork.ts` (or `activityPlan.ts` for something planned) that makes its row from its record; the
-reading in `activityRead.ts`; its sign in `activityParts.ts` `signOf`; its kind in `FEED_ID` (`src/you/settings.ts`), so it can be
+reading in `activityRead.ts`; its sign in `activitySigns.ts`; its kind in `FEED_ID` (`src/you/settings.ts`), so it can be
 taken off; and what publishes `activity` when it changes (`src/live/topics.ts`). Give it an `open` to its own page, or a rule in
 `activityOne.ts`.
 
@@ -202,7 +202,7 @@ taken off; and what publishes `activity` when it changes (`src/live/topics.ts`).
 | the reading | `activityRead.ts` every bot's records · `activityOne.ts` one of them whole |
 | the routes | `routes/bots/botsActivities.ts`: `GET /v1/botsapp/activities`, `/activities/all?part=`, `/activities/item?id=` |
 | the presses | `POST /v1/widgets/act` (`src/widgets/act.ts`, the widget's own door), `/v1/tasks/:id/approve` and `/deny`, the thing's own routes; `POST /v1/shell/activity/clear` |
-| the screens | `experience/bots/screens/bots/activities.ts` the tab · `activityAll.ts` a part whole · `activityPage.ts` one piece of work · `activityParts.ts` how a row, a part and a press are drawn |
+| the screens | `experience/bots/screens/bots/activities.ts` the tab · `activityAll.ts` a part whole · `activityPage.ts` one piece of work · `activityParts.ts` how a row, a part and a press are drawn · `activitySigns.ts` which sign a row wears, here and in the update mail |
 | words with names and times in them | `experience/say.ts`: a line is phrases, so a name never goes to a translator and the sentence still reads right in every language |
 | what the evening push counts | `you/push.ts` `dayOf`: the same rules, so "5 things done, 1 needs you." is what the tab shows |
 

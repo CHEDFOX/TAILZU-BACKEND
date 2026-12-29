@@ -2,6 +2,7 @@
  * Stats: what the person wrote, and how.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import { type ScreenResponse, type Node, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { LANGUAGE_NAMES as WRITTEN_NAMES } from "../../history/writtenIn.js";
 import { DESK_ROOMS } from "../deskSamples.js";
@@ -14,6 +15,8 @@ import {
   curve, columns, meters, SHARE_INKS, axis, TYPED_INK,
 } from "../statsCharts.js";
 import { readable } from "./layout.js";
+import { getConfig } from "../../config.js";
+import { paidPlanName } from "../../you/usage.js";
 import { ACCENT_AMBER, CHART_ON_DARK } from "./palette.js";
 import { settingsGear } from "./parts.js";
 import { languageSlices, voiceSlices, type Slice, pieNode, dictionarySlices } from "./pie.js";
@@ -121,8 +124,8 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
    */
   const allow = ctx.allowance;
   /**
-   * A subscriber has no word limit, so "words left" is not a number they
-   * have. Their meter is the month itself: what they have dictated, against a
+   * A paid plan has no word count of its own (its month is one allowance for
+   * everything), so "words left" is not a number a subscriber has. Their meter is the month itself: what they have dictated, against a
    * span no month reaches, so the line fills very slowly and never runs out.
    * Nothing about earning appears either — there is nothing to earn.
    */
@@ -323,7 +326,7 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
   const apps = st?.topApps ?? [];
   const appD = st?.appDetail ?? [];
   const dd = st?.days ?? [];
-  const dayNames = statsDays(perDay.length || 30, ctx.tzOffsetMinutes ?? 0);
+  const dayNames = statsDays(perDay.length || 30, tzOr(ctx.tzOffsetMinutes));
   const axis30 = [dayNames[0]?.short ?? "", dayNames[Math.floor(dayNames.length / 2)]?.short ?? "", "Today"];
   const month = monthFigures(ctx, { wordsMonth, spokenMinutes, allow });
   const todayD = dd[dd.length - 1];
@@ -336,7 +339,7 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
   const wpm = spokenMinutes > 0 ? n(Math.round(wordsMonth / spokenMinutes)) : "—";
   /** An ISO time as the user's clock reads it: "Today, 14:32", "3 Oct, 09:10". */
   const when = (iso: string): string => {
-    const tz = Math.max(-840, Math.min(840, Math.round(ctx.tzOffsetMinutes ?? 0))) * 60_000;
+    const tz = tzOr(ctx.tzOffsetMinutes) * 60_000;
     const at = Date.parse(iso);
     if (!Number.isFinite(at)) return "—";
     const d = new Date(at + tz);
@@ -740,7 +743,7 @@ export function statsScreen(ctx: ScreenContext): ScreenResponse {
             // Where the allowance came from. The meter above opens this.
             ...(allow ? [paid ? panel("words", "Words this month", n(allow.used), "", [
               secLab("This month"),
-              row("Plan", ctx.entitlement ? "No limit" : "Free, no limit"),
+              row("Plan", ctx.entitlement ? paidPlanName(ctx.entitlement, getConfig()) : "Free, no limit"),
               row("Used", n(allow.used)),
               ...(allow.streakDays ? [row("Day streak", `${n(allow.streakDays)} days`)] : []),
             ]) : panel("words", "Words left", n(allow.remaining), "", [

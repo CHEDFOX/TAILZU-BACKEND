@@ -855,6 +855,12 @@ export interface AgentStepRequest {
    *  like any other, and nothing of it is kept (no result on the person's
    *  context). Not a refusal. */
   privateWindow?: boolean;
+  /** Asked on their phone and done here with nothing of Ask's on this screen
+   *  (tulmi/src/computer): the answer is words for the chat they asked in,
+   *  so no board, card, look or voice is offered, and a question back ends
+   *  the run. The server's own to say (computer/service.ts quietly): never
+   *  read from a device. */
+  fromPhone?: boolean;
   language?: string;
   tzOffsetMinutes?: number;
   /** What this computer can do for the planner besides the screen: "DeviceFiles"

@@ -9,16 +9,22 @@
  * The provider is Xooteq Mail's Postal (mail.xooteq.online, the same server that sends the sign-in codes): `PostalMailer` posts each
  * mail to its HTTP API with the X0 Bot mail server's API key (MAIL_API_KEY), from MAIL_FROM. Without the key `mailerFromEnv()` gives
  * `NOT_CONFIGURED`: nothing is sent, mail stays queued, and the screens say plainly that it will go out (and offer the link to send by
- * hand meanwhile); once the key is set, what is queued goes out on the next run, oldest first.
+ * hand meanwhile); once the key is set, what is queued goes out on the next run, oldest first. The update mail alone has a sender of its
+ * own (you/updateMail/off.ts updateEnvelope): told by the row's kind as it is sent, so the table needs no column for it.
  *
  * Addresses and bodies are never logged. A failure keeps only a short reason (no address, no body).
  */
 import { randomUUID } from "node:crypto";
 import { getConfig } from "../config.js";
+import { UPDATE_MAIL, updateEnvelope } from "../you/updateMail/off.js";
 import { spaceTable, type PagedTable } from "./spaceRows.js";
 import { isSpaceMail, spacesOn } from "./spacesSwitch.js";
 
-export interface MailMessage { to: string; subject: string; text: string; html?: string }
+export interface MailMessage {
+  to: string; subject: string; text: string; html?: string;
+  /** A sender other than MAIL_FROM, on the same mail domain; and headers of its own. */
+  from?: string; headers?: Record<string, string>;
+}
 
 export interface Mailer {
   /** False while no provider is plugged in: nothing is sent, mail waits in the outbox. */
@@ -50,7 +56,9 @@ export class PostalMailer implements Mailer {
     const res = await this.fetch(`${this.o.url.replace(/\/+$/, "")}/api/v1/send/message`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-server-api-key": this.o.key },
-      body: JSON.stringify({ to: [m.to], from: this.o.from, subject: m.subject, plain_body: m.text, ...(m.html ? { html_body: m.html } : {}) }),
+      body: JSON.stringify({
+        to: [m.to], from: m.from ?? this.o.from, subject: m.subject, plain_body: m.text, ...(m.html ? { html_body: m.html } : {}), ...(m.headers ? { headers: m.headers } : {}),
+      }),
       signal: AbortSignal.timeout(this.o.timeoutMs ?? 15_000),
     });
     const body = (await res.json().catch(() => null)) as { status?: unknown; data?: { code?: unknown } } | null;
@@ -146,7 +154,7 @@ export class MailOutbox {
       // Claim it, so two runs never send one mail twice.
       if (!(await this.rows.update({ id: r.id, status: "queued" }, { status: "sending" }))) continue;
       try {
-        await mailer.send({ to: r.to_email, subject: r.subject, text: r.body_text, ...(r.body_html ? { html: r.body_html } : {}) });
+        await mailer.send({ to: r.to_email, subject: r.subject, text: r.body_text, ...(r.body_html ? { html: r.body_html } : {}), ...(r.kind === UPDATE_MAIL && r.sent_by ? updateEnvelope(r.sent_by) : {}) });
         await this.rows.update({ id: r.id }, { status: "sent", sent_ms: this.now(), attempts: Number(r.attempts) + 1, last_error: "" });
         sent += 1;
       } catch (err) {

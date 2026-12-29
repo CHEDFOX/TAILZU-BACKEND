@@ -9,10 +9,10 @@
  *   GET    /v1/you/spend?tz=            -> { report, settings }  ours: the month's costs by bot and by day, the biggest jobs (src/you/spend.ts).
  *                                          No screen shows it any more
  *   GET    /v1/you/settings             -> { settings }
- *   GET    /v1/you/notify?tz=           -> { settings, today: { done, needs, spentPaise }, line, name, calls, follow, followFrom, phone }  "What
+ *   GET    /v1/you/notify?tz=           -> { settings, today: { done, needs, spentPaise }, line, name, calls, mail, follow, followFrom, phone }  "What
  *                                         pings you", with today's summary as it would read, the name Nudj calls as, whether calls are on
- *                                         here (BOT_CALLS), and follow-through's part (PLAN_V2_FOLLOW): who may ring them louder, a real call
- *   PUT    /v1/you/settings { monthLimitPaise? | monthLimitRupees?, stopAtLimit?, notify?: { done?, summary?, summaryAt?, quiet?, quietFrom?,
+ *                                         here (BOT_CALLS), where the update mail goes (none: it can't), and follow-through's part (PLAN_V2_FOLLOW): who may ring them louder, a real call
+ *   PUT    /v1/you/settings { monthLimitPaise? | monthLimitRupees?, stopAtLimit?, notify?: { done?, summary?, summaryAt?, mail?, quiet?, quietFrom?,
  *                                         quietTo?, bot?, on? }, privacy?: { personalise? } }  -> { settings }  only what was sent changes
  *   GET    /v1/you/billing              -> { plan, invoices, usage }  (src/you/billing.ts; the screens show no price and no amount)
  *   GET    /v1/you/apps?all=1           -> { enabled, connected, more, github }  the connected apps with the bots that use each and when last used;
@@ -28,8 +28,9 @@
  * Plugged in here too, on the services the server already made (src/you/limits.ts, push.ts): the usage limits on Xode's job routes, on
  * the bots platform's answers and on Keylessbord and Ask (metering.setUsageGate), every bot answer's cost written down, and what Keylessbord, Ask and
  * notes really cost (usage/cost.ts setCostSink), the push engine's gate for
- * "What pings you" and the daily summary, and the tab ring's numbers (live.ts setSpendSource).
+ * "What pings you", the daily summary and the update mail (src/you/updateMail, its pages in updateMail.ts), and the tab ring's numbers (live.ts setSpendSource).
  */
+import { myDay, myTz } from "../../clock/clock.js";
 import { tokenRequest, tokenSummary, tokenTask } from "../../usage/tokens.js";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
@@ -46,7 +47,7 @@ import { holdJobsToUsage, Spending, wrapBots } from "../../you/limits.js";
 import { setUsageGate } from "../../usage/metering.js";
 import { setCostSink } from "../../usage/cost.js";
 import { setUsageSpan } from "../../you/span.js";
-import { howLine, nearLine, outLine, type UsageNow } from "../../you/usage.js";
+import { howLine, nearLine, outLine, paidPlanName, type UsageNow } from "../../you/usage.js";
 import { getProfile } from "../../profile/store.js";
 import { dayOf, pushGate, startSummaries, summaryLine, type DayCount } from "../../you/push.js";
 import { setPlanSummary } from "../../botsBots/planEase.js";
@@ -56,6 +57,7 @@ import { talkSessions } from "../../talk/session.js";
 import { forgetRecent } from "../../agent/recent.js";
 import { forgetDid } from "../../shell/events.js";
 import { applyPatch, clock } from "../../you/settings.js";
+import { startUpdateMails, updateMailOn } from "../../you/updateMail/send.js";
 import { ASSISTANT_NAME, nicknameOf } from "../../experience/assistantName.js";
 import { getPersonality } from "../../personality/store.js";
 import { focusHolding, planPrefs } from "../../botsBots/planPrefs.js";
@@ -68,6 +70,7 @@ import { followChannels, phoneReady } from "../../botsBots/planFollowChannels.js
 import { youStore } from "../../you/store.js";
 
 import type { BotsAreaDeps } from "./botsArea.js";
+import { registerUpdateMailRoutes } from "./updateMail.js";
 
 /** How long the notifications page waits for today's count. */
 const TODAY_MS = 1_000;
@@ -121,15 +124,19 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   setUsageSpan(async (userId) => (await spending.usage(userId)).plan.windows);
   setPushGate(pushGate(spending));
   setSpendSource(async (botsDeps, tz) => botsDeps.api<{ limitPaise: number; monthPaise: number; usage?: LiveUsage }>("GET", `/v1/you/live?tz=${Math.round(tz)}`));
+  /** Their Activities (botsBots/activityRead.ts), without the two parts that are asked for as the person (their mail, Xode's schedules): nobody is signed in here. */
+  const activityOf = (userId: string, { now, tz }: { now: number; tz: number }) =>
+    readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
   /**
-   * The day in two numbers, by the rules and from the records of Activities (botsBots/activityRead.ts). Without the two parts that are asked for as the
-   * person (their mail, Xode's schedules): nobody is signed in here. A to-do that is late is theirs to do whenever they like; a line every evening about it nags.
+   * The day in two numbers, by the rules and from the records of Activities. A to-do that is late is theirs to do whenever they like; a line every evening about it nags.
    */
   const count: DayCount = async (userId, { now, tz }) => {
-    const { work, board, missing, cleared } = await readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
+    const { work, board, missing, cleared } = await activityOf(userId, { now, tz });
     return { done: doneToday(work, now, tz, cleared), needs: board.needs.filter((x) => x.kind !== "late").length, ...(missing.length ? { part: true as const } : {}) };
   };
   const stopSummaries = startSummaries({ spending, count, log: app.log });
+  const stopUpdateMails = startUpdateMails({ store, read: activityOf, log: app.log });
+  registerUpdateMailRoutes(app, deps, { store, changed: (userId) => spending.forget(userId) });
   // The Daily summary rides in Nudj's evening note (botsBots/planEase.ts): its line, for a person who has it on, and how it goes
   // alone on an evening with no note.
   setPlanSummary({
@@ -141,7 +148,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     },
     alone: async (userId, s, day) => pushEngine()?.notify(userId, { kind: "bots_summary", key: day, vars: { time: s.time, line: s.line } }),
   });
-  app.addHook("onClose", async () => { stopSummaries(); setUsageGate(null); setCostSink(null); setUsageSpan(null); setPlanSummary(null); });
+  app.addHook("onClose", async () => { stopSummaries(); stopUpdateMails(); setUsageGate(null); setCostSink(null); setUsageSpan(null); setPlanSummary(null); });
 
   // ------------------------------------------------------------ helpers
 
@@ -154,7 +161,6 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     app.log.error({ err: (err as Error)?.message }, "you: route failed");
     return reply.code(500).send({ code: "internal", message: "That didn't work. Try again." });
   };
-  const tzOf = (userId: string, q: unknown) => spending.noteTz(userId, (q as { tz?: unknown } | undefined)?.tz);
   /** The meter as the screens get it: fractions used and when each resets, the plan's name. None of our amounts. */
   const meterOf = (u: UsageNow) => ({ plan: u.plan, stretch: u.stretch, month: u.month, state: u.state });
   const liveOf = (u: UsageNow): LiveUsage => ({ used: u.stretch.used, month: u.month.used, state: u.state, resetsAt: u.stretch.resetsAt, windows: u.plan.windows });
@@ -202,7 +208,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = myTz();
       const [{ report, settings }, usage, ent, apps, profile] = await Promise.all([
         spending.report(user.id, tz),
         spending.usage(user.id, { tz, fresh: true }).catch(() => null),
@@ -211,7 +217,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
         getProfile(user).catch(() => null),
       ]);
       return reply.header("cache-control", "no-store").send({
-        plan: { name: ent?.active ? "Pro" : "Free", active: !!ent?.active },
+        plan: { name: ent?.active ? paidPlanName(ent, getConfig()) : "Free", active: !!ent?.active },
         spend: {
           monthPaise: report.monthPaise, limitPaise: report.limitPaise, leftPaise: report.leftPaise, perDayPaise: report.perDayPaise,
           resetsAt: report.resetsAt, byBot: report.byBot, stopAtLimit: report.stopAtLimit,
@@ -228,9 +234,9 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   app.get("/v1/you/live", RL, async (req, reply) => {
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
-    tzOf(user.id, req.query);
+    const tz = myTz();
     try {
-      const [{ report, settings }, usage] = await Promise.all([spending.month(user.id), spending.usage(user.id).catch(() => null)]);
+      const [{ report, settings }, usage] = await Promise.all([spending.month(user.id, tz), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.send({ limitPaise: settings.monthLimitPaise, monthPaise: report.monthPaise, ...(usage ? { usage: liveOf(usage) } : {}) });
     } catch (err) { return fail(reply, err); }
   });
@@ -241,7 +247,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = myTz();
       const u = await spending.usage(user.id, { tz, fresh: true });
       const now = spending.now();
       return reply.header("cache-control", "no-store").send({
@@ -256,7 +262,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await tokenSummary(user.id, myTz()));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -266,7 +272,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const key = String((req.query as { key?: unknown }).key ?? "");
     if (!/^(job|f):[A-Za-z0-9_-]{1,64}$/.test(key)) return reply.code(400).send({ code: "bad_request", message: "Which task?" });
     try {
-      const t = await tokenTask(user.id, key, tzOf(user.id, req.query));
+      const t = await tokenTask(user.id, key, myTz());
       return t ? reply.header("cache-control", "no-store").send(t) : reply.code(404).send({ code: "not_found", message: "No tokens for that this month." });
     } catch (err) { return fail(reply, err); }
   });
@@ -288,7 +294,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      return reply.header("cache-control", "no-store").send(await spending.report(user.id, tzOf(user.id, req.query)));
+      return reply.header("cache-control", "no-store").send(await spending.report(user.id, myTz()));
     } catch (err) { return fail(reply, err); }
   });
 
@@ -329,7 +335,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = myTz();
       const [settings, today, personality] = await Promise.all([
         store.getSettings(user.id),
         // Every bot's records are read for it: a slow one holds the count back, never the page.
@@ -349,6 +355,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
         : false;
       return reply.header("cache-control", "no-store").send({
         settings, today, line: today ? summaryLine(today) : null, name: nicknameOf(personality) ?? ASSISTANT_NAME, calls: callsOn(),
+        mail: user.email && updateMailOn() ? user.email : null,
         follow, followFrom: follow ? settings.notify.followFrom.map((id) => ({ id, name: names.get(id) ?? "Someone" })) : [], phone, focusOn,
       });
     } catch (err) { return fail(reply, err); }
@@ -360,7 +367,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     const user = await who(req.headers["authorization"], reply);
     if (!user) return reply;
     try {
-      const tz = tzOf(user.id, req.query);
+      const tz = myTz();
       const [view, usage] = await Promise.all([billingView(user), spending.usage(user.id, { tz }).catch(() => null)]);
       return reply.header("cache-control", "no-store").send({ ...view, usage: usage ? meterOf(usage) : null, email: user.email ?? null });
     } catch (err) { return fail(reply, err); }
@@ -429,7 +436,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store, book: getConfig().BOOK ? bookService() : null };
   const sendExport = async (user: AuthedUser, reply: FastifyReply) => {
     const body = await gatherExport(user, dataDeps, Date.now());
-    const day = new Date().toISOString().slice(0, 10);
+    const day = myDay();
     return reply.header("cache-control", "no-store").header("content-type", "application/json; charset=utf-8")
       .header("content-disposition", `attachment; filename="tailzu-data-${day}.json"`).send(JSON.stringify(body, null, 2));
   };

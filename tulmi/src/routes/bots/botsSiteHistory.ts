@@ -19,6 +19,7 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { cloudBrowserOn, mayUseCloudBrowser } from "../../sites/gate.js";
 import { askOfKept } from "../../sites/history/ask.js";
@@ -152,7 +153,7 @@ export function registerSiteHistoryRoutes(app: FastifyInstance, deps: BotsAreaDe
   app.post(`${AREA}/order/plan`, RL, run(async (user, req) => {
     const b = body(req);
     const words = str(b.words, 400);
-    const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : 330;
+    const tz = tzOr(b.tz);
     // The words a turn kept of an order (ask.ts orderWords), read back; anything else gets their usual.
     const kept = askOfKept(words), ask = kept.usual || kept.last || kept.want.length || kept.kind ? kept : { ...kept, usual: true };
     const options = planOrder(await o.histories.histories(user.id), ask, now(), tz);

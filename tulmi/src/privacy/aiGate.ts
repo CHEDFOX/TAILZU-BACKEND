@@ -2,12 +2,12 @@
  * NOTHING OF A PERSON'S REACHES AN AI SERVICE UNTIL THEY HAVE SAID YES (App Review 5.1.2(i): "clearly disclose where personal data
  * will be shared with third parties, including with third-party AI, and obtain explicit permission before doing so").
  *
- * This file is the gate itself, and has no imports beyond Node's: the jobs Worker bundles the clients that call through it, and a test
+ * This file is the gate itself, and has no imports beyond Node's and the clock's, which has none: the jobs Worker bundles the clients that call through it, and a test
  * that never installs a check is never stopped. The check (whether a person has said yes) is privacy/aiConsent.ts's, installed by the
  * server at start (installAiCheck).
  *
  *   aiScopeHook          Fastify preHandler: the request's sign-in is remembered for everything its handler awaits
- *   asPerson(id, work)   work outside a request (a routine, a job) runs as its owner
+ *   asPerson(id, work)   work outside a request (a routine, a job) runs as its owner, and on their clock (clock/clock.ts)
  *   asService(work)      work that is nobody's: it sends nothing of a person's and must run even after they said no. ONE use only:
  *                        hanging up a realtime call (realtime/openaiCalls.ts), which is what a withdrawal has to do
  *   aiAllowed()          whether the person this work is for may have it sent to an AI service (no check installed, or no person: yes)
@@ -20,6 +20,7 @@
  * The live sockets (dictation, Ask's voice) sign in inside a message, not a header: they ask aiAllowedFor themselves as they start.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { onClockOf } from "../clock/clock.js";
 
 export const AI_CONSENT_CODE = "ai_consent_needed";
 /**
@@ -59,8 +60,8 @@ export function aiScopeHook(req: { headers: Record<string, unknown> }, _reply: u
   scope.run(typeof auth === "string" && auth ? { auth } : {}, done);
 }
 
-/** `work` as `userId`'s: what it sends to an AI service is theirs (a routine, a job, a note organised later). */
-export function asPerson<T>(userId: string, work: () => T): T { return scope.run({ userId }, work); }
+/** `work` as `userId`'s: what it sends to an AI service is theirs, and so are its days and hours (a routine, a job, a note organised later). */
+export function asPerson<T>(userId: string, work: () => T | Promise<T>): Promise<T> { return scope.run({ userId }, () => onClockOf(userId, work)); }
 
 /**
  * `work` as nobody's: no sign-in, no person, so the gate has nothing to ask and lets it through. It is for the one request that

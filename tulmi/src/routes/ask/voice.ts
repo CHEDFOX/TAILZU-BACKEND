@@ -36,6 +36,7 @@ export function makeAllowance(now: () => number = Date.now) {
   const used = new Map<string, number>();
   return {
     take(user: string, chars: number, limit: number): boolean {
+      // clock: a cap turns over at one moment for everybody, so nothing an app says about its clock moves it
       const d = new Date(now()).toISOString().slice(0, 10);
       if (d !== day) { day = d; used.clear(); }
       const had = used.get(user) ?? 0;
