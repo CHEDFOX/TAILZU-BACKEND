@@ -135,9 +135,10 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
   // each time. Read from what was published (desktopRelease.ts, cached a minute); "" when none is recorded.
   app.get("/v1/app/desktop/latest", { config: AUTHED_RL }, async (req, reply) => {
     reply.header("cache-control", "no-store");
-    const os = desktopOs((req.query as { os?: unknown } | undefined)?.os);
+    const asked = req.query as { os?: unknown; osv?: unknown } | undefined;
+    const os = desktopOs(asked?.os);
     if (!os) return reply.code(400).send({ error: "os" });
-    return { latest: publishedRelease(os).version };
+    return { latest: publishedRelease(os, asked?.osv).version };
   });
 
   app.post("/v1/app/bootstrap", { config: AUTHED_RL }, async (req, reply) => {
@@ -249,7 +250,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
     // sends neither, which reads as false and shows both steps, exactly as
     // before this existed.
     const devCaps = reqBody.capabilities?.device as
-      | { micGranted?: boolean; keyboardReady?: boolean; formFactor?: string; os?: string }
+      | { micGranted?: boolean; keyboardReady?: boolean; formFactor?: string; os?: string; osVersion?: string }
       | undefined;
     const micGranted = devCaps?.micGranted === true;
     const keyboardReady = devCaps?.keyboardReady === true;
@@ -423,6 +424,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // others: it works there in the sense that a browser flow works, and it
       // is a button nobody on Windows is looking for.
       os: typeof devCaps?.os === "string" ? devCaps.os : undefined,
+      osVersion: typeof devCaps?.osVersion === "string" ? devCaps.osVersion.slice(0, 20) : undefined,
     });
     // When they were last here. Fire and forget: a failed stamp must never cost
     // the boot, and nothing reads it on this path.
@@ -542,7 +544,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       capabilities?: {
         platform?: string;
         device?: {
-          width?: number; height?: number; formFactor?: string; os?: string;
+          width?: number; height?: number; formFactor?: string; os?: string; osVersion?: string;
           /** The new onboarding starts past the steps these two make unnecessary. */
           keyboardReady?: boolean; locale?: string;
         };
@@ -652,7 +654,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       // nothing about it. The same card, at the top of the window's main pages, for an older build that can be updated
       // from here (never a Store install: the Store updates it).
       if (screenFormFactor === "desktop" && screen.root && BOTS_UPDATE_PAGES.has(botsId) && !comps.has("DeskStore")) {
-        const u = updateFor(body.capabilities?.appVersion, body.capabilities?.device?.os, DESKTOP_LATEST);
+        const u = updateFor(body.capabilities?.appVersion, body.capabilities?.device?.os, DESKTOP_LATEST, body.capabilities?.device?.osVersion);
         if (u) screen.root.children = [deskUpdateCard(u, comps.has("DeskSelfUpdate")), ...(screen.root.children ?? [])];
       }
       // A Store install's own: only the version the Store has waiting, and only when the Store will not put it in by
@@ -907,6 +909,7 @@ export function registerAppScreenRoutes(app: FastifyInstance, deps: AppScreenRou
       tzOffsetMinutes: typeof body.tzOffsetMinutes === "number" ? body.tzOffsetMinutes : undefined,
       appVersion: typeof body.capabilities?.appVersion === "string" ? body.capabilities.appVersion : undefined,
       os: typeof body.capabilities?.device?.os === "string" ? body.capabilities.device.os : undefined,
+      osVersion: typeof body.capabilities?.device?.osVersion === "string" ? body.capabilities.device.osVersion.slice(0, 20) : undefined,
       storeUpdate: typeof body.capabilities?.storeUpdate === "string" ? body.capabilities.storeUpdate.slice(0, 40) : undefined,
       keyboardReady: body.capabilities?.device?.keyboardReady === true,
       locale: typeof body.capabilities?.device?.locale === "string" ? body.capabilities.device.locale.slice(0, 35) : undefined,

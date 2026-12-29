@@ -166,6 +166,8 @@ export function buildBootstrap(
      *  the window says. Apple's button is drawn on a Mac and left out on
      *  the others; a phone never sends this. */
     os?: string;
+    /** Which macOS, from a desktop that says: which build it can open (desktopRelease.ts). */
+    osVersion?: string;
     /**
      * THE DESK: a desktop that declared DeskShell gets Tailzu's own pages
      * (experience/desk/) — the masthead's tabs, landing on Today — instead
@@ -350,12 +352,12 @@ export function buildBootstrap(
           "desktop.update": ((rel) => ({
             latest: rel.version || DESKTOP_LATEST,
             min: "",
-            url: installerUrl(opts.os) ?? "https://x0bot.com/download",
+            url: installerUrl(opts.os, opts.osVersion) ?? "https://x0bot.com/download",
             notes: "",
             // For a build that installs its own update: the tray's notice then
             // opens the window's card instead of the browser.
             ...(rel.version && rel.sha512 ? { sha512: rel.sha512 } : {}),
-          }))(desktopOs(opts.os) ? publishedRelease(desktopOs(opts.os)!) : { version: "", sha512: "" }),
+          }))(desktopOs(opts.os) ? publishedRelease(desktopOs(opts.os)!, opts.osVersion) : { version: "", sha512: "" }),
         } : {}),
         // The desk: its pages, where its settings live, and where out of words
         // leads — the plan page, not the phone's full-screen paywall.
