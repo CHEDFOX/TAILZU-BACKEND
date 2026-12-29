@@ -2,9 +2,11 @@
  * A BOT'S BLUEPRINT: WHAT A BOT SOMEBODY MADE IS BUILT FROM, SO IT CAN BE ANY KIND OF BOT.
  *
  *   tables       its own data: an inventory, expenses, a reading list — each a few typed fields (records.ts keeps the rows)
- *   connections  the apps and signed-in sites it works in, and what it may do there (read, or change/act — always asking first)
- *   jobs         what it does by itself: a task, and what starts it (a schedule, or keeping an eye on an app or site every few
- *                hours); each job is a routine underneath (jobs.ts), so it runs, logs and pauses the way every routine does
+ *   connections  the apps and signed-in sites it works in, and what it may do there (read, or change/act — always asking first),
+ *                and the public web pages it looks at (its owner's own site, a shop's page), which need no sign-in
+ *   jobs         what it does by itself: a task, what starts it (a schedule, or keeping an eye on some of its connections at the
+ *                times it is given), and when its owner is told; each job is a routine underneath (service.ts syncJobs), so it runs,
+ *                logs and pauses the way every routine does
  *   metrics      the numbers its screen leads with: a count, or a sum of a money or number field, optionally of some rows only
  *
  * The maker writes it (maker.ts), the checks hold it (check below), the run gives the bot tools for it (tools.ts), and the screen
@@ -12,11 +14,13 @@
  * jobs' tasks and the names, which are the owner's own words about their own bot.
  */
 import { z } from "zod";
-import { cleanSchedule, type Schedule } from "../../routines/words.js";
+import { readSchedule, type Schedule } from "../../routines/words.js";
+import { publicHost } from "../../sites/gate.js";
+import { myTz } from "../../clock/clock.js";
 
 export const FIELD_TYPES = ["text", "number", "money", "date", "choice", "yesno"] as const;
 
-export const BLUEPRINT_LIMITS = { tables: 4, fields: 12, jobs: 6, metrics: 4, connections: 8, options: 12, records: 2000 } as const;
+export const BLUEPRINT_LIMITS = { tables: 4, fields: 12, jobs: 10, metrics: 4, connections: 12, options: 12, records: 2000, pages: 6 } as const;
 
 const key = z.string().min(1).max(40).regex(/^[a-z][a-z0-9_]*$/, "a key is lower case letters, digits and _");
 const label = z.string().trim().min(1).max(60);
@@ -38,34 +42,91 @@ export type Table = z.infer<typeof TableSchema>;
 
 export const ConnectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app"), id: z.string().min(1).max(80), may: z.enum(["read", "change"]) }).strict(),
-  z.object({ kind: z.literal("site"), site: z.string().min(3).max(80), may: z.enum(["read", "act"]) }).strict(),
+  z.object({
+    kind: z.literal("site"), site: z.string().min(3).max(80), may: z.enum(["read", "act"]),
+    /** The pages behind the sign-in it looks at (look.ts). A page it opens in a check joins them by itself. */
+    pages: z.array(z.string().max(500)).max(BLUEPRINT_LIMITS.pages).optional(),
+  }).strict(),
+  z.object({ kind: z.literal("page"), url: z.string().min(4).max(500).transform((v, ctx) => {
+    const u = pageUrl(v);
+    if (!u) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: "a page is a public web address" }); return z.NEVER; }
+    return u;
+  }) }).strict(),
 ]);
 export type Connection = z.infer<typeof ConnectionSchema>;
 
+/** A public web address as it is kept: https, no name or password in it, no place on the page. Null when it is none. */
+export function pageUrl(v: unknown): string | null {
+  const raw = typeof v === "string" ? v.trim() : "";
+  if (!raw || /\s/.test(raw)) return null;
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password || !publicHost(u.hostname)) return null;
+    u.protocol = "https:";
+    u.hash = "";
+    return u.href.length <= 500 ? u.href : null;
+  } catch { return null; }
+}
+
+/** What a job names a connection by: an app's id, a site's host, a page's address. */
+export const sourceOf = (c: Connection): string => (c.kind === "app" ? c.id : c.kind === "site" ? c.site : c.url);
+
+/** A connection as it is said: an app's id, "mysite.com", "mysite.com/prices". */
+export const sourceWords = (source: string): string => {
+  if (!/^https?:\/\//.test(source)) return source;
+  const u = new URL(source);
+  return `${u.hostname.replace(/^www\./, "")}${`${u.pathname}${u.search}`.replace(/\/$/, "")}`;
+};
+
 const ScheduleSchema = z.unknown().transform((v, ctx) => {
-  const s = cleanSchedule(v);
-  if (!s) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: "a schedule is every day, weekdays, some weekdays, a day of the month, or every few hours" }); return z.NEVER; }
+  const s = readSchedule(v, Date.now(), myTz());
+  if (!s) { ctx.addIssue({ code: z.ZodIssueCode.custom, message: "a schedule is every day, weekdays, some weekdays, a day of the month, or every so many hours or minutes" }); return z.NEVER; }
   return s;
 });
 
-export const TriggerSchema = z.discriminatedUnion("kind", [
+export const TriggerSchema = z.preprocess(watchOf, z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("schedule"), schedule: ScheduleSchema }).strict(),
-  /** Keep an eye on an app or a site: look every `hours` and act on what is new. */
-  z.object({ kind: z.literal("watch"), source: z.string().min(1).max(80), hours: z.number().int().min(1).max(12) }).strict(),
+  /** Keep an eye on some of its connections: look when the schedule says, and act on what is new. */
+  z.object({ kind: z.literal("watch"), sources: z.array(z.string().min(1).max(500)).min(1).max(BLUEPRINT_LIMITS.connections), schedule: ScheduleSchema }).strict(),
   /** Only when asked: a job the person starts from the screen or in its chat. */
   z.object({ kind: z.literal("ask") }).strict(),
-]);
-export type Trigger = { kind: "schedule"; schedule: Schedule } | { kind: "watch"; source: string; hours: number } | { kind: "ask" };
+]));
+export type Trigger = { kind: "schedule"; schedule: Schedule } | { kind: "watch"; sources: string[]; schedule: Schedule } | { kind: "ask" };
+
+/** A watch as it was first kept, and as it is shortest to say: one `source`, every so many `hours` or `minutes`, `from`, `to` and `days` beside them. */
+function watchOf(v: unknown): unknown {
+  if (!v || typeof v !== "object" || (v as { kind?: unknown }).kind !== "watch") return v;
+  const { kind, source, sources, schedule, ...when } = v as Record<string, unknown>;
+  const all = [...(Array.isArray(sources) ? sources : []), ...(source !== undefined ? [source] : [])];
+  return { kind, sources: [...new Set(all.map((x) => (/^https?:\/\//i.test(String(x)) ? pageUrl(x) ?? x : x)))], schedule: schedule ?? { every: "hours", ...when } };
+}
+
+/**
+ * WHEN ITS OWNER IS TOLD what a job came to. A yes it needs is always asked for, whatever this says.
+ *   each   every time it has run
+ *   new    only when there is something new
+ *   quiet  never by itself: what it finds waits for the bot's next update, and is on its screen
+ */
+export const TELLS = ["each", "new", "quiet"] as const;
+export type Tell = (typeof TELLS)[number];
 
 export const JobSchema = z.object({
   key, name: label,
   task: z.string().trim().min(3).max(600),
   trigger: TriggerSchema,
   on: z.boolean().default(true),
+  tell: z.enum(TELLS).optional(),
   /** The routine that runs it (jobs.ts), once made. */
   routine: z.string().max(80).optional(),
 }).strict();
 export type Job = Omit<z.infer<typeof JobSchema>, "trigger"> & { trigger: Trigger };
+
+/** When its owner is told, where nobody said: a check keeps to itself when the bot also has an update to tell it in, else it tells what is new. */
+export function tellOf(b: Pick<Blueprint, "jobs">, j: Job): Tell {
+  if (j.tell) return j.tell;
+  if (j.trigger.kind !== "watch") return "each";
+  return b.jobs.some((x) => x.on && x.trigger.kind === "schedule") ? "quiet" : "new";
+}
 
 export const MetricSchema = z.object({
   label, table: key, op: z.enum(["count", "sum"]), field: key.optional(),
@@ -122,6 +183,7 @@ export function checkBlueprint(b: Blueprint): string[] {
   const dup = (xs: string[], what: string) => { const seen = new Set<string>(); for (const x of xs) { if (seen.has(x)) out.push(`two ${what} are called "${x}"`); seen.add(x); } };
   dup(b.tables.map((t) => t.key), "tables");
   dup(b.jobs.map((j) => j.key), "jobs");
+  dup(b.connections.map(sourceOf), "connections");
   for (const t of b.tables) {
     dup(t.fields.map((f) => f.key), `fields in ${t.key}`);
     if (!t.fields.some((f) => f.key === t.title)) out.push(`table ${t.key}: its title "${t.title}" is not one of its fields`);
@@ -137,9 +199,9 @@ export function checkBlueprint(b: Blueprint): string[] {
     if (m.where && !t.fields.some((x) => x.key === m.where!.field)) out.push(`metric "${m.label}": ${m.where.field} is not a field of ${t.key}`);
   }
   for (const j of b.jobs) {
-    if (j.trigger.kind === "watch" && !b.connections.some((c) => (c.kind === "app" ? c.id : c.site) === (j.trigger as { source: string }).source)) {
-      out.push(`job ${j.key}: it watches ${j.trigger.source}, which is not one of its connections`);
-    }
+    if (j.trigger.kind !== "watch") continue;
+    const lost = j.trigger.sources.filter((s) => !b.connections.some((c) => sourceOf(c) === s));
+    if (lost.length) out.push(`job ${j.key}: it watches ${lost.join(", ")}, which is not one of its connections`);
   }
   return out;
 }

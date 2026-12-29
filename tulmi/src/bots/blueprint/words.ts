@@ -1,0 +1,42 @@
+/**
+ * A MADE BOT'S JOBS AND WHERE IT WORKS, IN WORDS: for its screens, for what it says of itself, and for its own instructions.
+ *
+ *   triggerWords(job)      "every day at 8 pm", "checking mysite.com every 2 hours, 9 am to 6 pm", "when you ask"
+ *   tellWords(tell)        when its owner is told, as a sentence
+ *   blueprintWords(b)      all of it, as the bot is told it (run.ts)
+ */
+import { scheduleWords, type Schedule } from "../../routines/words.js";
+import { sourceWords, tellOf, type Blueprint, type Job, type Tell } from "./types.js";
+
+/** The schedule a job runs on, or null for one that only runs when asked. */
+export function scheduleOf(j: Job): Schedule | null {
+  return j.trigger.kind === "ask" ? null : j.trigger.schedule;
+}
+
+/** Said in the middle of a sentence: its first letter small, the days' names as they are. */
+const inside = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+
+export function triggerWords(j: Job): string {
+  if (j.trigger.kind === "ask") return "when you ask";
+  const at = inside(scheduleWords(j.trigger.schedule));
+  if (j.trigger.kind === "schedule") return at;
+  const names = j.trigger.sources.map(sourceWords);
+  return `checking ${names.length > 3 ? `${names.slice(0, 2).join(", ")} and ${names.length - 2} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0]} ${at}`;
+}
+
+export function tellWords(t: Tell): string {
+  return t === "each" ? "You are told each time." : t === "new" ? "You are told when there is something new." : "It keeps what it finds for its next update.";
+}
+
+/** The blueprint in the bot's own instructions: its tables and fields, its jobs and what they say, where it works. */
+export function blueprintWords(b: Blueprint): string {
+  const lines: string[] = [];
+  for (const t of b.tables) lines.push(`Table ${t.key} ("${t.name}"): ${t.fields.map((f) => `${f.key} (${f.type}${f.options?.length ? `: ${f.options.join("/")}` : ""}${f.required ? ", needed" : ""})`).join(", ")}. Rows are called by ${t.title}.`);
+  for (const c of b.connections) {
+    lines.push(c.kind === "app" ? `App ${c.id}: you may ${c.may === "change" ? "read and change things (each change asks the owner first)" : "read"}.`
+      : c.kind === "page" ? `Page ${c.url}: a public page you look at, with read_page.`
+      : `Site ${c.site}, which your owner is signed in to: you may read it as them with site_open${c.may === "act" ? ", and do things there with site_act" : ""}.`);
+  }
+  for (const j of b.jobs) lines.push(`Job ${j.key} ("${j.name}", ${j.on ? triggerWords(j) : "paused"}${j.trigger.kind === "ask" ? "" : `, tells: ${tellOf(b, j)}`}): ${j.task}`);
+  return lines.length ? `What you are built from (your blueprint):\n${lines.join("\n")}` : "";
+}

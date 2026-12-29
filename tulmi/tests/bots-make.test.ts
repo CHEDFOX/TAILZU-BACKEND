@@ -113,7 +113,8 @@ describe("the screens", async () => {
       blueprint: { v: 1, tables: STOCK.blueprint.tables, connections: [{ kind: "app", id: "gmail", may: "read" }, { kind: "site", site: "seller.example.com", may: "act" }], jobs: [{ ...STOCK.blueprint.jobs[0], on: true }], metrics: STOCK.blueprint.metrics },
       numbers: [{ label: "Items", value: 2, money: false }],
       rows: { stock: [{ id: "r1", data: { item: "Rice", qty: 12 }, at: 1 }] },
-      jobs: [{ key: "low", name: "Low stock", task: "x", on: true, when: "every day at 8 pm", next: "Today at 8 pm", last: null, paused: "" }],
+      jobs: [{ key: "low", name: "Low stock", task: "x", on: true, when: "every day at 8 pm", next: "Today at 8 pm", last: null, paused: "", tell: "each" }],
+      finds: [{ job: "Low stock", text: "Rice is down to 3.", words: "Today at 2 pm" }], offers: [{ source: "google-calendar", name: "Google Calendar" }], names: { gmail: "Gmail" },
     };
     const api = {
       "GET /v1/bots/shop-stock": { bot: { slug: "shop-stock", name: "Shop stock", colour: "sand", purpose: "Keeps your stock.", builtin: false, principles: [], skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: ["gmail"] } } },
@@ -124,10 +125,12 @@ describe("the screens", async () => {
       const p = await build("bots.bot", client, { slug: "shop-stock", made: "1", said: ["Made Shop stock.", "Low stock: every day at 8 pm."] }, api);
       expect(lintTree(p.root!), client).toEqual([]);
       const s = JSON.stringify(p);
-      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Where it works", "Connect", "seller.example.com", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
+      for (const want of ["Shop stock is ready", "Undo", "Items", "Add to Stock", "Rice", "Low stock", "Every day at 8 pm", "Where it works", "Connect", "seller.example.com", "Found lately", "Rice is down to 3.", "+ Google Calendar", "Add a page, like mysite.com/prices", "Ask Shop stock"]) expect(s, `${client}: ${want}`).toContain(want);
       expect(s).toContain("POST");
       expect(s).toContain("/v1/bots/shop-stock/rows");
       expect(s).toContain("/v1/bots/shop-stock/jobs/low");
+      expect(s).toContain("/v1/bots/shop-stock/where");
+      expect(s).toContain('"screenId":"bots.job"');
     }
   });
 });

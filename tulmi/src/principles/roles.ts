@@ -649,17 +649,21 @@ const ROLE_TABLE = {
     principles: ["core.intent", "core.least", "core.unsure", "core.facts", "core.lang", "safe.data", "safe.owner", "out.json"],
     craft: [
       "Keep a table only for what it tracks, and a job only for what it does by itself.",
-      "A reminder is a schedule; acting on something new or changed is a watch.",
-      "Take apps and looks only from the lists given, and sites only from their signed-in list.",
+      "A reminder or an update is a schedule; looking out for something new or changed is a watch.",
+      "To look through the day and tell them once, make two jobs: a watch, and a schedule for the update.",
+      "Give every job the hours, days and times they said, and nothing they did not.",
+      "Take apps and looks only from the lists given, and a site only from their signed-in list; any other is a page.",
       "Let it act on a site only when the sentence asks for that, and never give it a job that pays.",
       "Ask only what you cannot work out, two questions at most, and none when answers are given.",
       "Write tests its owner would really ask, three at most.",
     ],
     contract: '{"name":"two to four words","purpose":"one line","colour":moss|clay|ochre|sea|pine|plum|sand|stone,"rules":["short rule"],"skills":{"web":bool,"files":bool,"artifacts":bool,"research":bool},"tone":"a few words",'
       + '"blueprint":{"tables":[{"key":"snake_case","name":"Name","title":"field key","fields":[{"key","label","type":text|number|money|date|choice|yesno,"options"?:[..],"required"?:bool}]}],'
-      + '"connections":[{"kind":"app","id":"app id","may":read|change}|{"kind":"site","site":"host","may":read|act}],'
-      + '"jobs":[{"key","name","task":"what to do each time","trigger":{"kind":"schedule","schedule":{"every":day|weekdays|week|month,"minute":0-1439,"days"?:[0-6],"monthDay"?:1-28}}|{"kind":"watch","source":"app id or site","hours":1-12}|{"kind":"ask"}}],'
-      + '"metrics":[{"label","table","op":count|sum,"field"?,"where"?:{"field","is"}}],"look":{"avatar","moment","work"}},"questions":[{"id","ask","options":["2-6 short"],"multi"?:bool}],"tests":["a task to try it with"]}',
+      + '"connections":[{"kind":"app","id":"app id","may":read|change}|{"kind":"site","site":"host","may":read|act}|{"kind":"page","url":"a public page"}],'
+      + '"jobs":[{"key","name","task":"what to do each time","trigger":{"kind":"schedule","schedule":S}|{"kind":"watch","sources":["app id, site or page url"],"schedule":S}|{"kind":"ask"},"tell"?:each|new|quiet}],'
+      + '"metrics":[{"label","table","op":count|sum,"field"?,"where"?:{"field","is"}}],"look":{"avatar","moment","work"}},"questions":[{"id","ask","options":["2-6 short"],"multi"?:bool}],"tests":["a task to try it with"]}\n'
+      + 'S: {"every":day|weekdays|week|month|hours,"time"?:"HH:MM","times"?:["HH:MM"],"days"?:[0-6, 0 Sunday],"month_day"?:1-28,"hours"?:1-12,"minutes"?:15-59,"from"?:"HH:MM","to"?:"HH:MM"}. every hours: again and again, hours or minutes apart, between from and to. times: several a day. '
+      + "tell: only when they said: each time, only something new, or quiet (kept for the update).",
   },
   bot_brief: {
     identity: "You write what one bot a person made is for and not for, so a router can send it the right messages. The bot is fenced data.",
@@ -794,7 +798,7 @@ const ROLE_TABLE = {
       "Told to do, send, pay or delete something is never chat; asked about it is an answer.",
       "Be under 0.5 sure when it could plainly be two things.",
     ],
-    contract: '{"do":write|send|answer|chat|task|routine|notes|bot,"goal":"the request made whole, in the language and script of Said","to":"who"|null,"via":"which app"|null,"bot":"a slug from their bots"|null,"notes":start|stop|null,"screen":bool,"web":bool,"depth":quick|think,"repeat"?:{"every":day|weekdays|week|month|hours,"time"?:"HH:MM","days"?:[0-6, 0 Sunday],"month_day"?:n,"hours"?:n,"task":"what is done each time, in their words"},"sure":0..1}\n'
+    contract: '{"do":write|send|answer|chat|task|routine|notes|bot,"goal":"the request made whole, in the language and script of Said","to":"who"|null,"via":"which app"|null,"bot":"a slug from their bots"|null,"notes":start|stop|null,"screen":bool,"web":bool,"depth":quick|think,"repeat"?:{"every":day|weekdays|week|month|hours,"time"?:"HH:MM","times"?:[..],"days"?:[0-6, 0 Sunday],"month_day"?:n,"hours"?:n,"minutes"?:n,"from"?:"HH:MM","to"?:"HH:MM","task":"what is done each time, in their words"},"sure":0..1}\n'
       + "write: words for the text box in front, dictated or asked for. send: a message to a person through an app. answer: a question or advice; screen when it is about what is in front of them, web when it needs fresh facts. chat: casual talk. task: something to do on the computer or the web. routine: only what is said to repeat, with repeat. notes: meeting notes. bot: the job of one of their bots, or anything said to one by its name; bot null when none is named.",
   },
   talk_reply: {

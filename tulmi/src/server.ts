@@ -133,6 +133,8 @@ import { installAiConsent, registerAiConsentRoutes } from "./privacy/aiConsent.j
 import { installAiFetchGuard } from "./privacy/aiGate.js";
 import { openAiModeration, setModeration } from "./botsBots/filter.js";
 import { startOpsAlerts } from "./ops/alerts.js";
+import { SitePages } from "./sites/open.js";
+import { lookStore } from "./bots/blueprint/looks.js";
 import { eventStore as routineEvents } from "./shell/events.js";
 import { registerBotLooksRoutes } from "./routes/bots/botLooks.js";
 import { registerNativeLooksRoutes } from "./routes/app/nativeLooks.js";
@@ -634,7 +636,7 @@ if (routines) {
   onClock((userId, tz) => { void routines.clockMoved(userId, tz).catch(() => undefined); });
   app.addHook("onClose", async () => { stopRoutines(); });
 }
-registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines });
+registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines, jobs: bots });
 // The server watches its own disk, memory and CPU, and tells its owner before one runs out (src/ops/alerts.ts; OPS_ALERT_USER_ID).
 {
   const owner = getConfig().OPS_ALERT_USER_ID;
@@ -764,6 +766,8 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
   if (cloudBrowserOn()) {
     const visit = getVisitor();
     const sites = new Sites({ ...(visit ? { visit } : {}), read: { maxPaise: SITE_READ_PAISE } });
+    // One page of such a site, opened as them, for the bots they made (sites/open.ts, docs/made-bots.md).
+    const sitePages = new SitePages(visit ? { visit } : {});
     // What their orders on a food site say about them (src/sites/history, docs/site-portrait.md): learned from the site's own
     // orders page, read on their phone, and what Talk orders from.
     // Their taste is worked out from the orders (taste/profile.ts), and new places are found for it on the web and vouched for
@@ -832,7 +836,8 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     });
     // A site's dossier and research go with its history, and with signing out of it; neither failing fails the other.
     const forgetLearned = async (userId: string, site: string): Promise<void> => {
-      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site))]);
+      sitePages.forget(userId, site);
+      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site)), lookStore().forgetSite(userId, siteOf(site))]);
     };
     // The ways to pay a site showed, as a bot says them.
     const PAY_WORDS: Readonly<Record<PayWay, string>> = {
@@ -853,6 +858,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
         ...(h.readAt ? { readAt: h.readAt } : {}), ...(h.outcome ? { outcome: h.outcome } : {}),
       })),
       readNow: (userId, site) => sites.readOrdersNow(userId, site),
+      open: (userId, site, url) => sitePages.open(userId, site, url),
       // What is known of them on each site, for the bot's lines about a site and its site_about tool (bots/run.ts, bots/tools.ts).
       about: async (userId) => (await dossiers.dossiers(userId)).map((d) => ({
         site: d.site, name: d.name, category: d.category,

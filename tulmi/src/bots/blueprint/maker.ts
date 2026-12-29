@@ -4,8 +4,8 @@
  *   design(deps, userId, sentence, answers?)  the role bot_blueprint (cheap; the strong tier once when the cheap one can't): a
  *                                             definition and a blueprint, and at most two questions, each with options to tap.
  *                                             With answers, the questions are gone and the design takes them in
- *   settle(design, reach)                     the design held to what is real: apps from the catalog only, sites they are signed
- *                                             in to only, the blueprint's own checks; what is missing said in words
+ *   settle(design, reach)                     the design held to what is real: apps from the catalog only, a site they are not
+ *                                             signed in to read as a public page, the blueprint's own checks; what is missing said in words
  *   selfTest(...)                             its sample tasks run against the design in a sandbox — rows in memory, no routine,
  *                                             no app called, no site touched — and every tool that failed written down, for one
  *                                             repair pass before anything is made (service.ts make)
@@ -21,7 +21,8 @@ import type { GatewayDeps } from "../../code/brain/gateway.js";
 import { inRequestSpend } from "../../code/brain/spend.js";
 import { neutral } from "../prompt.js";
 import { PALETTE, type BotSkills, type Colour } from "../types.js";
-import { BlueprintSchema, checkBlueprint, MADE_AVATARS, MADE_MOMENTS, readBlueprint, type Blueprint } from "./types.js";
+import { placed } from "./change.js";
+import { BlueprintSchema, checkBlueprint, MADE_AVATARS, MADE_MOMENTS, pageUrl, readBlueprint, type Blueprint } from "./types.js";
 
 export const QuestionSchema = z.object({
   id: z.string().min(1).max(30).regex(/^[a-z][a-z0-9_]*$/),
@@ -117,8 +118,8 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
 }
 
 /**
- * THE DESIGN HELD TO WHAT IS REAL. Apps: only catalog ids, and the bot's connectors follow its app connections. Sites: only
- * ones they are signed in to. Then the blueprint's own checks. `problems` are for a repair pass; `needs` are for the person
+ * THE DESIGN HELD TO WHAT IS REAL. Apps: only catalog ids, and the bot's connectors follow its app connections. Sites: the ones they are
+ * signed in to; any other is looked at from outside, as a public page. Then the blueprint's own checks. `problems` are for a repair pass; `needs` are for the person
  * (an app to connect).
  */
 export function settle(dz: Design, reach: Reach): { design: Design; connectors: string[]; problems: string[]; needs: Array<{ id: string; name: string }> } {
@@ -126,16 +127,27 @@ export function settle(dz: Design, reach: Reach): { design: Design; connectors: 
   const known = new Map(reach.apps.map((a) => [a.id, a]));
   const signedIn = new Set(reach.sites.map((s) => s.replace(/^www\./, "")));
   const b: Blueprint = structuredClone(dz.blueprint);
+  const renamed = new Map<string, string>(), pages: string[] = [];
   b.connections = b.connections.filter((c) => {
     if (c.kind === "app") { if (known.has(c.id)) return true; problems.push(`there is no app "${c.id}"; use an id from the list or none`); return false; }
+    if (c.kind === "page") return true;
     const host = c.site.replace(/^www\./, "");
-    if (signedIn.has(host)) { c.site = host; return true; }
-    problems.push(`they are not signed in to ${c.site}; only their signed-in sites can be used`);
+    if (signedIn.has(host)) { renamed.set(c.site, host); c.site = host; return true; }
+    // Not signed in there: what anyone can see of it is a page like any other, and there is nothing to do on it.
+    const url = pageUrl(host);
+    if (url && c.may === "read") { renamed.set(c.site, url); pages.push(url); return false; }
+    problems.push(`they are not signed in to ${c.site}, so nothing can be done there; read its public page, or leave it out`);
     return false;
   });
-  // A job watching something no longer connected loses its trigger, so it is reported, not silently dropped.
+  for (const url of pages) if (!b.connections.some((c) => c.kind === "page" && c.url === url)) b.connections.push({ kind: "page", url });
+  // What a job watches follows: a site read from outside, and a page or an app named without being listed beside it.
+  for (const j of b.jobs) {
+    if (j.trigger.kind !== "watch") continue;
+    const at = placed(b, j.trigger.sources.map((s) => renamed.get(s) ?? s), reach);
+    if (at.ok) j.trigger.sources = at.sources; else problems.push(...at.errors.map((e) => `job ${j.key}: ${e}`));
+  }
   problems.push(...checkBlueprint(b));
-  const connectors = [...new Set(b.connections.filter((c) => c.kind === "app").map((c) => (c as { id: string }).id))];
+  const connectors = [...new Set(b.connections.flatMap((c) => (c.kind === "app" ? [c.id] : [])))];
   const needs = connectors.filter((id) => !known.get(id)?.connected).map((id) => ({ id, name: known.get(id)?.name ?? id }));
   return { design: { ...dz, blueprint: BlueprintSchema.parse(b) as Blueprint }, connectors, problems, needs };
 }

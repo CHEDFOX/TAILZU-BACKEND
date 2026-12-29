@@ -8,6 +8,7 @@
  *                  connectors/tasks.ts use(): the SAME permission tiers as the assistant's (read runs; a change asks the owner the first time, and runs
  *                  by itself only after they said yes to that kind of change, or set it to Allow on an app they added), the same audit, the same card.
  */
+import type { SitePage } from "../sites/open.js";
 import type { PlanTalk } from "../botsBots/planTalk.js";
 import type { TripPort } from "../botsBots/tripTool.js";
 import type { MakeAsk, MakeTarget } from "../botsBots/makeAsk.js";
@@ -152,6 +153,8 @@ export interface BotSites {
    * phone, step by step, once they tap. Nothing has been done when this returns.
    */
   act?(userId: string, o: { site: string; task: string; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
+  /** One page of a site they are signed in to, read as them now (src/sites/open.ts): for a bot they made, on the sites they gave it. */
+  open?(userId: string, site: string, url?: string): Promise<SitePage>;
 }
 
 /** One signed-in site, as a bot is told it. */

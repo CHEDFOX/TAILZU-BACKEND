@@ -27,6 +27,11 @@ import { RoutineError, type Routines } from "../../routines/index.js";
 export interface RoutineRoutesDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
   routines: Routines | null;
+  /** A routine that is a job of a bot they made is changed as that job (bots/service.ts), so its bot and its routine never say two things. */
+  jobs?: {
+    madeJob(userId: string, slug: string, key: string, body: { on?: unknown; task?: unknown; when?: unknown; schedule?: unknown }, tz?: number): Promise<unknown>;
+    madeJobRemove(userId: string, slug: string, key: string): Promise<unknown>;
+  } | null;
 }
 
 const MESSAGE_MAX = 2000;
@@ -55,6 +60,15 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     const id = (req.params as { id?: string }).id ?? "";
     if (!ID.test(id)) { void reply.code(404).send({ code: "not_found", message: "There is no such routine." }); return null; }
     return id;
+  };
+
+  /** Changed as the job it is, when it is one: true once done. */
+  const asJob = async (userId: string, r: Routines, id: string, body: { status?: unknown; task?: unknown; when?: unknown; schedule?: unknown; tz?: unknown } | null): Promise<boolean> => {
+    const job = deps.jobs ? await r.jobFor(userId, id) : null;
+    if (!job) return false;
+    if (!body) await deps.jobs!.madeJobRemove(userId, job.bot, job.key);
+    else await deps.jobs!.madeJob(userId, job.bot, job.key, body.status !== undefined ? { on: body.status === "on" } : { task: body.task, when: body.when, schedule: body.schedule }, tzOr(body.tz));
+    return true;
   };
 
   app.get("/v1/routines", RL, async (req, reply) => {
@@ -96,7 +110,9 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     const id = idOf(req, reply);
     if (!id) return reply;
     try {
-      return reply.send({ routine: await w.r.update(w.user.id, id, (req.body ?? {}) as Record<string, unknown>) });
+      const b = (req.body ?? {}) as Record<string, unknown>;
+      if (b.bot === undefined && await asJob(w.user.id, w.r, id, b)) return reply.send({ routine: await w.r.get(w.user.id, id) });
+      return reply.send({ routine: await w.r.update(w.user.id, id, b) });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -108,6 +124,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     if (!id) return reply;
     try {
       const b = (req.body ?? {}) as { status?: unknown; bot?: unknown };
+      if (b.bot === undefined && await asJob(w.user.id, w.r, id, { status: b.status })) return reply.send({ routine: await w.r.get(w.user.id, id) });
       return reply.send({ routine: await w.r.update(w.user.id, id, { status: b.status, ...(b.bot !== undefined ? { bot: b.bot } : {}) }) });
     } catch (err) { return fail(req, reply, err); }
   });
@@ -120,6 +137,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     if (!id) return reply;
     const b = (req.body ?? {}) as { task?: unknown; when?: unknown; tz?: unknown };
     try {
+      if (await asJob(w.user.id, w.r, id, { task: b.task, when: b.when, tz: b.tz })) return reply.send({ routine: await w.r.get(w.user.id, id) });
       return reply.send({ routine: await w.r.change(w.user.id, id, { task: b.task, when: b.when, tz: b.tz }) });
     } catch (err) { return fail(req, reply, err); }
   });
@@ -130,7 +148,7 @@ export function registerRoutineRoutes(app: FastifyInstance, deps: RoutineRoutesD
     const id = idOf(req, reply);
     if (!id) return reply;
     try {
-      await w.r.remove(w.user.id, id);
+      if (!await asJob(w.user.id, w.r, id, null)) await w.r.remove(w.user.id, id);
       return reply.code(204).send();
     } catch (err) { return fail(req, reply, err); }
   });

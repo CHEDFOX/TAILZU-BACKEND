@@ -3,7 +3,8 @@
  * ("Every Friday at 5 pm"), and when it next runs. Pure, free, the same answer for the same words: no model is asked.
  *
  *   readRoutine(words, now, tz)    { schedule, task, timeSaid } or null when the words do not ask for something done again and again
- *   scheduleWords(schedule)        "Every day at 8 am", "Weekdays at 9:30 am", "Every Mon and Thu at 7 pm", "On the 1st of every month at 9 am"
+ *   scheduleWords(schedule)        "Every day at 8 am", "Weekdays at 9 am, 1 pm and 5 pm", "Every Mon and Thu at 7 pm", "On the 1st of every month
+ *                                  at 9 am", "Every 2 hours, 9 am to 6 pm on weekdays"
  *   nextRun(schedule, tz, after)   the first run after `after` (ms), in the person's own time (`tz`, minutes east of UTC, as the apps send it)
  *
  * What is NOT a routine here, on purpose:
@@ -17,18 +18,28 @@ export type Every = "day" | "weekdays" | "week" | "month" | "hours";
 
 export interface Schedule {
   every: Every;
-  /** Minutes after midnight, in the person's own time. */
+  /** Minutes after midnight, in the person's own time. With `times`, the first of them. */
   minute: number;
-  /** For "week": the weekdays it runs on, 0 (Sunday) to 6, sorted, at least one. */
+  /** More than one time that day, sorted: "9 am, 1 pm and 5 pm". Never with "hours". */
+  times?: number[];
+  /** For "week": the weekdays it runs on, 0 (Sunday) to 6, sorted, at least one. For "hours": the only days it runs on, when not every day. */
   days?: number[];
   /** For "month": the day of the month, 1 to 28 (every month has one). */
   monthDay?: number;
   /**
-   * For "hours": how many hours apart, 1 to 12 — a bot's job that keeps an eye on something (new mail, a watched page), counted
-   * from `minute` each day. Made by a bot's blueprint (bots/blueprint/jobs.ts), never read out of a person's words.
+   * For "hours": how many hours apart, 1 to 12, or `mins` apart instead (15 to 59): something kept an eye on (new mail, a watched page).
+   * Counted from midnight, or from `from` when it keeps to a part of the day.
    */
   hours?: number;
+  mins?: number;
+  /** For "hours": the part of the day it keeps to, minutes after midnight, both ends included. `to` before `from` is a night: 10 pm to 6 am. */
+  from?: number;
+  to?: number;
 }
+
+/** The most times a day a schedule may name, and the least minutes between two looks at something. */
+export const TIMES_MAX = 8;
+export const MINS_MIN = 15;
 
 export interface ReadRoutine {
   schedule: Schedule;
@@ -209,18 +220,38 @@ export function readRoutine(words: string, now: number, tz: number): ReadRoutine
 }
 
 /**
- * A SCHEDULE A MODEL ALREADY UNDERSTOOD, from its fields ("every", "time", "days", "month_day", "hours"): checked here and never read again out
- * of a sentence, which knew no "every 2 hours" and no other language. Null when it says no schedule. A time that is no time was not said.
+ * A SCHEDULE A MODEL ALREADY UNDERSTOOD, from its fields ("every", "time" or "times", "days", "month_day", "hours" or "minutes" apart, "from"
+ * and "to"): checked here and never read again out of a sentence, which knew no "every 2 hours" and no other language. Null when it says no
+ * schedule. A time that is no time was not said.
  */
 export function scheduleOf(a: Record<string, unknown>, now: number, tz: number): { schedule: Schedule; timeSaid: boolean } | null {
-  const t = typeof a.time === "string" ? /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(a.time) : null;
-  const said = t && Number(t[1]) < 24 && Number(t[2]) < 60 ? Number(t[1]) * 60 + Number(t[2]) : null;
+  const times = (Array.isArray(a.times) ? a.times : []).map(minuteOfDay).filter((m): m is number => m !== null);
+  const said = minuteOfDay(a.time) ?? times[0] ?? null;
   const today = dayOf(now, tz);
   // "Every week", "every month" with no day named: from today's.
   const days = Array.isArray(a.days) && a.days.length ? a.days : [weekdayOf(today)];
   const monthDay = Math.min(28, Number(a.month_day) || Number(today.slice(8, 10)));
-  const schedule = cleanSchedule({ every: a.every, minute: said ?? (a.every === "hours" ? 0 : DEFAULT_MINUTE), ...(a.every === "week" ? { days } : a.every === "month" ? { monthDay } : a.every === "hours" ? { hours: a.hours ?? 1 } : {}) });
+  const from = minuteOfDay(a.from), to = minuteOfDay(a.to);
+  const schedule = cleanSchedule(a.every === "hours"
+    ? { every: "hours", minute: 0, ...(a.minutes !== undefined ? { mins: a.minutes } : { hours: a.hours ?? 1 }), ...(Array.isArray(a.days) ? { days: a.days } : {}), ...(from !== null || to !== null ? { from: from ?? 0, to: to ?? 0 } : {}) }
+    : { every: a.every, minute: said ?? DEFAULT_MINUTE, ...(times.length > 1 ? { times } : {}), ...(a.every === "week" ? { days } : a.every === "month" ? { monthDay } : {}) });
   return schedule ? { schedule, timeSaid: said !== null || a.every === "hours" } : null;
+}
+
+/** A schedule as it is kept, or as a model writes one ("time": "20:00", "from": "09:00", "minutes": 30). Null when it is neither. */
+export function readSchedule(v: unknown, now: number, tz: number): Schedule | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const written = o.minutes !== undefined || o.month_day !== undefined || [o.time, o.from, o.to, ...(Array.isArray(o.times) ? o.times : [])].some((x) => typeof x === "string");
+  return written || (o.minute === undefined && o.every !== undefined) ? scheduleOf(o, now, tz)?.schedule ?? null : cleanSchedule(o);
+}
+
+/** "18:30" as minutes after midnight ("24:00" is midnight), or null when it is no time of day. */
+export function minuteOfDay(v: unknown): number | null {
+  const t = typeof v === "string" ? /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(v) : null;
+  if (!t) return null;
+  const h = Number(t[1]), m = Number(t[2]);
+  return h === 24 && m === 0 ? 0 : h < 24 && m < 60 ? h * 60 + m : null;
 }
 
 /** The whole routine from a model's fields: the schedule, and `task`, what is done each time. Null when either is missing. */
@@ -239,19 +270,33 @@ export function cleanSchedule(v: unknown): Schedule | null {
   const minute = Number(o.minute);
   if (every !== "day" && every !== "weekdays" && every !== "week" && every !== "month" && every !== "hours") return null;
   if (!Number.isInteger(minute) || minute < 0 || minute >= 24 * 60) return null;
+  const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b) : [];
   if (every === "hours") {
-    const h = Number(o.hours);
-    return Number.isInteger(h) && h >= 1 && h <= 12 ? { every, minute, hours: h } : null;
+    const step = apart(o);
+    if (!step) return null;
+    const edge = (v: unknown): number => { const m = Number(v ?? NaN); return m === DAY_MIN ? 0 : m; };
+    const from = edge(o.from), to = edge(o.to);
+    const part = [from, to].every((m) => Number.isInteger(m) && m >= 0 && m < DAY_MIN) && from !== to;
+    return { every, minute, ...step, ...(days.length && days.length < 7 ? { days } : {}), ...(part ? { from, to } : {}) };
   }
-  if (every === "week") {
-    const days = Array.isArray(o.days) ? [...new Set(o.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort((a, b) => a - b) : [];
-    return days.length ? { every, minute, days } : null;
-  }
+  const all = Array.isArray(o.times) ? [...new Set([minute, ...o.times.map(Number).filter((m) => Number.isInteger(m) && m >= 0 && m < DAY_MIN)])].sort((a, b) => a - b).slice(0, TIMES_MAX) : [minute];
+  const at = { minute: all[0]!, ...(all.length > 1 ? { times: all } : {}) };
+  if (every === "week") return days.length ? { every, ...at, days } : null;
   if (every === "month") {
     const d = Number(o.monthDay);
-    return Number.isInteger(d) && d >= 1 && d <= 28 ? { every, minute, monthDay: d } : null;
+    return Number.isInteger(d) && d >= 1 && d <= 28 ? { every, ...at, monthDay: d } : null;
   }
-  return { every, minute };
+  return { every, ...at };
+}
+
+const DAY_MIN = 24 * 60;
+
+/** How far apart: whole hours, 1 to 12, or minutes. An hour or more said in minutes is hours when it comes out even; half an hour is 30 minutes. */
+function apart(o: Record<string, unknown>): { hours: number } | { mins: number } | null {
+  const m = o.mins !== undefined && o.mins !== null ? Number(o.mins) : Number(o.hours) * 60;
+  if (!Number.isInteger(m) || m < MINS_MIN) return null;
+  if (m < 60) return { mins: m };
+  return m % 60 === 0 && m <= 12 * 60 ? { hours: m / 60 } : null;
 }
 
 /** "8 am", "7:30 pm". */
@@ -265,8 +310,13 @@ const listWords = (xs: string[]): string => (xs.length <= 1 ? xs.join("") : `${x
 
 /** The schedule said back, as the card and the list show it: "Every day at 8 am". */
 export function scheduleWords(s: Schedule): string {
-  const at = `at ${clockWords(s.minute)}`;
-  if (s.every === "hours") return (s.hours ?? 1) === 1 ? "Every hour" : `Every ${s.hours} hours`;
+  const at = `at ${listWords((s.times ?? [s.minute]).map(clockWords))}`;
+  if (s.every === "hours") {
+    const step = s.mins ? `Every ${s.mins} minutes` : (s.hours ?? 1) === 1 ? "Every hour" : `Every ${s.hours} hours`;
+    const part = s.from !== undefined && s.to !== undefined ? `${clockWords(s.from)} to ${s.to === 0 ? "midnight" : clockWords(s.to)}` : "";
+    const on = s.days ? `on ${daysWords(s.days)}` : "";
+    return part ? `${step}, ${[part, on].filter(Boolean).join(" ")}` : [step, on].filter(Boolean).join(" ");
+  }
   if (s.every === "day") return `Every day ${at}`;
   if (s.every === "weekdays") return `Weekdays ${at}`;
   if (s.every === "month") return `On the ${ordinal(s.monthDay ?? 1)} of every month ${at}`;
@@ -276,9 +326,16 @@ export function scheduleWords(s: Schedule): string {
   return `Every ${listWords(days.map((d) => WEEKDAY_SHORT[d]!))} ${at}`;
 }
 
+/** Days as they are said after "on": "weekdays", "weekends", "Mon and Thu". */
+export function daysWords(days: readonly number[]): string {
+  const k = days.join("");
+  return k === "12345" ? "weekdays" : k === "06" ? "weekends" : listWords(days.map((d) => (days.length === 1 ? WEEKDAY_LONG : WEEKDAY_SHORT)[d]!));
+}
+
 /** Whether the schedule runs on the day `key` ("YYYY-MM-DD"). */
 function runsOn(s: Schedule, key: string): boolean {
   const wd = weekdayOf(key);
+  if (s.every === "hours") return !s.days || s.days.includes(wd);
   if (s.every === "day") return true;
   if (s.every === "weekdays") return wd >= 1 && wd <= 5;
   if (s.every === "week") return (s.days ?? []).includes(wd);
@@ -287,17 +344,33 @@ function runsOn(s: Schedule, key: string): boolean {
 
 /** The first run strictly after `after` (ms). Every schedule runs at least once in 62 days, so this always finds one. */
 export function nextRun(s: Schedule, tz: number, after: number): number {
-  if (s.every === "hours") {
-    // Every so many hours from `minute` past midnight, their time: the next of those after `after`.
-    const step = Math.max(1, Math.min(12, s.hours ?? 1)) * 60 * MIN;
-    const base = startOfDay(dayOf(after, tz), tz) + (s.minute % 60) * MIN;
-    return base + (Math.floor((after - base) / step) + 1) * step;
-  }
+  if (s.every === "hours") return nextLook(s, tz, after);
   let key = dayOf(after, tz);
   for (let i = 0; i < 62; i++, key = shiftDay(key, 1)) {
     if (!runsOn(s, key)) continue;
-    const at = startOfDay(key, tz) + s.minute * MIN;
-    if (at > after) return at;
+    for (const m of s.times ?? [s.minute]) {
+      const at = startOfDay(key, tz) + m * MIN;
+      if (at > after) return at;
+    }
+  }
+  return after + DAY;
+}
+
+/**
+ * Every so many hours or minutes, their time: from midnight, or from the start of the part of the day it keeps to, and never past its end.
+ * A night belongs to the day it starts on: "10 pm to 6 am on Fridays" goes on into Saturday morning.
+ */
+function nextLook(s: Schedule, tz: number, after: number): number {
+  const step = (s.mins ?? Math.max(1, Math.min(12, s.hours ?? 1)) * 60) * MIN;
+  const part = s.from !== undefined && s.to !== undefined;
+  const from = part ? s.from! : s.minute % 60;
+  const long = part ? (s.to! > s.from! ? s.to! - s.from! : DAY_MIN - s.from! + s.to!) * MIN : DAY - from * MIN - 1;
+  let key = shiftDay(dayOf(after, tz), -1);
+  for (let i = 0; i < 9; i++, key = shiftDay(key, 1)) {
+    if (!runsOn(s, key)) continue;
+    const start = startOfDay(key, tz) + from * MIN;
+    const at = after < start ? start : start + (Math.floor((after - start) / step) + 1) * step;
+    if (at <= start + long) return at;
   }
   return after + DAY;
 }

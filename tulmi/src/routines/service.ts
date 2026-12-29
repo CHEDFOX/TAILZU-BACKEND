@@ -10,10 +10,12 @@
  *   tick     every minute: each routine that is due runs once, as its owner, through the bot's own road (bots/service.ts ask): the bot's
  *            rules, skills, apps, memory and budget, and the same confirm card for anything that sends, deletes or pays. Its answer is
  *            kept on the routine, written down for Activity and pushed to the phone — as `routine_done`, or, with NOTIFY_REPLY on for
- *            the owner, as the bot's own `bot_ask` with a Reply box on it, the answer kept in that bot's chat (`told` below).
+ *            the owner, as the bot's own `bot_ask` with a Reply box on it, the answer kept in that bot's chat (`told` below). A job of a
+ *            bot they made is done its own way (RoutineBots.job): it may find nothing new, and then nobody is told and nothing is written.
  *
  * A run that is late by more than LATE_MS (the server was down) is skipped, not run hours after it meant anything: the next one is
- * worked out from now. Three failed runs in a row pause it, with why; so does its bot being deleted.
+ * worked out from now. Three failed runs in a row pause it, with why; so does its bot being deleted. A bot with no money left today has
+ * not failed: that run is skipped and says so, however many there are, and the routine goes on tomorrow.
  */
 import { randomUUID } from "node:crypto";
 import { offsetOf, tzOr } from "../clock/clock.js";
@@ -34,6 +36,27 @@ export interface RoutineBots {
   resolve(userId: string, ref: string): Promise<{ def: BotDef } | null>;
   target(userId: string, bot: string, message: string, ctx: Pick<FrontCtx, "mode" | "recent" | "attachments">, signal?: AbortSignal, o?: { turn: { only: "routine"; tz: number } }): Promise<{ kind: "front" | "bot"; bot: BotDef | null; act?: Act }>;
   list(userId: string): Promise<Array<{ slug: string; name: string; builtin: boolean }>>;
+  /** A routine that is a job of a bot they made, done its own way (bots/blueprint/jobRun.ts). Null: it is not one, and its task is asked as it stands. */
+  job?(userId: string, ref: string, run: { routine: string; last: number | null; tz: number }): Promise<JobRun | null>;
+  /** Which of their routines are jobs of a bot they made, by the routine's id. Such a one is called by the job's name, and changed as the job. */
+  jobs?(userId: string): Promise<ReadonlyMap<string, JobRef>>;
+}
+
+export interface JobRef { bot: string; key: string; name: string }
+
+/** What one run of a made bot's job came to. */
+export interface JobRun {
+  /** What the job is called. */
+  name: string;
+  text: string;
+  status: "done" | "needs";
+  paise: number;
+  /** Whether its owner is told: the job says when (each time, only something new, or never by itself). */
+  tell: boolean;
+  /** It looked and there was nothing new: kept on the routine, and nowhere else. */
+  nothing: boolean;
+  approvals?: BotAnswer["approvals"];
+  opens?: BotAnswer["opens"];
 }
 
 export type RoutineNotify = (userId: string, msg: { kind: "routine_done" | "routine_failed"; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
@@ -110,7 +133,10 @@ export interface Draft {
 export interface RoutineView {
   id: string;
   bot: BotChoice;
+  /** What it does each time; a made bot's job by its name. */
   task: string;
+  /** It is a job of the bot's own (bots/blueprint): its key there. */
+  job?: string;
   when: string;
   schedule: Schedule;
   tz: number;
@@ -236,16 +262,23 @@ export class Routines {
   }
 
   async list(userId: string): Promise<RoutineView[]> {
-    const rs = await this.store.list(userId);
+    const [rs, jobs] = await Promise.all([this.store.list(userId), this.jobsOf(userId)]);
     // On first, soonest first; then the paused ones, newest first.
     rs.sort((a, b) => (a.status === b.status ? (a.status === "on" ? (a.nextAt ?? 0) - (b.nextAt ?? 0) : b.createdAt - a.createdAt) : a.status === "on" ? -1 : 1));
-    return rs.map((r) => this.view(r));
+    return rs.map((r) => this.view(r, jobs.get(r.id)));
   }
+
+  private async jobsOf(userId: string): Promise<ReadonlyMap<string, JobRef>> {
+    return (await this.bots.jobs?.(userId).catch(() => null)) ?? new Map<string, JobRef>();
+  }
+
+  /** The job this routine runs, when it is one of a bot they made. */
+  async jobFor(userId: string, id: string): Promise<JobRef | null> { return (await this.jobsOf(userId)).get(id) ?? null; }
 
   async get(userId: string, id: string): Promise<RoutineView> {
     const r = await this.store.get(userId, id);
     if (!r) throw new RoutineError("not_found", "There is no such routine.", 404);
-    return this.view(r);
+    return this.view(r, (await this.jobsOf(userId)).get(id));
   }
 
   async update(userId: string, id: string, body: { status?: unknown; task?: unknown; schedule?: unknown; tz?: unknown; bot?: unknown }): Promise<RoutineView> {
@@ -300,7 +333,7 @@ export class Routines {
   }
 
   /** When, out of their words. A schedule is read out of a sentence that also says what to do. */
-  private async whenOf(userId: string, said: string, task: string, tz: number): Promise<Schedule> {
+  async whenOf(userId: string, said: string, task: string, tz: number): Promise<Schedule> {
     const { read } = await this.understood(userId, `${said}: ${task}`, tz);
     if (!read) throw new RoutineError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
     return read.schedule;
@@ -379,33 +412,37 @@ export class Routines {
         return out ?? r;
       }
       // Its own words, not the chat's last turns: a routine is not a reply to whatever was said last (AskInput.fresh). As its owner.
-      const answer = await asPerson(r.userId, () => this.bots.ask(r.userId, r.bot, { message: r.task, fresh: true }));
-      status = answer.approvals.length ? "needs" : "done";
+      const job = await asPerson(r.userId, () => this.bots.job?.(r.userId, r.bot, { routine: r.id, last: r.lastAt, tz: r.tz }) ?? Promise.resolve(null));
+      const answer = job ? { approvals: [], opens: [], ...job } : await asPerson(r.userId, () => this.bots.ask(r.userId, r.bot, { message: r.task, fresh: true }));
+      const title = job?.name ?? r.task;
+      status = job ? job.status : answer.approvals.length ? "needs" : "done";
       patch = { lastAt: at, lastStatus: status, lastText: (answer.text || "").slice(0, TEXT_MAX), lastPaise: Math.max(0, Math.round(answer.paise)), runs: r.runs + 1, fails: 0, botName: found.def.name };
-      await this.o.events?.add(r.userId, { kind: "ask", bot: r.bot, title: r.task, paise: patch.lastPaise ?? 0, amountPaise: 0, payee: "" }, at).catch(() => undefined);
+      if (!job?.nothing) await this.o.events?.add(r.userId, { kind: "ask", bot: r.bot, title, paise: patch.lastPaise ?? 0, amountPaise: 0, payee: "" }, at).catch(() => undefined);
       // What the person is told, in the bot's own words: an answer that needs their yes says so first. The two pushes `told` picks
       // between say the same thing in the notification's body, but NOT the same thing on the lock screen: a `bot_ask` of a person's
       // own bot shows only "Sent you a message.", and its title is the bot's name without the task (notifyReply.ts lineOf,
       // docs/routines.md §3 step 4). The words kept on the routine, in Activity and in the chat are the same either way.
       const text = answer.text || "";
       const said = (status === "needs" ? `It needs your OK. ${text}` : text).trim() || "Done.";
-      await this.told(r, found.def, said, at, {
+      if (!job || job.tell) await this.told(r, found.def, title, said, at, {
         ...(answer.approvals.length ? { approvals: answer.approvals.slice(0, 6).map(({ taskId, connector, preview }) => ({ taskId, connector, preview })) } : {}),
         ...(answer.opens.length ? { opens: answer.opens.slice(0, 6) } : {}),
         paise: patch.lastPaise ?? 0,
       });
     } catch (err) {
       status = "failed";
-      const fails = r.fails + 1;
+      const spent = err instanceof BotError && err.code === "bot_daily_limit";
+      const fails = spent ? r.fails : r.fails + 1;
       const why_ = err instanceof BotError || err instanceof RoutineError ? err.message : "Something went wrong running it.";
-      const stop = fails >= FAILS_TO_PAUSE && why === "schedule";
+      const stop = !spent && fails >= FAILS_TO_PAUSE && why === "schedule";
       patch = {
         lastAt: at, lastStatus: "failed", lastText: why_.slice(0, TEXT_MAX), fails,
         ...(stop ? { status: "paused" as const, nextAt: null, pausedWhy: `Paused after ${FAILS_TO_PAUSE} runs in a row didn't work. ${why_}` } : {}),
       };
       if (stop) {
+        const title = (await this.jobFor(r.userId, r.id))?.name ?? r.task;
         await this.o.notify?.(r.userId, {
-          kind: "routine_failed", key: `${r.id}:${at}`, vars: { bot: r.botName, task: oneLine(r.task, 80), line: oneLine(why_, 140) }, data: { routineId: r.id },
+          kind: "routine_failed", key: `${r.id}:${at}`, vars: { bot: r.botName, task: oneLine(title, 80), line: oneLine(why_, 140) }, data: { routineId: r.id },
         }).catch(() => undefined);
       }
     }
@@ -428,7 +465,7 @@ export class Routines {
    * and its title is the bot's name without the task. A missed push is not a lost run: the answer is on the routine, in Activity
    * and, with the switch on, in the chat.
    */
-  private async told(r: Routine, def: BotDef, said: string, at: number, extra: Parameters<RoutineNote>[3]): Promise<void> {
+  private async told(r: Routine, def: BotDef, title: string, said: string, at: number, extra: Parameters<RoutineNote>[3]): Promise<void> {
     const key = `${r.id}:${at}`;
     if (this.o.askPush && notifyReplyOn(r.userId)) {
       // First the turn, so a reply that comes straight back finds it; a `quiet` note never pushes, this does.
@@ -443,17 +480,17 @@ export class Routines {
     }
     await this.o.notify?.(r.userId, {
       kind: "routine_done", key,
-      vars: { bot: def.name, task: oneLine(r.task, 80), line: oneLine(said, 140) },
+      vars: { bot: def.name, task: oneLine(title, 80), line: oneLine(said, 140) },
       data: { routineId: r.id },
     }).catch(() => undefined);
   }
 
   private tell(userId: string): void { try { this.o.publish?.(userId, ROUTINE_TOPICS); } catch { /* a screen refreshed later */ } }
 
-  view(r: Routine): RoutineView {
+  view(r: Routine, job?: JobRef): RoutineView {
     const now = this.now();
     return {
-      id: r.id, bot: { slug: r.bot, name: r.botName || r.bot }, task: r.task, when: scheduleWords(r.schedule), schedule: r.schedule, tz: r.tz,
+      id: r.id, bot: { slug: r.bot, name: r.botName || r.bot }, task: job?.name ?? r.task, ...(job ? { job: job.key } : {}), when: scheduleWords(r.schedule), schedule: r.schedule, tz: r.tz,
       status: r.status, pausedWhy: r.pausedWhy,
       next: r.status === "on" && r.nextAt ? { at: r.nextAt, words: nextWords(r.nextAt, r.tz, now) } : null,
       last: r.lastAt && r.lastStatus ? { at: r.lastAt, words: lastWords(r.lastAt, r.tz, now), status: r.lastStatus, text: r.lastText, paise: r.lastPaise } : null,

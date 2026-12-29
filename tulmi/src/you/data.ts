@@ -151,7 +151,7 @@ export async function deleteMyData(userId: string, d: Pick<DataDeps, "media">, l
   try { await callKeep().forAccountDelete(userId); cleared.push("video_calls"); } catch (err) { log?.error({ err: (err as Error)?.message }, "you: delete video calls"); }
   // `plan_busy` (0094): the busy times read from the phone's own calendars go with the chats and the notes, and the switch
   // behind them is turned off below, so nothing starts reading again by itself (docs: perms2 §2.4).
-  for (const table of ["cleanup_history", "bot_facts", "bot_threads", "bot_records", "bot_health_days", "oracle_people", "oracle_shares", "oracle_reels", "code_chat_threads", "notes", "media_items", "plan_busy"]) {
+  for (const table of ["cleanup_history", "bot_facts", "bot_threads", "bot_records", "bot_looks", "bot_finds", "bot_health_days", "oracle_people", "oracle_shares", "oracle_reels", "code_chat_threads", "notes", "media_items", "plan_busy"]) {
     try {
       const { error } = await admin.from(table).delete().eq("user_id", userId);
       if (error) log?.error({ err: error }, `you: delete ${table}`); else cleared.push(table);

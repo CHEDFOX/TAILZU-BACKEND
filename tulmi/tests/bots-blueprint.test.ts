@@ -81,12 +81,14 @@ describe("its rows, numbers and jobs", () => {
     const list = await routines.list(ALICE);
     expect(list.map((x) => x.schedule.every).sort()).toEqual(["day", "hours"]);
     expect(list.every((x) => x.bot.slug === "shop-keeper")).toBe(true);
+    // Each by the job's own name, with the way back to it.
+    expect(list.map((x) => [x.task, x.job]).sort()).toEqual([["Low stock check", "low"], ["Supplier bills", "mail"]]);
     const paused = await r.bots.made.change(ALICE, bot, { op: "set_job", key: "low", on: false });
     expect(paused.ok && paused.said).toMatch(/Low stock check is paused/);
-    expect((await routines.list(ALICE)).find((x) => x.task.includes("(low)"))!.status).toBe("paused");
+    expect((await routines.list(ALICE)).find((x) => x.task === "Low stock check")!.status).toBe("paused");
     const gone = await r.bots.made.change(ALICE, paused.ok ? paused.value : bot, { op: "remove_job", key: "mail" });
     expect(gone.ok ? "" : gone.errors.join(" ")).toBe("");
-    expect((await routines.list(ALICE)).some((x) => x.task.includes("(mail)"))).toBe(false);
+    expect((await routines.list(ALICE)).some((x) => x.task === "Supplier bills")).toBe(false);
   });
 
   it("changes itself, checked whole", async () => {
@@ -109,7 +111,7 @@ describe("its tools in a run", () => {
     const first = r.model.of("bot.run")[0]!;
     expect(first.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["rows_list", "rows_add", "rows_update", "rows_delete", "bot_change", "site_act"]));
     expect(first.user).toContain("Table stock (\"Stock\")");
-    expect(first.user).toContain("Job low (\"Low stock check\", on)");
+    expect(first.user).toContain("Job low (\"Low stock check\", every day at 8 pm");
     const bot = (await r.store.getBot(ALICE, "shop-keeper"))!;
     expect((await r.bots.made.rows(ALICE, bot, "stock"))[0]!.data).toEqual({ item: "Sugar", qty: 4 });
   });

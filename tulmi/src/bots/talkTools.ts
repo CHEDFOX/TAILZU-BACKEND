@@ -103,9 +103,13 @@ export const ROUTINE_DRAFT_TOOL: ToolDef = {
     properties: {
       every: { type: "string", enum: ["day", "weekdays", "week", "month", "hours"] },
       time: { type: "string", description: "HH:MM, 24 hour, on their clock. Leave out when they said none." },
-      days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "For week: 0 is Sunday. A weekend is [0,6]." },
+      days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "For week, or for hours on some days only: 0 is Sunday. A weekend is [0,6]." },
       month_day: { type: "integer", minimum: 1, maximum: 28, description: "For month." },
+      times: { type: "array", items: { type: "string" }, maxItems: 8, description: "HH:MM each, instead of time, when it is several times a day." },
       hours: { type: "integer", minimum: 1, maximum: 12, description: "For hours: how many hours apart." },
+      minutes: { type: "integer", minimum: 15, maximum: 59, description: "For hours, instead of hours: how many minutes apart." },
+      from: { type: "string", description: "For hours: HH:MM it starts each day, when they said a part of the day." },
+      to: { type: "string", description: "For hours: HH:MM it stops each day." },
       task: { type: "string", minLength: 3, maxLength: 300, description: "What to do each time, in their own words, without the schedule." },
       by: { type: "string", maxLength: 60, description: "The slug of the bot whose job it is, when you know it." },
     },
@@ -233,7 +237,7 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
     def: ROUTINE_DRAFT_TOOL,
     async run(a) {
       const read = routineOf(a, c.now, c.tz);
-      if (!read) return { content: "No card yet: it needs `every` (with `days` for week, `month_day` for month, `hours` for hours) and `task`. Fix it and call again, or ask them for the one that is missing.", ok: false };
+      if (!read) return { content: "No card yet: it needs `every` (with `days` for week, `month_day` for month, `hours` or `minutes` for hours) and `task`. Fix it and call again, or ask them for the one that is missing.", ok: false };
       const d = await routines.draftOf(userId, read, c.tz, line(a.by, 60) || undefined);
       record.routine = { token: d.token, line: `${d.when}: ${d.task}. Save it as a routine?` };
       record.line = { text: record.routine.line };

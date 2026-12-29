@@ -388,7 +388,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   wall_persona: 1440, // 1309 measured
   wall_learn: 938, // 852 measured
   wall_mind: 2408, // 2189 measured
-  bot_blueprint: 2374, // 2158 measured
+  bot_blueprint: 3018, // 2744 measured, with the hours, days and times a job may keep to, public pages and when it tells (2158 before)
   ask_decide: 2387, // 2170 measured
   talk_reply: 2057, // 2054 measured, with help.*
   bot_run: 1866, // 1864 measured, with help.*
