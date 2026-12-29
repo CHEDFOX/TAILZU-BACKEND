@@ -53,7 +53,7 @@ export interface Landing {
 const total = () => INDIA.length + WORLD.length;
 const free = () => plans().free;
 const priceQA = (what: string): QA => free()
-  ? { q: `Is ${what} free?`, a: `Yes. X0 Bot is free on iPhone, Android, Windows and Mac, in every language, with no word limit.` }
+  ? { q: `Is ${what} free?`, a: `Yes. X0 Bot is free on iPhone, Android, Windows and Mac, in every language, with nothing to pay.` }
   : { q: `Is ${what} free?`, a: `Yes, to start: ${plans().freeWords.toLocaleString("en-US")} words a month, free. Paid plans give you far more.` };
 const privacyQA: QA = {
   q: "What happens to my voice?",

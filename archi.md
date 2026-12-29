@@ -336,7 +336,7 @@ ads/               Meta and Google Tag Manager events
 | An API route | `tulmi/src/routes/<area>/<feature>.ts` (registered in `server.ts`) |
 | Auth and sessions | `tulmi/src/auth/` (Supabase, JWT, Apple); device sign-in `routes/account/deviceLink.ts` |
 | Xode in the terminal's sign-in (`xode login`) | `auth/deviceTokens.ts`, `auth/deviceLink.ts` (kind cli), `routes/account/devices.ts`, `http/deviceScope.ts`, `routes/site/devicePage.ts`, screens `bots/screens/link.ts` and `bots/screens/you/devicesPage.ts`, migration 0066 (docs/xode-cli.md) |
-| Payments | `tulmi/src/routes/billing/`, `tulmi/src/billing/`, `tulmi/src/you/billing.ts`; plans `experience/phone/paywall.ts` |
+| Payments | `tulmi/src/routes/billing/`, `tulmi/src/billing/`, `tulmi/src/you/billing.ts`; plans `experience/phone/paywall.ts`; what a price leaves us, and how to change one: docs/pricing.md (`you/planMaths.ts`, `scripts/plan-maths.ts`) |
 | Usage and limits | `tulmi/src/usage/`, `tulmi/src/you/` |
 | The update mail (a person's day by email, from activity@x0bot.com, off until they turn it on) | `tulmi/src/you/updateMail/` (`mail.ts` what it says, `look.ts` how it looks (the Activities tab's rows; its signs from `experience/bots/screens/bots/activitySigns.ts`, drawn by `scripts/make-mail-signs.ts` into `icons/signs/`), `send.ts` when it goes, `off.ts` its sender and its way out), sent by the outbox `botsBots/mail.ts`, its pages in a browser `routes/bots/updateMail.ts`, its switch on What pings you `experience/bots/screens/you/notifyDesk.ts`, `UPDATE_MAIL_FROM` (docs/update-mail.md) |
 | The writing pipeline | `tulmi/src/pipeline/cleanup.ts` → `pipeline/writing/`; speech `pipeline/stt.ts` → `pipeline/stt/` |
@@ -465,9 +465,9 @@ with signed calls both ways (`code/jobs/handoff/`).
   checks what matters is live. DEPLOY.md covers the first setup and every optional service (Caddy, the media
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
   `tulmi/supabase/migrations/` (docs/SUPABASE.md).
-- **Scripts run in the container**: `scripts/live-check.ts`, `scripts/speech-check.ts`, `scripts/song-check.ts`, `scripts/making-check.ts` and
-  `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
-  `.dockerignore` lets these five into the image).
+- **Scripts run in the container**: `scripts/live-check.ts`, `scripts/speech-check.ts`, `scripts/song-check.ts`, `scripts/making-check.ts`,
+  `scripts/plan-maths.ts` and `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
+  `.dockerignore` lets these six into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
   `make-app-icons.ts`, `make-mail-signs.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
   Each says how to run it at its top.
@@ -480,7 +480,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/office.md`, `docs/gmail.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
-`docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/making-check.md` (the checks with the real models), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
+`docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/making-check.md` (the checks with the real models), `docs/pricing.md` (what the prices leave us, how to change one), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),
 `docs/perms.md`, `docs/blip.md`, `docs/brief.md`, `docs/cinema-3d.md`, `docs/code-flow.md`, `docs/localize.md`, `docs/copy-paste.md` (copying in a chat, pasting a picture into the box), `docs/discover.md`,
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,

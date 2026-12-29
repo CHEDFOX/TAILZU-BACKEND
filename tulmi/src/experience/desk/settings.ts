@@ -69,7 +69,7 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
     // ---- You ---------------------------------------------------------------
     part(say("you.h"), say("you.p"), [
       ctx.free && !q.paid
-        ? defRow("Free", "Every word, on every device. Nothing to pay.", text("No limit", "d-margin"))
+        ? defRow("Free", "Every word, on every device. Nothing to pay.", text("$0 a month", "d-margin"))
         : defRow(q.name, q.paid ? "All of X0, on your phone and this computer" : `${n(q.used)} of ${n(q.of)} words this month`,
             q.paid
               ? razorpayPlan(ctx) ?? (ctx.manageUrl ? link("Manage", { kind: "openUrl", url: ctx.manageUrl }) : undefined)

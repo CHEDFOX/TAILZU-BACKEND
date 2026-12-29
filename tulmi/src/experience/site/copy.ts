@@ -431,7 +431,7 @@ export const SITE_UI = {
       { q: "Which languages?", a: "All 22 Indian languages, Hinglish, English and 50+ more." },
       { q: "Hinglish?", a: "Native. Two languages stay two." },
       { q: "Does it change what I said?", a: "It cleans. It never rewrites. Names and amounts stay." },
-      { q: "Is it free?", a: "{n} words a month, free. Then upgrade.", aFree: "Yes. Every word, free. No limit." },
+      { q: "Is it free?", a: "{n} words a month, free. Then upgrade.", aFree: "Yes. Every word, free." },
       { q: "Is my voice stored?", a: "Not by default. Audio is deleted once it's written." },
       { q: "Offline?", a: "No. It needs a connection to hear you." },
     ],

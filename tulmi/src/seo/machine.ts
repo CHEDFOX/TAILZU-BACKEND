@@ -62,7 +62,7 @@ ${urls.join("\n")}
 
 function priceLines(): string[] {
   const p = plans();
-  if (p.free) return ["- Free: every word, every language, every app, with no word limit and nothing to pay."];
+  if (p.free) return ["- Free: every voice, every language, every app, with nothing to pay. Everyone has the same large monthly allowance, shared by everything X0 Bot does."];
   return [
     // The words earned by coming back stay a surprise (see routes/site/policies/pricing.ts).
     `- Free: limited access to everything, with ${p.freeWords.toLocaleString("en-US")} words a month.`,

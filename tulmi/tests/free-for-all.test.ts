@@ -81,7 +81,7 @@ describe("X0 Bot is free for everyone", () => {
   });
 
   it("the site, its FAQ, its search data and llms.txt quote no price", () => {
-    expect(siteCopy().faq.items.find((q) => q.q === "Is it free?")?.a).toBe("Yes. Every word, free. No limit.");
+    expect(siteCopy().faq.items.find((q) => q.q === "Is it free?")?.a).toBe("Yes. Every word, free.");
     for (const qa of siteCopy().faq.items) expect(qa.a).not.toMatch(PRICE);
     for (const g of faqGroups()) for (const qa of g.items) expect(`${qa.q} ${qa.a}`).not.toMatch(/Lite|Elite|\$\d|cancel/i);
     for (const qa of langFaq(LANGS[0]!)) expect(qa.a).not.toMatch(PRICE);
@@ -121,7 +121,7 @@ describe("the site's price pages, while free", () => {
 
   it("the site's copy is the free one", async () => {
     const r = await app.inject({ method: "GET", url: "/v1/site" });
-    expect(r.body).toContain("Yes. Every word, free. No limit.");
+    expect(r.body).toContain("Yes. Every word, free.");
     expect(r.body).not.toContain("Then upgrade.");
     const c = r.json().copy;
     expect(JSON.stringify(c)).not.toMatch(PRICE_WORDS);
