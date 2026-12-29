@@ -2187,7 +2187,11 @@ const EnvSchema = z.object({
    *                              IN:lite:plan_…,IN:elite:plan_…,
    *                              world:lite:plan_…,world:elite:plan_…
    *                            (both billed monthly; a line still naming
-   *                            "monthly" sells it as Lite, "annual" is dropped)
+   *                            "monthly" sells it as Lite, "annual" is only
+   *                            kept for the people on it). The first of a
+   *                            market and tier is on sale; one after it is an
+   *                            old price, kept so that the people paying it
+   *                            keep their plan and their renewals
    *                            IN is shown to a browser in India's time zone,
    *                            world to every other. Public ids.
    *

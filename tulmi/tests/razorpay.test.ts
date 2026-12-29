@@ -4,7 +4,12 @@
  * routes, the database by in-memory tables behind the Supabase client.
  */
 import { createHmac } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 
 process.env.DEV_SKIP_AUTH = "true";
@@ -115,6 +120,7 @@ beforeAll(() => {
 afterAll(() => { globalThis.fetch = realFetch; });
 
 const rzp = await import("../src/billing/razorpay.js");
+const { resetConfigForTests } = await import("../src/config.js");
 const { getEntitlement, applyRevenueCatEvent, forgetEntitlement } = await import("../src/billing/entitlements.js");
 
 const DAY = 86_400;
@@ -240,6 +246,62 @@ describe("saving a subscription's state", () => {
     rz.subs.set("sub_A", sub({ current_end: now() + 27 * DAY }));   // renewed; the webhook never came
     expect(await ent()).toMatchObject({ active: true, store: "razorpay" });
     expect(Date.parse(String(row().period_end))).toBe((now() + 27 * DAY) * 1000);
+  });
+});
+
+describe("new prices", () => {
+  const was = process.env.RAZORPAY_PLANS!;
+  /** The line after a price change: the new plans first, the old ones kept after them (or left out). */
+  const line = (l: string) => { process.env.RAZORPAY_PLANS = l; resetConfigForTests(); };
+  afterEach(() => { line(was); delete rz.plans.plan_Gone; });
+
+  it("the first of a market and tier is on sale; the ones after it are only kept for the people on them", () => {
+    line(`IN:lite:plan_New1,IN:elite:plan_New2,${was}`);
+    expect(rzp.sellablePlans().map((p) => p.id)).toEqual(["plan_New1", "plan_New2", "plan_WoM", "plan_WoY"]);
+  });
+
+  it("someone on an old plan keeps their plan and their renewals", async () => {
+    await rzp.syncSubscription(sub({ plan_id: "plan_InY" }), "subscription.charged");
+    line(`IN:lite:plan_New1,IN:elite:plan_New2,${was}`);
+    expect(await ent()).toMatchObject({ product: "elite" });
+    const next = now() + 55 * DAY;
+    await rzp.syncSubscription(sub({ plan_id: "plan_InY", current_end: next }), "subscription.charged");
+    expect(row()).toMatchObject({ plan_id: "plan_InY", market: "IN", period_end: new Date(next * 1000).toISOString() });
+    expect(await ent()).toMatchObject({ product: "elite", renews: true });
+  });
+
+  it("even when the old plan was left out of the line: the row, and the plan's own notes, still say what it is", async () => {
+    rz.plans.plan_Gone = { id: "plan_Gone", period: "monthly", interval: 1, item: { amount: 5_000_000, currency: "INR" }, notes: { app: "x0bot", market: "IN", plan: "elite" } };
+    line("IN:elite:plan_Gone");
+    await rzp.syncSubscription(sub({ plan_id: "plan_Gone" }), "subscription.charged");
+    line("IN:lite:plan_New1,IN:elite:plan_New2");
+    rz.subs.set("sub_A", sub({ plan_id: "plan_Gone", current_end: now() + 55 * DAY }));
+    const next = await rzp.syncSubscription(sub({ plan_id: "plan_Gone", current_end: now() + 55 * DAY }), "subscription.charged");
+    expect(next).toMatchObject({ ok: true, userId: USER });
+    expect(Date.parse(String(row().period_end))).toBe((now() + 55 * DAY) * 1000);
+    expect(await ent()).toMatchObject({ product: "elite" });
+    // And one whose row was never written, bought on a plan this server's script made.
+    db.razorpay_subscriptions.clear();
+    expect((await rzp.syncSubscription(sub({ plan_id: "plan_Gone" }), "x")).entitledUntil).toBeGreaterThan(Date.now());
+    expect(row()).toMatchObject({ plan_id: "plan_Gone", market: "IN" });
+  });
+
+  it("a yearly plan from before renews too, as Lite", async () => {
+    await rzp.syncSubscription(sub({ plan_id: "plan_Old" }), "subscription.charged");
+    expect(row()).toMatchObject({ plan_id: "plan_Old", market: "world" });
+    expect(await ent()).toMatchObject({ product: "lite" });
+    expect(rzp.sellablePlans().some((p) => p.id === "plan_Old")).toBe(false);
+  });
+
+  it("the script that makes the plans prints a line that keeps the old ones, and the market it was not asked about", () => {
+    const here = mkdtempSync(join(tmpdir(), "rz-plans-"));
+    writeFileSync(join(here, "razorpay.mjs"), `let n = 0; globalThis.fetch = async (u, i) => { const b = JSON.parse(i.body); return new Response(JSON.stringify({ id: "plan_Made" + (++n), ...b })); };`);
+    const run = (...args: string[]) => execFileSync(process.execPath, ["--import", pathToFileURL(join(here, "razorpay.mjs")).href, "-", ...args], {
+      input: readFileSync(new URL("../scripts/razorpay-plans.mjs", import.meta.url)), encoding: "utf8", env: { ...process.env, RAZORPAY_PLANS: "IN:lite:plan_A,IN:elite:plan_B,world:lite:plan_C,world:elite:plan_D" },
+    });
+    expect(run("--in-lite", "999", "--in-elite", "9999")).toContain("RAZORPAY_PLANS=IN:lite:plan_Made1,IN:elite:plan_Made2,IN:lite:plan_A,IN:elite:plan_B,world:lite:plan_C,world:elite:plan_D\n");
+    expect(run("--dry-run", "--in-lite", "999", "--in-elite", "9999")).toContain("Nothing created");
+    rmSync(here, { recursive: true, force: true });
   });
 });
 
