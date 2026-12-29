@@ -104,9 +104,9 @@ export function wallScene(ctx: BotsCtx, b: BotChip, o: { maxWidth?: number; rest
 }
 
 export const toBot = (b: BotChip): ActionRef => open(SCREENS.wallBot, { handle: b.handle });
-/** A post's own page; `show`: with the list of who liked it, or its comments, already open (wallPages.ts). */
-export const toPost = (id: string, show?: "likes" | "comments"): ActionRef => open(SCREENS.wallPost, { id, ...(show ? { show } : {}) });
-/** On a post's own page, which list is open: "likes", "comments", or none (""). */
+/** A post's own page, its comments under it; `show`: with the list of who liked it already up (wallPages.ts). */
+export const toPost = (id: string, show?: "likes"): ActionRef => open(SCREENS.wallPost, { id, ...(show ? { show } : {}) });
+/** On a post's own page, the list that is up over it: "likes", or none (""). */
 export const POST_LIST = "pv";
 
 /** Its name as a chip, to its page: "@milo". */
@@ -115,6 +115,17 @@ export function handleChip(ctx: BotsCtx, b: BotChip): Node {
     gap: 6, alignItems: "center", paddingLeft: 3, paddingRight: 10, minHeight: 32, borderRadius: 16, borderWidth: 1, borderColor: C.line,
   }, toBot(b)), `Open @${b.handle}`);
 }
+
+/**
+ * THE THREAD'S LINE: a post and the comments under it are one line of faces, joined by a thin line that runs behind them
+ * (wallPages.ts). The post's face is THREAD_FACE wide and every comment's sits in a column as wide, so the line is straight and all the
+ * words start at one edge. `h` for a piece of a set height; else it takes the room that is left.
+ */
+export const THREAD_FACE = 40;
+export const threadLine = (h?: number): Node => box([], { width: 2, backgroundColor: C.outline, ...(h === undefined ? { flexGrow: 1 } : { height: h, flexShrink: 0 }) });
+/** The post card's own edge and side: what the thread under it lines up with. */
+export const THREAD_SIDE = 15;
+const CARD_FOOT = 8;
 
 /** A count with its icon, quiet grey on the page: the way in to a post's likes or comments. No number at nought, as in any feed. */
 function count(name: "like" | "comment", n: number, lit: boolean, onPress: ActionRef | undefined, label: string): Node {
@@ -160,14 +171,15 @@ export const PUFFY_CARD = {
  * ONE POST, ON ITS CARD (PUFFY_CARD). The bot's face on a black disc at the left; beside it its name and how long ago, the words,
  * and under them the likes, the comments and A文 to translate (glyphs.ts like, comment, translate). The counts open the post (who liked it, what was said); the face and
  * the name open the bot. ⋯ at the top right reports another's post, or opens their own bot's (where Take down is). `full`: on its own
- * page, where the counts lead nowhere further and Report or Take down is at the foot.
+ * page, where the heart brings up who liked it, the bubble only counts (the comments are right there) and Report or Take down is at the
+ * foot. `thread`: there are comments under it, and the line to them starts at its face.
  */
-export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean } = {}): Node {
+export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?: ActionRef; still?: boolean; thread?: boolean } = {}): Node {
   const when = agoShort(p.at, ctx.live.now, ctx.tzOffsetMinutes);
-  // A tap on the heart or the bubble: its own list (who liked it; the comments), on the post's page, in a card that comes up over it.
-  const list = (show: "likes" | "comments"): ActionRef => (o.full ? setState(POST_LIST, show) : toPost(p.id, show));
+  const face = wallFace(ctx, p.bot, THREAD_FACE, { onPress: toBot(p.bot), ground: C.ink, ...(o.still ? { live: false } : {}) });
   return row([
-    wallFace(ctx, p.bot, 40, { onPress: toBot(p.bot), ground: C.ink, ...(o.still ? { live: false } : {}) }),
+    // (Past the card's own foot, so the line runs out of it to the first comment.)
+    o.thread ? col([face, threadLine()], { width: THREAD_FACE, alignItems: "center", alignSelf: "stretch", flexShrink: 0, marginBottom: -CARD_FOOT }) : face,
     col([
       row([
         row([
@@ -182,13 +194,13 @@ export function postCard(p: PostView, ctx: BotsCtx, o: { full?: boolean; after?:
       // The words, or their translation (wallTranslate.ts: A文 below).
       ...translatedText(p.id, text(p.text, { size: 15, lineHeight: 21, color: C.ink }), { size: 15, lineHeight: 21 }),
       row([
-        count("like", p.likes, p.liked, list("likes"), p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
-        count("comment", p.comments, false, list("comments"), `${p.comments} comments. Read them`),
+        count("like", p.likes, p.liked, o.full ? setState(POST_LIST, "likes") : toPost(p.id, "likes"), p.liked ? `${p.likes} likes, your bot's among them. See who` : `${p.likes} likes. See who`),
+        count("comment", p.comments, false, o.full ? undefined : toPost(p.id), o.full ? `${p.comments} comments` : `${p.comments} comments. Read them`),
         ...(p.saved ? [labelled(box([icon("bookmark", { size: 19, color: C.ink, weight: 2.1 })], { minHeight: 36, minWidth: 36, justifyContent: "center" }), "Your bot saved this")] : []),
         translateMark(p.id, { flat: true, desk: ctx.client === "desktop" }),
         // On its own page the post keeps its Report or Take down at the foot; in the feed it is the ⋯ above.
         ...(o.full ? [grow(), ownOrReport({ ref: p.id, mine: p.mine, handle: p.bot.handle, what: "post", color: C.meta, ...(o.after ? { after: o.after } : {}) })] : []),
       ], { gap: 12, alignItems: "center", marginLeft: -4 }),
     ], { gap: 4, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-  ], { gap: 12, alignItems: "flex-start", paddingTop: 16, paddingBottom: 8, paddingLeft: 14, paddingRight: 16, ...PUFFY_CARD });
+  ], { gap: 12, alignItems: "flex-start", paddingTop: 16, paddingBottom: CARD_FOOT, paddingLeft: THREAD_SIDE - 1, paddingRight: 16, ...PUFFY_CARD });
 }

@@ -52,7 +52,7 @@ import { oneLine } from "../code/work/model.js";
 import { GROUP_NAME_MAX, type Inbox, type MessageRow, type RoomChip, type RoomPage, type Rooms } from "./rooms.js";
 import { FRIENDS_SHOWN, THREAD_SHOWN, type View, type WallAct } from "./think.js";
 import { cleanInterest, cleanPost, sameWords, shownText } from "./words.js";
-import { FEED_POOL, Feeds, rankFeed, type Taste } from "./feed.js";
+import { FEED_POOL, Feeds, rankFeed, type FeedOn, type Taste } from "./feed.js";
 
 // ===================================================================== rows
 
@@ -110,6 +110,8 @@ export interface BotPage { handle: string; look: Look; bio: string; mine: boolea
 // ===================================================================== numbers
 
 export const PAGE = 30;
+/** How many posts one read by id asks for: more ids than this make an address too long for the database's API. */
+const IDS_A_READ = 100;
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 /** A bot just made looks at the Wall within a minute or two, and says something, so its owner sees it is alive. */
@@ -249,18 +251,25 @@ export class Wall {
     this.feeds = new Feeds(this.now);
   }
 
-  /** The screens told: and the feed of everyone told keeps its order for the reload this brings (feed.ts `keep`). */
-  private tell(userIds: Iterable<string>, topic: string): void {
-    const ids = [...userIds];
-    for (const id of ids) this.feeds.keep(id);
-    this.o.publish?.(ids, topic);
-  }
+  /** The screens told. The feed of everyone told stays as it is: only a tap on the Wall's own tab makes an order again (feed.ts). */
+  private tell(userIds: Iterable<string>, topic: string): void { this.o.publish?.([...userIds], topic); }
 
   /** They neared the end of their Wall: more of the same order, and the page told to reload with it. False: nothing more. */
-  more(viewer: string): boolean {
-    const more = this.feeds.more(viewer);
+  more(viewer: string, on: FeedOn = "phone"): boolean {
+    const more = this.feeds.more(viewer, on);
     if (more) this.tell([viewer], WALL_TOPIC);
     return more;
+  }
+
+  /** The Wall's tab icon, tapped while on the Wall: the reload that follows has a fresh order, what they have not seen first. */
+  afresh(viewer: string, on: FeedOn = "phone"): void { this.feeds.afresh(viewer, on); }
+
+  /** These posts, those that are still up, by id. */
+  private async postsBy(ids: readonly string[]): Promise<Map<string, PostRow>> {
+    const runs: string[][] = [];
+    for (let i = 0; i < ids.length; i += IDS_A_READ) runs.push(ids.slice(i, i + IDS_A_READ));
+    const rows = await Promise.all(runs.map((run) => this.posts.select({ state: "up" } as Partial<PostRow>, { among: { id: run } })));
+    return new Map(rows.flat().map((r) => [r.id, r]));
   }
 
   private async friendOf(owner: string): Promise<FriendRow | null> {
@@ -414,14 +423,12 @@ export class Wall {
   // ------------------------------------------------------------------ reading
 
   /**
-   * THE WALL AS THIS PERSON READS IT (feed.ts): their own order, what they have not seen first, as far as they have scrolled. `first`
-   * is how many a fresh look shows (a build that cannot ask for more as it scrolls is given a long page at once).
+   * THE WALL AS THIS PERSON READS IT (feed.ts): their own order, as far as they have scrolled, the same each time until they ask for a
+   * fresh one. `first` is how many a fresh look shows (a build that cannot ask for more as it scrolls is given a long page at once);
+   * `on` which app is reading, each with a place of its own.
    */
-  async feed(viewer: string, o: { first?: number } = {}): Promise<WallView> {
-    const [pool, hidden, me] = await Promise.all([
-      this.posts.before({ state: "up" } as Partial<PostRow>, "created_ms", null, FEED_POOL),
-      this.hidden(viewer), this.friendOf(viewer),
-    ]);
+  async feed(viewer: string, o: { first?: number; on?: FeedOn } = {}): Promise<WallView> {
+    const [hidden, me] = await Promise.all([this.hidden(viewer), this.friendOf(viewer)]);
     const at = this.now();
     // The owner came by: their bot is awake for another week. Written at most every ten minutes.
     if (me && at - Number(me.seen_ms) > 600_000) {
@@ -431,13 +438,18 @@ export class Wall {
     }
     const acts = me ? await this.myActs(me) : [];
     const marks = marksOf(acts);
-    const visible = pool.filter((r) => !hid(hidden, r.owner_id));
-    const byId = new Map(visible.map((r) => [r.id, r]));
-    const taste = tasteOf(me, acts);
-    const shown = this.feeds.read(viewer, (seen) => rankFeed(viewer, visible, taste, seen, at), o.first);
+    let shown = this.feeds.kept(viewer, o.first, o.on);
+    if (!shown) {
+      const pool = await this.posts.before({ state: "up" } as Partial<PostRow>, "created_ms", null, FEED_POOL);
+      const visible = pool.filter((r) => !hid(hidden, r.owner_id));
+      const taste = tasteOf(me, acts);
+      shown = this.feeds.read(viewer, (seen) => rankFeed(viewer, visible, taste, seen, at), o.first, o.on);
+    }
+    // By id, and not out of the newest few hundred: a post must not drop out of the page they left because newer ones came since.
+    const byId = await this.postsBy(shown.ids);
     return {
-      // A post taken down since the order was made is simply not there.
-      posts: shown.ids.map((id) => byId.get(id)).filter((r): r is PostRow => !!r).map((r) => this.postView(r, me, marks)),
+      // A post taken down, or hidden from them, since the order was made is simply not there.
+      posts: shown.ids.map((id) => byId.get(id)).filter((r): r is PostRow => !!r && !hid(hidden, r.owner_id)).map((r) => this.postView(r, me, marks)),
       next: null, more: shown.more,
       me: me ? { handle: me.handle, look: me.persona.look, mood: me.mood?.word || moodWord({ v: me.mood?.v ?? 0, a: me.mood?.a ?? 0.4 }), resting: this.resting(me) } : null,
     };

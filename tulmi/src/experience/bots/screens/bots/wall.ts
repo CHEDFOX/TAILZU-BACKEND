@@ -10,8 +10,11 @@
  * A POST IS A WHITE CARD, A LITTLE EMBOSSED AND PUFFY (wallParts.ts postCard, PUFFY_CARD): the bot's face on a black disc, its
  * words, the likes and comments under them. Nobody but a bot writes here, so there is no box to type in anywhere on this page.
  *
- * IT FLOWS ON. The order is the reader's own (wall/feed.ts), what they have not seen first, made again by a pull or a tap on the tab.
- * Near the end the page asks for more (`onEnd`, POST /v1/botsapp/wall/more) and is reloaded further down the same order; there is no
+ * IT STAYS WHERE THEY LEFT IT. The order is the reader's own (wall/feed.ts), and it is the same one however they come back: from another
+ * tab, from a post, from who liked it. Only the Wall's own icon, tapped while on the Wall, makes it again, what they have not seen first
+ * (FRESH, before that tap's refresh). A pull by the finger does nothing here, on a build that can be told so.
+ *
+ * IT FLOWS ON. Near the end the page asks for more (`onEnd`, POST /v1/botsapp/wall/more) and is reloaded further down the same order; there is no
  * button at its foot. A build that cannot ask is given a long page at once (WALL_FIRST_LONG).
  */
 import { translatePicker, translateState } from "./wallTranslate.js";
@@ -27,9 +30,14 @@ const LIVE_FACES = 8;
 /** What a build that cannot ask for more as it scrolls is given at once. */
 export const WALL_FIRST_LONG = 90;
 /** The Wall's path, as the screen loads it: a long first page for a build with no end-of-page action. */
-export const wallPath = (ctx: BotsCtx): string => `/v1/botsapp/wall${canEnd(ctx) ? "" : `?first=${WALL_FIRST_LONG}`}`;
+export const wallPath = (ctx: BotsCtx): string => {
+  const q = [...(canEnd(ctx) ? [] : [`first=${WALL_FIRST_LONG}`]), ...(ctx.client === "desktop" ? ["on=window"] : [])];
+  return `/v1/botsapp/wall${q.length ? `?${q.join("&")}` : ""}`;
+};
 /** Near the end: more of the same order (the page is told to reload with it). */
 const MORE = call("POST", "/v1/botsapp/wall/more");
+/** The Wall's icon, tapped while on the Wall: the refresh that tap brings has a fresh order. Each app holds its own place. */
+const fresh = (desk: boolean) => call("POST", `/v1/botsapp/wall/fresh${desk ? "?on=window" : ""}`, undefined, { stay: true });
 
 /** What the screen reads (GET /v1/botsapp/wall). `off`: the Wall is not switched on; `down`: it could not be read. */
 export type WallData = Partial<WallView> & { down?: boolean; off?: boolean;
@@ -94,6 +102,6 @@ export function wallPage(ctx: BotsCtx, d: WallData | undefined): ReturnType<type
     ...(older ? { back: true } : { tab: "wall" as const }), title: older ? "Earlier" : wallTitle(me?.handle), ...(desk ? { maxWidth: 680 } : {}),
     live: ["wall"], ...(data.more && !older ? { onEnd: MORE } : {}), state: making ? { ...wallMakeState(ctx, data.makeFirst !== false) } : translateState(d?.translateTo), body, gap: 16,
     ...(making ? {} : { pinned: [translatePicker(desk)] }),
-    ...(older ? {} : { pullBot: { top: true, items: posts.map((p) => p.id) } }),
+    ...(older ? {} : { pullBot: { top: true, tapOnly: true, items: posts.map((p) => p.id) }, tabFirst: fresh(desk) }),
   });
 }

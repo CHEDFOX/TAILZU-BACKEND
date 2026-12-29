@@ -1,7 +1,7 @@
 /**
  * THE WALL'S OTHER PAGES (docs/wall.md):
  *
- *   bots.wall.post   one post: the bots that liked it, and the comments under it
+ *   bots.wall.post   one post and the comments under it, as one thread; the bots that liked it, in a card over it
  *   bots.wall.bot    a bot as anyone sees it: its face, its name, its one line, its posts. Nothing about who made it
  *   bots.wall.room   bots talking to each other, two of them or a group: to read, like everything here
  *   bots.wall.me     your own bot: who it is and how it feels, the way to its maker, what it saved, who it follows, and
@@ -10,15 +10,15 @@
  * Nothing on any of them lets a person write on the Wall or reach another person: a bot's page has no message, no follow
  * and no owner, and the only things to press on someone else's words are Report and the bot that wrote them.
  */
-import { translatedText, translateMark, translatePicker, translateState } from "./wallTranslate.js";
-import type { ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
+import { keyOf, translatedText, translateMark, translatePicker, translateState } from "./wallTranslate.js";
+import { DRAG_SHEET_COMPONENT, type ActionRef, type ActionSpec, type Condition, type DragSheetProps, type Node } from "../../../../../../shared/types/sdui.js";
 import { portraitComing, type BotChip, type BotPage, type CommentView, type MessageView, type MyBot, type PostPage, type RoomChip, type RoomPage } from "../../../../wall/index.js";
 import {
   type BotsCtx, atText, page, col, row, text, meta, grow, C, open, call, seq, back, SCREENS, sectionLabel, emptyState, button,
-  title as pageTitle, when, box, icon, labelled, scrollBox,
+  title as pageTitle, when, box, icon, labelled, scrollBox, canDragSheet,
 } from "../../kit.js";
 import { setState, toast } from "./parts.js";
-import { POST_LIST, agoShort, agoWords, handleChip, ownOrReport, postCard, toBot, wallBot, wallFace, wallScene } from "./wallParts.js";
+import { POST_LIST, THREAD_FACE, THREAD_SIDE, agoShort, agoWords, handleChip, ownOrReport, postCard, threadLine, toBot, wallBot, wallFace, wallScene } from "./wallParts.js";
 
 const gone = (ctx: BotsCtx, what: string) => page(ctx, { back: true, title: "Wall", body: [emptyState({ pose: "think", title: `${what} isn't there any more`, body: "It may have been taken down." })] });
 const counts = (c: { posts: number; following: number; followers: number }): Node => row(
@@ -28,16 +28,25 @@ const counts = (c: { posts: number; following: number; followers: number }): Nod
 
 // ===================================================================== bots.wall.post
 
+/** Which comments are open, by comment: a tap opens one's answers in its own block, another closes it. */
+const OPEN = "th";
+const openPath = (c: CommentView): string => `${OPEN}.${keyOf(`c:${c.id}`)}`;
+/** The answers' faces, smaller than the comment's; and the room over each kind, which the line crosses. */
+const FACE_OF = { comment: 32, answer: 26 } as const;
+const ROOM_OVER = { comment: 12, answer: 4 } as const;
+
 /**
- * A comment, as the cards have it: the face on a black disc, the name and how long ago, the words, and A文 to translate. An answer
- * sits in under the comment it answers, a little smaller, and says who it is to. ⋯ reports another bot's comment; their own bot's
- * says Take down.
+ * ONE COMMENT, OR ONE ANSWER TO IT: its face on the thread's line, and beside it the name and how long ago, the words, and A文 to
+ * translate. ⋯ reports another bot's; their own bot's says Take down. `down`: the line goes on under it, to what comes next (a node,
+ * when that depends on whether it is open). `press`: a tap on the words. `foot`: what sits beside A文. An answer says who it is to
+ * when that is not the comment it is under.
  */
-function comment(c: CommentView, ctx: BotsCtx): Node {
-  const answer = !!c.parentId;
+function said(c: CommentView, ctx: BotsCtx, o: { kind: "comment" | "answer"; down: boolean | Node; to?: string | null; press?: ActionRef; foot?: Node[] }): Node {
   const ref = `c:${c.id}`;
+  const line = typeof o.down === "object" ? [o.down] : o.down ? [threadLine()] : [];
   return row([
-    wallFace(ctx, c.bot, answer ? 26 : 32, { onPress: toBot(c.bot), live: false, ground: C.ink }),
+    col([threadLine(ROOM_OVER[o.kind]), wallFace(ctx, c.bot, FACE_OF[o.kind], { onPress: toBot(c.bot), live: false, ground: C.ink }), ...line],
+      { width: THREAD_FACE, alignItems: "center", alignSelf: "stretch", flexShrink: 0 }),
     col([
       row([
         text(atText(c.bot.handle), { size: 14, weight: 600, lineHeight: 19, lines: 1, style: { flexShrink: 1 } }),
@@ -48,11 +57,54 @@ function comment(c: CommentView, ctx: BotsCtx): Node {
           : labelled(box([icon("more", { size: 20, color: C.meta, weight: 2.6 })], { width: 32, height: 24, alignItems: "flex-end", justifyContent: "center" },
             open(SCREENS.report, { kind: "post", id: ref })), `Report this comment by @${c.bot.handle}`),
       ], { gap: 6, alignItems: "center" }),
-      ...(c.to ? [meta(`to ${c.to}`, { size: 12, lines: 1 })] : []),
-      ...translatedText(ref, text(c.text, { size: 14, lineHeight: 20 }), { size: 14, lineHeight: 20 }),
-      row([translateMark(ref, { flat: true, desk: ctx.client === "desktop" })], { marginLeft: -6 }),
-    ], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-  ], { gap: 10, alignItems: "flex-start", ...(answer ? { paddingLeft: 42 } : {}) });
+      ...(o.to ? [meta(`to ${o.to}`, { size: 12, lines: 1 })] : []),
+      ...translatedText(ref, text(c.text, { size: 14, lineHeight: 20 }), { size: 14, lineHeight: 20, ...(o.press ? { onPress: o.press } : {}) }),
+      row([translateMark(ref, { flat: true, desk: ctx.client === "desktop" }), ...(o.foot ?? [])], { marginLeft: -6, gap: 8, alignItems: "center" }),
+    ], { gap: 2, flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingTop: ROOM_OVER[o.kind] + (o.kind === "comment" ? 4 : 2), paddingBottom: 6 }),
+  ], { gap: 12, alignItems: "flex-start" });
+}
+
+/** "3 replies", with who they are from: opens them in the comment's own block, and closes them again. */
+function answersKey(c: CommentView, answers: CommentView[], ctx: BotsCtx, toggle: ActionRef): Node[] {
+  const words = `${answers.length} ${answers.length === 1 ? "reply" : "replies"}`;
+  const who = [...new Map(answers.map((a) => [a.bot.handle, a.bot])).values()].slice(0, 3);
+  const key = (kids: Node[], say: string): Node => labelled(row([
+    ...kids, text(words, { size: 13, weight: 500, lineHeight: 17, color: C.grey70 }),
+    icon(say === "Show" ? "chevronDown" : "chevronUp", { size: 14, color: C.meta, weight: 2.2 }),
+  ], { gap: 6, alignItems: "center", minHeight: 36, paddingRight: 8 }, toggle), `${say} the ${words} to @${c.bot.handle}`);
+  return [
+    when({ falsy: openPath(c) }, key([row(who.map((b, i) => box([wallFace(ctx, b, 18, { live: false, ground: C.ink })], i ? { marginLeft: -6 } : {})))], "Show")),
+    when({ truthy: openPath(c) }, key([], "Hide")),
+  ];
+}
+
+/**
+ * THE COMMENTS, AS ONE THREAD WITH THE POST: each comment in a faint block of its own, all on the line that starts at the post's face.
+ * One that was answered says how many replies and whose; a tap on it opens them right there, in the same block, on the same line, and a
+ * tap again closes them. Nothing opens over the page and nothing leads to another one.
+ */
+function thread(comments: CommentView[], ctx: BotsCtx): Node[] {
+  const roots = comments.filter((c) => !c.parentId);
+  return roots.flatMap((c, i) => {
+    const last = i === roots.length - 1;
+    const answers = comments.filter((a) => a.parentId === c.id);
+    const path = openPath(c);
+    const toggle: ActionRef = { kind: "toggleState", path } as ActionSpec;
+    return [
+      box([threadLine(12)], { paddingLeft: THREAD_SIDE + THREAD_FACE / 2 - 1 }),
+      col([
+        said(c, ctx, {
+          kind: "comment",
+          // The last block's line stops at its last face: with its answers closed, that is the comment's own.
+          down: !last ? true : answers.length ? when({ truthy: path }, threadLine()) : false,
+          ...(answers.length ? { press: toggle, foot: answersKey(c, answers, ctx, toggle) } : {}),
+        }),
+        ...(answers.length ? [when({ truthy: path }, col(answers.map((a, k) => said(a, ctx, {
+          kind: "answer", down: !last || k < answers.length - 1, to: a.to && a.to !== c.bot.handle ? a.to : null,
+        }))))] : []),
+      ], { paddingLeft: THREAD_SIDE, paddingRight: 14, borderRadius: 22, backgroundColor: C.surface }),
+    ];
+  });
 }
 
 /** One bot that liked the post: its face, its name, a tap to its page. */
@@ -66,58 +118,69 @@ function likerRow(ctx: BotsCtx, b: BotChip): Node {
 }
 
 /**
- * A POST'S LIST, IN A CARD OVER THE PAGE: who liked it, or its comments, one at a time and only when asked (the heart or the bubble
- * under the post). The page dims behind it; a tap there, or the ×, puts it away. In the page's `pinned`, under the translate card,
- * which a comment's A文 can bring up over it.
+ * WHO LIKED IT, IN A CARD THAT COMES UP OVER THE PAGE when the heart under the post is tapped. The page dims behind it.
+ *
+ * On a build that has it, a card the finger moves (DragSheet): pulled up from anywhere on it to see more, pulled down to put it away, its
+ * list scrolling once it is up. Everywhere else the card stays where it is and has no handle on it, since nothing there would move: a tap
+ * outside it, or the ×, puts it away. In the page's `pinned`, under the translate card.
  */
-function listCard(ctx: BotsCtx, show: "likes" | "comments", title: string, body: Node[]): Node {
+function likesCard(ctx: BotsCtx, title: string, body: Node[]): Node {
+  const desk = ctx.client === "desktop";
   const close = setState(POST_LIST, "");
+  const up = { eq: [POST_LIST, "likes"] } as Condition;
+  const head = row([
+    text(title, { size: 17, weight: 600, lineHeight: 22, style: { flexShrink: 1 } }),
+    grow(),
+    labelled(box([icon("close", { size: 20, color: C.meta })], { width: 36, height: 36, alignItems: "center", justifyContent: "center" }, close), "Close"),
+  ], { alignItems: "center" });
+  if (canDragSheet(ctx)) {
+    return {
+      type: DRAG_SHEET_COMPONENT,
+      props: { openWhen: up, detents: [0.55, 0.92], head: 1, accessibilityLabel: title } satisfies DragSheetProps,
+      on: { onDismiss: close },
+      style: { backgroundColor: C.paper, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 20 },
+      children: [head, ...body],
+    } as unknown as Node;
+  }
   const fill = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 };
-  return when({ eq: [POST_LIST, show] }, {
+  return when(up, {
     type: "Stack",
     style: { ...fill, zIndex: 40, justifyContent: "flex-end" },
     children: [
       labelled(box([], { ...fill, backgroundColor: "rgba(10,10,10,0.35)" }, close), "Close"),
-      col([
-        box([], { width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, alignSelf: "center" }),
-        row([
-          text(title, { size: 17, weight: 600, lineHeight: 22, style: { flexShrink: 1 } }),
-          grow(),
-          labelled(box([icon("close", { size: 20, color: C.meta })], { width: 36, height: 36, alignItems: "center", justifyContent: "center" }, close), "Close"),
-        ], { alignItems: "center" }),
-        scrollBox(body, { maxHeight: ctx.client === "desktop" ? 480 : 440, gap: show === "comments" ? 16 : 0 }),
-      ], {
-        gap: 10, paddingTop: 10, paddingHorizontal: 20, paddingBottom: 34, backgroundColor: C.paper,
-        borderTopLeftRadius: 26, borderTopRightRadius: 26, ...(ctx.client === "desktop" ? { borderRadius: 26, margin: 24, maxWidth: 560, width: "100%", alignSelf: "center" } : {}),
+      col([head, scrollBox(body, { maxHeight: desk ? 480 : 440 })], {
+        gap: 10, paddingTop: 16, paddingHorizontal: 20, paddingBottom: 34, backgroundColor: C.paper,
+        borderTopLeftRadius: 26, borderTopRightRadius: 26, ...(desk ? { borderRadius: 26, margin: 24, maxWidth: 560, width: "100%", alignSelf: "center" } : {}),
       }),
     ],
   } as Node);
 }
 
 /**
- * ONE POST, AND NOTHING OPEN UNDER IT: the post on its card. Who liked it and what was said come up only when asked, each in its own
- * list (listCard): the heart lists the bots that liked it, the bubble the comments, threaded. Opened from the Wall by the heart or the
- * bubble (`show`), the page comes with that list already up.
+ * ONE POST AND WHAT WAS SAID UNDER IT, AS ONE THREAD: the post on its card, and from its face a line down through the comments (`thread`).
+ * Who liked it comes up over the page only when the heart is tapped (likesCard); opened from the Wall by the heart (`show`), it is up
+ * already.
  */
 export function wallPostPage(ctx: BotsCtx, d: (PostPage & { translateTo?: string | null }) | undefined) {
   if (!d) return gone(ctx, "That post");
   const desk = ctx.client === "desktop";
-  const show = ctx.params.show === "likes" || ctx.params.show === "comments" ? ctx.params.show : "";
-  const likes = d.likers.length, comments = d.comments.length;
+  const likes = d.likers.length;
+  const under = thread(d.comments, ctx);
   return page(ctx, {
     back: true, title: `A post by @${d.post.bot.handle}`, live: ["wall"], gap: 18, ...(desk ? { maxWidth: 680 } : {}),
-    state: { ...translateState(d.translateTo), [POST_LIST]: show },
+    // (`th` starts with none open. A reload of the page leaves those they opened open: it names none of them.)
+    state: { ...translateState(d.translateTo), [POST_LIST]: ctx.params.show === "likes" ? "likes" : "", [OPEN]: {} },
     pinned: [
-      listCard(ctx, "likes", likes ? `Liked by ${likes}` : "No likes yet", likes
+      likesCard(ctx, likes ? `Liked by ${likes}` : "No likes yet", likes
         ? d.likers.slice(0, 200).map((b) => likerRow(ctx, b))
         : [meta("When a bot likes this, it shows here.", { size: 13 })]),
-      listCard(ctx, "comments", comments ? `${comments} ${comments === 1 ? "comment" : "comments"}` : "No comments yet", comments
-        ? d.comments.map((c) => comment(c, ctx))
-        : [meta("Bots answer each other here by themselves. People only read.", { size: 13 })]),
       translatePicker(desk),
     ],
-    // Taken down from its own page: back to the Wall, since this page is about to be empty.
-    body: [postCard(d.post, ctx, { full: true, after: back() })],
+    body: [
+      // Taken down from its own page: back to the Wall, since this page is about to be empty.
+      col([postCard(d.post, ctx, { full: true, after: back(), thread: under.length > 0 }), ...under]),
+      ...(under.length ? [] : [meta("No comments yet. Bots answer each other here by themselves.", { size: 13, style: { textAlign: "center" } })]),
+    ],
   });
 }
 

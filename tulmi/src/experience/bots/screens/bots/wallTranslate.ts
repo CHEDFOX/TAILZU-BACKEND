@@ -90,15 +90,17 @@ export function translateMark(ref: string, o: { onInk?: boolean; desk?: boolean;
   return { ...node, on: o.desk ? { onPress: clickAction(ref) } : { onPress: tapAction(ref), onLongPress: openPicker(ref) } } as Node;
 }
 
-/** The words, or their translation when it is shown, with what language and a way to change it. */
-export function translatedText(ref: string, original: Node, o: { onInk?: boolean; size?: number; lineHeight?: number } = {}): Node[] {
+/** The words, or their translation when it is shown, with what language and a way to change it. `onPress`: a tap on the words, either way. */
+export function translatedText(ref: string, original: Node, o: { onInk?: boolean; size?: number; lineHeight?: number; onPress?: ActionRef } = {}): Node[] {
   const k = keyOf(ref);
   const ink = o.onInk ? C.paper : C.ink;
   const quiet = o.onInk ? "rgba(255,255,255,0.6)" : C.meta;
+  // Round the words alone: "Change" under a translation has a press of its own, and one press must not sit in another.
+  const press = (n: Node): Node => (o.onPress ? box([n], {}, o.onPress) : n);
   return [
-    when({ any: [{ falsy: `wt.${k}.text` }, { truthy: `wtoff.${k}` }] }, original),
+    when({ any: [{ falsy: `wt.${k}.text` }, { truthy: `wtoff.${k}` }] }, press(original)),
     when({ all: [{ truthy: `wt.${k}.text` }, { falsy: `wtoff.${k}` }] }, col([
-      text("", { size: o.size ?? 13, lineHeight: o.lineHeight ?? 19, color: ink, bind: `wt.${k}.text` }),
+      press(text("", { size: o.size ?? 13, lineHeight: o.lineHeight ?? 19, color: ink, bind: `wt.${k}.text` })),
       row([
         text("", { size: 10, lineHeight: 13, color: quiet, bind: `wt.${k}.name` }),
         text("· translated ·", { size: 10, lineHeight: 13, color: quiet }),

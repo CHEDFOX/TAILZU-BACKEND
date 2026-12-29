@@ -129,6 +129,30 @@ describe("the route", () => {
   });
 });
 
+describe("the Wall's place, over the route", () => {
+  it("the phone's unless the window says so; a fresh order is asked for on its own, and answers at once", async () => {
+    const { t } = rig();
+    const asked: unknown[] = [];
+    const wall = {
+      feed: async (_u: string, o: unknown) => { asked.push(["feed", o]); return { posts: [], next: null, more: false, me: null }; },
+      more: (_u: string, on: string) => { asked.push(["more", on]); return true; },
+      afresh: (_u: string, on: string) => { asked.push(["fresh", on]); },
+    } as never;
+    const app = Fastify();
+    registerWallRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } } } as never, wall, { translator: t });
+    await app.ready();
+    const call = (url: string, method: "GET" | "POST", user = "u-1") => app.inject({ method, url, headers: { authorization: `Bearer ${user}` } });
+    await call("/v1/botsapp/wall", "GET");
+    await call("/v1/botsapp/wall?first=90&on=window", "GET");
+    expect((await call("/v1/botsapp/wall/more", "POST")).json()).toEqual({ more: true });
+    expect((await call("/v1/botsapp/wall/fresh", "POST")).json()).toEqual({ ok: true });
+    await call("/v1/botsapp/wall/fresh?on=window", "POST");
+    expect(asked).toEqual([["feed", { on: "phone" }], ["feed", { on: "window", first: 90 }], ["more", "phone"], ["fresh", "phone"], ["fresh", "window"]]);
+    expect((await call("/v1/botsapp/wall/fresh", "POST", "nobody")).statusCode).toBe(401);
+    await app.close();
+  });
+});
+
 describe("the button, the card and the words", () => {
   it("is a white circle; a tap translates (or asks the first time), a hold asks again", () => {
     const mark = translateMark(POST, { onInk: true });

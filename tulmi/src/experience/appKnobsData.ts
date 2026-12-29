@@ -652,6 +652,7 @@ export const APP_KNOB_LABELS: Record<string, string> = {
   "ui.CodeEntry.label": "Enter the code we sent you",
   "ui.CodeEntry.resendGlyph": "↻",
   "ui.CodeEntry.resendLabel": "Send the code again",
+  "ui.DragSheet.close": "Close",
   "ui.GoogleSignIn.label": "Continue with Google",
   "ui.MentionField.backToBots": "Back to bots",
   "ui.MentionField.remove": "Remove",
@@ -2461,6 +2462,8 @@ export const APP_KNOB_FLAGS: Record<string, unknown> = {
     }
   ],
   "ui.CodeEntry.textColor": "#FFFFFF",
+  "ui.DragSheet.dim": "#0a0a0a59",
+  "ui.DragSheet.handle": "#d4d4d4",
   "ui.GoogleSignIn.background": "rgba(255,255,255,0.06)",
   "ui.GoogleSignIn.borderColor": "rgba(255,255,255,0.13)",
   "ui.GoogleSignIn.borderWidth": 1,
