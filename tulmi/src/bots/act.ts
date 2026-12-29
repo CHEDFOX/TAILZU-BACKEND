@@ -28,9 +28,9 @@ import { readOrderAsk } from "../sites/history/ask.js";
 import { SLOTS } from "../sites/history/types.js";
 import { hhmm } from "../calendar/words.js";
 
-export type ActTool = "order_options" | "order_area" | "routine_draft" | "computer_task" | "make_picture" | "make_media" | "join_call" | "errand" | "plan_box" | "book_keep" | "book_find" | "lingo_lesson" | "lingo_say";
-/** What this turn can do: a tool that is not on is never named to the picker. */
-export type Can = Partial<Record<ActTool, boolean>>;
+export type ActTool = "order_options" | "order_area" | "routine_draft" | "computer_task" | "make_picture" | "make_media" | "make_recipe" | "join_call" | "errand" | "plan_box" | "book_keep" | "book_find" | "lingo_lesson" | "lingo_say";
+/** What this turn can do: a tool that is not on is never named to the picker. Words, for one on: what the picker has to know for it (their recipes' names). */
+export type Can = Partial<Record<ActTool, boolean | string>>;
 export interface Act {
   tool: ActTool;
   args: Record<string, unknown>;
@@ -47,6 +47,7 @@ const HOW: Readonly<Record<ActTool, string>> = {
   computer_task: '{"goal":"the job, in their own words","when":"now"|"later","blip"?:true when they want Blip himself on that screen: named, or to be shown, pointed at or told something there} something done now on their own computer or laptop, or looked up on it because only it can tell. Not a question about computers, or how to do something on one: that is answered here',
   make_picture: '{"words"?:"all of what it should show, when this message leans on one before"} a new picture, poster or logo, or a photo of theirs changed. It costs them money',
   make_media: '{"what":"video"|"song"|"animate"|"change"|"undo","shape"?:"vertical"|"wide"|"square","seconds"?:n,"original"?:true with undo: back to the very first,"words"?:"all of it, when they answer a question about it or lean on what was said before"} a video or a song made, the picture in this talk brought to life, or the thing just made here changed. It costs them money',
+  make_recipe: '{"name":"the recipe\'s name, as listed","change"?:"all that is different this time, in their words"} a recipe of theirs made again: something they made before and kept. It costs them money',
   join_call: '{"url"?:"the link they gave"} X0 goes into a call that is on now, to take its notes',
   plan_box: '{} to keep: something they wait on somebody for, a bill or fee and when it is due, or a notice they pasted; or to be told what one day holds',
   book_keep: '{"kind":"money","way":"lent"|"borrowed"|"got_back"|"paid_back"|"settled","person":"their name","amount"?:n,"currency"?:"ISO, only if said","what"?:"for what"} money between them and a person they name, told as a fact. Not something they bought',
@@ -62,12 +63,12 @@ export function actsBlock(can: Can): string[] {
   if (!on.length) return [];
   return [
     `Also act: the first step, only when they ask for that one thing to be done and nothing about it is missing. Never for a question about it, a thing only mentioned, or a no. "act":{"tool":"name", its fields, "say":"one short line over it, in their language, promising nothing"}\n`
-      + on.map((t) => `- ${t} ${HOW[t]}`).join("\n"),
+      + on.map((t) => `- ${t} ${HOW[t]}${typeof can[t] === "string" ? `. ${can[t]}` : ""}`).join("\n"),
   ];
 }
 
 /** How sure the picker must be: what costs them money or acts outside this talk wants more than a card does. Less sure, the bot decides. */
-const SURE: Readonly<Partial<Record<ActTool, number>>> = { make_picture: 0.75, make_media: 0.75, computer_task: 0.7, join_call: 0.7, errand: 0.6 };
+const SURE: Readonly<Partial<Record<ActTool, number>>> = { make_picture: 0.75, make_media: 0.75, make_recipe: 0.75, computer_task: 0.7, join_call: 0.7, errand: 0.6 };
 
 export function readAct(v: unknown, can: Can, sure: number): Act | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
@@ -80,7 +81,7 @@ export function readAct(v: unknown, can: Can, sure: number): Act | null {
 
 /** Who does it, when the bot picked has no such tool: these are Talk's own, but making things is Kutt's, the box Nudj's, and a language Babbl's. */
 export const actBot = (tool: ActTool): "talk" | "cinema" | "plan" | "lingo" =>
-  (tool === "make_picture" || tool === "make_media" ? "cinema" : tool === "plan_box" ? "plan" : tool.startsWith("lingo_") ? "lingo" : "talk");
+  (tool.startsWith("make_") ? "cinema" : tool === "plan_box" ? "plan" : tool.startsWith("lingo_") ? "lingo" : "talk");
 /** The tools only one bot has: with that bot gone for the day there is nobody to do them. */
 export const OWNED: ReadonlySet<ActTool> = new Set<ActTool>(["plan_box", "lingo_lesson", "lingo_say"]);
 

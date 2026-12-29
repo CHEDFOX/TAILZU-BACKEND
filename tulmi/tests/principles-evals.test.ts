@@ -29,6 +29,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "..");
 
 const { MeetingRead } = await import("../src/room/read.js");
+const { readBlanks, readRewritten } = await import("../src/cinema/recipes/ask.js");
 const { ROLES, ROLE_IDS, stableBlock } = await import("../src/principles/roles.js");
 const { at, check, fixtureProblem, parseAnswerJson } = await import("../evals/evalcheck.js");
 const { UnitDraft } = await import("../src/lingo/lessons.js");
@@ -646,6 +647,22 @@ describe("a known-good answer for each role", () => {
       const s = readReword(JSON.parse(t), "birthday song for Riya like Arijit Singh");
       if (!s) throw new Error("misread");
       return s;
+    },
+  },
+  cinema_recipe_read: {
+    text: '{"name":"Festival offer poster","blanks":[{"was":"Diwali","ask":"Occasion"},{"was":"30% off","ask":"Offer"},{"was":"till Sunday","ask":"Until when"}]}',
+    reads: (t: string) => {
+      const r = readBlanks(JSON.parse(t), "a Diwali poster for my sweet shop, 30% off, till Sunday, warm golden light");
+      if (r.blanks.length !== 3 || r.name !== "Festival offer poster") throw new Error("misread");
+      return r.blanks;
+    },
+  },
+  cinema_recipe_change: {
+    text: '{"words":"a Holi poster for my sweet shop Mithaas, 20% off, till Sunday, warm golden light"}',
+    reads: (t: string) => {
+      const w = readRewritten(JSON.parse(t), { words: "a Diwali poster for my sweet shop Mithaas, 30% off, till Sunday, warm golden light" });
+      if (!w) throw new Error("misread");
+      return w;
     },
   },
   dub_spot: {

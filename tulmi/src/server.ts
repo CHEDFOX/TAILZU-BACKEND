@@ -110,7 +110,7 @@ import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
 import { readPage } from "./web/reader.js";
 import { photosFromConfig } from "./discover/photos.js";
-import type { BotSites } from "./bots/ports.js";
+import type { BotSites, RecipePort } from "./bots/ports.js";
 import { registerBotsKeybotRoutes } from "./routes/bots/botsKeybot.js";
 import { registerBotsCodeRoutes } from "./routes/bots/botsCode.js";
 import { registerXodeFlowRoutes } from "./routes/bots/botsXode.js";
@@ -145,12 +145,14 @@ import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
+import { registerCinemaRecipeRoutes } from "./routes/bots/cinemaRecipes.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
 import { createEditService } from "./cinema/edit/index.js";
 import { filmsOn } from "./cinema/films.js";
 import { createTalkMakes, type TalkMakes } from "./cinema/make.js";
+import { createRecipes, recipePort } from "./cinema/recipes/index.js";
 import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
@@ -601,9 +603,11 @@ let botSites: BotSites | null = null;
 let talkPictures: TalkPictures | null = null;
 // Videos, songs and changes to what is in the talk (cinema/make.ts), built with it.
 let talkMakes: TalkMakes | null = null;
+// Their recipes, made again by name (cinema/recipes), built with it too.
+let talkRecipes: RecipePort | null = null;
 // THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
 const theBook = getConfig().BOOK ? bookService() : null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes,
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes, recipes: () => talkRecipes,
   // "It", for a bot's make_media tool: what they sent, else the newest thing in their talk of this sitting.
   makeTarget: async (userId, sent) => makeTarget(sent.map((f) => ({ ...f, kind: "file", bytes: 0 })), sinceGap(await talkChat()?.recent(userId, TALK_SLUG, 6).catch(() => []) ?? [], Date.now())) }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -1048,6 +1052,10 @@ registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes,
 // songs from words. An edit that was going when the server stopped carries on a minute after it starts.
 const editing = cinema ? createEditService(media, cinema) : null;
 registerCinemaEditRoutes(app, { rateLimit: AUTHED_RL, bots, edits: editing });
+// Recipes (src/cinema/recipes, docs/recipes.md): something made, kept so it can be made again with a few things different.
+const recipes = cinema ? createRecipes(media, cinema, editing) : null;
+talkRecipes = recipes ? recipePort(recipes) : null;
+registerCinemaRecipeRoutes(app, { rateLimit: AUTHED_RL, bots, recipes });
 if (dubbing || subtitling || editing) {
   const resume = setTimeout(() => {
     if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));

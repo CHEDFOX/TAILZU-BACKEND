@@ -24,7 +24,7 @@ import { MemoryCinemaStore, type CinemaStore } from "../src/cinema/store.js";
 import type { CatalogModel } from "../src/cinema/models.js";
 import { resetConfigForTests } from "../src/config.js";
 import type { Think } from "../src/cinema/plan.js";
-import { imageModels, jobModels, videoModels } from "./cinema-rig.js";
+import { bible, imageModels, jobModels, videoModels } from "./cinema-rig.js";
 
 const SCRIPT = {
   bible: {
@@ -1015,5 +1015,63 @@ describe("the record", () => {
     await settle();
     const t = (await r.store.tallies()).filter((x) => x.work === "picture");
     expect(t.reduce((a, x) => a + x.checks, 0)).toBeGreaterThan(0);
+  });
+});
+
+describe("a film like one before it (cinema/recipes)", () => {
+  const LOOK = { ...bible().look, palette: "only blue" };
+  const like = () => ({ bible: bible({ style: "anime", look: LOOK, music: "a lone flute", lookRef: "kept/look", characters: [{ ...bible().characters[0]!, ref: "kept/ravi" }], places: [{ ...bible().places[0]!, ref: "kept/gone" }] }), rhythm: ["1. wide, static, 4s: the rain arrives"] });
+  const make = async () => {
+    const r = rig();
+    r.blobs.set("kept/look", Buffer.from("look")); r.blobs.set("kept/ravi", Buffer.from("ravi"));
+    const made = await r.svc.create("u1", { lane: "film", idea: "the same, at a tea garden", length: 12, aspect: "16:9", like: like() });
+    await r.svc.idle();
+    return { ...r, f: (await r.store.getFilm("u1", made.film.id))! };
+  };
+
+  it("has its look, its music and its people, on sheets of its own", async () => {
+    const { f, blobs, directed } = await make();
+    const b = f.script!.bible;
+    expect(b).toMatchObject({ style: "anime", look: LOOK, music: "a lone flute" });
+    const own = `u/u1/cinema/films/${f.id}/`;
+    expect(b.lookRef).toMatch(own);
+    expect(blobs.get(b.lookRef!)?.toString()).toBe("look");
+    const ravi = b.characters.find((c) => c.name === "Ravi")!;
+    expect(ravi.ref).toMatch(own);
+    expect(blobs.get(ravi.ref!)?.toString()).toBe("ravi");
+    // A sheet that is gone is drawn again, not pointed at.
+    expect(JSON.stringify(f.script)).not.toContain("kept/");
+    expect(directed[0]).toContain("the rain arrives");
+    expect(directed[0]).not.toContain("kept/");
+  });
+
+  it("deleted, it takes its own files and nothing that is kept for others", async () => {
+    const { svc, store, blobs, f } = await make();
+    f.script!.bible.characters[0]!.ref = "u/u1/cinema/kept/ravi.png";
+    blobs.set("u/u1/cinema/kept/ravi.png", Buffer.from("cast"));
+    await store.saveFilm(f);
+    await svc.remove("u1", f.id);
+    expect([...blobs.keys()].sort()).toEqual(expect.arrayContaining(["kept/look", "kept/ravi", "u/u1/cinema/kept/ravi.png"]));
+    expect(blobs.has(f.script!.bible.lookRef!)).toBe(false);
+  });
+});
+
+describe("a picture like one before it", () => {
+  it("is drawn from its look, which the eye is not shown as something to match", async () => {
+    const r = rig();
+    r.blobs.set("kept/look", Buffer.from("look"));
+    const drawn: string[] = [], eye: string[] = [], LOOK = Buffer.from("look").toString("base64");
+    const d = (r.svc as unknown as { d: CinemaDeps }).d, image = d.media.image, think = d.think;
+    d.media.image = async (a) => { drawn.push(JSON.stringify(a)); return image(a); };
+    d.think = (u) => async (q) => { if (q.purpose === "cinema.picture.check") eye.push(JSON.stringify(q.user)); return think(u)(q); };
+    await r.svc.picture("u1", { words: "a Holi poster", like: "kept/look" });
+    expect(drawn.length).toBeGreaterThan(0);
+    expect(drawn.every((x) => x.includes(LOOK) && x.includes("the look only"))).toBe(true);
+    expect(eye.length).toBeGreaterThan(0);
+    expect(eye.some((x) => x.includes(LOOK))).toBe(false);
+    // Gone since: made from the words alone.
+    drawn.length = 0;
+    await r.svc.picture("u1", { words: "a Holi poster", like: "kept/none" });
+    expect(drawn.some((x) => x.includes(LOOK))).toBe(false);
   });
 });

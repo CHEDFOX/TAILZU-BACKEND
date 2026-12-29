@@ -378,3 +378,30 @@ describe.skipIf(!have)("the edit desk", () => {
     expect(now.versions).toEqual([]);
   });
 });
+
+describe.skipIf(!have)("the same edits on something else (cinema/recipes)", () => {
+  it("a new project gets them as it is opened, with the files they use, and one already open gets them on top", async () => {
+    const d = desk();
+    const ops = [{ do: "place", file: 1, spot: { x: 0.5, y: 0.5 } }, { do: "crop", pick: "1:1" }] as never;
+    const e = await d.s.apply(ME, "picture", "p1", { ops, files: ["i1"] });
+    await d.s.settled();
+    const done = (await d.s.get(ME, e.id))!;
+    expect(done.error).toBe("");
+    expect(done.versions.at(-1)).toMatchObject({ ops: [{ do: "place", file: 1 }, { do: "crop", pick: "1:1" }], files: ["i1"], width: 120, height: 120 });
+    // Free tools: no model was asked anything.
+    expect([d.said, d.charged]).toEqual([[], []]);
+    const n = done.versions.length;
+    await d.s.apply(ME, "picture", "p1", { ops: [{ do: "adjust", brightness: 0.2 }] as never });
+    await d.s.settled();
+    expect((await d.s.get(ME, e.id))!.versions.length).toBeGreaterThan(n);
+    expect((await d.s.shownFile(ME, e.id)).kind).toBe("image");
+    await expect(d.s.shownFile("u2", e.id)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("a song and a picture brought to life keep what was asked beside the words", async () => {
+    const d = desk({ makers: { songs: maker() } });
+    const s = await d.s.song(ME, { words: "a soft song for Riya", lyrics: "Happy birthday", seconds: 60 });
+    await d.s.settled();
+    expect((await d.s.get(ME, s.id))!.versions[0]!.asked).toEqual({ seconds: 60, instrumental: false, lyrics: "Happy birthday" });
+  });
+});

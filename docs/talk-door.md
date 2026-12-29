@@ -350,6 +350,9 @@ seconds", "undo". It all happens in the thread. No form, no settings, no other p
 4. **There**: the thing itself, with Edit and Save under the newest. An older turn keeps the version it made, so scrolling back is the
    history. A tap opens the edit screen (docs/edit.md): the thing, one box, three quick changes.
 
+5. **Again**: Reuse beside Save keeps it as a recipe (docs/recipes.md). "Make my festival poster again, for Holi" then makes it by its name: the
+   router (`make_recipe`, 0.75 sure too) and the tool of the same name are told the recipes there are, and only when there are any.
+
 Refusals (today's limit, still on the last change) are said as the answer. With the cinema bot or the edit desk off, the words go through the
 door as before.
 

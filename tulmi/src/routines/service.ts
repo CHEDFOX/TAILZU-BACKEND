@@ -211,11 +211,12 @@ export class Routines {
   }
 
   /** Saves a routine: from a draft's token (and the bot the person chose on the card), or from its parts. */
-  async create(userId: string, body: { token?: unknown; task?: unknown; schedule?: unknown; tz?: unknown; bot?: unknown }): Promise<RoutineView> {
+  async create(userId: string, body: { token?: unknown; task?: unknown; schedule?: unknown; /** Or when, in their words ("every Monday at 9"). */ when?: unknown; tz?: unknown; bot?: unknown }): Promise<RoutineView> {
     const sealed = body.token !== undefined ? openDraft(body.token) : null;
     if (body.token !== undefined && !sealed) throw new RoutineError("bad_token", "That routine could not be read. Ask again.");
     const task = this.taskOf(sealed?.task ?? body.task);
-    const schedule = sealed?.schedule ?? cleanSchedule(body.schedule);
+    const said = typeof body.when === "string" ? oneLine(body.when, 200) : "";
+    const schedule = sealed?.schedule ?? (said ? await this.whenOf(userId, said, task, tzOr(body.tz)) : cleanSchedule(body.schedule));
     if (!schedule) throw new RoutineError("bad_schedule", "Say when it should run: every day, weekdays, a day of the week or a day of the month, at a time.");
     const tz = tzOr(body.tz ?? sealed?.tz);
     const bot = await this.botFor(userId, typeof body.bot === "string" && body.bot ? body.bot : sealed?.bot);
@@ -291,14 +292,18 @@ export class Routines {
     if (task !== r.task) patch.task = task;
     const said = typeof body.when === "string" ? oneLine(body.when, 200) : "";
     if (said && said.toLowerCase() !== scheduleWords(r.schedule).toLowerCase()) {
-      // A schedule is read out of a sentence that also says what to do.
-      const { read } = await this.understood(userId, `${said}: ${task}`, tz);
-      if (!read) throw new RoutineError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
-      patch.schedule = read.schedule;
+      patch.schedule = await this.whenOf(userId, said, task, tz);
       patch.tz = tz;
     }
     if (!patch.task && !patch.schedule) return this.view(r);
     return this.update(userId, id, patch);
+  }
+
+  /** When, out of their words. A schedule is read out of a sentence that also says what to do. */
+  private async whenOf(userId: string, said: string, task: string, tz: number): Promise<Schedule> {
+    const { read } = await this.understood(userId, `${said}: ${task}`, tz);
+    if (!read) throw new RoutineError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
+    return read.schedule;
   }
 
   async remove(userId: string, id: string): Promise<void> {

@@ -167,6 +167,28 @@ export const MAKE_MEDIA_TOOL: ToolDef = {
   },
 };
 
+/** One of their recipes made again (src/cinema/recipes). Its names are written into it for each person, so one is never made up. */
+export const makeRecipeTool = (names: readonly string[]): ToolDef => ({
+  name: "make_recipe",
+  description:
+    "Make one of their recipes again: something they made before and kept, with what they say is different this time. "
+    + `It costs them money, so only when they asked for it. Their recipes, by name: ${names.map((n) => `"${neutral(n)}"`).join(", ")}.`,
+  parameters: {
+    type: "object", additionalProperties: false, required: ["name"],
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 80, description: "The recipe's name, as it is listed." },
+      change: { type: "string", maxLength: 1000, description: "Everything that is different this time, in their words. Left out, it is made as it was." },
+    },
+  },
+});
+
+/** A refusal written for a person is passed on as it is; anything else is said in `plain`. */
+function refused(err: unknown, plain: string): { content: string; ok: false } {
+  if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+  const e = err as { status?: unknown; message?: unknown } | null;
+  return { content: typeof e?.status === "number" && e.status < 500 && typeof e.message === "string" && e.message ? e.message : plain, ok: false };
+}
+
 const ASPECT: Readonly<Record<string, string>> = { vertical: "9:16", wide: "16:9", square: "1:1" };
 
 /** Watching one more page on a site they are signed in to: the one thing a bot does with a site, and it only reads. */
@@ -510,11 +532,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         env.record.line = { text: ["Here it is.", made.note, ports.makes?.()?.can("edit") ? "Tell me what to change." : ""].filter(Boolean).join(" "), ...(made.note ? { state: true } : {}) };
         return { content: `The picture is made and is shown under your answer.${made.note ? ` Note: ${made.note}` : ""} Say so in one short line; do not describe it at length.`, ok: true };
       } catch (err) {
-        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
-        // The engine's own refusals are written for a person (no AI permission yet, today's pictures used up): passed on as they are.
-        const e = err as { status?: unknown; message?: unknown } | null;
-        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
-        return { content: "The picture could not be made just now.", ok: false };
+        // The engine's own refusals are written for a person (no AI permission yet, today's pictures used up).
+        return refused(err, "The picture could not be made just now.");
       }
     });
   }
@@ -543,10 +562,32 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         if (made.ref.startsWith("ask:")) return { content: `One thing to know first, and it is asked under your answer with taps. Say only this: ${made.say}`, ok: true };
         return { content: `Started. It is shown under your answer as it is made, and they are told when it is ready. Say this in one short line: ${made.say}`, ok: true };
       } catch (err) {
-        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
-        const e = err as { status?: unknown; message?: unknown } | null;
-        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
-        return { content: "That could not be started just now.", ok: false };
+        return refused(err, "That could not be started just now.");
+      }
+    });
+  }
+
+  // ---- one of their recipes, made again: in Talk, in the cinema bot's own chat, and on a schedule (src/cinema/recipes)
+  const recipes = !env.background && (bot.id === CINEMA_SLUG || bot.id === TALK_BOT) ? ports.recipes?.() ?? null : null;
+  const names = recipes ? await recipes.names(userId).catch(() => []) : [];
+  if (recipes && names.length) {
+    const def = makeRecipeTool(names);
+    defs.push(def);
+    handlers.set(def.name, async (a) => {
+      const name = typeof a.name === "string" ? a.name.trim().slice(0, 80) : "";
+      if (!name) return { content: "make_recipe needs the recipe's name.", ok: false };
+      if (env.record.make || env.record.images.length) return { content: "One at a time: the first is being made.", ok: false };
+      try {
+        const media = env.media ?? [];
+        const made = await recipes.make(userId, {
+          name, change: typeof a.change === "string" ? a.change.trim().slice(0, 1000) : "", files: media.map((m) => m.id), target: env.sites ? await ports.makeTarget?.(userId, media) ?? null : null,
+        });
+        if (made.image) env.record.images.push({ id: made.image.id, type: made.image.type });
+        else env.record.make = made.ref;
+        env.record.line = { text: [made.say, made.image?.note].filter(Boolean).join(" "), ...(made.image?.note ? { state: true } : {}) };
+        return { content: `${made.image ? "It is made" : "Started. They are told when it is ready"}${env.sites ? ", and it is shown under your answer" : ", and it is kept with the recipe on the cinema bot's page"}. Say this in one short line: ${env.record.line.text}`, ok: true };
+      } catch (err) {
+        return refused(err, "That could not be started just now.");
       }
     });
   }

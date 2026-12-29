@@ -6,7 +6,7 @@
  *   POST   /v1/routines/draft { message, tz, bot? }
  *                                              what the words ask for, as a card: { draft } (schedule, task, when, next, the bot picked, the
  *                                              choices, a token for Save), or 422 not_a_routine. Nothing is kept
- *   POST   /v1/routines { token, bot? } | { task, schedule, tz, bot }
+ *   POST   /v1/routines { token, bot? } | { task, schedule, tz, bot } | { task, when, tz, bot } (when in words: "every Monday at 9")
  *                                              saved and on: 201 { routine }
  *   PATCH  /v1/routines/:id { status?, task?, schedule?, tz?, bot? }
  *                                              pause ("paused"), resume ("on"), or change it: { routine }

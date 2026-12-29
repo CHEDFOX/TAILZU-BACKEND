@@ -49,6 +49,7 @@ export interface WireOptions {
   pictures?: () => PicturePort | null;
   makes?: BotPorts["makes"];
   makeTarget?: BotPorts["makeTarget"];
+  recipes?: BotPorts["recipes"];
 }
 
 /** A question about a person's project, answered by Xode's chat: the cheap tier, a short answer, nothing kept. Null while Xode or its brain is off. */
@@ -93,6 +94,6 @@ export function botPorts(o: WireOptions): BotPorts {
     },
     ...(o.sites ? { sites: o.sites } : {}),
     ...(o.pictures ? { pictures: o.pictures } : {}),
-    ...(o.makes ? { makes: o.makes } : {}), ...(o.makeTarget ? { makeTarget: o.makeTarget } : {}),
+    ...(o.makes ? { makes: o.makes } : {}), ...(o.makeTarget ? { makeTarget: o.makeTarget } : {}), ...(o.recipes ? { recipes: o.recipes } : {}),
   };
 }

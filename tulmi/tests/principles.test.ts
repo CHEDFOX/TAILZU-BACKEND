@@ -447,6 +447,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   lingo_gloss: 560, // 508 measured
   cinema_edit_plan: 3000,
   cinema_song_words: 1000,
+  cinema_recipe_read: 1300,
+  cinema_recipe_change: 1100,
   localize_strings: 1440, // 1309 measured
   localize_study: 1417, // 1289 measured
   localize_words: 1447, // 1316 measured
@@ -597,7 +599,7 @@ describe("the contracts say what the parsers read", () => {
   // The cinema reads its own answers by hand (propose.ts readProposal, plan.ts normalize, pictures.ts normalizeAsk and
   // parseImageVerdict, qc.ts parseVerdict): nothing there trusts the model, so there is no zod schema to name.
   const READ_BY_HAND = ["portrait_update", "portrait_transcript", "portrait_usage",
-    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_prep", "cinema_treatment", "cinema_screening", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate", "cinema_edit_plan", "cinema_edit_words", "cinema_song_words"];
+    "cinema_propose", "cinema_direct", "cinema_revise", "cinema_prep", "cinema_treatment", "cinema_screening", "cinema_picture_read", "cinema_picture_check", "cinema_still", "cinema_take", "dub_adapt", "dub_spot", "dub_listen", "sub_proof", "sub_translate", "cinema_edit_plan", "cinema_edit_words", "cinema_song_words", "cinema_recipe_read", "cinema_recipe_change"];
 
   it("are the JSON roles: every role that names a schema asks for JSON, and the rest do not", () => {
     const withSchema = new Set<string>(SCHEMAS.map(([r]) => r));

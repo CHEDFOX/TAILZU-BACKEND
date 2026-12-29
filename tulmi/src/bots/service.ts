@@ -57,7 +57,7 @@ import { memoryFor, recentTurnsOf } from "./memory.js";
 import { Meter } from "./meter.js";
 import { runBot, type RunDeps, type RunRequest } from "./run.js";
 import type { BotPorts } from "./ports.js";
-import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
+import { botUserMessage, MEMORY_SHOWN, neutral, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
 import { botStore, MemoryBotStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
 import { forgetSharedTexts, sharedFacts, usableForBots, SHARED_ID } from "./shared.js";
@@ -951,8 +951,10 @@ export class Bots {
     // Without Talk's own bot (its day is spent) there is nobody to do them.
     if (!own) return null;
     const phone = !!t.device && t.device !== "desktop";
+    const recipes = await this.ports.recipes?.()?.names(userId).catch(() => []) ?? [];
     return {
       make_picture: !!this.ports.pictures?.(), make_media: !!makes && (makes.can("film") || makes.can("edit")),
+      ...(recipes.length ? { make_recipe: `Theirs: ${recipes.map((n) => neutral(n)).join("; ")}` } : {}),
       ...(files ? {} : {
         order_options: !!orders, order_area: !!orders?.answer && !!t.area, routine_draft: !!this.routines, join_call: !!this.join && meetOn(), errand: !!this.errands, plan_box: !!this.ports.plan,
         book_keep: !!this.ports.book, book_find: !!this.ports.book, lingo_lesson: !!this.ports.lingo && lingoOn(), lingo_say: !!this.ports.lingo?.say && lingoOn(),

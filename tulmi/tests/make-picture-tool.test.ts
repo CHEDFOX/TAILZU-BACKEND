@@ -111,3 +111,45 @@ describe("make_media", () => {
     expect(no.record.make).toBeUndefined();
   });
 });
+
+describe("make_recipe", () => {
+  const kit = async (id: string, o: { names?: string[]; talk?: boolean; background?: boolean; make?: (x: any) => Promise<any> } = {}) => {
+    const record = newRecord();
+    const seen: any[] = [];
+    const recipes = { names: async () => o.names ?? ["Festival poster", "Chai ad"], make: async (_u: string, x: any) => { seen.push(x); return o.make ? o.make(x) : { ref: "film:f2", say: "On it." }; } };
+    const k = await buildTools({
+      bot: { id, name: id, skills: { web: false, files: false, artifacts: false, code: false, research: false, connectors: [] } as never, knowledge: [] },
+      userId: "u1", runId: "r1", ports: { recipes: () => recipes, makeTarget: async () => ({ from: "picture", id: "p9", kind: "image", sent: false, near: true }) } as never, meter: new Meter(1000),
+      call: (async () => ({ text: "" })) as never, record, media: [{ id: "a", name: "a", mime: "image/png" }], ...(o.talk === false ? {} : { sites: {} as never }), ...(o.background ? { background: {} as never } : {}),
+    });
+    return { k, record, seen };
+  };
+  const call = (a: object) => ({ id: "1", name: "make_recipe", arguments: JSON.stringify(a) });
+
+  it("is the cinema bot's and Talk's, on a schedule too, once they have a recipe, and names each one", async () => {
+    for (const c of [await kit("cinema"), await kit("talk"), await kit("cinema", { talk: false })]) {
+      expect(c.k.defs.find((d) => d.name === "make_recipe")!.description).toContain('"Festival poster", "Chai ad"');
+    }
+    for (const c of [await kit("travel"), await kit("cinema", { names: [] }), await kit("cinema", { background: true })]) expect(names(c.k)).not.toContain("make_recipe");
+  });
+
+  it("starts it with what is different, what was sent and what it is about, one an answer", async () => {
+    const { k, record, seen } = await kit("talk");
+    expect(await k.run(call({ name: "chai ad", change: " at a tea garden " }))).toMatchObject({ ok: true, content: expect.stringContaining("shown under your answer") });
+    expect(seen).toEqual([{ name: "chai ad", change: "at a tea garden", files: ["a"], target: { from: "picture", id: "p9", kind: "image", sent: false, near: true } }]);
+    expect([record.make, record.line]).toEqual(["film:f2", { text: "On it." }]);
+    expect((await k.run(call({ name: "chai ad" }))).ok).toBe(false);
+    const sched = await kit("cinema", { talk: false });
+    expect((await sched.k.run(call({ name: "chai ad" }))).content).toContain("kept with the recipe");
+    expect(sched.seen[0].target).toBeNull();
+  });
+
+  it("shows a picture as the answer's own, and passes a refusal on in words", async () => {
+    const p = await kit("cinema", { make: async () => ({ ref: "", say: "Here it is.", image: { id: "p5", type: "image/png", note: "It may not show the date." } }) });
+    expect((await p.k.run(call({ name: "festival poster" }))).ok).toBe(true);
+    expect(p.record.images).toEqual([{ id: "p5", type: "image/png" }]);
+    expect(p.record.line).toEqual({ text: "Here it is. It may not show the date.", state: true });
+    const no = await kit("cinema", { make: async () => { throw Object.assign(new Error("There is no recipe called “x”."), { status: 404 }); } });
+    expect(await no.k.run(call({ name: "x" }))).toEqual({ ok: false, content: "There is no recipe called “x”." });
+  });
+});

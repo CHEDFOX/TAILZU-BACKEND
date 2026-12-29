@@ -30,6 +30,7 @@ import {
   SHARE_ASKED_NEWEST, SHARE_ASKED_NEWEST_FREE, SHARE_OWNER, SHARE_WAITING, person, share,
 } from "./planShare.js";
 import { CINEMA_EDITS, EDITS_BY_HAND, EDIT_ID, TALK_MAKES } from "./cinemaEdit.js";
+import { RECIPES_LIST, RECIPES_SEEN } from "./cinemaRecipe.js";
 import { CINEMA_FILMS, CINEMA_OVERVIEW, CINEMA_PAGE_API, CINEMA_SESSION, CINEMA_SESSION_AT } from "./cinema.js";
 import { TALK_API, TALK_EMPTY_API, TALK_ERRAND_API, TALK_SITES_API, TALK_THREADS_API, TALK_WELCOME_API } from "./talk.js";
 import { AMAZON_PORTRAIT_API, orderParams, SITE_PORTRAIT_API, talkOrderApi } from "./sitePortrait.js";
@@ -234,7 +235,7 @@ export const SAMPLES: Sample[] = [
     id: S.bot, area: "bots" as const, variant, params: { slug: "meet" }, api: MEET_PAGE_API(overview),
     fake: { bots: [...SAMPLE_BOTS, MEET_FAKE] }, ...(state ? { state } : {}),
   })),
-  { id: S.bot, area: "bots", variant: "cinema", params: { slug: "cinema" }, api: { ...CINEMA_PAGE_API(CINEMA_OVERVIEW), "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  { id: S.bot, area: "bots", variant: "cinema", params: { slug: "cinema" }, api: { ...CINEMA_PAGE_API(CINEMA_OVERVIEW), "GET /v1/cinema/edits": CINEMA_EDITS, "GET /v1/cinema/recipes": RECIPES_LIST }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   { id: S.bot, area: "bots", variant: "cinema-empty", params: { slug: "cinema" }, api: CINEMA_PAGE_API({ ...CINEMA_OVERVIEW, films: [], pictures: [], cast: [], spentToday: 0 }), fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   ...(Object.keys(CINEMA_FILMS) as (keyof typeof CINEMA_FILMS)[]).map((step) => ({
     id: S.cinemaFilm, area: "bots" as const, variant: step, params: { f: "f1" }, api: { "GET /v1/cinema/films/f1": CINEMA_FILMS[step]() }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
@@ -250,6 +251,12 @@ export const SAMPLES: Sample[] = [
     api: { "GET /v1/cinema/edits": CINEMA_EDITS, [`GET /v1/cinema/edits/${EDIT_ID[k]}`]: EDITS_BY_HAND[EDIT_ID[k]] }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
   })),
   { id: S.cinemaEdit, area: "bots" as const, variant: "none", api: { "GET /v1/cinema/edits": CINEMA_EDITS }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  // screens/bots/cinemaRecipe.ts: each kind of recipe, all of them, and none yet.
+  ...Object.entries(RECIPES_SEEN).map(([variant, one]) => ({
+    id: S.cinemaRecipe, area: "bots" as const, variant, params: { r: one.id }, api: { [`GET /v1/cinema/recipes/${one.id}`]: one }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] },
+  })),
+  { id: S.cinemaRecipe, area: "bots" as const, variant: "all", api: { "GET /v1/cinema/recipes": RECIPES_LIST }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
+  { id: S.cinemaRecipe, area: "bots" as const, variant: "none", api: { "GET /v1/cinema/recipes": { recipes: [] } }, fake: { bots: [...SAMPLE_BOTS, CINEMA_FAKE] } },
   // screens/bots/makeCard.ts: things made and changed in the talk.
   ...(Object.keys(TALK_MAKES) as (keyof typeof TALK_MAKES)[]).map((variant) => ({ id: S.talk, area: "bots" as const, variant, api: TALK_MAKES[variant] })),
   // screens/bots/cinemaSession.ts: one conversation, picked up twice, with a film being made in it and the card the bot proposed.

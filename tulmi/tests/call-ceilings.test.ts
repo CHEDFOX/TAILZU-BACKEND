@@ -22,6 +22,7 @@ const { ADVISE_CAP_PAISE, DESCRIBE_CAP_PAISE } = await import("../src/cinema/wat
 const { EYE_CAP_PAISE } = await import("../src/cinema/scene/eye.js");
 const { BRIEF_CAP_PAISE } = await import("../src/cinema/scene/brief.js");
 const { PLAN_CAP_PAISE: EDIT_PLAN_CAP_PAISE, REWORD_CAP_PAISE } = await import("../src/cinema/edit/ask.js");
+const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/cinema/recipes/ask.js");
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
@@ -57,6 +58,8 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a picture's words read", "cinema_picture_read", "cheap", 1400, PICTURE_READ_CAP_PAISE, 4000],
   ["an edit read from words", "cinema_edit_plan", "vision", 3000, EDIT_PLAN_CAP_PAISE, PICTURE + 4000],
   ["a song's words said again", "cinema_song_words", "cheap", 500, REWORD_CAP_PAISE, 1500],
+  ["a recipe read as it is saved", "cinema_recipe_read", "cheap", 500, RECIPE_READ_CAP_PAISE, 7700],
+  ["a recipe with something different", "cinema_recipe_change", "cheap", 3000, RECIPE_CHANGE_CAP_PAISE, 9000],
   ["a picture's words checked", "cinema_picture_check", "vision", 500, PICTURE_CHECK_CAP_PAISE, PICTURE + 1500],
   ["a bot's answer drawn", "bot_show", "tiny", 600, SHOW_CAP_PAISE, 4000],
   ["a bot's brief", "bot_brief", "tiny", 200, 30, 2500],

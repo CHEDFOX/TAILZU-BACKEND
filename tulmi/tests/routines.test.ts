@@ -118,9 +118,16 @@ describe("saving", () => {
     await w.r.create("u1", { task: "Plan my month", schedule: s, tz: IST, bot: "plan" });
     await expect(w.r.create("u1", { task: "One too many", schedule: s, tz: IST, bot: "plan" })).rejects.toMatchObject({ code: "routines_full" });
   });
+  it("is made from when in words too, read as the change on its page is", async () => {
+    const w = world();
+    const v = await w.r.create("u1", { task: 'Make my recipe "Festival poster"', when: "every Monday at 9", tz: IST, bot: "plan" });
+    expect(v).toMatchObject({ task: 'Make my recipe "Festival poster"', schedule: { every: "week", minute: 9 * 60, days: [1] } });
+    await expect(w.r.create("u1", { task: "Make it", when: "banana", tz: IST, bot: "plan" })).rejects.toMatchObject({ code: "bad_schedule" });
+  });
 });
 
 describe("the tick", () => {
+
   it("runs what is due once, as its owner, and keeps, writes down and pushes the answer", async () => {
     const w = world({ answer: () => ({ text: "3 emails matter: the bank, Riya's invite and the landlord." }) });
     const v = await w.r.create("u1", { task: "Check my email and tell me what matters", schedule: { every: "day", minute: 8 * 60 }, tz: IST, bot: "plan" });

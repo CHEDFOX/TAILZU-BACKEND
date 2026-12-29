@@ -1177,6 +1177,9 @@ const EnvSchema = z.object({
    */
   CINEMA_EDIT: bool(true),
   CINEMA_EDIT_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  /** RECIPES (src/cinema/recipes, docs/recipes.md): something made, kept to be made again with a few things different. ON with the cinema bot;
+   *  false hides them and their routes answer 404 recipes_off. */
+  CINEMA_RECIPES: bool(true),
   SONG_MODEL: orDefault("google/lyria-4"),
   GEMINI_API_KEY: z.string().optional(),
   SONG_EDIT_OPENROUTER: bool(false),

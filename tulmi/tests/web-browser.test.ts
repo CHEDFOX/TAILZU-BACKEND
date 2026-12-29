@@ -79,6 +79,13 @@ function chromeProcesses(): number[] {
   return found;
 }
 
+/** The ones this test's own process started: another test file may be starting a Chrome of its own at the same moment. */
+function startedHere(): number[] {
+  return chromeProcesses().filter((p) => {
+    try { const stat = readFileSync(`/proc/${p}/stat`, "utf8"); return Number(stat.slice(stat.lastIndexOf(")") + 4).split(" ")[0]) === process.pid; } catch { return false; }
+  });
+}
+
 async function eventually(check: () => boolean, ms = 8_000): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -471,12 +478,13 @@ describe.skipIf(!chromePath)("the headless Chrome engine", () => {
   describe("what the browser will not open", () => {
     it("anything but http(s) is bad_url, and Chrome is not even started for it", async () => {
       const fresh = new BrowserEngine({ chromePath: chromePath! });
-      const running = new Set(chromeProcesses());
+      const running = new Set(startedHere());
+      if (hasProc) expect(running.size).toBe(1); // the shared engine's: what would be started here is seen here
       for (const url of ["file:///etc/passwd", "ftp://example.com/x", "javascript:alert(1)", "chrome://version", "data:text/html,<p>hi</p>", "about:blank", "view-source:http://example.com/", "blob:http://example.com/x", "not a url", ""]) {
         await expect(fresh.render(url), url).rejects.toMatchObject({ name: "BrowserError", code: "bad_url" });
       }
       expect(fresh.state().running).toBe(false);
-      expect(chromeProcesses().every((p) => running.has(p))).toBe(true); // nothing new was started
+      expect(startedHere().every((p) => running.has(p))).toBe(true); // nothing new was started
       await fresh.close();
     });
 

@@ -53,6 +53,7 @@ export function lookLines(i: LookInput): string[] {
   if (t.has("make_file")) out.push("a document, a spreadsheet or slides to open, print or send: make_file");
   if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
   if (t.has("make_media")) out.push("a video, a song, or a change to the picture, video or song in this talk: make_media");
+  if (t.has("make_recipe")) out.push("something they made before and kept as a recipe, made again: make_recipe");
   if (t.has("code_ask")) out.push("their project's code: code_ask");
   const web = any("web_search", "read_page", "research");
   if (web.length) {

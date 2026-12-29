@@ -291,6 +291,11 @@ describe("the computer's card, and the phone's words", () => {
     expect(readAct(act, {}, 0.95)).toBeNull();
     expect(actsBlock({ computer_task: true }).join("\n")).toContain("- computer_task ");
     expect(actsBlock({ routine_draft: true }).join("\n")).not.toContain("computer_task");
+    // A recipe is named with the recipes there are (cinema/recipes); it costs them money, so the router must be surer.
+    const recipes = { make_recipe: "Theirs: Festival poster; Chai ad" };
+    expect(actsBlock(recipes).join("\n")).toMatch(/- make_recipe \{.*\. Theirs: Festival poster; Chai ad$/);
+    expect(readAct({ tool: "make_recipe", name: "Chai ad", change: "at night" }, recipes, 0.8)).toEqual({ tool: "make_recipe", args: { name: "Chai ad", change: "at night" } });
+    expect(readAct({ tool: "make_recipe", name: "Chai ad" }, recipes, 0.7)).toBeNull();
     const rules = (words: string, can = { computer_task: true }) => ruleAct(words, can, { now: Date.now(), tz: 330 });
     expect(rules("Open Spotify on my laptop")).toEqual({ tool: "computer_task", args: { goal: "Open Spotify", when: "now" }, rules: true });
     expect(rules("laptop pe report bhej do")).toEqual({ tool: "computer_task", args: { goal: "Report bhej do", when: "now" }, rules: true });
