@@ -59,6 +59,8 @@ import { getConfig } from "../../config.js";
 import { refFromBody } from "../../front/attachments.js";
 import type { AttachmentRef } from "../../front/types.js";
 import type { Front } from "../../front/index.js";
+import { openFor, filesMeant, type Opened } from "../../front/open.js";
+import { askCap } from "../../bots/service.js";
 import { defaultGuard } from "../../guard/index.js";
 import { botsAreaParts, shareAsk, shareLine, shareMessage, type BotsAreaParts } from "../../botsBots/index.js";
 import { THREAD_KEEP } from "../../botsBots/sessions.js";
@@ -81,7 +83,7 @@ import { registerYouBookRoutes } from "./botsYouBook.js";
 import { registerWidgetRoutes } from "./widgets.js";
 import { registerPlanInRoutes } from "./planIn.js";
 import type { Book } from "../../book/index.js";
-import { registerTalkRoutes, type TalkRoutesParts } from "./botsTalk.js";
+import { registerTalkRoutes, sinceGap, type TalkRoutesParts } from "./botsTalk.js";
 import { registerTalkLiveRoutes } from "./talkLive.js";
 import { registerRoomRoutes } from "./room.js";
 import { registerActivitiesRoutes } from "./botsActivities.js";
@@ -147,22 +149,21 @@ export function apiOrigin(): string {
  * is not the right shape is skipped rather than failing the message — a bad attachment should not lose the words.
  */
 async function readChatFiles(
-  read: Front["readFiles"], userId: string, body: unknown, question: string, signal?: AbortSignal,
-): Promise<Array<{ name: string; kind: string; text: string }>> {
+  front: Pick<Front, "readFiles" | "pictures" | "keptFiles">, userId: string, askPaise: number, body: unknown, question: string, earlier: readonly string[], signal?: AbortSignal,
+): Promise<Pick<Opened, "files" | "pictures">> {
   const raw = (body as { attachments?: unknown } | null)?.attachments;
-  if (!Array.isArray(raw) || !raw.length) return [];
   const refs: AttachmentRef[] = [];
   const data = new Map<string, Buffer>();
-  for (const a of raw.slice(0, CHAT_FILES)) {
+  for (const a of Array.isArray(raw) ? raw.slice(0, CHAT_FILES) : []) {
     const got = refFromBody(a);
     if (!got.ok || refs.some((x) => x.id === got.input.ref.id)) continue;
     refs.push(got.input.ref);
     if (got.input.data) data.set(got.input.ref.id, got.input.data);
   }
-  if (!refs.length) return [];
-  const out = await read(userId, refs, data, question, { maxPaise: CHAT_FILES_PAISE, ...(signal ? { signal } : {}) })
-    .catch(() => null);
-  return (out?.files ?? []).map((f) => ({ name: f.name, kind: f.kind, text: f.text }));
+  const none = { files: [], pictures: [] };
+  if (!refs.length && !earlier.length) return none;
+  return openFor(front, userId, { refs, data, question, maxPaise: CHAT_FILES_PAISE, askPaise, ...(refs.length ? {} : { earlier }), ...(signal ? { signal } : {}) })
+    .catch(() => none);
 }
 
 /** At most four files on one message, and what reading them may cost — the front door's own numbers. */
@@ -172,13 +173,12 @@ const CHAT_FILES_PAISE = 60;
 export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: {
   parts?: BotsAreaParts; events?: EventStore;
   /**
-   * READS FILES ATTACHED TO A CHAT MESSAGE, the front door's way (front/index.ts readFiles: once, by SHA-256, only the
-   * part that answers the question, never a file the secret scan flags). A bot's own chat never read a file before —
-   * `attached` is documented as "already read (the front door reads them)" — so this is the one thing a message with a
-   * photo on it needs, and it is the SAME reader, not a second one. Absent (FRONT_DOOR off): a message's files are
-   * ignored and its words are asked as they always were.
+   * READS FILES ATTACHED TO A CHAT MESSAGE, the front door's way (front/open.ts: a picture for the bot to look at, any
+   * other file once, by SHA-256, only the part that answers the question, never a file the secret scan flags). It is the
+   * SAME reader, not a second one. Absent (FRONT_DOOR off): a message's files are ignored and its words are asked as
+   * they always were.
    */
-  readFiles?: Front["readFiles"];
+  files?: Pick<Front, "readFiles" | "pictures" | "keptFiles">;
   /** Videos, songs and changes in Talk (cinema/make.ts). */
   makes?: TalkRoutesParts["makes"];
   /** Talk's orders (src/sites/history), asked for at each message because they are built after this (botsTalk.ts). */
@@ -302,7 +302,10 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
         // FILES ON THE MESSAGE (the insert key beside the box: experience/bots/screens/bots/parts.ts chatBar). Read the
         // front door's way and handed to the bot as `attached`, beside what the person's spaces shared — a bot without
         // the `files` skill is given none, and nothing is read for it.
-        const files = o.readFiles && found?.def.skills.files ? await readChatFiles(o.readFiles, s.user.id, req.body, String(body.message ?? ""), stop) : [];
+        // With none sent, the photo or file of a moment ago is opened again when the message is about it (front/open.ts filesMeant).
+        const canRead = o.files && found?.def.skills.files ? o.files : null;
+        const before = canRead && !(Array.isArray(body.attachments) && body.attachments.length) ? sinceGap(await parts.chat!.recent(s.user.id, slug, 8).catch(() => []), Date.now()) : [];
+        const opened = canRead ? await readChatFiles(canRead, s.user.id, askCap(found!.def, { files: true }), req.body, String(body.message ?? ""), filesMeant(before, String(body.message ?? "")), stop) : { files: [], pictures: [] };
         // SENT FROM TALK WITH THIS BOT CHOSEN (routes/bots/botsTalk.ts `in`): the words as typed, who they were for, and the
         // files' refs, so the person's turn reads as they sent it. Their own turn on their own thread, and nothing more.
         const kept = {
@@ -310,7 +313,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
           ...(typeof body.forName === "string" ? { forName: body.forName } : {}),
           ...(Array.isArray(body.attachments) ? { files: body.attachments } : {}),
         };
-        const r = await parts.chat!.send(s.user.id, slug, body.message, stop, [...shared, ...files], live, { ...(picks ? { picks } : {}), ...(session ? { session } : {}), ...kept });
+        const r = await parts.chat!.send(s.user.id, slug, body.message, stop, [...shared, ...opened.files], live, { ...(opened.pictures.length ? { pictures: opened.pictures } : {}), ...(picks ? { picks } : {}), ...(session ? { session } : {}), ...kept });
         const said = r.turns.find((t) => t.role === "me")?.text ?? String(body.message);
         // Activity: written down as an answer through Ask is (shell/events.ts), once per answer: a repeat is replayed, not run again.
         await (o.events ?? eventStore()).add(s.user.id, { kind: "ask", bot: slug, title: said, paise: r.answer.paise, amountPaise: 0, payee: "" }, Date.now())

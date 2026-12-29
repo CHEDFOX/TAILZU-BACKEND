@@ -32,7 +32,7 @@ const CSS = `
   .get { margin: 40px 0 0; }
   .hint { color: var(--dim); font-size: 14px; margin: 12px 0 0; min-height: 22px; text-transform: none; }
   .others { margin: 36px 0 0; display: flex; gap: 10px; flex-wrap: wrap; }
-  .others:not(:empty)::before { content: "Also For"; display: block; width: 100%; font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  .others:not(:empty)::before { content: "Also for"; display: block; width: 100%; font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
   .other { display: inline-flex; align-items: center; min-height: 42px; padding: 0 18px; border: 1px solid var(--rule); border-radius: 999px; color: var(--white); text-decoration: none; font-size: 14px; transition: border-color .2s; }
   .other:hover { border-color: var(--white); }
   .other.disabled { opacity: .4; pointer-events: none; }
@@ -76,9 +76,9 @@ export function downloadPageHtml(winDl: string): string {
 <p class="foot">On your phone: <a href="${SITE_UI.stores.ios}">App Store</a> · <a href="${SITE_UI.stores.android}">Google Play</a></p>`,
     script: `
   var FILES = {
-    win:   { label: "Download For Windows", file: "/downloads/Tailzu-Setup.exe" },
-    mac:   { label: "Download For macOS",   file: "/downloads/Tailzu.dmg" },
-    linux: { label: "Download For Linux",   file: "/downloads/Tailzu.AppImage" },
+    win:   { label: "Download for Windows", file: "/downloads/Tailzu-Setup.exe" },
+    mac:   { label: "Download for macOS",   file: "/downloads/Tailzu.dmg" },
+    linux: { label: "Download for Linux",   file: "/downloads/Tailzu.AppImage" },
   };
   // The Microsoft-certified Windows build's direct download, when there is one.
   var WIN_DL = ${JSON.stringify(winDl)};
@@ -106,10 +106,10 @@ export function downloadPageHtml(winDl: string): string {
   // same certified download for Windows.
   if (WIN_DL) {
     if (os === "win") {
-      main.textContent = "Download For Windows";
+      main.textContent = "Download for Windows";
       main.href = WIN_DL;
       main.classList.remove("disabled");
-      hint.textContent = "Certified By Microsoft. Installs Without Warnings And Keeps Itself Up To Date.";
+      hint.textContent = "Certified by Microsoft. Installs without warnings and keeps itself up to date.";
       head(FILES.win.file).then(function (ok) { if (ok) document.getElementById("alt").hidden = false; });
     } else {
       var w = document.createElement("a");
@@ -132,12 +132,12 @@ export function downloadPageHtml(winDl: string): string {
           hint.textContent = "";
         } else {
           main.classList.add("disabled");
-          hint.textContent = "The " + (key === "win" ? "Windows" : key === "mac" ? "macOS" : "Linux") + " Build Isn’t Published Yet — Check Back Soon.";
+          hint.textContent = "The " + (key === "win" ? "Windows" : key === "mac" ? "macOS" : "Linux") + " build isn’t published yet — check back soon.";
         }
       } else {
         var a = document.createElement("a");
         a.className = "other" + (ok ? "" : " disabled");
-        a.textContent = f.label.replace("Download For ", "") + (ok ? "" : " · Soon");
+        a.textContent = f.label.replace("Download for ", "") + (ok ? "" : " · soon");
         if (ok) a.href = f.file;
         others.appendChild(a);
       }

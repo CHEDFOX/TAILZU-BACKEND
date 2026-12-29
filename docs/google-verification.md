@@ -5,6 +5,8 @@ Tailzu's Connected apps: Calendar, Docs, Tasks, Sheets, Forms and Classroom.
 It was written on 2026-10-22 from the code in `tulmi/` and from Google's help
 pages, which were read the same day and are listed at the end.
 
+Reading Gmail is not part of this review either. It is off (`GMAIL_READ`), and turning it on for everybody needs a stricter one: `gmail.md`.
+
 YouTube is not part of this review. Tailzu no longer connects to anyone's
 YouTube account. Its YouTube search uses Tailzu's own API key
 (`YOUTUBE_API_KEY`), with no sign-in and no Google permission, so there is no

@@ -37,6 +37,8 @@ export interface EditVersion {
   stack?: Stack;
   /** One of several made from the same ask, to choose from: the number of the first of them. */
   take?: number;
+  /** A song's or a picture brought to life's: what was asked beside the words, so it can be asked again (cinema/recipes). */
+  asked?: { seconds: number; lyrics?: string; instrumental?: boolean };
 }
 
 /**
@@ -106,7 +108,7 @@ export interface EditJob {
   /** An upload being made ready, before its first version. */
   opening?: boolean;
   /** What to change as soon as it is ready. */
-  next?: { words: string; files: string[] };
+  next?: { words: string; files: string[]; ops?: EditOp[] };
   /** A song to be made from words, instead of a change to one. */
   song?: { style: string; lyrics?: string; instrumental: boolean; seconds: number };
   /** A picture (kept at `key`) to be filmed moving. */

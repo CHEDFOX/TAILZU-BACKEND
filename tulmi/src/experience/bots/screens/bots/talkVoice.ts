@@ -68,8 +68,8 @@ export function sayWhyItFell(base: string, lead: string, after = ""): ActionSpec
   const cond = (path: string, then: ActionRef, otherwise: ActionRef): ActionSpec => ({ kind: "condition", if: { truthy: path }, then, else: otherwise } as ActionSpec);
   const explain = cond(`${base}.why`, t(`$state.${base}.why.`),
     cond(`${base}.lv.tried.why`, t(`the server said: $state.${base}.lv.tried.why`),
-      cond(`${base}.lv.tried.ok`, t("it reached Xobe, but the connection from this phone couldn't be made. Try Wi-Fi or mobile data."),
-        t("it never reached Xobe: something on this phone (the microphone or the network) stopped it."))));
+      cond(`${base}.lv.tried.ok`, t("it reached X0, but the connection from this phone couldn't be made. Try Wi-Fi or mobile data."),
+        t("it never reached X0: something on this phone (the microphone or the network) stopped it."))));
   return { kind: "callEndpoint", method: "GET", path: LIVE_VIEW, assignTo: `${base}.lv`, onSuccess: explain, onError: t("it couldn't start just now.") } as ActionSpec;
 }
 const livePath = (w: Who, tz: number): string => `${LIVE_VIEW}/${whoSegment(w.in)}/${tzOr(tz)}`;

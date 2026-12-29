@@ -139,6 +139,13 @@ By its own documentation the quick model fits in about 4 to 6 GB of graphics mem
 Also looked at, and not used: the Open Higgsfield projects are front ends over paid services rather than models, so there was nothing in them to
 run; the open video models that change a clip (Wan VACE) want a 32 GB card, and OpenRouter's do the same without one.
 
+## The same edits on another file
+
+Reuse keeps a project's edits as a recipe (docs/recipes.md): the ones still switched on, in order, with the files they use. `service.ts apply`
+puts them onto something else, in one go: a new project is given them as it is opened (`job.next.ops`), one already open gets them on top. A song
+and a picture brought to life keep what was asked beside the words (`asked` on the version: length, lyrics, no singing), so they can be asked for
+again.
+
 ## Settings
 
 `CINEMA_EDIT` (on with the bot; `false` hides it, its doors answer `404 edit_off`), `CINEMA_EDIT_MAX_PAISE` (30000: the most one go of edits may

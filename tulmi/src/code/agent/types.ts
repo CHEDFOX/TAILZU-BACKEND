@@ -483,6 +483,11 @@ export interface AgentState {
   mode?: JobMode;
   /** "Always show me the plan first": the plan goes to the person for a yes before any work, whatever its risk. */
   planFirst?: boolean;
+  /**
+   * The branch starts from a copy of the person's own folder (xode in a terminal): commits and changes of theirs that are not on the default
+   * branch. So the checks are run on that branch before anything is touched, and no pull request is opened: what is theirs is theirs to show.
+   */
+  folder?: boolean;
   /** Lead and helpers (code/team): "on" always splits a goal into parts, "off" never does; absent is "auto", where the plan decides (more than 12 files, more than 3 features, or several projects). */
   teamMode?: TeamMode;
   /** The other projects of the same person this goal spans (a lead job over several repositories). */

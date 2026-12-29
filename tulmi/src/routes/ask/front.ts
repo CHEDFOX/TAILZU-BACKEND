@@ -29,12 +29,14 @@
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
 import { offsetOf, tzOr } from "../../clock/clock.js";
-import { OUTLINE_MAX } from "../../bots/thread.js";
+import { OUTLINE_MAX, RECENT_EXCHANGES } from "../../bots/thread.js";
 import { roadNamed } from "../../bots/door.js";
+import { openFor, type Opened } from "../../front/open.js";
 import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
 import { tapsOf, type FrontTaps } from "../../front/taps.js";
+export { tapsOf, CONNECT_GITHUB_LINE } from "../../front/taps.js";
 import { BotError, type MadeCard } from "../../bots/types.js";
-import type { MakeResult, Target } from "../../bots/service.js";
+import { askCap, type MakeResult, type Target } from "../../bots/service.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { quotaBody, quotaHeaders, type Quota } from "../../usage/metering.js";
@@ -107,6 +109,8 @@ export interface AskInput {
   routine?: boolean;
   /** Talk: a look at a site that asked which area it should come to (sites/research), so what they say may be the answer. */
   area?: string;
+  /** Talk: the photos and files this message is about when it sends none (front/open.ts filesMeant), by id, for the bot to open again. */
+  look: string[];
   ctx: Omit<FrontCtx, "userId" | "plan">;
   data: Map<string, Buffer>;
   stream: boolean;
@@ -152,7 +156,7 @@ export function readAsk(body: unknown): AskRead {
 
   const recent: Turn[] = [];
   if (b.recent !== undefined) {
-    if (!Array.isArray(b.recent) || b.recent.length > 3) return bad("recent is the last three turns at most.");
+    if (!Array.isArray(b.recent) || b.recent.length > RECENT_EXCHANGES) return bad(`recent is the last ${RECENT_EXCHANGES} turns at most.`);
     for (const [i, t] of b.recent.entries()) {
       const o = t as { said?: unknown; did?: unknown; by?: unknown; answer?: unknown } | null;
       if (!o || typeof o !== "object" || typeof o.said !== "string" || o.said.length > TURN_CHARS) return bad(`A turn's said is up to ${TURN_CHARS} characters.`);
@@ -178,13 +182,16 @@ export function readAsk(body: unknown): AskRead {
     photos.push(...(b.photos as string[]).slice(0, 4));
   }
 
+  // And the ones the bot looks at again, to answer what they ask of a photo already sent.
+  const look = Array.isArray(b.look) ? b.look.filter((x): x is string => typeof x === "string" && UUID.test(x)).slice(0, 4) : [];
+
   // Their clock. An installed app may send none, or something odd: it is then left out, never a refused ask.
   const tz = offsetOf(b.tz);
 
   return {
     ok: true,
     input: {
-      message: b.message, data, stream: b.stream === true, ...(typeof b.bot === "string" ? { bot: b.bot } : {}),
+      message: b.message, data, look, stream: b.stream === true, ...(typeof b.bot === "string" ? { bot: b.bot } : {}),
       ...(b.draw === true ? { draw: true as const } : {}),
       ...(b.everyApp === true ? { everyApp: true as const } : {}), ...(b.routine === true ? { routine: true as const } : {}), ...(typeof b.area === "string" ? { area: b.area } : {}),
       ctx: {
@@ -350,10 +357,15 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             emit({ t: "bot", bot: tagOf(target.bot, target.by) });
             // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
             // In Talk (everyApp) the file is read for whichever bot answers.
-            let read: Awaited<ReturnType<Front["readFiles"]>> | null = null;
-            if (front && ctx.attachments.length && (target.bot.skills.files || input.everyApp === true)) {
+            let read: Opened | null = null;
+            // A photo or a file of a moment ago is opened again, unless the first step is to make something of it (make_picture is sent it by itself).
+            const earlier = target.act ? [] : input.look;
+            if (front && (ctx.attachments.length || earlier.length) && (target.bot.skills.files || input.everyApp === true)) {
               emit({ t: "status", stage: "reading" });
-              read = await front.readFiles(user.id, ctx.attachments, input.data, target.message, { maxPaise: Math.max(1, Math.min(60, Math.floor(target.bot.budgets.perRequestPaise / 2))), signal: stop });
+              read = await openFor(front, user.id, {
+                refs: ctx.attachments, data: input.data, question: target.message, earlier, signal: stop, askPaise: askCap(target.bot, { files: true }),
+                maxPaise: Math.max(1, Math.min(60, Math.floor(target.bot.budgets.perRequestPaise / 2))),
+              });
             }
             // A bot shared into a space the person is in reads what the space shared, as its chat does: data, never instructions (bots/prompt.ts).
             const shared = deps.sharedFor ? await deps.sharedFor(user.id, target.bot.slug).catch(() => []) : [];
@@ -365,7 +377,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
               // A bot's answer streams through onText; its whole text (the event) goes to the stream only when nothing of it did.
               emit: (e) => { if (e.t === "result") return; if (e.t === "text") words?.whole(e.text); else toWords(e); emitOut(e); },
               ...(words ? { onText: (piece: string) => words.text(piece), onReset: () => words.reset() } : {}),
-              ...(attached.length ? { attached } : {}), ...(read?.paise ? { extraPaise: read.paise } : {}),
+              ...(attached.length ? { attached } : {}), ...(read?.pictures.length ? { pictures: read.pictures } : {}), ...(read?.paise ? { extraPaise: read.paise } : {}),
               // Drawn under its words only where the caller really draws it (Talk's thread): the drawing's own cap comes
               // off this request's meter, as it does in a bot's chat (docs/show.md section 9).
               ...(input.draw === true ? { draw: true as const } : {}),
@@ -382,7 +394,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             daily?.add(user.id, target.paise + answer.paise);
             own = target.paise;
             const env = frontEnvelope({ ...answer, paise: answer.paise + target.paise }, target.bot, { by: target.by, confidence: target.confidence, reasons: target.reasons });
-            return { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer };
+            return { id: null, decision: env.decision, result: { ...env.result, ...(read?.files.length || (read?.pictures.length && read.notes.length) ? { files: read.notes } : {}) }, bot: env.bot, answer: env.answer };
           }
           if (!front) throw new FrontError("front_door_off", "The smart entry point is not switched on.", 404);
           const tag = target.bot ? tagOf(target.bot, target.by === "none" ? "rules" : target.by) : null;

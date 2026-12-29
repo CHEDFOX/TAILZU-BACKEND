@@ -144,9 +144,9 @@ function dayStrip(ctx: BotsCtx): Node {
  * The join card: the link, and under it — only once a link is in — when, for who and the name it shows. One Join.
  * The name is the person's own (meet settings): joining with another keeps it, so the next call has it too.
  */
-function joinCard(ctx: BotsCtx, sendFor: Array<{ id: string; name: string }>, desk: boolean): Node {
+function joinCard(ctx: BotsCtx, sendFor: Array<{ id: string; name: string }>, desk: boolean, anyIsLate: boolean): Node {
   const send = call("POST", `${MEET}/join`, {
-    url: "$state.mj_url", forUser: "$state.mj_for", botName: "$state.mj_name",
+    url: "$state.mj_url", forUser: "$state.mj_for", botName: "$state.mj_name", hears: "$state.mj_hears",
     day: "$state.mj_day", time: "$state.mj_time", tz: ctx.tzOffsetMinutes,
   }, {
     ok: seq(
@@ -172,6 +172,11 @@ function joinCard(ctx: BotsCtx, sendFor: Array<{ id: string; name: string }>, de
     ...(sendFor.length ? [section("For", [
       chips([{ label: "Me", value: "" }, ...sendFor.map((p) => ({ label: plain(p.name) || "Member", value: p.id }))], "mj_for"),
     ])] : []),
+    section("You'll be speaking", [
+      chips([{ label: "English", value: "en" }, { label: "Hindi, Hinglish or another", value: "any" }], "mj_hears"),
+      // Said before they send it: it hears minutes behind, so it is asked in the chat and the notes come later.
+      ...(anyIsLate ? [when({ eq: ["mj_hears", "any"] }, meta("It takes the notes and answers in the chat, not out loud. The notes come a few minutes after the call.", { size: 12 }))] : []),
+    ]),
     section("Name in the call", [mailField("mj_name", DEFAULT_BOT_NAME, desk, { label: "the name in calls", capitalize: true })]),
     primaryButton("Join", join, { wide: true }),
   ];
@@ -207,7 +212,7 @@ export function meetPage(ctx: BotsCtx, d: MeetPageData, opts: { tabs?: Node[] } 
   if (!o) {
     body.push(notice("The meetings couldn't be read just now. Pull to try again.", { mark: "close" }));
   } else {
-    body.push(joinCard(ctx, o.sendFor ?? [], desk));
+    body.push(joinCard(ctx, o.sendFor ?? [], desk, o.anyIsLate ?? true));
 
     // What it is in now is the one thing worth seeing without asking; the rest open on their heading.
     if (o.live.length) body.push(listCard(o.live.map((m) => liveRow(ctx, m)), { title: "In a call now" }));
@@ -222,6 +227,6 @@ export function meetPage(ctx: BotsCtx, d: MeetPageData, opts: { tabs?: Node[] } 
     footer: o ? [chatBar(ctx, bot.slug, bot.name, "Ask about your meetings…", open(SCREENS.chat, { slug: bot.slug }))] : [],
     gap: 18,
     live: [botTopic("meet")],
-    state: { mj_url: "", mj_day: "", mj_time: "", mj_for: "", mj_name: o?.settings.botName ?? "", mp_up: false, mp_recent: false, mp_people: false },
+    state: { mj_url: "", mj_day: "", mj_time: "", mj_for: "", mj_name: o?.settings.botName ?? "", mj_hears: o?.hears ?? "en", mp_up: false, mp_recent: false, mp_people: false },
   });
 }

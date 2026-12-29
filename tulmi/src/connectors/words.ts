@@ -399,6 +399,7 @@ export const HG_APP_LINES: Readonly<Record<string, string>> = {
   "google-tasks": "Apni to-do list dekho, kisi din ke liye kaam ya reminder add karo, Google Tasks mein tick karo ya hatao.",
   "google-sheets": "Google Sheet shuru karo, usme rows jodo ya padhwao: kharche ka hisaab, list, table.",
   "google-forms": "Google Form banao (survey, quiz, poll) sawaalon ke saath, aur dekho kisne kya jawab diya.",
+  gmail: "Apni email dhoondho aur padhwao: kya aaya, kisne bheja, aur usme kya likha hai.",
   "google-classroom": "Google Classroom mein apni classes dekho, kaunsa classwork aur homework due hai aur jama kiya ya nahi, aur naye announcements.",
 };
 

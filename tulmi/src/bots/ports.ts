@@ -23,6 +23,7 @@ import type { KnowledgeMedia } from "./knowledge.js";
 import type { Everyday } from "../everyday/index.js";
 import type { Discover } from "../discover/index.js";
 import type { Book } from "../book/index.js";
+import type { OfficePort } from "../office/tool.js";
 
 export interface ConnectorToolInfo {
   name: string;
@@ -85,6 +86,10 @@ export interface BotPorts {
   trips?: TripPort | null;
   /** Videos, songs and changes to what is in the talk (src/cinema/make.ts), for the make_media tool in Talk's runs. Absent, or null: no such tool. */
   makes?: () => MakePort | null;
+  /** Their recipes, for the make_recipe tool: Talk's and the cinema bot's. Absent, or null: no such tool. */
+  recipes?: () => RecipePort | null;
+  /** Word, Excel and PowerPoint files (src/office), for the make_file tool. Null where files cannot be kept: no such tool. */
+  office?: OfficePort | null;
   /** The thing in the person's talk that "it" means now, or null (botsBots/makeAsk.ts makeTarget over their thread). */
   makeTarget?: (userId: string, sent: readonly { id: string; name: string; mime: string }[]) => Promise<MakeTarget | null>;
   /** A made bot's blueprint at work (src/bots/blueprint): its rows, changing itself, steps on a site. Absent: no blueprint tools. */
@@ -99,6 +104,14 @@ export interface MakePort {
   /** Whether this kind of thing can be made here now. */
   can(what: "film" | "edit"): boolean;
   make(userId: string, ask: MakeAsk, target: MakeTarget | null, files: readonly string[]): Promise<Making>;
+}
+
+/** Their recipes: something made once, made again with a few things different (src/cinema/recipes). */
+export interface RecipePort {
+  /** Their names, last used first. Empty while there are none, and then no bot is told of them. */
+  names(userId: string): Promise<string[]>;
+  /** `files`: sent with the message. `target`: the thing in the talk it is about. A picture is handed back made; anything else is started. */
+  make(userId: string, o: { name: string; change: string; files: readonly string[]; target: MakeTarget | null }): Promise<Making & { image?: { id: string; type: string; note: string | null } }>;
 }
 
 /** One picture from the words, with the person's photos as references. Its refusals carry a `status` and a message written for a person. */

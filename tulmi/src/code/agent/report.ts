@@ -228,6 +228,7 @@ function nextSteps(i: ReportInput): string[] {
     next.push("Look at the failing checks above. If you still want this, start a new job with more detail about what should happen.");
     return next;
   }
+  if (s.folder) next.push("No pull request was opened, because the branch starts from work in your folder that isn't on GitHub. The changes come back to that folder.");
   if (s.pr && !s.safety && !i.onFix) {
     next.push(s.pr.ready ? "Review the pull request, then merge it when you are happy." : "Review the draft pull request; mark it ready when you are happy with it.");
   }

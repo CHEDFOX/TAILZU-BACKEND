@@ -135,6 +135,8 @@ export interface MediaMeta {
   via?: string;
   /** How many chunks the text is in. */
   chunks?: number;
+  /** A bot made it for them (src/office): it may be opened by its link. A file they sent never is. */
+  made?: true;
 }
 
 export interface MediaItem {

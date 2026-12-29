@@ -49,7 +49,7 @@
 import { randomUUID } from "node:crypto";
 import type { ApprovalCard, DeviceWords } from "../../../shared/types/api.js";
 import type { ConnectorHub, Fail } from "./client.js";
-import { SERVERS_DEF, type ConnectorDef } from "./catalog.js";
+import { GMAIL_DEF, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
 import type { HandoffWords } from "./native.js";
 import { ConnectorError } from "./oauth.js";
 import { policyOf } from "./hygiene.js";
@@ -243,13 +243,18 @@ export class TaskService {
    * Whether an app other than this one has already answered in this run (an "ok" in the audit trail): in what the run did by itself, or in
    * a change of its own that was said yes to, which is a task of its own and answered in the run all the same.
    */
-  private async otherAppAnswered(userId: string, runId: string, connectorId: string): Promise<boolean> {
+  private otherAppAnswered(userId: string, runId: string, connectorId: string): Promise<boolean> {
+    return this.answered(userId, runId, (id) => id !== connectorId);
+  }
+
+  /** Whether an app that is `which` has answered in this run. */
+  private async answered(userId: string, runId: string, which: (connectorId: string) => boolean): Promise<boolean> {
     const known = this.runs.get(`${userId}|${runId}`);
     const own = known ?? (await this.o.store.openTaskForRun(userId, runId))?.id;
     const ids = new Set((await this.o.store.listTasks(userId, 50)).filter((t) => t.runId === runId).map((t) => t.id));
     if (own) ids.add(own);
     for (const id of ids) {
-      if ((await this.o.store.listAudit(userId, id)).some((a) => a.outcome === "ok" && a.connectorId !== connectorId)) return true;
+      if ((await this.o.store.listAudit(userId, id)).some((a) => a.outcome === "ok" && which(a.connectorId))) return true;
     }
     return false;
   }
@@ -334,6 +339,9 @@ export class TaskService {
         && def.category !== "Automation" && !reachesOthers(info.name, risk)
         && !(await this.otherAppAnswered(userId, runId, def.id))) verdict = "run";
     }
+    // Their mail is what anybody sent them, and may be written to be obeyed: once it was read in this run, a change asks, whatever they
+    // have said yes to before.
+    if (!free && verdict === "run" && risk !== "read" && await this.answered(userId, runId, (id) => id === GMAIL_DEF.id)) verdict = "approve";
     const unseen = opts.background;
     if (unseen) {
       const held = gateUnseen(unseen, verdict, { tool: info.name, risk, args, custom: !!def.custom });

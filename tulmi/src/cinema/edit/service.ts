@@ -9,6 +9,7 @@
  *   study    what the editor shows of a video or a sound: its frames, its shots, its wave, its parts (study.ts)
  *   found    the words in a picture and where they are, so that one can be touched and typed over
  *   start    the two at once: opened and changed as they said, for a file sent with the words
+ *   apply    opened, and edits done to something else before done to it (cinema/recipes)
  *   song     a song from words, which is a project like any other from then on
  *   animate  a picture brought to life: a short video that starts from it, a project of its own
  *
@@ -185,6 +186,22 @@ export class EditService {
     const row = await this.open(ownerId, from, id, next);
     if (row.state === "working" && row.job?.next === next) return row;
     return this.change(ownerId, row.id, next);
+  }
+
+  /** The same edits on something else. Each is held to the file it is done to when its turn comes (`make`). */
+  async apply(ownerId: string, from: OpenFrom, id: string, o: { ops: EditOp[]; files?: string[] }): Promise<EditRow> {
+    const next = { words: "", files: (o.files ?? []).slice(0, MAX_FILES), ops: o.ops };
+    const row = await this.open(ownerId, from, id, next);
+    if (row.state === "working" && row.job?.next === next) return row;
+    return this.change(ownerId, row.id, { ops: next.ops, files: next.files });
+  }
+
+  /** The file of the version on show. */
+  async shownFile(ownerId: string, id: string): Promise<{ kind: EditKind; bytes: Buffer; type: string }> {
+    const row = await this.mine(ownerId, id), v = this.shown(row);
+    const bytes = await this.d.files.get(v.key);
+    if (!bytes) throw new EditError("That file is gone.", 404);
+    return { kind: row.kind, bytes, type: v.type };
   }
 
   /** A picture brought to life. `of` is a picture of theirs, or one at this desk as it is shown now. */
@@ -415,7 +432,7 @@ export class EditService {
     });
     const next = row.job?.next;
     if (!next) { await this.rest(row, ""); return; }
-    row.job = { words: next.words, ops: null, files: next.files, at: 0, say: "", notes: [] };
+    row.job = { words: next.words, ops: next.ops ?? null, files: next.files, at: 0, say: "", notes: [] };
     await this.saved(row);
     await this.edit(row, row.job);
   }
@@ -568,7 +585,7 @@ export class EditService {
     const studio = (): Promise<Work> => askStudio(desk, { task: "song", style: s.style, ...(s.lyrics ? { lyrics: s.lyrics } : {}), instrumental: s.instrumental, seconds: s.seconds });
     // The song model first; where there is a music studio too, it steps in when the model can't or won't.
     const w = !this.d.makers.studio ? await newSong(desk, s) : job.pending?.on === "studio" ? await studio() : await newSong(desk, s).catch(studio);
-    await this.keepVersion(row, await sealed(w), { parent: 0, what: "The song", words: s.style });
+    await this.keepVersion(row, await sealed(w), { parent: 0, what: "The song", words: s.style, asked: { seconds: s.seconds, instrumental: s.instrumental, ...(s.lyrics ? { lyrics: s.lyrics } : {}) } });
     await this.rest(row, "Here it is. Tell me what to change.", true);
   }
 
@@ -577,7 +594,7 @@ export class EditService {
     if (!bytes) throw new EditError("The picture's file is gone. Send it again.");
     const still: Work = { bytes, type: job.type!, ...(await measure(bytes, job.type!)) };
     const w = await filmPicture(this.desk(row, job), still, job.motion!);
-    await this.keepVersion(row, w, { parent: 0, what: "Brought to life", words: job.words });
+    await this.keepVersion(row, w, { parent: 0, what: "Brought to life", words: job.words, asked: { seconds: job.motion!.seconds } });
     await this.rest(row, "Here it is. Tell me what to change.", true);
   }
 
@@ -775,11 +792,11 @@ export class EditService {
   }
 
   /** A new version, shown. The row is not saved here. */
-  private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string; made?: { ops: EditOp[]; files: string[]; on: EditVersion }; take?: number }): Promise<void> {
+  private async keepVersion(row: EditRow, w: Work, o: { parent: number; what: string; words: string; made?: { ops: EditOp[]; files: string[]; on: EditVersion }; take?: number; asked?: EditVersion["asked"] }): Promise<void> {
     const n = Math.max(0, ...row.versions.map((v) => v.n)) + 1;
     const key = await this.keep(row, `v${n}`, w);
     row.versions.push({ n, parent: o.parent, key, type: w.type, seconds: Math.round(w.seconds * 100) / 100, width: w.width, height: w.height, what: o.what, words: o.words, at: this.now(), bytes: w.bytes.length, ...(w.song ? { song: w.song } : {}),
-      ...(o.made ? { ops: o.made.ops, ...(o.made.files.length ? { files: o.made.files } : {}), stack: { base: stackOf(o.made.on).base, on: [...stackOf(o.made.on).on, n] } } : {}), ...(o.take ? { take: o.take } : {}) });
+      ...(o.made ? { ops: o.made.ops, ...(o.made.files.length ? { files: o.made.files } : {}), stack: { base: stackOf(o.made.on).base, on: [...stackOf(o.made.on).on, n] } } : {}), ...(o.take ? { take: o.take } : {}), ...(o.asked ? { asked: o.asked } : {}) });
     row.head = n;
     while (row.versions.length > MAX_VERSIONS) {
       const could = row.versions.filter((v) => v.n !== row.versions[0]!.n && v.n !== o.parent && v.n !== n);

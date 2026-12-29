@@ -45,6 +45,7 @@ export const SCREENS = {
   routines: "bots.routines",         // routines: what each bot does on a schedule (screens/routines.ts; no board)
   routine: "bots.routine",           // one routine changed: what it does and when, in words (screens/routines.ts; params: id; no board)
   note: "bots.note",                 // DeskNote (one meeting's notes; params: id)
+  noteSlack: "bots.note.slack",      // the Slack channel their notes go to (screens/noteSlack.ts; no board)
   // screens/you.ts: You and its settings
   you: "bots.you",                   // You / DYou
   usage: "bots.usage",               // Usage: this stretch and this month as meters, when each resets (no board; Budget's place)
@@ -126,6 +127,7 @@ export const SCREENS = {
   cinemaShot: "bots.cinema.shot",    // one shot: its still, its card in full, the takes and what the checker said, change this shot (params: f, n)
   cinemaWatch: "bots.cinema.watch",  // the watch check: a video picked, where a viewer's attention goes through it, what to change, earlier checks (params: c; screens/bots/cinemaWatch.ts)
   cinemaEdit: "bots.cinema.edit", // the edit desk: a picture, a film, a video or a sound changed by saying it or with taps, every version kept; a song from words (params: id, or from and of, or new; screens/bots/cinemaEdit.ts)
+  cinemaRecipe: "bots.cinema.recipe", // a recipe: something made, made again with a few things different, or on a schedule; what was made with it (params: r, or from and of; screens/bots/cinemaRecipe.ts)
   cinemaSubs: "bots.cinema.subtitles", // subtitles: a recording or a video subtitled in any language, timed to the words; the files, how to use them, the cues (params: s, new; screens/bots/cinemaSubs.ts)
   cinemaDub: "bots.cinema.dub",      // dubbing: a video or a recording into another language in the same voices, the lips re-synced; its steps, the lines in both languages, earlier dubs (params: d, new; screens/bots/cinemaDub.ts)
   cinemaScene: "bots.cinema.scene",  // one 3D creation: the idea's picture beside the 3D, its sides, how it is coming on, another version (params: s; screens/bots/cinema3d.ts)

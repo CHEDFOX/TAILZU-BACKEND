@@ -7,6 +7,12 @@
  *   filePictureUrl(userId, id)    the same, whole, on this server's public address
  *   verifyFilePicture(...)        the route's check: not expired, and signed for exactly this person and this file
  *
+ * AND A FILE A BOT MADE FOR THEM (src/office), as the same kind of link with a signature of its own, so neither opens the other:
+ *
+ *   madeFileUrl(userId, id)       opens the file; a week by default
+ *   madeIdOf(url)                 the file such a link is to, or null
+ *   freshLink(userId, url)        a kept turn's link made new for its owner; any other link as it is
+ *
  * Made fresh each time a screen is drawn or a file is sent, so a link that has expired is simply drawn again.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -36,8 +42,8 @@ export function stableExp(now: number, ttlMs: number): number {
   return Math.ceil((now + ttlMs) / bucket) * bucket;
 }
 
-const sigOf = (s: string, userId: string, id: string, exp: number): string =>
-  createHmac("sha256", s).update(`x0-file-picture-v1\n${userId}\n${id}\n${exp}`).digest("base64url").slice(0, 43);
+const sigOf = (s: string, userId: string, id: string, exp: number, what: "picture" | "made" = "picture"): string =>
+  createHmac("sha256", s).update(`x0-file-${what}-v1\n${userId}\n${id}\n${exp}`).digest("base64url").slice(0, 43);
 
 /** Whether this is a person's id and a file's id a link can be made for. */
 export const canLink = (userId: string, id: string): boolean => USER.test(userId) && UUID.test(id);
@@ -53,11 +59,32 @@ export const publicOrigin = (): string => (process.env.PUBLIC_ORIGIN || "https:/
 export const filePictureUrl = (userId: string, id: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string =>
   `${publicOrigin()}${filePicturePath(userId, id, o)}`;
 
-export function verifyFilePicture(o: { userId: string; id: string; exp: unknown; sig: unknown; now?: number; secret?: string }): boolean {
+export const MADE_TTL_MS = 7 * PICTURE_TTL_MS;
+
+export function madeFileUrl(userId: string, id: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string {
+  const exp = stableExp(o.now ?? Date.now(), o.ttlMs ?? MADE_TTL_MS);
+  return `${publicOrigin()}/v1/files/${userId}/${id}/made?exp=${exp}&sig=${sigOf(o.secret ?? secret(), userId, id, exp, "made")}`;
+}
+
+const MADE = /\/v1\/files\/([A-Za-z0-9_-]{1,64})\/([0-9a-f-]{36})\/made\?exp=\d+&sig=[\w-]+$/i;
+
+export function madeIdOf(url: string): string | null {
+  const m = url.startsWith(`${publicOrigin()}/`) ? MADE.exec(url) : null;
+  return m && canLink(m[1]!, m[2]!) ? m[2]!.toLowerCase() : null;
+}
+
+export function freshLink(userId: string, url: string): string {
+  const id = madeIdOf(url);
+  return id && MADE.exec(url)![1] === userId ? madeFileUrl(userId, id) : url;
+}
+
+export const verifyMadeFile = (o: Parameters<typeof verifyFilePicture>[0]): boolean => verifyFilePicture(o, "made");
+
+export function verifyFilePicture(o: { userId: string; id: string; exp: unknown; sig: unknown; now?: number; secret?: string }, what: "picture" | "made" = "picture"): boolean {
   if (!canLink(o.userId, o.id) || typeof o.exp !== "string" || typeof o.sig !== "string" || !/^\d{10,16}$/.test(o.exp)) return false;
   const exp = Number(o.exp);
   if (exp < (o.now ?? Date.now())) return false;
-  const want = Buffer.from(sigOf(o.secret ?? secret(), o.userId, o.id, exp));
+  const want = Buffer.from(sigOf(o.secret ?? secret(), o.userId, o.id, exp, what));
   const got = Buffer.from(o.sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }

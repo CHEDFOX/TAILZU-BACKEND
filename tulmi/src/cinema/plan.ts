@@ -19,7 +19,7 @@ import type { RoleId } from "../principles/roles.js";
 import { laneBrief } from "./producer.js";
 import { depthFor, tellMaker, thinkerFor, understand, type AskFn, type Treatment } from "./treatment/index.js";
 import { holdPaise } from "./treatment/hold.js";
-import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type Lane, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
+import { ANGLES, LINKS, MOVES, SHOT_SIZES, type Angle, type Aspect, type Bible, type FilmLike, type Lane, type Character, type Line, type Link, type Move, type Place, type Script, type ShotCard, type ShotSize } from "./types.js";
 
 /** One model call. The service turns it into callModel with json: true. */
 export type Think = (o: {
@@ -58,6 +58,8 @@ export interface DirectAsk {
   prep?: boolean;
   /** How the request was read before anything was written (`readRequest`). Absent: the director works from the request alone, as it always did. */
   treatment?: Treatment | null;
+  /** The film this one belongs with (cinema/recipes). Its look and its music are kept in code too, whatever comes back. */
+  like?: FilmLike | null;
 }
 
 export class DirectorError extends Error {
@@ -77,6 +79,7 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
     a.lane ? laneBrief(a.lane) : "",
     a.cast?.length ? `People the person already has and wants kept exactly as they are (use their keys): ${JSON.stringify(a.cast.map((c) => ({ key: c.key, name: c.name, look: c.look, wardrobe: c.wardrobe, voice: c.voice })))}` : "",
     a.places?.length ? `Places the person already has, which must stay the same place (use their keys): ${JSON.stringify(a.places.map((x) => ({ key: x.key, name: x.name, look: x.look })))}` : "",
+    a.like ? tellLike(a.like) : "",
     tellMaker(a.treatment),
   ].filter(Boolean).join("\n");
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -93,6 +96,7 @@ export async function direct(think: Think, a: DirectAsk): Promise<{ script: Scri
           out = read;
         }
       }
+      if (a.like) keepLook(out.script.bible, a.like.bible);
       return { script: out.script, notes: [...out.notes, ...lint(out.script)] };
     } catch {
       /* one more try */
@@ -381,6 +385,17 @@ function keepPlaces(bible: Bible, places: readonly Place[]): void {
     const mine = places.find((x) => x.key === p.key);
     if (mine) Object.assign(p, { name: mine.name, look: mine.look, ref: mine.ref });
   }
+}
+
+/** What the director is told of the film this one belongs with. */
+function tellLike(l: FilmLike): string {
+  const { style, genre, tone, look, music } = l.bible;
+  return `It belongs with a film they made before, and is made the same way: ${JSON.stringify({ style, genre, tone, look, music })}${l.rhythm.length ? `\nThat film's shots, for the rhythm: ${l.rhythm.join("; ")}` : ""}`;
+}
+
+/** The look of the film this one belongs with, with its look frame. Its music too, unless this one was written with none. */
+function keepLook(bible: Bible, like: Bible): void {
+  Object.assign(bible, { style: like.style, look: { ...like.look }, lookRef: like.lookRef, music: bible.music ? like.music ?? bible.music : null });
 }
 
 /**

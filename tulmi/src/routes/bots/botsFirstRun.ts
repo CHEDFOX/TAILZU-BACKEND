@@ -166,7 +166,7 @@ export function spokenSince(now: { words: number; audioSeconds: number }, base: 
  */
 export function planLine(tier: string, cfg: Pick<AppConfig, "USAGE_FREE_MONTH_USD" | "USAGE_LITE_STRETCHES_USD" | "USAGE_ELITE_STRETCHES_USD"> = getConfig()): string {
   const times = timesFree(tier, cfg);
-  return times >= 2 ? `${times.toLocaleString("en-IN")}× more every month, for all your bots` : "More every month, for all your bots";
+  return times >= 2 ? `${times.toLocaleString("en-IN")}× as much as Free, for all your bots` : "More every month, for all your bots";
 }
 
 /** The window's plans: the pay page's own, at Razorpay's prices, for the market its time zone puts it in. */

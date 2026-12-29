@@ -66,6 +66,54 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8799/healthz && exit 0; sleep 1; done
           cat /tmp/server.log; exit 1
 
+  # The server's tests, in four parts at once. main goes live once this workflow passes (deploy.yml), so a release that breaks something
+  # is stopped here, and a test that only sometimes passes holds up a good one: mend it, never skip it.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    defaults:
+      run:
+        working-directory: tulmi
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: tulmi/package-lock.json
+
+      - name: Install (frozen)
+        run: npm ci --no-audit --no-fund
+
+      # The server image has ffmpeg (tulmi/Dockerfile): words read aloud are encoded with it, and its tests run it.
+      - name: ffmpeg, as on the server
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
+      - name: Test
+        run: npm test -- --shard=${{ matrix.part }}/4
+
+  # A deploy runs the new database migrations on the live database by itself (tulmi/supabase/migrate-pending.sh). Here every one runs on an
+  # empty Postgres first, and then again.
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every migration runs, and runs again
+        run: PGHOST=127.0.0.1 PGUSER=postgres tulmi/supabase/tests/run.sh
+
   # The Cloudflare jobs Worker (jobs/): it bundles ../tulmi/src, so tulmi's dependencies are installed too.
   jobs-worker:
     runs-on: ubuntu-latest
@@ -93,30 +141,24 @@ jobs:
         run: npx tsc --noEmit
         working-directory: jobs
 
-      # The next step builds the cloud runner's image, and Amazon's mirror, which its Dockerfile names, at times refuses GitHub's shared
-      # computers (429 Too Many Requests), which held up releases. Google's mirror and Docker Hub serve the very same image: it is taken from
-      # there and kept here under the Dockerfile's own name, where the build finds it. With neither, the build still asks Amazon.
-      - name: The runner image's base, from a mirror that answers
-        run: |
-          want=$(awk '$1 == "FROM" { print $2; exit }' container/Dockerfile)
-          for try in 1 2 3; do
-            for from in mirror.gcr.io docker.io; do
-              image="$from/${want#public.ecr.aws/docker/}"
-              if timeout 120 docker pull -q "$image" && docker tag "$image" "$want"; then exit 0; fi
-            done
-            sleep $((try * 10))
-          done
-          echo "::warning::No mirror gave $want; the build asks Amazon for it."
+      - name: Test (workerd, offline)
+        run: npm test
         working-directory: jobs
 
       - name: Bundle (dry run)
-        run: npx wrangler deploy --dry-run --outdir dist
+        # It builds the container too. The registry its Dockerfile names answers GitHub's machines "too many requests", so the same image
+        # comes from Docker Hub, under that name.
+        run: |
+          docker pull node:22-bookworm-slim
+          docker tag node:22-bookworm-slim public.ecr.aws/docker/library/node:22-bookworm-slim
+          npx wrangler deploy --dry-run --outdir dist
         working-directory: jobs
 
   # The artifact viewer Worker (viewer/). Its vendored libraries (~8 MB) are not committed: `npm run build` fetches the pinned packages from
   # npm (viewer/vendor-src/package-lock.json) and bundles them; `--verify` checks the result against viewer/vendor.lock.json.
   viewer:
-    runs-on: ubuntu-latest
+    # Playwright 1.56 has no Chromium for Ubuntu 26.04, which ubuntu-latest now is: held on 24.04 until Playwright supports it.
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -145,11 +187,23 @@ jobs:
         run: npx tsc --noEmit
         working-directory: viewer
 
+      - name: Unit and workerd tests
+        run: npx vitest run
+        working-directory: viewer
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+        working-directory: viewer
+
+      - name: End to end (Chromium against wrangler dev)
+        run: npx playwright test
+        working-directory: viewer
+
       - name: Bundle (dry run)
         run: npx wrangler deploy --dry-run --outdir dist
         working-directory: viewer
 
-  # The oracle worker (oracle-worker/): Plutto's oracle behind a signed endpoint. Its packages install and every file compiles.
+  # The oracle worker (oracle-worker/): Plutto's oracle behind a signed endpoint. Its tests are offline: the pipeline and the models are stood in for.
   oracle-worker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -161,14 +215,18 @@ jobs:
           python-version: "3.13"
 
       - name: Install
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
         working-directory: oracle-worker
 
       - name: Every file compiles, and the app is made
         run: python -m compileall -q app server && python -c "import server.main"
         working-directory: oracle-worker
 
-  # The mail worker (mail-worker/): the mail engine copied from Xooteq Mail, behind a signed API.
+      - name: Test
+        run: python -m pytest -q
+        working-directory: oracle-worker
+
+  # The mail worker (mail-worker/): the mail engine copied from Xooteq Mail, behind a signed API. Its tests are offline: a stand-in mail server.
   mail-worker:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -187,10 +245,14 @@ jobs:
         run: npm run typecheck
         working-directory: mail-worker
 
+      - name: Test
+        run: npm test
+        working-directory: mail-worker
+
   docker-build:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: typecheck
+    needs: [typecheck, test]
     steps:
       - uses: actions/checkout@v4
 

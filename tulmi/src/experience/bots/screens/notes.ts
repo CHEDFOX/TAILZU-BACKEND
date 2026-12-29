@@ -19,7 +19,7 @@ import type { ActionRef, ActionSpec, Node } from "../../../../../shared/types/sd
 import type { BotTileSpec } from "../../../../../shared/types/sdui.js";
 import type { Note, NoteSummary, NoteTodo } from "../../../../../shared/types/api.js";
 import {
-  botAvatar, botBuddy, box, button, C, call, canBuddy, col, divider, duration, emptyState, FACE, grow, icon, labelled, meta, mono,
+  botAvatar, botBuddy, box, button, C, call, canBuddy, chips, col, divider, duration, emptyState, FACE, grow, icon, labelled, meta, mono,
   notice, open, page, primaryButton, quietButton, RADIUS, row, secondaryButton, sectionLabel, seq, statusMark, text, title, when, whenEq,
   PALETTE_HEX, SCREENS, type BotsCtx,
   up,
@@ -28,8 +28,10 @@ import { screen, type BotsScreen } from "../registry.js";
 import type { BotsDeps } from "../live.js";
 import { loadWork, workCtx, type WorkRead } from "./work/workTab.js";
 import { shareButtonsFor } from "../shareAction.js";
+import { readSlack, slackButtonFor, type SlackData } from "./noteSlack.js";
 import { clockOf, dayLabel } from "../../../shell/feed.js";
 import { notesStats, WEEK_MS, type NotesStats } from "../../../notes/stats.js";
+import { inShown, NOTE_LANGUAGES, noteLanguageName, translatedInto } from "../../../notes/translate.js";
 
 // ===================================================================== the look
 
@@ -291,18 +293,23 @@ export function notesPage(ctx: BotsCtx, d: NotesData | undefined, inside?: { nam
 // ===================================================================== one meeting
 
 /** `inTasks`: the to-dos already on the person's own list (GET /v1/botsapp/calendar/notes/:id), by to-do id. */
-interface NoteData { note: Note; finding: boolean; inTasks?: Record<string, { id: string; done: boolean }> }
+interface NoteData { note: Note; finding: boolean; translating?: string; couldNotTranslate?: string; slack?: SlackData; inTasks?: Record<string, { id: string; done: boolean }> }
 
 async function noteLoad(ctx: BotsCtx, deps: { api<T>(m: "GET" | "POST", p: string, body?: unknown): Promise<T> }): Promise<NoteData> {
   const id = encodeURIComponent(String(ctx.params.id ?? ""));
-  const r = await deps.api<{ note: Note; finding?: boolean }>("GET", `/v1/notes/${id}`);
+  const [r, slack] = await Promise.all([
+    deps.api<{ note: Note; finding?: boolean; translating?: string; couldNotTranslate?: string }>("GET", `/v1/notes/${id}`), readSlack(deps),
+  ]);
   let finding = r.finding === true;
   // A finished meeting whose to-dos were never read (an older one, or a read that failed): read them now, once.
   if (!finding && r.note.status !== "recording" && !r.note.found?.ok && r.note.transcript.some((t) => t.text.trim())) {
     finding = (await deps.api<{ finding: boolean }>("POST", `/v1/notes/${id}/find`).catch(() => ({ finding: false }))).finding;
   }
   const inTasks = r.note.todos?.length ? await deps.api<{ todos: NoteData["inTasks"] }>("GET", `${CAL_NOTES}/${id}`).then((x) => x.todos).catch(() => undefined) : undefined;
-  return { note: r.note, finding, ...(inTasks ? { inTasks } : {}) };
+  return {
+    note: r.note, finding, ...(r.translating ? { translating: r.translating } : {}), ...(r.couldNotTranslate ? { couldNotTranslate: r.couldNotTranslate } : {}),
+    ...(slack ? { slack } : {}), ...(inTasks ? { inTasks } : {}),
+  };
 }
 
 /** A to-do's tick: the state path its row reads, so a tap shows at once. */
@@ -362,11 +369,39 @@ function todoRows(ctx: BotsCtx, n: Note, inTasks?: NoteData["inTasks"]): Node {
   return col(kids, { borderRadius: 18, borderWidth: 1, borderColor: C.line, overflow: "hidden", backgroundColor: C.paper });
 }
 
+/**
+ * The language it is read in: as it was said, those it is already in, and "Translate" for the rest (notes/translate.ts). The words said are
+ * never lost: "As said" is always the first chip.
+ */
+function languageRow(n: Note, d: NoteData): Node[] {
+  if (n.status === "recording" || n.status === "organising" || !(n.summary || n.title)) return [];
+  const have = translatedInto(n);
+  const pick = call("POST", `/v1/notes/${encodeURIComponent(n.id)}/translate`, { to: "$state.nt_lang" }, {
+    ok: seq({ kind: "setState", path: "nt_open", value: false }, { kind: "refresh" }),
+    fail: { kind: "toast", message: "Couldn't translate it just now. Try again.", tone: "error" },
+  });
+  const chip = (code: string) => ({ label: noteLanguageName(code), value: code });
+  const others = NOTE_LANGUAGES.filter((l) => !have.includes(l.code)).map((l) => chip(l.code));
+  if (d.translating) {
+    return [row([statusMark("working", { color: NOTES_LOOK.color }), meta(`Translating into ${noteLanguageName(d.translating)}…`, { size: 13 })], { gap: 8 })];
+  }
+  return [col([
+    row([
+      ...(have.length ? [chips([{ label: "As said", value: "" }, ...have.map(chip)], "nt_lang", { onChange: pick })] : []),
+      quietButton(have.length ? "Another language" : "Translate", { kind: "toggleState", path: "nt_open" }),
+    ], { gap: 8, flexWrap: "wrap", alignItems: "center" }),
+    ...(d.couldNotTranslate ? [meta(`Couldn't translate it into ${noteLanguageName(d.couldNotTranslate)}. Try again.`, { size: 13 })] : []),
+    when({ truthy: "nt_open" }, chips(others, "nt_lang", { onChange: pick })),
+  ], { gap: 10 })];
+}
+
 function notePage(ctx: BotsCtx, d: NoteData | undefined) {
   const desk = ctx.client === "desktop";
   const backTo = row([icon("back", { size: 22, color: C.grey70 }), text("Notes", { size: 14, color: C.grey70, lineHeight: 18 })], { gap: 2, minHeight: 44, alignSelf: "flex-start" }, open(SCREENS.notes));
-  const n = d?.note;
-  if (!n) {
+  const said_ = d?.note;
+  // Everything below is drawn, copied and shared in the language it is shown in.
+  const n = said_ && inShown(said_);
+  if (!said_ || !n) {
     return page(ctx, { ...(desk ? { nav: "notes" } : { back: true }), title: "Notes", body: [...(desk ? [backTo] : []), emptyState({ pose: "think", title: "Couldn't open this meeting", body: "It may have been deleted.", action: { label: "All meetings", onPress: up(open(SCREENS.notes)) } })] });
   }
   const tz = ctx.tzOffsetMinutes;
@@ -429,13 +464,14 @@ function notePage(ctx: BotsCtx, d: NoteData | undefined) {
   ], { gap: 10 })] : [];
   const leftCol = col([
     ...status,
+    ...languageRow(said_, d),
     col([sectionLabel("Summary"), text(n.summary || "No summary yet.", { size: 15, lineHeight: 23 })], { gap: 8 }),
     ...left,
     ...said,
   ], { gap: 20, ...(desk ? { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 } : {}) });
   const ask = open(SCREENS.ask, { message: `About my meeting “${n.title}”: ` });
-  const actions = [secondaryButton("Copy notes", desk ? { kind: "copyText", text: copy, message: "Notes copied" } : { kind: "copyToClipboard", text: copy, toastMessage: "Notes copied" }, { size: desk ? "lg" : "md" }), ...shareButtonsFor(ctx, { kind: "note", ref: n.id, title: n.title, text: copy }, { size: desk ? "lg" : "md" }), primaryButton("Ask a bot about it", ask, { size: desk ? "lg" : "md" })];
-  const state = Object.fromEntries(todos.map((t) => [tickPath(t), t.done]));
+  const actions = [secondaryButton("Copy notes", desk ? { kind: "copyText", text: copy, message: "Notes copied" } : { kind: "copyToClipboard", text: copy, toastMessage: "Notes copied" }, { size: desk ? "lg" : "md" }), ...shareButtonsFor(ctx, { kind: "note", ref: n.id, title: n.title, text: copy }, { size: desk ? "lg" : "md" }), ...(n.status === "ready" ? slackButtonFor(n.id, d.slack, desk ? "lg" : "md") : []), primaryButton("Ask a bot about it", ask, { size: desk ? "lg" : "md" })];
+  const state = { ...Object.fromEntries(todos.map((t) => [tickPath(t), t.done])), nt_lang: translatedInto(said_).includes(said_.shown ?? "") ? said_.shown! : "", nt_open: false };
   return page(ctx, {
     ...(desk ? { nav: "notes" } : { back: true, backTitle: "Notes" }), title: n.title || "Notes", gap: desk ? 14 : 18, maxWidth: 1100, state,
     live: [`note:${n.id}`],

@@ -165,8 +165,9 @@ export interface PictureDeps {
 export interface PictureAsk {
   words: string;
   tier: Tier;
-  /** Reference images, as data URLs, each with its one role (the person's photos, cast sheets). */
-  refs: { url: string; role: string }[];
+  /** Reference images, as data URLs, each with its one role (the person's photos, cast sheets). `look`: only for its look, so the eye is not
+   * shown it: it checks who and what is in a picture against the references. */
+  refs: { url: string; role: string; look?: true }[];
   ask: ReadAsk;
   pin?: string | null;
   /** How the request was understood (`understandPicture`); null or absent: made from the request alone. */
@@ -242,7 +243,7 @@ async function look(d: PictureDeps, g: { bytes: Buffer; type: string }, p: Pictu
     purpose: "cinema.picture.check",
     tier: "vision",
     role: "cinema_picture_check",
-    user: [{ type: "text", text: asked }, { type: "image_url", image_url: { url: d.dataUrl(g.bytes, g.type) } }, ...p.refs.slice(0, 3).map((r) => ({ type: "image_url" as const, image_url: { url: r.url } }))],
+    user: [{ type: "text", text: asked }, { type: "image_url", image_url: { url: d.dataUrl(g.bytes, g.type) } }, ...p.refs.filter((r) => !r.look).slice(0, 3).map((r) => ({ type: "image_url" as const, image_url: { url: r.url } }))],
     maxTokens: 500,
     capPaise: PICTURE_CHECK_CAP_PAISE,
   });

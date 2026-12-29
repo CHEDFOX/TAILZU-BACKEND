@@ -30,6 +30,7 @@ import { openMedia } from "../media.js";
 import { watchEntry } from "./cinemaWatch.js";
 import { dubEntry } from "./cinemaDub.js";
 import { editThis } from "./cinemaEdit.js";
+import { recipeRows, reuse } from "./reuse.js";
 import { editOn } from "../../../../cinema/switches.js";
 import { subsEntry } from "./cinemaSubs.js";
 import { thingsEntry } from "./cinemaThings.js";
@@ -136,6 +137,9 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
       meta(canRender ? "You see it as a picture first. When it looks right, build it in 3D." : "You see it as a picture first. Building in 3D isn't available on this server yet.", { size: 12, lines: 2 }),
     ], { gap: 10 }));
 
+    // WHAT THEY KEPT TO MAKE AGAIN (reuse.ts).
+    body.push(...recipeRows(d.cinema?.recipes ?? []));
+
     // THEIR IDEAS: each picture, large, with what to do next. One built already opens its 3D instead of building it twice.
     if (o.pictures.length) {
       const editing = editOn();
@@ -152,7 +156,7 @@ export function cinema3dPage(ctx: BotsCtx, d: CinemaPageData): ScreenResponse {
             box([wide(p.url, desk ? 280 : 220, 12, plain(p.words).slice(0, 60))], {}, viewPicture(p.url, plain(p.words))),
             text(plain(p.words), { size: 14, lineHeight: 20, lines: 3 }),
             ...howIRead(p.id, p),
-            ...(next || editing ? [row([...(next ? [next] : []), ...(editing ? [button("Edit", editThis("picture", p.id), { kind: next ? "quiet" : "secondary", size: "md" })] : [])], { gap: 8 })] : []),
+            row([...(next ? [next] : []), ...(editing ? [button("Edit", editThis("picture", p.id), { kind: next ? "quiet" : "secondary", size: "md" })] : []), ...reuse("picture", p.id)], { gap: 8, flexWrap: "wrap" }),
           ], { gap: 12, padding: 12 });
         }),
       ], { gap: 10 }));

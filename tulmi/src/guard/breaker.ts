@@ -223,3 +223,4 @@ export const modelBreakerKeys = (model: string): string[] => {
 };
 
 export const sharedBreakers = (): Breakers => shared;
+export function resetBreakersForTests(): void { shared.reset(); }

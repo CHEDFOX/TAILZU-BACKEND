@@ -118,6 +118,8 @@ function withBotReply(flags: Record<string, unknown>, userId?: string): Record<s
 export const PERM_CARD_LABELS: Record<string, string> = {
   "perm.microphone.title": "Let X0 Bot hear you",
   "perm.microphone.body": "X0 Bot uses the microphone to turn what you say into text. Next, your phone asks you.",
+  "perm.speech.title": "Write without internet",
+  "perm.speech.body": "With no connection, your iPhone turns what you say into text by itself, and your voice stays on it. Next, your phone asks you.",
   "perm.motion.title": "Wait while you're driving",
   "perm.motion.body": "X0 Bot is told only “driving” or “not driving”, never where. Next, your phone asks you.",
 };

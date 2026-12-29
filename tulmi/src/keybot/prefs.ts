@@ -4,6 +4,7 @@
  *
  *   tones      per kind of app (Chats, Mail, Work chat): the preset chosen and its little things. The writer reads
  *              none of this: choosing one compiles it into personality.appStyles (tones.ts), which it does read.
+ *   letters    English letters or each language's own, for what is dictated: written to personality.letters as well.
  *   read       read-aloud speed, which /v1/speak reads at (readSpeed). "Read new messages aloud while driving" and
  *              "Read my draft back before sending" were here too and are gone: nothing on the phone or the server
  *              could act on them, so the pages no longer offer them.
@@ -35,6 +36,7 @@ const tone = z.object({
 /** What a client may change (PUT /v1/bots/keybot/prefs): any part, merged into what is there. */
 export const prefsPatchSchema = z.object({
   tones: z.object({ chats: tone.optional(), mail: tone.optional(), work: tone.optional() }).strict().optional(),
+  letters: z.enum(["latin", "own"]).optional(),
   read: z.object({
     speed: z.enum(["0.8", "1", "1.25", "1.5"]).optional(),
   }).strict().optional(),
@@ -45,6 +47,10 @@ export const prefsPatchSchema = z.object({
     /** Not set: the phone decides (keyboard.ts). The page's On / Off arrive as "on" / "off". */
     sounds: z.preprocess((v) => (v === "on" ? true : v === "off" ? false : v), z.boolean()).optional(),
     holdSpace: z.boolean().optional(),
+    /** An emoji key, Hindi's own keys, and words typed by sliding (experience/keyboard/layers.ts, keyboard.ts). */
+    emoji: z.boolean().optional(),
+    hindi: z.boolean().optional(),
+    swipe: z.boolean().optional(),
     keyAt: z.enum(["left", "right", "top"]).optional(),
     /** A skin the keyboard prints with (shared/native/skins, expanded by experience/keyboard/skin.ts). "" is none. */
     skin: z.string().trim().max(40).regex(/^[a-z0-9-]*$/).optional(),
@@ -75,6 +81,7 @@ export function mergePrefs(cur: KeybotPrefs, patch: PrefsPatch): KeybotPrefs {
     for (const g of TONE_GROUPS) if (patch.tones[g]) tones[g] = { ...(tones[g] ?? {}), ...patch.tones[g] };
     next.tones = tones;
   }
+  if (patch.letters) next.letters = patch.letters;
   if (patch.read) next.read = { ...(cur.read ?? {}), ...patch.read };
   if (patch.keyboard) next.keyboard = { ...(cur.keyboard ?? {}), ...patch.keyboard };
   return next;

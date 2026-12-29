@@ -57,7 +57,7 @@ create table if not exists public.plan_calls (
 );
 do $$ begin
   alter table public.plan_calls add constraint plan_calls_source_key unique (user_id, source_key);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$; -- a unique constraint's own index is what is found there already
 do $$ begin
   alter table public.plan_calls add constraint plan_calls_state check (state in ('ringing', 'answered', 'declined', 'missed', 'ended'));
 exception when duplicate_object then null; end $$;

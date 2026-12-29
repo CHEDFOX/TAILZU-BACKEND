@@ -103,10 +103,10 @@ export function sitIn(store: RoomStore, client?: Sfu | null): { scribe: Scribe; 
         who: o.who, asked: o.asked, how: "chat", named: o.named, botName: o.botName, owner: o.owner,
         title: o.title, participants: [...new Set(o.lines.map((l) => l.who).filter(Boolean))], lines: o.lines as Line[],
       });
-      const res = await asPerson(o.userId, () => complete({
+      const res = await asPerson(o.userId, () => chargedTo(o.userId, "rooms", () => complete({
         model: getConfig().MEET_MODEL, max_tokens: 320, temperature: 0.3,
         messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }],
-      } as never)) as { choices?: Array<{ message?: { content?: string } }> };
+      } as never))) as { choices?: Array<{ message?: { content?: string } }> };
       const j = jsonOf(res.choices?.[0]?.message?.content ?? "");
       const reply = typeof j?.reply === "string" && j.intent !== "none" ? j.reply : "";
       return reply.slice(0, 450);

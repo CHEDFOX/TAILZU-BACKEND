@@ -37,8 +37,8 @@ import { fenceTags, stripFenceTags } from "../pipeline/assistPrompt.js";
 import { connectorOAuthClients, getConfig } from "../config.js";
 import { getNote, listNotes } from "../notes/store.js";
 import { approvalCard } from "./card.js";
-import { ALWAYS_ON, enabledCatalog, enabledIds, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
-import { SHOP_SITES, nameServers } from "./intent.js";
+import { ALWAYS_ON, enabledCatalog, enabledIds, GMAIL_DEF, SERVERS_DEF, type ConnectorDef } from "./catalog.js";
+import { SHOP_SITES, nameMail, nameServers } from "./intent.js";
 import { serversOn } from "../servers/service.js";
 import { ConnectorHub } from "./client.js";
 import { DEVICE_ADDENDUM, DEVICE_DEF, DEVICE_ID, DEVICE_TOOLS, deviceRisk, deviceToolInfos, deviceWords, offersDevice, readDeviceArgs } from "./device.js";
@@ -61,7 +61,7 @@ export const CONNECTOR_ADDENDUM = [
   "USE <connector>.<tool> <json arguments> — call one of them: one line, the arguments as JSON on that same line, nothing after it",
   ...[
     "Use a tool only for what they asked; when they asked for nothing in an app, ignore <tools> and answer as usual.",
-    "Use the app they named and never another in its place, else the tool that fits the job: the pick, unless another plainly fits better.",
+    "Use the app they named, never another in its place; else the pick, unless another tool plainly fits the job better.",
     "Something to remember is a task or a note, even when it is about a message, a call or a payment.",
     "Do the whole job in one USE, with no SAY before it; to add, just add, never search first.",
     "Look a thing up first only when the change needs an id you do not have, then ASK which only when several match.",
@@ -208,8 +208,9 @@ export interface Connectors {
 export function createConnectors(o: ConnectorsOptions = {}): Connectors {
   const cfg = getConfig();
   const store = o.store ?? connectorStore();
-  const catalog = o.catalog ?? [...enabledCatalog(enabledIds(cfg.CONNECTORS_ENABLED_IDS)), ...ALWAYS_ON, ...(serversOn() ? [SERVERS_DEF] : []), DEVICE_DEF];
+  const catalog = o.catalog ?? [...enabledCatalog(enabledIds(cfg.CONNECTORS_ENABLED_IDS)), ...ALWAYS_ON, ...(cfg.GMAIL_READ ? [GMAIL_DEF] : []), ...(serversOn() ? [SERVERS_DEF] : []), DEVICE_DEF];
   nameServers(catalog.some((d) => d.id === SERVERS_DEF.id));
+  nameMail(catalog.some((d) => d.id === GMAIL_DEF.id));
   const redirectUrl = o.redirectUrl ?? cfg.CONNECTOR_REDIRECT_URL;
   const signIn: SignInConfig = o.signIn ?? {
     clientMetadataUrl: cfg.CONNECTOR_CLIENT_METADATA_URL,

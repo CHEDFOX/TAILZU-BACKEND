@@ -36,11 +36,12 @@ import { editUsd, pickJob, route } from "../route.js";
 import { imageType, type CinemaService } from "../service.js";
 import { cinemaStore } from "../store.js";
 import { ASPECTS, CINEMA_SLUG, type ShotCard } from "../types.js";
+import { uploads } from "../uploads.js";
 import { nearShape, type Makers } from "./made.js";
 import { EditError, EditService, type Origin } from "./service.js";
 import { songsFromConfig, type SongMaker } from "./songs.js";
 import { studioFromConfig } from "./studio.js";
-import type { EditKind, EditRow } from "./types.js";
+import type { EditRow } from "./types.js";
 
 export { EditError, EditService,   } from "./service.js";
 export type {   EditRow,  OpenFrom } from "./types.js";
@@ -121,15 +122,13 @@ const shortOnes = (songs: SongMaker): SongMaker => ({
 });
 const mp3 = (r: { bytes: Buffer; usd: number } | null) => (r ? { ...r, type: "audio/mpeg" } : null);
 
-const KINDS: Record<string, EditKind> = { image: "image", video: "video", audio: "sound" };
-
 let shared: EditService | null = null;
 /** The edit desk this server made, for the account's delete and the screens; null when there is none. */
 export const editService = (): EditService | null => shared;
 
 export function createEditService(media: MediaService | null, cinema: CinemaService | null): EditService | null {
   if (!cinema) return null;
-  const cfg = getConfig();
+  const cfg = getConfig(), upload = uploads(media, cinema);
   shared = new EditService({
     table: spaceTable<EditRow>("cinema_edits"),
     async origin(ownerId, from, id): Promise<Origin | null> {
@@ -143,10 +142,8 @@ export function createEditService(media: MediaService | null, cinema: CinemaServ
         const bytes = key ? await cinema.file(key) : null;
         return f && key && bytes ? { key, bytes, type: typeOfKey(key), kind: "video", name: f.script?.bible.title || f.idea, ours: true } : null;
       }
-      const item = media ? await media.store.get(ownerId, id, { light: true }).catch(() => null) : null;
-      const kind = item ? KINDS[item.kind] : undefined;
-      const bytes = item && kind ? await media!.bytesOf(item).catch(() => null) : null;
-      return item && kind && bytes ? { key: item.id, bytes, type: item.mime, kind, name: item.name.replace(/\.[a-z0-9]{2,5}$/i, ""), ours: false } : null;
+      const f = await upload(ownerId, id), bytes = await f?.bytes();
+      return f && bytes ? { key: f.key, bytes, type: f.type, kind: f.kind, name: f.name, ours: false } : null;
     },
     files: { put: (k, d, t) => cinema.keepFile(k, d, t), get: (k) => cinema.file(k), drop: (k) => cinema.dropFile(k), key: editKey, link: (k) => `${publicOrigin()}${signMedia(k, { ttlMs: LENT_MS })}` },
     makers: realMakers(),

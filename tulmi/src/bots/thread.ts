@@ -4,7 +4,7 @@
  *   outlineOf(exchanges)                 one short numbered line for each exchange, oldest first
  *   earlierOf(model, lines, message)     what the bot is shown of them: all of it when it is small, else read in layers
  *
- * The last few exchanges go to the bot whole (routes/bots/botsTalk.ts exchanges). Everything before them used to go
+ * The last RECENT_EXCHANGES go to the bot as they were said (routes/bots/botsTalk.ts exchanges). Everything before them used to go
  * nowhere, so in a long talk "the hotel we picked on Monday" had no hotel. Sending the whole talk would be dear and
  * would bury the question, so it is covered in two steps:
  *
@@ -23,6 +23,8 @@
 import { z } from "zod";
 import { askJson, forModel, oneLine, type ModelCtx } from "../code/work/model.js";
 
+/** How many exchanges the door and the bot are told as they were said, in Talk; the ones before them go as an outline. */
+export const RECENT_EXCHANGES = 8;
 /** The room the earlier talk may take in the bot's prompt, in characters. */
 export const EARLIER_CHARS = 2_400;
 /** The most lines an outline carries: the newest ones. */

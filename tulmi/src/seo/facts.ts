@@ -22,6 +22,7 @@
 import { SITE_UI } from "../experience/site/copy.js";
 import { PAYWALL_CONFIG } from "../experience/phone/paywall.js";
 import { getConfig } from "../config.js";
+import { offlineAnswer } from "../experience/offlineWords.js";
 import { timesFree } from "../you/usage.js";
 import { ID, ORIGIN, OG_IMAGE, abs } from "./head.js";
 
@@ -241,7 +242,7 @@ export function faqGroups(): QAGroup[] {
         { q: "Can I use X0 Bot to prompt ChatGPT, Claude or Grok?", a: "Yes. Say it rough and a clean, structured prompt lands in the box, with nothing added that you did not say." },
         { q: "Can developers use it in Cursor or VS Code?", a: "Yes. The desktop app types into any window, so you say the change and it lands where the cursor is." },
         { q: "Why does the iPhone keyboard ask for Full Access?", a: "An iPhone keyboard cannot reach the internet without it, and X0 Bot needs the internet to hear you." },
-        { q: "Does X0 Bot work offline?", a: "No. Recognition and cleanup run on servers, so it needs a connection." },
+        { q: "Does X0 Bot work offline?", a: offlineAnswer().full },
       ],
     },
     {
@@ -254,8 +255,9 @@ export function faqGroups(): QAGroup[] {
     {
       title: "Price",
       items: p.free ? [
-        { q: "Is X0 Bot free?", a: "Yes. Every word, in every language, on iPhone, Android, Windows and Mac, with no word limit and nothing to pay." },
+        { q: "Is X0 Bot free?", a: "Yes. Every word, in every language, on iPhone, Android, Windows and Mac, with nothing to pay." },
         { q: "How much does X0 Bot cost?", a: "Nothing. X0 Bot is free, and there is no paid plan to pick." },
+        { q: "Is there a limit on what X0 Bot does?", a: "Yes. Everyone has the same large monthly allowance, shared by everything X0 Bot does: typing, writing, meetings, code, pictures and films. The app shows how much of the month you have used and when it starts again." },
       ] : [
         { q: "Is X0 Bot free?", a: `Yes, to start. The free plan has limited access to everything, with ${num(p.freeWords)} words a month.` },
         { q: "How much does X0 Bot cost?", a: `${prices}. ${[p.lite && planTimes("lite") ? `${p.lite.name} holds ${num(planTimes("lite"))} times as much as Free every month` : "", p.elite && planTimes("elite") ? `${p.elite.name} ${num(planTimes("elite"))} times` : ""].filter(Boolean).join(", and ") || "Both hold far more than Free every month"}.` },
@@ -282,7 +284,7 @@ export function langFaq(l: Lang): QA[] {
     { q: `Can I voice type in ${l.name} on WhatsApp?`, a: `Yes. X0 Bot has its own keyboard, so ${l.name} voice typing works in WhatsApp, Gmail, Instagram, ChatGPT and every other app you type in.` },
     script,
     p.free
-      ? { q: `Is ${l.name} voice typing free?`, a: `Yes. ${l.name} voice typing in X0 Bot is free, with no word limit.` }
+      ? { q: `Is ${l.name} voice typing free?`, a: `Yes. ${l.name} voice typing in X0 Bot is free.` }
       : { q: `Is ${l.name} voice typing free?`, a: `Yes, to start: ${num(p.freeWords)} words a month, free. ${[p.lite?.name, p.elite?.name].filter(Boolean).join(" and ")} give you far more.` },
   ];
 }
@@ -297,7 +299,7 @@ export function langFaq(l: Lang): QA[] {
 export function appLd() {
   const p = plans();
   const offers: object[] = [
-    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "No word limit." : `Limited access to everything, with ${num(p.freeWords)} words a month.` },
+    { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", description: p.free ? "Everything, with one monthly allowance." : `Limited access to everything, with ${num(p.freeWords)} words a month.` },
   ];
   for (const [tier, plan] of [["lite", p.lite], ["elite", p.elite]] as const) if (plan) offers.push({
     "@type": "Offer", name: plan.name, price: plan.amount.toFixed(2), priceCurrency: "USD",

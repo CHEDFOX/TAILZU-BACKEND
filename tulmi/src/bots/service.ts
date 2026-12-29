@@ -38,6 +38,8 @@ import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { CallFn } from "../code/work/model.js";
 import { compose } from "../principles/index.js";
 import { getConfig } from "../config.js";
+import { isEntitled } from "../billing/entitlements.js";
+import { payerFor } from "../billing/planShare.js";
 import type { Guard } from "../guard/index.js";
 import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug, lingoOn, meetOn } from "./builtin.js";
@@ -55,13 +57,14 @@ import { memoryFor, recentTurnsOf } from "./memory.js";
 import { Meter } from "./meter.js";
 import { runBot, type RunDeps, type RunRequest } from "./run.js";
 import type { BotPorts } from "./ports.js";
-import { botUserMessage, MEMORY_SHOWN, type Attached, type Turn } from "./prompt.js";
+import { botUserMessage, MEMORY_SHOWN, neutral, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
 import { botStore, MemoryBotStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
 import { forgetSharedTexts, sharedFacts, usableForBots, SHARED_ID } from "./shared.js";
 import { BotError, LIMITS, type BotAnswer, type BotDef, type BotEvent, type BotView, type StoredBot } from "./types.js";
 import { parseBotInput, slugOf, type CleanInput, type Limits } from "./validate.js";
 import { isLeaving, LEAVING_MESSAGE } from "../you/deletion.js";
+import { wantsFile } from "../office/tool.js";
 
 export interface ServiceLimits extends Limits {
   botsMax: number;
@@ -96,6 +99,8 @@ export interface BotsOptions {
    * answer nobody, the owner included, and their keys do not work, until Keep my account.
    */
   stopped?: (userId: string) => Promise<boolean>;
+  /** Whether a person is on a paid plan, their own or one shared with them (for BOT_STRONG); the billing records when not given. */
+  pays?: (userId: string) => Promise<boolean>;
   /** A made bot's own rows (bots/blueprint/records.ts): memory or Supabase by default. */
   records?: RecordStore;
   /** Where the moment a bot is told of is read from (moment.ts); the server's own by default. */
@@ -140,6 +145,8 @@ export interface AskInput {
   pickedBy?: BotAnswer["pickedBy"];
   /** Files attached to the message, already read, and what that cost (the front door reads them): see run.ts. */
   attached?: Attached[];
+  /** The pictures this message is about, for the bot to look at itself (run.ts). */
+  pictures?: RunRequest["pictures"];
   extraPaise?: number;
   /** The answer's words as they are written, and word that the ones so far are void (run.ts). */
   onText?: (piece: string) => void;
@@ -185,6 +192,16 @@ export interface AskInput {
  * keeps the budget they gave it.
  */
 const DEEP_ASK_PAISE = 400;
+/** And what one about a file or a picture of theirs may: the file is read whole where it can be, not its first page. */
+const FILE_ASK_PAISE = 300;
+/** And what making one may (src/office): eight pages written out, over a long talk, is 350 at the dearest. */
+const FILE_MAKE_PAISE = 500;
+
+/** The most one ask of a bot may cost, in paise, before what is left of its day. A bot of the person's own keeps the budget they gave it. */
+export function askCap(def: BotDef, o: { deep?: boolean; files?: boolean; makes?: boolean }): number {
+  const own = def.budgets.perRequestPaise;
+  return def.ownerId !== null ? own : Math.max(own, o.deep ? DEEP_ASK_PAISE : 0, o.files ? FILE_ASK_PAISE : 0, o.makes ? FILE_MAKE_PAISE : 0);
+}
 
 export interface KeyAnswer {
   answer: BotAnswer;
@@ -262,9 +279,11 @@ export class Bots {
   readonly guard: Guard | undefined;
   private readonly daily: SpendMeter;
   private readonly keyDaily: SpendMeter;
+  private readonly strongDaily: SpendMeter;
   private readonly keyRate: Limiter;
   private readonly draftRate: Limiter;
   private readonly stopped: (userId: string) => Promise<boolean>;
+  private readonly pays: (userId: string) => Promise<boolean>;
   private readonly moment: MomentDeps | undefined;
 
   constructor(o: BotsOptions = {}) {
@@ -280,9 +299,11 @@ export class Bots {
     const clock = { now: this.now };
     this.daily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
     this.keyDaily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
+    this.strongDaily = new SpendMeter(Number.MAX_SAFE_INTEGER, clock);
     this.keyRate = new Limiter(this.limits.keyRatePerMin, 60_000, clock);
     this.draftRate = new Limiter(this.limits.draftsPerHour, 3_600_000, clock);
     this.stopped = o.stopped ?? ((userId) => isLeaving(userId));
+    this.pays = o.pays ?? (async (userId) => isEntitled({ id: (await payerFor(userId)).userId }));
     // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
     this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), routines: () => this.routines, now: this.now });
     if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
@@ -716,7 +737,7 @@ export class Bots {
     return {
       ...(i.projectId ? { projectId: i.projectId } : {}), ...(i.history?.length ? { history: i.history } : {}), ...(i.signal ? { signal: i.signal } : {}),
       ...(i.emit ? { emit: i.emit } : {}), ...(i.ctx ? { ctx: i.ctx } : {}), ...(i.pickedBy ? { pickedBy: i.pickedBy } : {}),
-      ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
+      ...(i.attached?.length ? { attached: i.attached } : {}), ...(i.pictures?.length ? { pictures: i.pictures } : {}), ...(i.extraPaise ? { extraPaise: i.extraPaise } : {}),
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
       ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: i.cards } : {}), ...(i.act ? { act: i.act } : {}), ...(i.apps ? { apps: i.apps } : {}), ...(i.area ? { area: i.area } : {}),
       ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
@@ -748,6 +769,16 @@ export class Bots {
     return def ? this.dailyLeft(userId, def) : 0;
   }
 
+  /**
+   * Whether this person's hard question is written by the strong tier: BOT_STRONG (nobody, the people who pay, or everyone), while what such
+   * answers cost them today leaves room for one more. They have a day of their own, so one of them never leaves a bot with nothing to say.
+   */
+  private async strongFor(userId: string): Promise<boolean> {
+    const c = getConfig();
+    if (c.BOT_STRONG === "off" || this.strongDaily.usedPaise(userId) + c.BOT_STRONG_PAISE > c.BOT_STRONG_DAILY_PAISE) return false;
+    return c.BOT_STRONG === "all" || this.pays(userId).catch(() => false);
+  }
+
   /** The owner talks to a bot. A message that starts with /name and names one of its commands runs the command. */
   async ask(userId: string, ref: string, input: AskInput): Promise<BotAnswer> {
     const found = await this.resolve(userId, ref);
@@ -761,13 +792,16 @@ export class Bots {
     // A call asks no day budget and adds nothing to one: it is never stopped for money. Everything else is held to its day as before.
     const left = input.call ? CALL_RUN_PAISE : input.work ? input.work.capPaise : this.dailyLeft(userId, def);
     if (left <= 0) throw new BotError("bot_daily_limit", `${def.name} has used its budget for today. It starts again tomorrow, or you can raise it in the bot's settings.`, 429);
+    // Only X0's own bots, and never in the background: a job's money is the job's, and a bot of theirs keeps the budget they gave it.
+    const strong = input.deep === true && def.ownerId === null && !input.call && !input.work && await this.strongFor(userId);
     const answer = await runBot(this.runDeps(), {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
-      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left
-        : Math.min(input.deep && def.ownerId === null ? Math.max(def.budgets.perRequestPaise, DEEP_ASK_PAISE) : def.budgets.perRequestPaise, left), ...this.rest(input),
+      capPaise: input.call ? CALL_RUN_PAISE : input.work ? left : strong ? getConfig().BOT_STRONG_PAISE
+        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length, makes: !!this.ports.office && wantsFile(message, input.attached?.map((f) => f.name)) }), left), ...(strong ? { strong: true } : {}), ...this.rest(input),
     });
-    if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
+    if (strong) this.strongDaily.add(userId, answer.paise);
+    else if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);
     return answer;
   }
 
@@ -917,8 +951,10 @@ export class Bots {
     // Without Talk's own bot (its day is spent) there is nobody to do them.
     if (!own) return null;
     const phone = !!t.device && t.device !== "desktop";
+    const recipes = await this.ports.recipes?.()?.names(userId).catch(() => []) ?? [];
     return {
       make_picture: !!this.ports.pictures?.(), make_media: !!makes && (makes.can("film") || makes.can("edit")),
+      ...(recipes.length ? { make_recipe: `Theirs: ${recipes.map((n) => neutral(n)).join("; ")}` } : {}),
       ...(files ? {} : {
         order_options: !!orders, order_area: !!orders?.answer && !!t.area, routine_draft: !!this.routines, join_call: !!this.join && meetOn(), errand: !!this.errands, plan_box: !!this.ports.plan,
         book_keep: !!this.ports.book, book_find: !!this.ports.book, lingo_lesson: !!this.ports.lingo && lingoOn(), lingo_say: !!this.ports.lingo?.say && lingoOn(),

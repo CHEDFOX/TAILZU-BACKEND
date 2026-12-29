@@ -94,6 +94,8 @@ export function allSkins(): ReadonlyMap<string, KeySkin> {
   return out;
 }
 
+/** Tests: forget what was read. */
+export function resetSkinsForTests(): void { loaded = undefined; }
 
 // ---------------------------------------------------------------- checking one skin
 

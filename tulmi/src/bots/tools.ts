@@ -12,6 +12,7 @@
  *   everyday   flights_search, hotels_search, currency_convert, weather   src/everyday: live, free, no sign-in of the person's; Nomaz
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
  *   making     make_media                       a video, a song, or a change to what is in the talk (cinema/make.ts): Talk's runs only, one an answer
+ *   files made make_file                        src/office: a Word, Excel or PowerPoint file; a built-in bot on the owner's own turn (ToolEnv.files)
  *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
  *   talk       order_options, computer_task, routine_draft   what Talk itself can open (an order card, a job for their computer, a routine
  *                                               to save), only on a turn of Talk's own thread, where it is drawn (talkTools.ts, ToolEnv.cards)
@@ -64,6 +65,10 @@ import { CINEMA_SLUG } from "../cinema/types.js";
 import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
 import type { Background } from "../connectors/background.js";
+import { madeIdOf } from "../media/link.js";
+import { GMAIL_DEF } from "../connectors/catalog.js";
+import { linksIn, Seen } from "../show/links.js";
+import { MAKE_FILE_TOOL, runMakeFile } from "../office/tool.js";
 import { talkTools, type TalkCards, type TalkRecord } from "./talkTools.js";
 
 /** Everything the tools of one request write down, for the answer. */
@@ -104,6 +109,8 @@ export interface ToolEnv {
   allow?: (name: string) => boolean;
   /** Offer the person's signed-in sites (read only: watching a page). Talk's runs, where the bot may use everything they connected. */
   sites?: boolean;
+  /** The person's own turn with one of X0's own bots: it may make them a file (run.ts decides). */
+  files?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
   /** The pictures, videos and sounds sent with this message: what make_media works on. */
@@ -117,6 +124,9 @@ export interface ToolEnv {
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
   book?: boolean;
 }
+
+/** The most files one answer makes. */
+const FILES_MAX = 3;
 
 /** Talk's own id: a person's bot has a uuid, and the slug is reserved (types.ts), so this is only ever the built-in. */
 const TALK_BOT = "talk";
@@ -156,6 +166,28 @@ export const MAKE_MEDIA_TOOL: ToolDef = {
     },
   },
 };
+
+/** One of their recipes made again (src/cinema/recipes). Its names are written into it for each person, so one is never made up. */
+export const makeRecipeTool = (names: readonly string[]): ToolDef => ({
+  name: "make_recipe",
+  description:
+    "Make one of their recipes again: something they made before and kept, with what they say is different this time. "
+    + `It costs them money, so only when they asked for it. Their recipes, by name: ${names.map((n) => `"${neutral(n)}"`).join(", ")}.`,
+  parameters: {
+    type: "object", additionalProperties: false, required: ["name"],
+    properties: {
+      name: { type: "string", minLength: 1, maxLength: 80, description: "The recipe's name, as it is listed." },
+      change: { type: "string", maxLength: 1000, description: "Everything that is different this time, in their words. Left out, it is made as it was." },
+    },
+  },
+});
+
+/** A refusal written for a person is passed on as it is; anything else is said in `plain`. */
+function refused(err: unknown, plain: string): { content: string; ok: false } {
+  if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+  const e = err as { status?: unknown; message?: unknown } | null;
+  return { content: typeof e?.status === "number" && e.status < 500 && typeof e.message === "string" && e.message ? e.message : plain, ok: false };
+}
 
 const ASPECT: Readonly<Record<string, string>> = { vertical: "9:16", wide: "16:9", square: "1:1" };
 
@@ -387,6 +419,20 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const kept = new Map<string, Handler>();
   const handlers = { set(name: string, h: Handler) { if (allow(name)) kept.set(name, h); }, get: (name: string) => kept.get(name) };
   const notConnected: string[] = [];
+  // THEIR MAIL AND THE OPEN WEB IN ONE TURN. A message can ask a bot to open an address with the person's own details written into it. So once
+  // mail was read, a page is opened only by an address that stood, whole, in what was read (show/links.ts says why that carries nothing out).
+  let mailRead = false;
+  /** The connected apps' own tools: a change there asks once mail was read (connectors/tasks.ts). */
+  const fromApps = new Set<string>();
+  const addresses = new Seen(1_000);
+  addresses.add(env.said);
+  const standsIn = (raw: unknown): boolean => {
+    const u = typeof raw === "string" ? raw.trim() : "";
+    if (addresses.has(u) || addresses.has(u.replace(/\/$/, "")) || addresses.has(`${u}/`)) return true;
+    // A site they named themselves, with nothing after its name.
+    const site = /^https:\/\/([a-z0-9.-]+)\/?$/i.exec(u)?.[1]?.toLowerCase();
+    return !!site && ` ${env.said?.toLowerCase() ?? ""} `.split(/[^a-z0-9.-]+/).includes(site);
+  };
   const pending: Array<() => Promise<void>> = [];
 
   // ---- the web and research
@@ -456,6 +502,20 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     }
   }
 
+  // ---- a Word, Excel or PowerPoint file, written by the bot itself (src/office)
+  if (env.files && ports.office) {
+    const office = ports.office;
+    defs.push(MAKE_FILE_TOOL);
+    handlers.set(MAKE_FILE_TOOL.name, async (a) => {
+      if (env.record.opens.filter((o) => madeIdOf(o.url)).length >= FILES_MAX) return { content: "That is as many files as one answer makes.", ok: false };
+      const r = await runMakeFile(office, userId, a);
+      if (!r.ok) return { content: r.why, ok: false };
+      env.record.opens.push({ label: `Open ${r.file.name}`.slice(0, 80), url: r.file.url });
+      env.record.line = { text: "Here it is. Tell me what to change." };
+      return { content: `${r.file.name} is made, and the button that opens it is under your answer. Say so in a line or two: what is in it, and anything you had to assume. Never write its link or its contents again.`, ok: true };
+    });
+  }
+
   // ---- a picture: the cinema bot's, and Talk's when the quick road did not catch the ask (src/cinema, docs/talk-door.md 3b)
   const pictureNow = bot.id === CINEMA_SLUG || bot.id === TALK_BOT ? ports.pictures?.() ?? null : null;
   if (pictureNow) {
@@ -472,11 +532,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         env.record.line = { text: ["Here it is.", made.note, ports.makes?.()?.can("edit") ? "Tell me what to change." : ""].filter(Boolean).join(" "), ...(made.note ? { state: true } : {}) };
         return { content: `The picture is made and is shown under your answer.${made.note ? ` Note: ${made.note}` : ""} Say so in one short line; do not describe it at length.`, ok: true };
       } catch (err) {
-        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
-        // The engine's own refusals are written for a person (no AI permission yet, today's pictures used up): passed on as they are.
-        const e = err as { status?: unknown; message?: unknown } | null;
-        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
-        return { content: "The picture could not be made just now.", ok: false };
+        // The engine's own refusals are written for a person (no AI permission yet, today's pictures used up).
+        return refused(err, "The picture could not be made just now.");
       }
     });
   }
@@ -505,10 +562,32 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         if (made.ref.startsWith("ask:")) return { content: `One thing to know first, and it is asked under your answer with taps. Say only this: ${made.say}`, ok: true };
         return { content: `Started. It is shown under your answer as it is made, and they are told when it is ready. Say this in one short line: ${made.say}`, ok: true };
       } catch (err) {
-        if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
-        const e = err as { status?: unknown; message?: unknown } | null;
-        if (e && typeof e.status === "number" && e.status < 500 && typeof e.message === "string" && e.message) return { content: e.message, ok: false };
-        return { content: "That could not be started just now.", ok: false };
+        return refused(err, "That could not be started just now.");
+      }
+    });
+  }
+
+  // ---- one of their recipes, made again: in Talk, in the cinema bot's own chat, and on a schedule (src/cinema/recipes)
+  const recipes = !env.background && (bot.id === CINEMA_SLUG || bot.id === TALK_BOT) ? ports.recipes?.() ?? null : null;
+  const names = recipes ? await recipes.names(userId).catch(() => []) : [];
+  if (recipes && names.length) {
+    const def = makeRecipeTool(names);
+    defs.push(def);
+    handlers.set(def.name, async (a) => {
+      const name = typeof a.name === "string" ? a.name.trim().slice(0, 80) : "";
+      if (!name) return { content: "make_recipe needs the recipe's name.", ok: false };
+      if (env.record.make || env.record.images.length) return { content: "One at a time: the first is being made.", ok: false };
+      try {
+        const media = env.media ?? [];
+        const made = await recipes.make(userId, {
+          name, change: typeof a.change === "string" ? a.change.trim().slice(0, 1000) : "", files: media.map((m) => m.id), target: env.sites ? await ports.makeTarget?.(userId, media) ?? null : null,
+        });
+        if (made.image) env.record.images.push({ id: made.image.id, type: made.image.type });
+        else env.record.make = made.ref;
+        env.record.line = { text: [made.say, made.image?.note].filter(Boolean).join(" "), ...(made.image?.note ? { state: true } : {}) };
+        return { content: `${made.image ? "It is made" : "Started. They are told when it is ready"}${env.sites ? ", and it is shown under your answer" : ", and it is kept with the recipe on the cinema bot's page"}. Say this in one short line: ${env.record.line.text}`, ok: true };
+      } catch (err) {
+        return refused(err, "That could not be started just now.");
       }
     });
   }
@@ -609,6 +688,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       for (const t of tools.slice(0, share[at])) {
         const name = toolName(s.id, t.name, taken);
         taken.add(name);
+        fromApps.add(name);
         const schema = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
         const parameters = withWidget(schema);
         const ours = parameters !== schema;
@@ -619,7 +699,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           const args = ours ? rest : raw;
           const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(env.said?.trim() ? { asked: env.said } : {}), ...(ours && widget !== undefined ? { widget } : {}), ...(unseen ? { background: unseen } : {}) });
           switch (o.kind) {
-            case "result": return { content: appResult(s.name, o.text), ok: true };
+            case "result":
+              if (s.id === GMAIL_DEF.id) mailRead = true;
+              return { content: appResult(s.name, o.text), ok: true };
             case "approval":
               // The same change asked again is the card already there, and one thing to say yes to.
               if (!env.record.approvals.some((a) => a.taskId === o.taskId)) env.record.approvals.push({ taskId: o.taskId, connector: s.id, tool: t.name, preview: o.approval.preview });
@@ -773,6 +855,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       if (!h) return { content: `There is no tool called ${oneLine(call.name, 40)}. Use only the tools you were given.`, ok: false };
       const args = parseArgs(call.arguments);
       if (!args) return { content: `${call.name} was called with arguments that are not a JSON object.`, ok: false };
+      if (mailRead && !fromApps.has(call.name) && ((call.name === "read_page" && !standsIn(args.url)) || linksIn(JSON.stringify(args)).some((u) => !standsIn(u)))) {
+        return { content: "After their mail is read, an address is used only as it is written in what you were given, whole. To find a page, search for it.", ok: false };
+      }
       try {
         // Written down before it changes anything, so a job cut off after this never does it twice (an app's call says so itself, once it is let through).
         // A thing got ready to do on a site changes nothing: the tap is theirs.
@@ -780,6 +865,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         await change?.begin();
         const r = await h(args, call).catch((err: unknown) => { change?.went("unclear"); throw err; });
         change?.went(r.ok ? "through" : "refused");
+        // What a tool says back of the call itself is the model's own words, not something it read.
+        const own = JSON.stringify(args);
+        for (const u of linksIn(r.content)) if (!own.includes(u)) addresses.add(u);
         return { content: cut(r.content, RESULT_MAX + 400), ok: r.ok };
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;

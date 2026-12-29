@@ -43,9 +43,9 @@ import { quotaBody, usageRefusal } from "../usage/metering.js";
 import { brain, type Brain } from "./brain.js";
 import { applyEdit } from "../brief/edit.js";
 import { briefOn, briefWriter, type BriefWriter } from "../brief/role.js";
-import { chatParts, recall, RECALL_USD_PER_HOUR, RecallError, type BotInput, type RecallBot, type RecallClient } from "./recall.js";
+import { chatParts, recall, RECALL_USD_PER_HOUR, RecallError, type BotInput, type Hearing, type RecallBot, type RecallClient } from "./recall.js";
 import {
-  botIdOf, chatOf, cleanText, eventOf, FLUSH_LINES, heardOf, personOf, QUEUE_MAX, Room, WAKE_WAIT_MS, type Ask, type Chat, type Heard,
+  botIdOf, chatOf, cleanText, eventOf, FLUSH_LINES, heardOf, isLate, personOf, QUEUE_MAX, Room, WAKE_WAIT_MS, wholeOf, type Ask, type Chat, type Heard,
 } from "./room.js";
 import { NOW_EARLY_MS } from "./calendar.js";
 import { stageHub } from "./stage.js";
@@ -89,6 +89,9 @@ export interface MeetServiceDeps {
   flushMs?: number;
   /** How often the notes so far are written while the call goes on (3 minutes). */
   notesEveryMs?: number;
+  /** How often the whole transcript of a call heard late is asked for once it is over (30 seconds), and how many times (30: a quarter of an hour). */
+  wholeEveryMs?: number;
+  wholeTries?: number;
 }
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -145,8 +148,10 @@ function viewOf(m: Meeting): MeetingView {
 }
 
 /** What the bot writes in the chat as it joins: who it is, and how to ask it or send it away. */
-function introLine(botName: string, owner: string): string {
+function introLine(botName: string, owner: string, late = false): string {
   const forWhom = owner ? `, taking notes for ${owner}` : ", taking notes for this call";
+  // It hears minutes behind: its name said out loud would be answered long after.
+  if (late) return `Hi, I'm ${botName}${forWhom}. Write "${botName}" and your question here to ask me something. Write "${botName}, leave" to send me away.`.slice(0, 500);
   return `Hi, I'm ${botName}${forWhom}. Say "${botName}" or message me here to ask me something. Say "${botName}, leave" to send me away.`.slice(0, 500);
 }
 
@@ -190,6 +195,8 @@ export class MeetService {
   private readonly organise: (userId: string, noteId: string) => Promise<Note | null>;
   private readonly flushMs: number;
   private readonly notesEveryMs: number;
+  private readonly wholeEveryMs: number;
+  private readonly wholeTries: number;
 
   /** The meetings with a bot in the call, by id; each token's hash to its meeting; rooms being rebuilt after a restart. */
   private readonly rooms = new Map<string, Room>();
@@ -219,6 +226,8 @@ export class MeetService {
       ?? ((userId, noteId) => asPerson(userId, () => chargedTo(userId, "meet", () => organiseNote({ id: userId }, noteId))));
     this.flushMs = d.flushMs ?? 8_000;
     this.notesEveryMs = d.notesEveryMs ?? 180_000;
+    this.wholeEveryMs = d.wholeEveryMs ?? 30_000;
+    this.wholeTries = d.wholeTries ?? 30;
   }
 
   // ------------------------------------------------------------------ the person's
@@ -231,6 +240,8 @@ export class MeetService {
     return {
       settings,
       botName: settings.botName || DEFAULT_BOT_NAME,
+      hears: this.hearing(settings).hears,
+      anyIsLate: !getConfig().MEET_DEEPGRAM,
       live: await own(all.filter((m) => LIVE_STATUSES.has(m.status))),
       upcoming: await own(all.filter((m) => m.status === "scheduled").sort((a, b) => (a.joinAt ?? a.createdAt) - (b.joinAt ?? b.createdAt))),
       // Over: done, ended, failed. A cancelled one was never held (a calendar event moved, or the person called it off).
@@ -251,7 +262,7 @@ export class MeetService {
    */
   private readonly joining = new Map<string, Promise<MeetingView>>();
 
-  async join(userId: string, input: { url: string; title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string }): Promise<MeetingView> {
+  async join(userId: string, input: { url: string; title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string; hears?: "en" | "any" }): Promise<MeetingView> {
     if (!this.recall) throw new MeetError(503, "The meeting bot isn't set up on this server.", "meet_off");
     const link = meetingOf(input?.url);
     if (!link) throw new MeetError(400, "That isn't a meeting link (Google Meet, Zoom, Teams or Webex).", "bad_link");
@@ -263,7 +274,7 @@ export class MeetService {
     return out;
   }
 
-  private async joinOnce(userId: string, link: MeetingLink, input: { title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string }): Promise<MeetingView> {
+  private async joinOnce(userId: string, link: MeetingLink, input: { title?: string; voice?: boolean; forUser?: string; joinAt?: number; botName?: string; hears?: "en" | "any" }): Promise<MeetingView> {
     // `forUser` sent the bot into a member's meeting for them: the admin's power alone, and gone (docs/social.md §4). A build
     // that still sends it is told, rather than quietly sending the bot into the sender's own call.
     if (typeof input.forUser === "string" && input.forUser && input.forUser !== userId) {
@@ -272,6 +283,7 @@ export class MeetService {
     if (!(await this.aiAllowed(userId))) throw new MeetError(403, AI_CONSENT_TEXT, "ai_consent_needed");
     // The name it will show in the call, when the join card carried one: kept as the person's, so the next one has it too.
     if (typeof input.botName === "string") await this.renameBot(userId, input.botName);
+    await this.keepHears(userId, input.hears);
     const at = this.scheduledFor(input.joinAt);
     const all = await this.store.list(userId, LIST_MAX);
     // One bot a call: pasting the link again answers the bot already there, or the one already waiting for that time. Asked for now, a bot
@@ -394,6 +406,7 @@ export class MeetService {
       autoJoin: typeof p.autoJoin === "boolean" ? p.autoJoin : cur.autoJoin,
       voice: typeof p.voice === "boolean" ? p.voice : cur.voice,
       botName: typeof p.botName === "string" ? cleanText(p.botName, 40) : cur.botName,
+      ...(p.hears ?? cur.hears ? { hears: p.hears ?? cur.hears } : {}),
     };
     const saved = await this.store.saveSettings(userId, next);
     this.publish(userId);
@@ -474,10 +487,10 @@ export class MeetService {
         return;
       case "bot.call_ended":
       case "bot.done":
-        await this.once(m.id, () => this.finish(m.id, subCode));
+        await this.once(m.id, () => this.finish(m.id, subCode, isLate(body)));
         return;
       case "bot.fatal":
-        await this.once(m.id, () => this.fail(m.id, subCode));
+        await this.once(m.id, () => this.fail(m.id, subCode, isLate(body)));
         return;
       default:
         return;
@@ -517,7 +530,7 @@ export class MeetService {
   }
 
   /** The call is over: the last lines written, "ended", and the note organised after the webhook has its answer. Once. */
-  private async finish(id: string, subCode: string): Promise<void> {
+  private async finish(id: string, subCode: string, late = false): Promise<void> {
     const m = await this.store.get(id);
     if (!m || OVER.has(m.status)) return;
     // Over before it was ever in the call, and nobody sent it away: it could not join. A waiting room nobody opened ends this way
@@ -529,17 +542,18 @@ export class MeetService {
     if (room) await this.settle(room);
     // The document's last pass, with everything that was said and the meeting over: the overview made whole, the decisions and
     // the to-dos complete, the half-written taken out. It is awaited, so the row below is written after it (docs/brief.md).
-    if (room) await this.briefLast(room);
+    // A call heard late has its last minutes still to come: its last pass is in writeUp, after them.
+    if (room && !late) await this.briefLast(room);
     const came = room?.cameNames() ?? [];
     const row = (await this.store.update(m.id, { status: "ended", endedAt: this.now(), ...(came.length ? { participants: came } : {}) }))
       ?? { ...m, status: "ended" as const, endedAt: this.now() };
     this.chargeTime(row);
     this.publish(m.userId, m.byId);
-    this.track(this.writeUp({ ...row, noteId: row.noteId ?? room?.noteId ?? null }, "done"));
+    this.track(this.writeUp({ ...row, noteId: row.noteId ?? room?.noteId ?? null }, "done", late ? { room } : undefined));
   }
 
   /** It could not join, or was put out: "failed" with why, a push saying so, and whatever was heard still organised. Once. */
-  private async fail(id: string, subCode: string): Promise<void> {
+  private async fail(id: string, subCode: string, late = false): Promise<void> {
     const m = await this.store.get(id);
     if (!m || OVER.has(m.status)) return;
     const why = whyFailed(subCode);
@@ -554,7 +568,7 @@ export class MeetService {
       kind: "meet_failed", key: `${m.id}:failed`, vars: { title: m.title || "Your meeting", name: room?.botName ?? await this.botNameOf(m), why }, data: { m: m.id },
     });
     const noteId = row.noteId ?? room?.noteId ?? null;
-    if (noteId) this.track(this.writeUp({ ...row, noteId }, null));
+    if (noteId) this.track(this.writeUp({ ...row, noteId }, null, late ? { room } : undefined));
   }
 
   /** A closed room's last lines written, and its list of people saved. */
@@ -567,9 +581,11 @@ export class MeetService {
    * The note of a meeting that is over: organised when it has a transcript (a push when it is ready), deleted when nothing was said.
    * `then` is the meeting's status after ("done"), or null to leave it as it is (a failed meeting stays failed).
    */
-  private async writeUp(m: Meeting, then: "done" | null): Promise<void> {
-    const user: AuthedUser = { id: m.userId };
+  private async writeUp(over: Meeting, then: "done" | null, late?: { room?: Room }): Promise<void> {
+    const user: AuthedUser = { id: over.userId };
+    let m = over;
     try {
+      if (late) m = await this.whole(over, late.room);
       const note = m.noteId ? await getNote(user, m.noteId) : null;
       if (!note || !note.transcript.some((s) => s.text.trim())) {
         // Nobody said anything: no note to keep, no push.
@@ -606,6 +622,48 @@ export class MeetService {
     }
   }
 
+  /**
+   * A call heard late (recall.ts Hearing): its last lines had not come when it ended, so everything that was said is fetched, waited for a
+   * quarter of an hour at the most, and takes the place of what the note has. Not to be had: the note keeps the lines that did come.
+   */
+  private async whole(m: Meeting, room: Room | undefined): Promise<Meeting> {
+    if (!m.botId || !this.recall || room?.noteGone) return m;
+    let said_: unknown[] | null = null;
+    for (let i = 0; i < this.wholeTries && !said_; i++) {
+      if (i) await new Promise((r) => setTimeout(r, this.wholeEveryMs).unref?.());
+      said_ = await this.recall.transcript(m.botId).catch((err): null => { console.warn(`[meet] a whole transcript could not be read: ${said(err)}`); return null; });
+    }
+    const segs = wholeOf(said_ ?? [], room?.botName ?? await this.botNameOf(m));
+    if (!segs.length) return m;
+    const user: AuthedUser = { id: m.userId };
+    let noteId = m.noteId;
+    if (!noteId) {
+      // Too short a call for a line to have come while it went on.
+      const note = await createNote(user, new Date(m.startedAt ?? this.now()));
+      if (m.title) await updateNote(user, note.id, (n) => ({ ...n, title: m.title }));
+      noteId = note.id;
+      await this.store.update(m.id, { noteId });
+    }
+    const words = segs.reduce((n, s) => n + countWords(s.text), 0);
+    // Never less than it had: a transcript cut short must not erase what was heard.
+    await updateNote(user, noteId, (n) => (words >= n.words * 0.5 ? { ...n, transcript: segs, words } : n));
+    if (room) {
+      room.lines.length = 0;
+      room.resume(segs);
+      await this.briefLast(room);
+    }
+    return { ...m, noteId };
+  }
+
+  /** At start: calls that were over in the last hour and whose notes the last process never finished (it was restarted meanwhile). */
+  async resumeEnded(): Promise<void> {
+    const left = await this.store.unwritten(this.now() - 60 * 60_000);
+    for (const m of left) {
+      const bot = m.botId && this.recall ? await this.recall.getBot(m.botId).catch((): null => null) : null;
+      this.track(this.once(m.id, () => this.writeUp(m, "done", bot?.metadata?.hears === "late" ? {} : undefined)));
+    }
+  }
+
   // ------------------------------------------------------------------ Recall's live events
 
   /** The live transcript, the chat, who joins and leaves, for the meeting with this token. Never throws. */
@@ -619,6 +677,7 @@ export class MeetService {
         room.botId = botId;
         this.track(this.store.update(room.id, { botId }));
       }
+      if (isLate(body)) room.late = true;
       switch (eventOf(body)) {
         case "transcript.data":
           this.onHeard(room, heardOf(body));
@@ -651,6 +710,7 @@ export class MeetService {
     room.keep({ at: h.at, text: h.text, speaker: h.who.name });
     if (room.arrive(h.who)) this.savePeople(room);
     this.flushSoon(room);
+    if (room.late) return;
 
     const to = addressed(h.text, room.wake);
     const who = h.who.id || h.who.name;
@@ -1055,7 +1115,9 @@ export class MeetService {
     const settings = await this.store.settings(userId);
     const botName = settings.botName || DEFAULT_BOT_NAME;
     const owner = o.owner ?? (await this.owner(userId));
-    const voice = typeof o.voice === "boolean" ? o.voice : settings.voice;
+    const hears = this.hearing(settings).how;
+    // Heard minutes behind, nobody can talk with it: it writes, and is no camera.
+    const voice = hears !== "late" && (typeof o.voice === "boolean" ? o.voice : settings.voice);
     // The meeting's key: in its bot's addresses, kept here only as a hash.
     const token = randomBytes(24).toString("base64url");
     const now = this.now();
@@ -1069,15 +1131,29 @@ export class MeetService {
       meetingUrl: o.link.url,
       botName,
       ...(o.joinAt !== undefined ? { joinAt: new Date(o.joinAt).toISOString() } : {}),
-      metadata: { meeting: meeting.id },
+      metadata: { meeting: meeting.id, ...(hears === "late" ? { hears } : {}) },
       // Recall wants the trailing slash: without it the address is redirected, and a redirected webhook is lost.
       liveUrl: `${this.origin}/v1/meet/live/${token}/`,
       ...(voice ? { stageUrl: `${this.origin}/v1/meet/stage/${token}` } : {}),
       variant: cfg.MEET_SPEAKING_VARIANT,
-      intro: introLine(botName, owner),
-      language: cfg.MEET_LANGUAGE,
+      intro: introLine(botName, owner, hears === "late"),
+      hears,
     };
     return { meeting, bot };
+  }
+
+  /** What it listens for in their calls: their choice, else the server's; and how that is heard here (recall.ts Hearing). */
+  private hearing(s: MeetSettings): { hears: "en" | "any"; how: Hearing } {
+    const cfg = getConfig();
+    const hears = s.hears ?? (cfg.MEET_DEEPGRAM || cfg.MEET_LANGUAGE.toLowerCase() !== "en" ? "any" : "en");
+    return { hears, how: hears === "en" ? "english" : cfg.MEET_DEEPGRAM ? "any" : "late" };
+  }
+
+  /** Keeps what the join card said is spoken in their calls. */
+  private async keepHears(userId: string, hears: "en" | "any" | undefined): Promise<void> {
+    if (!hears) return;
+    const cur = await this.store.settings(userId);
+    if (cur.hears !== hears) await this.store.saveSettings(userId, { ...cur, hears });
   }
 
   /** Recall's bot for a meeting just added, in the background: its id kept; called off if the person left meanwhile; or "failed", with why. */
@@ -1148,7 +1224,10 @@ export class MeetService {
     if (m.startedAt === null) return;
     const hours = Math.max(0, (m.endedAt ?? this.now()) - m.startedAt) / 3_600_000;
     const four = m.voice && getConfig().MEET_SPEAKING_VARIANT === "web_4_core";
-    chargeUsd(m.userId, hours * ((four ? RECALL_USD_PER_HOUR.fourCore : RECALL_USD_PER_HOUR.bot) + RECALL_USD_PER_HOUR.transcription), "meet");
+    const bot = four ? RECALL_USD_PER_HOUR.fourCore : RECALL_USD_PER_HOUR.bot;
+    this.track(this.store.settings(m.userId).then((s) => this.hearing(s).how === "any", () => false).then((deepgram) => {
+      chargeUsd(m.userId, hours * (bot + (deepgram ? RECALL_USD_PER_HOUR.deepgram : RECALL_USD_PER_HOUR.transcription)), "meet");
+    }));
   }
 
   /** Minutes of the person's meetings that started in the last 24 hours (one still going counts up to now). */

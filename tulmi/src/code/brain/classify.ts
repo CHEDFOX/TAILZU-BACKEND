@@ -397,6 +397,7 @@ export class ClassifierCache {
 }
 
 const sharedCache = new ClassifierCache();
+export function resetClassifierCacheForTests(): void { sharedCache.clear(); }
 
 // ----------------------------------------------------------------- the model
 

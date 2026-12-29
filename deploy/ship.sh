@@ -11,6 +11,9 @@
 #
 #   ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/ship.sh'
 #
+# The image it replaces is kept, so a bad deploy is taken back in seconds (./deploy/undo.sh server), and one that never
+# answers is taken back here, by itself (NO_UNDO=1 leaves it up, to look at).
+#
 # Safe to run repeatedly. It writes nothing to the database: the webhook probe
 # is refused before any row is touched, and the secret is read from the env
 # file without ever being printed.
@@ -44,7 +47,13 @@ git pull --ff-only || { echo "pull failed — resolve it and run again"; exit 1;
 printf '  at %s\n' "$(git log --oneline -1)"
 
 step "Rebuilding"
+# What runs now, and what runs after: when they differ, the one before is named, so nothing cleans it away and undo.sh finds it.
+running() { local c; c=$(docker compose ps -q backend 2>/dev/null | head -n1); [ -z "$c" ] || docker inspect -f '{{.Image}}' "$c" 2>/dev/null; }
+before=$(running)
 docker compose up -d --build backend || { echo "build failed"; exit 1; }
+if [ -n "$before" ] && [ "$before" != "$(running)" ]; then
+  docker tag "$before" tailzu-backend:before && echo "  the image before is kept (./deploy/undo.sh server)"
+fi
 
 step "Waiting for the container"
 for i in $(seq 1 60); do
@@ -52,7 +61,17 @@ for i in $(seq 1 60); do
   [ "$code" = "200" ] && break
   sleep 2
 done
-[ "${code:-}" = "200" ] && ok "healthz answers ($((i*2))s)" || bad "healthz never answered"
+if [ "${code:-}" = "200" ]; then ok "healthz answers ($((i*2))s)"
+else
+  bad "healthz never answered"
+  # Asked past the public name too: a server that is up behind a broken name is not a bad build.
+  if [ "${NO_UNDO:-}" != "1" ] && ! docker compose exec -T backend wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+    step "Taking it back"
+    docker compose logs --tail 40 backend 2>&1 | sed 's/^/  /'
+    ./deploy/undo.sh server && echo "The new build never answered. The one before is serving."
+    exit 1
+  fi
+fi
 
 # The Oracle's worker (docs/oracle.md), where it is set up: rebuilt and restarted with the backend, so a change to it or to tulmi/.env
 # reaches it too. One that fails leaves the backend up (the Oracle says it can't be reached) and fails the verdict below.

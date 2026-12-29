@@ -4,7 +4,9 @@
 
 import type { CleanupOptions } from "../../../../shared/types/api.js";
 import { heardNameIn } from "../../experience/assistantName.js";
+import { lettersFor } from "../../keybot/tones.js";
 import { stableBlock } from "../../principles/roles.js";
+import { resolveAppStyle } from "../../prompts.js";
 import { writerContext, stripFenceTags, tookBack } from "../assistPrompt.js";
 import { tappedCommand } from "../commands.js";
 import { promptsAnAi } from "../compose.js";
@@ -39,6 +41,8 @@ interface WriterRequest {
   toAnAi: boolean;
   /** The field is not for sentences: a search box, a number (fieldShapesIt). */
   field: boolean;
+  /** The letters it is to be written in: their choice, or this app's. */
+  letters: "latin" | "own";
   /** The writer role's stable block: the same bytes for everyone. */
   system: string;
   /** The fenced data that follows it, at the head of `userContent` (assistPrompt.writerContext). */
@@ -96,7 +100,9 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
   const altLeads = hasAlternative && (
     (INDIC_SCRIPTS.has(detectScript(alternative!)) && !INDIC_SCRIPTS.has(detectScript(message)))
     || readsAsRomanHindi(message, alternative!));
+  const letters = lettersFor(opts.personality, resolveAppStyle(opts.personality?.appStyles, opts.targetApp));
   const head = writerContext({
+    letters,
     tone: opts.tone,
     tonePrompt: opts.tonePrompt,
     personality: opts.personality,
@@ -159,7 +165,7 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     + `<said>\n${messageBlock}\n</said>`;
   const system = stableBlock("writer");
   return {
-    said: message, context, toAnAi, field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
+    said: message, context, toAnAi, letters, field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
     told: `${system}\n${head}`,
   };
 }

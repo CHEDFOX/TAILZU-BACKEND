@@ -23,7 +23,7 @@
  * said it: what a page or a mail wrote is never sent.
  */
 import type { ToolDef } from "../code/brain/types.js";
-import { ORDER_OPTIONS_TOOL, runOrderOptions, type OrderPlanner } from "../sites/history/orderTool.js";
+import { ORDER_OPTIONS_TOOL, runOrderOptions, turnedDownIn, type OrderPlanner } from "../sites/history/orderTool.js";
 import { meetingOf } from "../meet/words.js";
 import { orderDid } from "../sites/history/token.js";
 import { routineOf, type ReadRoutine } from "../routines/words.js";
@@ -177,7 +177,7 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
       // Each look may read the web for something new to them, so an answer gets a few and not one for every dish it can think of.
       if ((looks += 1) > LOOKS_MOST) return { content: `${LOOKS_MOST} looks an answer. ${record.order ? "The last card you opened is under your answer: go with that." : "There is no card: help another way."}`, ok: false };
       const had = !!record.order;
-      const r = await runOrderOptions(orders, userId, a, { tz: c.tz, now: c.now, phone: c.phone, sites, own: c.own });
+      const r = await runOrderOptions(orders, userId, a, { tz: c.tz, now: c.now, phone: c.phone, sites, own: c.own, before: turnedDownIn(c.words) });
       // The last one asked for is the one shown: a second look with "veg" is a better answer, not a second card. The bot is told so, or it
       // speaks of two over one.
       if (r.ok && r.did) { record.order = { did: r.did, line: r.line ?? "Here's what I'd pick." }; record.line = { text: record.order.line }; }

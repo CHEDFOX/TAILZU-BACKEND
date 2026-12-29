@@ -334,7 +334,7 @@ export class TalkLive {
       this.person(user).catch((): PersonRead => ({ name: "", language: "" })),
       // Talk's voice carries on from the chat; the video call, from a call they have just had (talkLiveWords.ts talkInstructions).
       o.video ? this.lastSaid(user.id)
-        : (this.chat()?.recent(user.id, thread, 8) ?? Promise.resolve([] as ChatTurn[])).then(exchangesOf).catch((): Exchange[] => []),
+        : (this.chat()?.recent(user.id, thread, RECENT_EXCHANGES * 3) ?? Promise.resolve([] as ChatTurn[])).then(exchangesOf).catch((): Exchange[] => []),
     ]);
     // On the video call it is X0, the name on that screen, whatever Talk is called.
     const name = o.bot?.name ?? (o.video ? "X0" : "Xobe");
@@ -1054,3 +1054,5 @@ function saidOn(beats: readonly CallBeat[]): Exchange[] {
 let shared: TalkLive | null = null;
 /** The server's. */
 export function talkLive(): TalkLive { return (shared ??= new TalkLive()); }
+/** Tests: one of their own (null: a fresh one next time). */
+export function setTalkLive(t: TalkLive | null): void { shared = t; }

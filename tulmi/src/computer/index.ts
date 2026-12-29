@@ -41,6 +41,7 @@ export function computerTasks(): ComputerTasks {
     say: async (userId, text) => sayIn?.(userId, text),
   }));
 }
+export function resetComputerTasksForTests(t?: ComputerTasks): void { shared = t ?? null; }
 
 const idOf = (body: unknown) => String((body as { id?: unknown } | null)?.id ?? "").slice(0, 64);
 

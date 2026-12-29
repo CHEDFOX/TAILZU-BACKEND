@@ -62,6 +62,8 @@ export const SW = {
   "d.auto": sentence("I’ll be ready when you sign in", "Aap sign in karoge toh main taiyaar milunga"),
   "d.wake": sentence("Call me by voice, “hey Blip” or “you there?”. I listen on this computer, and only for that",
     "Awaaz se bulao, “hey Blip” ya “ho kya?”. Main isi computer pe sunta hoon, sirf utna"),
+  "d.offline": sentence("With no connection I still write, in plain words. Each language is a download of about 40 MB",
+    "Connection na ho tab bhi main likhta hoon, seedhe shabdon mein. Har bhasha lagbhag 40 MB ka download hai"),
   "d.audio": sentence("I delete it as soon as it’s written", "Likhte hi main ise delete kar deta hoon"),
   // The window's Privacy and data: the switch that takes the terms' yes back,
   // and gives it again (the onboarding's terms step promises this is here).

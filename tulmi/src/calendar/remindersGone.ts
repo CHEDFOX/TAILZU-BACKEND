@@ -125,6 +125,8 @@ export function remindersGone(): RemindersGoneStore {
   return made;
 }
 
+/** Tests: a fresh store. */
+export function resetRemindersGoneForTests(store?: RemindersGoneStore): void { made = store ?? new MemoryRemindersGone(); }
 
 // ------------------------------------------------------------------ the sweeper
 

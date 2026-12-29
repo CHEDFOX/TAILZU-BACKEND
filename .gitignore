@@ -9,6 +9,11 @@ dist/
 apply-*.js
 backend/
 
+# What a run of the tests or the benches leaves behind.
+tulmi/.quality/
+tulmi/evals/agent/out/
+.pytest_cache/
+
 __pycache__/
 
 # The media worker (media-worker/): its virtualenv.

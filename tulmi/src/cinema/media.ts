@@ -44,6 +44,9 @@ export const subsKey = (userId: string, jobId: string, name: string, type: strin
 /** One file of an edit project (cinema/edit): each version, and the work between two edits. */
 export const editKey = (userId: string, editId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/edits/${safe(editId)}/${safe(name)}.${extOf(type)}`;
 
+/** One file of a recipe's own (cinema/recipes): the picture its look comes from, a film's sheets, a logo its edits place. */
+export const recipeKey = (userId: string, recipeId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/recipes/${safe(recipeId)}/${safe(name)}.${extOf(type)}`;
+
 export const dubKey = (userId: string, dubId: string, name: string, type: string): string => `u/${safe(userId)}/cinema/dubs/${safe(dubId)}/${safe(name)}.${extOf(type)}`;
 
 /** One stretch's small picture in a watch check's filmstrip (cinema/watch). */

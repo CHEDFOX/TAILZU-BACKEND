@@ -262,3 +262,5 @@ export async function cachedTexts(rd: RepoReader, wanted: readonly Wanted[]): Pr
   return { texts, missing: got.missing };
 }
 
+/** How much is kept. */
+export const keptBytesForTests = (): number => keptBytes;

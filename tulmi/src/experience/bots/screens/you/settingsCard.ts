@@ -125,6 +125,8 @@ function thisComputer(): Node {
     toggle("Show the words as I speak", "live", "A line of what it heard, as you say it"),
     toggle("Write while I pause", "pauseFlush", "Each pause puts in what you said so far"),
     toggle("Start with the computer", "autoStart", "Ready when you sign in"),
+    // Dictation with no internet: only where the app can do it. Off until they turn it on, as it downloads.
+    when({ truthy: "desktop.offlineReady" }, toggle("Write without internet", "offline", "Plain words, written on this computer. Downloads about 40 MB a language")),
     line({ label: "More keyboard settings", sub: "The key, the pill and your languages", onPress: open(SCREENS.keySettings) }),
   ], "Ask and Xode work here while X0 Bot is open. Pause Xode from the X0 Bot menu.");
 }

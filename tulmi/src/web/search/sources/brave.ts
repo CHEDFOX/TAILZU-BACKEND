@@ -1,10 +1,11 @@
 /**
- * BRAVE SEARCH: THE PAID FALLBACK.
+ * BRAVE SEARCH: THE PAID ONE.
  *
  *   api.search.brave.com/res/v1/web/search?q=      header X-Subscription-Token
  *
  * Used only when BRAVE_SEARCH_KEY is set, and only after the free discovery
- * sources have failed or found nothing (engine.ts). The key goes in the header
+ * sources have failed or found nothing (engine.ts), or before them all when
+ * WEB_SEARCH_PAID is "first". The key goes in the header
  * and nowhere else; it is never in an address, so it can be in no log.
  */
 import { addCostUsd } from "../../../usage/cost.js";

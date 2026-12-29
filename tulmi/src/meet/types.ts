@@ -4,14 +4,14 @@
  *
  * Routes (routes/bots/meet.ts), the signed-in person's:
  *   GET    /v1/meet/overview                 -> MeetOverview
- *   POST   /v1/meet/join                     { url, title?, voice?, forUser? } -> 201 { meeting: MeetingView }
+ *   POST   /v1/meet/join                     { url, title?, voice?, forUser?, hears? } -> 201 { meeting: MeetingView }
  *                                             forUser: a member of a space the person is the admin of (MeetOverview.sendFor): the bot
  *                                             joins that member's meeting, for them (their note, their push; the admin "sent" it)
  *   GET    /v1/meet/meetings/:id             -> MeetingDetail
  *   POST   /v1/meet/meetings/:id/leave       -> { meeting: MeetingView }
  *   PUT    /v1/meet/meetings/:id             { voice } -> { meeting: MeetingView }     (answers out loud, or in the chat, from now on)
  *   DELETE /v1/meet/meetings/:id             -> { ok: true }                            (a scheduled one: its bot is called off)
- *   PUT    /v1/meet/settings                 { autoJoin?, voice?, botName? } -> { settings: MeetSettings }
+ *   PUT    /v1/meet/settings                 { autoJoin?, voice?, botName?, hears? } -> { settings: MeetSettings }
  * Recall's (signed with RECALL_WEBHOOK_SECRET, recall.ts verifyRecall):
  *   POST   /v1/meet/recall                   the bot's status (set in Recall's dashboard)
  *   POST   /v1/meet/live/:token/             the live transcript, the chat, who joins and leaves (each bot's own address)
@@ -73,6 +73,9 @@ export interface MeetOverview {
   settings: MeetSettings;
   /** The name it shows in calls (the settings' or DEFAULT_BOT_NAME). */
   botName: string;
+  /** What it listens for in their calls (their choice, else the server's), and whether any language comes minutes behind here (recall.ts Hearing). */
+  hears: "en" | "any";
+  anyIsLate: boolean;
   /** Joining, waiting to be let in, or in the call. */
   live: MeetingView[];
   /** Scheduled, soonest first. */

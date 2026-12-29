@@ -97,6 +97,7 @@ const APP_WORDS: Record<string, { can: string[]; cant: string[] }> = {
   "google-docs": { can: ["Make new Docs from your words"], cant: ["Open your other Drive files"] },
   "google-sheets": { can: ["Make sheets and add rows to them"], cant: ["Open sheets X0 Bot didn't make"] },
   "google-forms": { can: ["Make forms and read who answered"], cant: ["Open your other Drive files"] },
+  gmail: { can: ["Find and read your email when you ask"], cant: ["Send, delete or change any email", "Open files in it"] },
   "google-classroom": { can: ["Read classes, homework and due dates"], cant: ["Turn in or change anything"] },
   "my-servers": { can: ["Look at health, logs, files and services", "Run commands, change files and restart services, asking you every time"], cant: ["Open files that hold keys or passwords", "Change anything without your yes"] },
   github: { can: ["Read code and issues you can see", "Open pull requests, asking you first"], cant: ["Merge anything by itself"] },

@@ -161,7 +161,7 @@ export function buildTask(o: { title: string; type: string; version: number; tar
  * Makes the job. The artifact must be the person's and `version` one that exists; the project must be theirs too. Throws the service's
  * ArtifactError for the former, and Xode's ConnectorError (not_found, no_access, too_many...) for the latter.
  */
-export async function buildFromArtifact(d: BuildDeps, userId: string, artifactId: string, version: number, projectId: string, o: { budgetPaise?: number; now?: () => number } = {}): Promise<Built> {
+export async function buildFromArtifact(d: BuildDeps, userId: string, artifactId: string, version: number, projectId: string, o: { budgetPaise?: number; from?: string; now?: () => number } = {}): Promise<Built> {
   if (typeof version !== "number" || !Number.isInteger(version)) throw new ArtifactError("bad_request", "version is the version the person approved.");
   const view = await d.service.get(userId, artifactId, version);
   const project = await ownProject(d.projects, userId, projectId);
@@ -182,10 +182,10 @@ export async function buildFromArtifact(d: BuildDeps, userId: string, artifactId
   };
   const task = buildTask({ title: spec.title, type: spec.type, version, target, kit: kit.prompt, content: spec.content });
 
-  const { branch } = await createWorkBranch(d.projects, userId, project.id, `build ${spec.title}`);
+  const { branch } = await createWorkBranch(d.projects, userId, project.id, `build ${spec.title}`, o.from ? { from: o.from } : {});
   const job = await d.jobs.createJob(userId, project.id, branch, task, o.budgetPaise, { agent: true });
   // The whole task goes into the agent's state (the job keeps its first characters), with the design and the place found.
-  const made = await d.agent.enqueue(job.id, task, { spec, located });
+  const made = await d.agent.enqueue(job.id, task, { spec, located, ...(o.from ? { folder: true } : {}) });
   await (d.compareHook ?? noCompare).register({ jobId: job.id, userId, projectId: project.id, branch }, { artifactId: spec.artifactId, version, type: spec.type, title: spec.title });
   return {
     job: made ?? job, branch, spec: { artifactId: spec.artifactId, version, type: spec.type, title: spec.title, target }, task,

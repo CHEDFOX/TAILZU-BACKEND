@@ -321,3 +321,4 @@ export function runStore(): RunStore {
   return current;
 }
 
+export function resetRunStoreForTests(): void { current = null; }

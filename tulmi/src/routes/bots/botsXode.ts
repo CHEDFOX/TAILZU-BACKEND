@@ -8,8 +8,9 @@
  *                                                         plan is made (where it stands, where it is heading, the next piece, its steps)
  *   POST /v1/bots/code/flow/:project/say { thread, text } before the work: Xode answers (reading the code, never starting work by itself),
  *                                                         then the plan is kept or revised: { answer, plan, changed }
- *   POST /v1/bots/code/flow/:project/approve { thread, v }   the plan's yes: a job starts on it (no second approval), or a running job is
- *                                                         told its new plan: { plan, job }
+ *   POST /v1/bots/code/flow/:project/approve { thread, v, from? }   the plan's yes: a job starts on it (no second approval), or a running job is
+ *                                                         told its new plan: { plan, job }. `from`: a commit xode put on GitHub from the
+ *                                                         person's folder; the work starts there and opens no pull request (AgentState.folder)
  *   POST /v1/bots/code/flow/:project/work { thread, text, attachments? }   while the work goes on: the message is judged (code/flow/triage.ts)
  *                                                         and acted on: { kind, say, plan?, artifact?, stop? }
  *
@@ -56,6 +57,11 @@ const text = (v: unknown, max: number): string => (typeof v === "string" ? v.tri
 interface BrainView extends BrainLike { owner?: OwnerAnswers }
 interface JobView { job: { id: string; projectId: string; branch: string; task: string; state: string; budgetPaise: number }; agent?: { phase?: string; waiting?: { kind?: string } | null; doing?: string } }
 const ENDED = new Set(["done", "failed", "cancelled"]);
+/** The most a message may be with what a terminal puts after it: a command's output, what is in the folder and not on GitHub. Their own words come first. */
+const SAID_MAX = 12_000;
+/** The copy of their folder a terminal put on GitHub for the work to start from: a commit, and nothing else. */
+const COMMIT = /^[0-9a-f]{40}$/i;
+const FROM_FOLDER = ["This branch starts from the work in their folder, which is not on the default branch yet.", "Build on that work as it is.", "Undo none of it."];
 /** Words that ask to see it first, for when the model that keeps the plan did not say (code/flow/plan.ts keepPlan): "the design of the API" is not one. */
 export const MOCKUP_ASK = /\b(mock[\s-]?ups?|wire[\s-]?frames?|designs?|sketch|prototype|how (?:it|this|that) (?:will |would )?looks?|show me (?:how|what) it)\b/i;
 
@@ -200,7 +206,7 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     const b = bodyOf(req.body);
     const threadId = String(b.thread ?? "");
     const attachments = Array.isArray(b.attachments) ? b.attachments.slice(0, 4) : [];
-    let said = text(b.text, 2000);
+    let said = text(b.text, SAID_MAX);
     if (!UUID.test(threadId) || (!said && !attachments.length)) return reply.code(400).send({ code: "bad_request", message: "Say something, in this chat." });
     try {
       const t = await threadOf(s.user.id, id, threadId);
@@ -245,6 +251,8 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     const b = bodyOf(req.body);
     const threadId = String(b.thread ?? ""), v = Number(b.v);
     if (!UUID.test(threadId) || !Number.isInteger(v)) return reply.code(400).send({ code: "bad_request", message: "Approve a plan of this chat, by its version." });
+    const from = b.from === undefined ? undefined : String(b.from);
+    if (from !== undefined && !COMMIT.test(from)) return reply.code(400).send({ code: "bad_request", message: "from is a full commit id." });
     try {
       const t = await threadOf(s.user.id, id, threadId);
       const plan = t?.plan;
@@ -265,17 +273,17 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
         if (more > 0) await inner(req, "POST", `/v1/code/jobs/${running.job.id}/budget`, { addPaise: more });
         jobId = running.job.id;
       } else {
-        const task = planTask(plan, { ...(owner?.keep ? { keep: owner.keep } : {}) });
+        const task = planTask(plan, { ...(owner?.keep ? { keep: owner.keep } : {}), ...(from ? { notes: FROM_FOLDER } : {}) });
         if (plan.mockup) {
           // A plan with its mockup: built from the design (in the project's look, checked against it), and told the plan it serves.
-          const built = await inner<{ job: { id: string; branch: string } }>(req, "POST", `/v1/artifacts/${plan.mockup}/build`, { projectId: id, ...(budget ? { budgetPaise: budget } : {}) });
+          const built = await inner<{ job: { id: string; branch: string } }>(req, "POST", `/v1/artifacts/${plan.mockup}/build`, { projectId: id, ...(budget ? { budgetPaise: budget } : {}), ...(from ? { from } : {}) });
           jobId = built.job.id;
           await inner(req, "POST", `/v1/code/jobs/${jobId}/message`, { text: task }).catch(() => undefined);
           t!.jobs = [...(t!.jobs ?? []), { id: jobId, branch: built.job.branch, at: now() }].slice(-3);
         } else {
-          const branch = (await inner<{ branch: string }>(req, "POST", `/v1/code/projects/${id}/branches`, { task: plan.goal })).branch;
+          const branch = (await inner<{ branch: string }>(req, "POST", `/v1/code/projects/${id}/branches`, { task: plan.goal, ...(from ? { from } : {}) })).branch;
           // The plan was approved here: the job does not stop to ask for it again.
-          const made = await inner<{ job: { id: string } }>(req, "POST", "/v1/code/jobs", { projectId: id, branch, task, planFirst: false, ...(budget ? { budgetPaise: budget } : {}) });
+          const made = await inner<{ job: { id: string } }>(req, "POST", "/v1/code/jobs", { projectId: id, branch, task, planFirst: false, ...(budget ? { budgetPaise: budget } : {}), ...(from ? { folder: true } : {}) });
           jobId = made.job.id;
           t!.jobs = [...(t!.jobs ?? []), { id: jobId, branch, at: now() }].slice(-3);
         }
@@ -293,7 +301,7 @@ export function registerXodeFlowRoutes(app: FastifyInstance, deps: BotsAreaDeps,
     const id = s && projectOf(reply, req.params.project);
     if (!s || !id) return reply;
     const b = bodyOf(req.body);
-    const threadId = String(b.thread ?? ""), said = text(b.text, 2000);
+    const threadId = String(b.thread ?? ""), said = text(b.text, SAID_MAX);
     const attachments = Array.isArray(b.attachments) ? b.attachments.slice(0, 4) : [];
     if (!UUID.test(threadId) || (!said && !attachments.length)) return reply.code(400).send({ code: "bad_request", message: "Say something, or send a picture." });
     try {

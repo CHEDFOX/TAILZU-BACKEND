@@ -112,7 +112,7 @@ create table if not exists public.plan_follows (
 );
 do $$ begin
   alter table public.plan_follows add constraint plan_follows_source_key unique (user_id, source_key);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$; -- a unique constraint's own index is what is found there already
 do $$ begin
   alter table public.plan_follows add constraint plan_follows_state check (state in ('open', 'snoozed', 'told', 'nobody', 'done', 'missed', 'dropped'));
 exception when duplicate_object then null; end $$;
@@ -148,7 +148,7 @@ create table if not exists public.plan_follow_steps (
 );
 do $$ begin
   alter table public.plan_follow_steps add constraint plan_follow_steps_once unique (follow_id, n, rung, person);
-exception when duplicate_object then null; end $$;
+exception when duplicate_object or duplicate_table then null; end $$;
 create index if not exists plan_follow_steps_follow_idx on public.plan_follow_steps (follow_id, at_ms);
 create index if not exists plan_follow_steps_ext_idx    on public.plan_follow_steps (ext) where ext is not null;
 

@@ -23,7 +23,8 @@
  *      one or a how-to, which the web at large answers best. The engines are tried
  *      in order, the next only when one fails, is blocked, or finds nothing:
  *      SearXNG (WEB_SEARXNG_URL, ours), then DuckDuckGo's HTML page (a free guest,
- *      low volume, one request every two seconds), then Brave (BRAVE_SEARCH_KEY).
+ *      low volume, one request every two seconds), then Brave (BRAVE_SEARCH_KEY);
+ *      Brave before them all with WEB_SEARCH_PAID=first.
  *      `allowDiscovery` is asked before each query's turn, so a caller can hold a
  *      person to a daily number of them. A question about the world starts here at
  *      once, beside Wikipedia, not after it: the engines are what answers it.
@@ -113,7 +114,7 @@ export function searchEnvFromConfig(): SearchEnv {
     const c = getConfig();
     return {
       ...(c.WEB_SEARXNG_URL ? { searxngUrl: c.WEB_SEARXNG_URL } : {}),
-      ...(c.BRAVE_SEARCH_KEY ? { braveKey: c.BRAVE_SEARCH_KEY } : {}),
+      ...(c.BRAVE_SEARCH_KEY ? { braveKey: c.BRAVE_SEARCH_KEY, ...(c.WEB_SEARCH_PAID === "first" ? { paidFirst: true } : {}) } : {}),
       ...(c.STACKEXCHANGE_KEY ? { stackKey: c.STACKEXCHANGE_KEY } : {}),
     };
   } catch {
@@ -201,7 +202,8 @@ export async function search(question: string, opts: SearchOptions = {}): Promis
   const discover = async (): Promise<Group[]> => {
     const out: Group[] = [];
     let reached = false;
-    const engines = DISCOVERY_SOURCES.filter((id) => (id === "searxng" ? Boolean(env.searxngUrl) : id === "brave" ? Boolean(env.braveKey) : true));
+    const order = env.braveKey && env.paidFirst ? ["brave" as const, ...DISCOVERY_SOURCES.filter((id) => id !== "brave")] : DISCOVERY_SOURCES;
+    const engines = order.filter((id) => (id === "searxng" ? Boolean(env.searxngUrl) : id === "brave" ? Boolean(env.braveKey) : true));
     const dqs = (depth === "quick" ? queries.slice(0, 1) : queries.slice(0, 2)).map((q, i) => (i === 0 ? withSite(q, plan.site) : q));
     for (const q of dqs) {
       if (now() - started > SEARCH_BUDGET_MS || opts.signal?.aborted) { notes.push("discovery:out_of_time"); break; }

@@ -15,6 +15,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { getConfig } from "./config.js";
+import { appNames } from "./keybot/tones.js";
 import type {
   AppStyle,
   CleanupOptions,
@@ -185,9 +186,10 @@ export function resolveAppStyle(
   targetApp: string | undefined,
 ): AppStyle | undefined {
   if (!appStyles || !targetApp) return appStyles?.["*"] ?? appStyles?.["Generic"];
-  const wanted = targetApp.trim().toLowerCase();
-  for (const [k, v] of Object.entries(appStyles)) {
-    if (k.trim().toLowerCase() === wanted) return v;
+  for (const wanted of appNames(targetApp)) {
+    for (const [k, v] of Object.entries(appStyles)) {
+      if (k.trim().toLowerCase() === wanted) return v;
+    }
   }
   return appStyles["*"] ?? appStyles["Generic"];
 }

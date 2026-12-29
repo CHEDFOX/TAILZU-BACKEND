@@ -102,7 +102,8 @@ image view sends no token: `GET /v1/files/<user>/<id>/picture?exp=&sig=` serves 
 HEIC) to a link signed for exactly that person and that file, for a day. `POST /v1/files` adds `pic: { url }` for a picture whose
 bytes are kept, so a window that keeps no copy of what was picked (the desktop) can still show it on the ask; the phone uses its own
 copy. Talk's thread draws a sent photo by a link made fresh each time it is drawn (`docs/talk-door.md` section 3a). Not a picture,
-a picture whose bytes are not kept (no R2), an expired or altered link: no link, or `403 bad_link`.
+a picture whose bytes are not kept (no R2), an expired or altered link: no link, or `403 bad_link`. A file a bot made has a link of its own
+kind, `/made` (`docs/office.md`).
 
 (`/v1/media/*` is the admin media registry, an older feature; files are `/v1/files`.)
 

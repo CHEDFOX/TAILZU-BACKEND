@@ -132,6 +132,9 @@ export interface Bible {
   lookRef: string | null;
 }
 
+/** A film this one belongs with (cinema/recipes): its look, its people and places with their sheets, and its shots in a line each, for the rhythm. */
+export interface FilmLike { bible: Bible; rhythm: string[] }
+
 export type ShotSize = "extreme-wide" | "wide" | "full" | "medium" | "medium-close" | "close" | "extreme-close" | "insert";
 export const SHOT_SIZES: readonly ShotSize[] = ["extreme-wide", "wide", "full", "medium", "medium-close", "close", "extreme-close", "insert"];
 

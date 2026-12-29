@@ -497,9 +497,12 @@ export const placesNote = (order: SpotOrder): string => order === "yx"
     + "So: DRAW BOX [x,y,w,h], DRAW CIRCLE [x,y,w,h], DRAW ARROW (x,y) -> (x,y), DRAW NUMBER (x,y) 2, DRAW PATH (x,y) (x,y) …, DRAW LABEL (x,y) \"…\".";
 
 /** A task or a question put to this computer from their phone (src/computer): the answer is a message in the chat they asked in. */
-const FROM_PHONE_NOTE = "They asked this from their PHONE and read your SAY lines there, as a message in the chat. They are not at this computer and can't see its screen: "
-  + "never point, draw or say \"here\", \"on the left\" or \"as you can see\". Do it, then say what came of it, or answer in full, in words that stand on their own. "
-  + "An ASK ends the job with your question in the chat: ask only when you can't go on without it.";
+const FROM_PHONE_NOTE = [
+  "They asked this from their PHONE and read your SAY lines there, as a message in the chat.",
+  "They are not at this computer and can't see its screen: never point, draw or speak of a place on it.",
+  "Do it, then say what came of it, or answer in full, in words that stand on their own.",
+  "An ASK ends the job with your question in the chat: ask only when you can't go on without it.",
+].join("\n");
 
 /**
  * What every message that can speak carries about them and about how to say it: who Ask is, how its voice feels, how its last answers

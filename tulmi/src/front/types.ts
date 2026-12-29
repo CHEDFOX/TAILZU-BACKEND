@@ -105,7 +105,7 @@ export interface FrontCtx {
   threadId?: string;
   /** Their offset from UTC in minutes, when the device said it: the day and time an answer is written on. Absent from an app that sends none. */
   tz?: number;
-  /** The last three turns at most, summarised. */
+  /** The last turns (bots/thread.ts RECENT_EXCHANGES at most), summarised. */
   recent: Turn[];
   /** Talk only: the thread before `recent`, one short numbered line an exchange (bots/thread.ts outlineOf). */
   earlier?: string[];

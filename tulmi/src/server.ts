@@ -37,6 +37,8 @@ import { installLiveWrites, liveJob, livePublish } from "./live/writes.js";
 import { registerMediaRoutes, loadMediaRegistry, getMediaRegistry } from "./routes/app/media.js";
 import { registerSeoRoutes } from "./routes/site/seo.js";
 import { registerNotesRoutes } from "./routes/notes.js";
+import { registerNotesSlackRoutes } from "./routes/notesSlack.js";
+import { startSlackByItself } from "./notes/slack.js";
 import { createConnectors, type Connectors } from "./connectors/index.js";
 import { registerConnectorRoutes } from "./routes/connectors/connectors.js";
 import { createCode } from "./code/index.js";
@@ -108,7 +110,7 @@ import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
 import { readPage } from "./web/reader.js";
 import { photosFromConfig } from "./discover/photos.js";
-import type { BotSites } from "./bots/ports.js";
+import type { BotSites, RecipePort } from "./bots/ports.js";
 import { registerBotsKeybotRoutes } from "./routes/bots/botsKeybot.js";
 import { registerBotsCodeRoutes } from "./routes/bots/botsCode.js";
 import { registerXodeFlowRoutes } from "./routes/bots/botsXode.js";
@@ -143,12 +145,14 @@ import { registerRoomsRoutes } from "./routes/bots/rooms.js";
 import { roomService } from "./rooms/service.js";
 import { registerLingoRoutes } from "./routes/bots/lingo.js";
 import { registerCinemaEditRoutes } from "./routes/bots/cinemaEdit.js";
+import { registerCinemaRecipeRoutes } from "./routes/bots/cinemaRecipes.js";
 import { registerCinemaRoutes } from "./routes/bots/cinema.js";
 import { createWatchCheck, startWatchLearning } from "./cinema/watch/index.js";
 import { createDubService } from "./cinema/dub/index.js";
 import { createEditService } from "./cinema/edit/index.js";
 import { filmsOn } from "./cinema/films.js";
 import { createTalkMakes, type TalkMakes } from "./cinema/make.js";
+import { createRecipes, recipePort } from "./cinema/recipes/index.js";
 import { editOn } from "./cinema/switches.js";
 import { createSubtitleService } from "./cinema/subs/index.js";
 import { buildCinemaService } from "./cinema/index.js";
@@ -164,6 +168,7 @@ import { GoogleSession } from "./connectors/google/oauth.js";
 import { registerBlipRoutes } from "./routes/bots/blipCatalog.js";
 import { registerSurfaceRoutes } from "./routes/surfaces.js";
 import { registerLaunchRoutes } from "./routes/app/launchMotion.js";
+import { registerProblemRoutes } from "./routes/app/problem.js";
 import { registerBotSoundsRoutes } from "./routes/bots/botSounds.js";
 import { jobsHandoffFromConfig } from "./code/jobs/handoff/index.js";
 import { sessionOffers } from "./code/live/offers.js";
@@ -454,6 +459,9 @@ if (cfg.PUSH_ENGINE) initPush({ accessToken: cfg.EXPO_ACCESS_TOKEN });
 registerPushRoutes(app, { rateLimit: AUTHED_RL });
 // The desktop's note-taker: a hotkey, the room's audio, notes kept in the app.
 registerNotesRoutes(app, { rateLimit: AUTHED_RL, effectiveLanguage });
+registerNotesSlackRoutes(app, { rateLimit: AUTHED_RL });
+const stopSlack = startSlackByItself();
+app.addHook("onClose", async () => { stopSlack(); });
 // Connected apps: Ask acting in the person's own apps through MCP. Off unless
 // CONNECTORS is true; the routes then say so and the agent's planner is untouched.
 const connectors: Connectors | null = cfg.CONNECTORS
@@ -595,9 +603,11 @@ let botSites: BotSites | null = null;
 let talkPictures: TalkPictures | null = null;
 // Videos, songs and changes to what is in the talk (cinema/make.ts), built with it.
 let talkMakes: TalkMakes | null = null;
+// Their recipes, made again by name (cinema/recipes), built with it too.
+let talkRecipes: RecipePort | null = null;
 // THE BOOK (src/book): one service for the bots' tools, Talk's quick road and the You routes, so they share one store. Null while BOOK is off.
 const theBook = getConfig().BOOK ? bookService() : null;
-const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes,
+const bots = createBots({ ports: botPorts({ connectors, media, artifacts, code, book: theBook, sites: () => botSites, pictures: () => talkPictures, makes: () => talkMakes, recipes: () => talkRecipes,
   // "It", for a bot's make_media tool: what they sent, else the newest thing in their talk of this sitting.
   makeTarget: async (userId, sent) => makeTarget(sent.map((f) => ({ ...f, kind: "file", bytes: 0 })), sinceGap(await talkChat()?.recent(userId, TALK_SLUG, 6).catch(() => []) ?? [], Date.now())) }), ...(front ? { guard: front.guard } : {}) });
 registerBotRoutes(app, { rateLimit: AUTHED_RL, bots });
@@ -628,9 +638,12 @@ registerRoutineRoutes(app, { rateLimit: AUTHED_RL, routines });
 // The server watches its own disk, memory and CPU, and tells its owner before one runs out (src/ops/alerts.ts; OPS_ALERT_USER_ID).
 {
   const owner = getConfig().OPS_ALERT_USER_ID;
+  const tellOwner = async (m: { title: string; body: string; key: string }) => { if (owner) await pushEngine()?.notify(owner, { kind: "ops_alert", key: m.key, vars: { title: m.title, body: m.body } }); };
+  // The desktop app's own breaks (docs/app-problems.md). Open, so held to a few a minute.
+  registerProblemRoutes(app, { rateLimit: { rateLimit: { max: 10, timeWindow: 60_000 } }, ...(owner ? { alert: tellOwner } : {}) });
   if (owner) {
     const stopOps = startOpsAlerts({
-      send: async (m) => { await pushEngine()?.notify(owner, { kind: "ops_alert", key: m.key, vars: { title: m.title, body: m.body } }); },
+      send: tellOwner,
       log: app.log,
     });
     app.addHook("onClose", async () => { stopOps(); });
@@ -722,13 +735,13 @@ if (errands) {
   const offConsent = onAiConsentOff((userId) => errands.stopAll(userId));
   app.addHook("onClose", async () => { stopErrands(); offConsent(); });
 }
-// `readFiles`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
+// `files`: a file attached to a bot's chat is read exactly as one attached to Ask is — the SAME reader, so there is
 // one set of caps, one secret scan and one cache by SHA-256 (front/index.ts). Null while FRONT_DOOR is off, and then a
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
-  parts: botsParts, ...(front ? { readFiles: front.readFiles } : {}), makes: () => talkMakes, orders: () => talkOrders,
+  parts: botsParts, ...(front ? { files: front } : {}), makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book), for its page; built on first use, and nothing while BOOK is off.
   book: () => theBook, errands: () => errands,
 });
@@ -994,6 +1007,8 @@ registerMeetRoutes(app, {
 bots?.useJoin(joinCall(meetEvents ? { events: meetEvents } : {}));
 // In a space, its admin sees the meetings of the members who agreed to the line about the admin, is told when they take the bot to one,
 // and may send it to theirs (meet/people.ts; nobody while Spaces is off).
+// Calls whose notes were still being written when the last process stopped (a release, a restart) are finished by this one.
+void meetService()?.resumeEnded().catch((err) => app.log.warn({ err: (err as Error)?.message }, "meet: unfinished notes not resumed"));
 if (connectors && meetService()) {
   const stopAutoJoin = startAutoJoin({
     store: meetStore(),
@@ -1037,6 +1052,10 @@ registerCinemaRoutes(app, { rateLimit: AUTHED_RL, bots, service: cinema, scenes,
 // songs from words. An edit that was going when the server stopped carries on a minute after it starts.
 const editing = cinema ? createEditService(media, cinema) : null;
 registerCinemaEditRoutes(app, { rateLimit: AUTHED_RL, bots, edits: editing });
+// Recipes (src/cinema/recipes, docs/recipes.md): something made, kept so it can be made again with a few things different.
+const recipes = cinema ? createRecipes(media, cinema, editing) : null;
+talkRecipes = recipes ? recipePort(recipes) : null;
+registerCinemaRecipeRoutes(app, { rateLimit: AUTHED_RL, bots, recipes });
 if (dubbing || subtitling || editing) {
   const resume = setTimeout(() => {
     if (dubbing) void dubbing.recover().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the dub recovery failed"));

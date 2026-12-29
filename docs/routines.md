@@ -49,7 +49,7 @@ Pushes follow "What pings you" (`you/push.ts`): sent; in quiet hours without a s
 ```
 GET    /v1/routines                         { routines, max, choices }
 POST   /v1/routines/draft { message, tz, bot? }   { draft } | 422 not_a_routine (nothing kept)
-POST   /v1/routines { token, bot?, tz? }    201 { routine }   (or { task, schedule, tz, bot })
+POST   /v1/routines { token, bot?, tz? }    201 { routine }   (or { task, schedule | when, tz, bot }; `when` in words, "every Monday at 9")
 PATCH  /v1/routines/:id { status?, task?, schedule?, tz?, bot? }
 POST   /v1/routines/:id/status { status }   pause ("paused") or turn on ("on"): the screens' way (the kit sends no PATCH)
 DELETE /v1/routines/:id                     204
