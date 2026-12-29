@@ -143,7 +143,7 @@ export function phoneScreen(screenId: string, ctx: ScreenContext): ScreenRespons
       // Tailzu is free and goes back, and sells nothing.
       if (freeForAll()) return freeNowScreen("paywall");
       return paywallScreen(ctx.formFactor === "desktop", ctx.entitlement,
-        onDesk(ctx) ? { kind: "switchTab", tabId: "desk_today" } : undefined);
+        onDesk(ctx) ? { kind: "switchTab", tabId: "desk_today" } : undefined, ctx.tzOffsetMinutes);
     default:
       return null;
   }

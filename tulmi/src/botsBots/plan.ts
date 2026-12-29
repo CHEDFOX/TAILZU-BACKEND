@@ -18,6 +18,7 @@
  * it): the suggestion never moves it (it is theirs to change), but travel times count it as a stop.
  * Times are in the person's day (the app's tz offset), the same as everywhere else in the app.
  */
+import { tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/index.js";
 import { calendar as ownCalendar, type Calendar, type CalEvent, type CalTask } from "../calendar/index.js";
 import type { PlanTravel, PlanTravelling } from "./planTravel.js";
@@ -271,7 +272,7 @@ export class PlanDays {
   }
 
   async read(userId: string, o: { tz: number; week?: number }): Promise<PlanRead> {
-    const tz = Math.max(-720, Math.min(840, Math.round(o.tz) || 0));
+    const tz = tzOr(o.tz);
     const today = dayOf(this.now(), tz);
     const tomorrow = shiftDay(today, 1);
     const monday = shiftDay(mondayOf(today), 7 * Math.max(-8, Math.min(8, Math.round(o.week ?? 0))));

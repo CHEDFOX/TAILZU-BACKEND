@@ -1,10 +1,11 @@
 /**
- * Hooks every request passes through: its cost tally, abuse prevention's collection, the HTML pages' safety headers, and the
+ * Hooks every request passes through: its cost tally, the clock it is on, abuse prevention's collection, the HTML pages' safety headers, and the
  * JSON body parser.
  */
 
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { localUserId } from "../auth/jwt.js";
+import { clockHook } from "../clock/clock.js";
 import { aiScopeHook } from "../privacy/aiGate.js";
 import { costTallyHook, settleCostTally } from "../usage/cost.js";
 import { look, trustMode } from "../trust/actions.js";
@@ -60,6 +61,8 @@ export function registerRequestHooks(app: FastifyInstance): void {
   app.addHook("preHandler", costTallyHook);
   // Whose request this is, for the AI permission (privacy/aiGate.ts): nothing of theirs goes to an AI service before they agree.
   app.addHook("preHandler", aiScopeHook);
+  // The clock it came with, for every day and hour its handler reads, says or keeps (clock/clock.ts).
+  app.addHook("preHandler", clockHook);
   // Abuse prevention (src/trust, docs/trust.md): the kind of network a signed-in request came from, and how many accounts
   // come from it. Started and let go of, so not even the JWT check inside it is in the request's way; no action is taken
   // here; and with TRUST=off it does nothing at all.

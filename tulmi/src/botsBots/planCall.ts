@@ -27,6 +27,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tzOr } from "../clock/clock.js";
 import { supabase, type AuthedUser } from "../auth/supabase.js";
 import { ASSISTANT_NAME, nicknameOf } from "../experience/assistantName.js";
 import { getPersonality } from "../personality/store.js";
@@ -152,7 +153,7 @@ export function callRowOf(r: Record<string, unknown>): CallRow {
     rang: Array.isArray(r.rang) ? (r.rang as unknown[]).filter((x): x is string => typeof x === "string") : [],
     more: typeof r.more === "string" ? r.more : "",
     opening: typeof r.opening === "string" ? r.opening : "",
-    tz_min: num(r.tz_min, 330), ring_at_ms: num(r.ring_at_ms), ring_until_ms: num(r.ring_until_ms), next_ms: numOrNull(r.next_ms),
+    tz_min: tzOr(r.tz_min), ring_at_ms: num(r.ring_at_ms), ring_until_ms: num(r.ring_until_ms), next_ms: numOrNull(r.next_ms),
     rings: num(r.rings, 1), answered_ms: numOrNull(r.answered_ms), ended_ms: numOrNull(r.ended_ms),
     parent_id: typeof r.parent_id === "string" ? r.parent_id : null, why: (r.why ?? null) as CallRow["why"],
     rt_call: typeof r.rt_call === "string" ? r.rt_call : null, rt_state: (r.rt_state ?? null) as CallRow["rt_state"],

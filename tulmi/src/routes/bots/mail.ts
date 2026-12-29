@@ -690,6 +690,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
         return reply.code(503).send({ code: "mail_down", message: "That couldn't be kept just now. Try again in a moment." });
       }
       if (added) {
+        // clock: a key for what was done once, not a day anybody is told
         const day = new Date(now()).toISOString().slice(0, 10);
         await push(person.id, {
           kind: "space_mail_handle", key: `${view.id}:${address.id}:${day}`, vars: { name: await giverName(me, person.id), address: address.email },
@@ -821,6 +822,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
     const business = String(n.name ?? "").replace(/\s+/g, " ").trim().slice(0, 60) || "Your business";
     const kind = String(n.kind ?? "");
     const what = Object.hasOwn(KIND_WORDS, kind) ? KIND_WORDS[kind]! : "A message";
+    // clock: a key for what was done once, not a day anybody is told
     const day = new Date(now()).toISOString().slice(0, 10);
     const msg: Parameters<MailNotify>[1] = status === "paused"
       ? { kind: "mail_paused" as const, key: `${n.business}:paused:${day}`, vars: { business }, data: { slug: "mail" } }

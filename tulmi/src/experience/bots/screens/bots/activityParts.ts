@@ -29,10 +29,9 @@ import { HELD_MAX, type WorkRow } from "../../../../botsBots/activityBoard.js";
 import { oneId } from "../../../../botsBots/activityOne.js";
 import type { PlanItem } from "../../../../botsBots/activityPlan.js";
 import { pastSaid } from "../../../../botsBots/activityWhen.js";
-import type { WorkItem, WorkKind } from "../../../../botsBots/activityWork.js";
+import type { WorkItem } from "../../../../botsBots/activityWork.js";
 import { needFromKey } from "../../../../botsBots/needs.js";
 import { LATER_MAX } from "../../../../calendar/service.js";
-import { CATALOG } from "../../../../connectors/catalog.js";
 import type { FeedOpen } from "../../../../shell/feed.js";
 import { openableUpi } from "../../../../shell/parse.js";
 import { questionMark } from "../../../../widgets/items.js";
@@ -45,6 +44,7 @@ import {
   atText, box, C, call, col, emptyState, grow, icon, labelled, messageText, open, personBot, picture, RADIUS, row, SCREENS, seq, text, toTab, when, type BotsCtx, type IconName,
 } from "../../kit.js";
 import { avatarOf, stageBars } from "../shell/parts.js";
+import { appOf, planGlyph, workGlyph } from "./activitySigns.js";
 import { clearState, enc, isDesk, needAction, setState, toast } from "./parts.js";
 
 /** Where a row is drawn. */
@@ -472,12 +472,9 @@ export const standingControls = (path: string, on: boolean, run: Press, o: { cha
   { words: "Delete", ask: { question: o.question, yes: "Delete", press: { ...PRESSES.remove(path), leave: true } } },
 ];
 
-const PLAN_SIGN: Readonly<Record<Exclude<PlanItem["kind"], "todo">, IconName>> = { event: "calendar", meeting: "video", mail: "mail", trip: "plane", routine: "swap", code: "code" };
-
 function planSign(p: PlanItem): RowLook["sign"] {
-  if (p.kind !== "todo") return disc(PLAN_SIGN[p.kind], p.bot.color);
-  if (p.task === "due" || p.task === "wait") return disc(p.task === "due" ? "rupee" : "people", p.bot.color);
-  return { ring: PRESSES.tick(p.ref) };
+  const glyph = planGlyph(p);
+  return glyph ? disc(glyph, p.bot.color) : { ring: PRESSES.tick(p.ref) };
 }
 
 /** SOMETHING PLANNED: what it is, and when. A tap opens its page; a to-do is ticked right here. */
@@ -491,32 +488,21 @@ export function planRow(a: At, p: PlanItem, o: { when?: Phrase | null } = {}): N
 
 // ===================================================================== a piece of work
 
-const SIGNS: Readonly<Record<WorkKind, IconName>> = {
-  job: "code", task: "link", pay: "rupee", need: "link", run: "swap", routine: "swap", computer: "computer", site: "search",
-  film: "video", picture: "camera", scene: "spark", subs: "video", dub: "video", watch: "video", page: "notes", bot: "spark",
-  meeting: "video", note: "mic", room: "people", rcall: "video", vcall: "video", mail: "mail", maild: "mail",
-  ask: "people", share: "people", todo: "check", capture: "clip", follow: "people", call: "phone", order: "bag", due: "rupee", late: "check",
-  found: "search", did: "computer", errand: "check", talk: "bubble",
-};
-
-/** A connected app by the name its own steps call it. */
-const APPS = new Map<string, string>(CATALOG.map((c) => [c.name.toLowerCase(), c.id]));
 /** The app's own logo, where there is one: people know it at a glance. */
 function logoOf(x: WorkItem): Node | undefined {
-  const id = x.kind === "need" ? (x.ref.startsWith("app:") ? x.ref.slice(4) : x.ref === "github" ? "github" : "") : x.app ? APPS.get(x.app.toLowerCase()) ?? "" : "";
+  const id = appOf(x);
   return id ? appIconNode(id, SIGN) : undefined;
 }
 
 /** What it is. `thumb`: there is room to draw a picture itself. */
 export function signOf(a: At, x: WorkItem, thumb: boolean): Node {
   if (thumb && x.thumb) return picture(x.thumb, SIGN, SIGN, { radius: 10, background: C.surface, fit: "cover" });
-  if (x.kind === "todo" && x.group === "plan") return doneSign();
+  const glyph = workGlyph(x);
+  if (!glyph) return doneSign();
   // No label: who it is is on the row in words, and a label would go to a translator.
   if (x.person) return personBot(a.ctx, x.person.look, { size: SIGN });
   if (x.kind === "bot") return avatarOf(a.ctx, x.ref, SIGN);
-  if (x.kind === "task" || x.kind === "need") { const logo = logoOf(x); if (logo) return logo; }
-  // A call whose notes are written is its notes: what is read there is them. A bill that was ticked is a bill.
-  return disc(x.kind === "meeting" && x.state === "done" ? "notes" : x.kind === "todo" ? "rupee" : SIGNS[x.kind], x.bot.color);
+  return logoOf(x) ?? disc(glyph, x.bot.color);
 }
 
 /** Where a tap goes: its own page, the talk it was asked in, else the page every kind without one has. What is missing goes to where it is given. */

@@ -27,9 +27,10 @@
  * so two people the owner shared the same thing with separately never read each other's notes, or learn the other has it.
  */
 import { randomUUID } from "node:crypto";
+import { tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/index.js";
 import { calendar, type CalEvent } from "../calendar/index.js";
-import { clockAt, dayOf, dayWords, hhmm, isDayKey, MIN, minuteOf, startOfDay, timeOf, tzOf } from "../calendar/words.js";
+import { clockAt, dayOf, dayWords, hhmm, isDayKey, MIN, minuteOf, startOfDay, timeOf } from "../calendar/words.js";
 import { screenPost } from "./filter.js";
 import { type GrantReach, type GrantRow, type Grants } from "./grants.js";
 import { shownLook, looksIn, lookOf, seen, type PersonLook } from "./personLook.js";
@@ -282,7 +283,7 @@ export class Work {
     const access = await this.accessOf(viewer, ownerId, bot, itemId, spaceId);
     if (!access) throw gone();
     const how = access.how;
-    const tz = tzOf(tzIn);
+    const tz = tzOr(tzIn);
     const listed = (await this.listOf(src, ownerId)).find((i) => i.id === itemId);
     const ev = bot === "plan" ? await this.eventOf(ownerId, itemId) : null;
     if (!listed && !ev) throw gone();
@@ -348,7 +349,7 @@ export class Work {
     let id = itemId;
     if (b.op === "time") {
       if (!it.can.time) throw gone();
-      const tz = tzOf(b.tz);
+      const tz = tzOr(b.tz);
       const minute = timeOf(b.time);
       if (!isDayKey(b.day) || minute === null) throw new BotError("bad_request", "Give a day like 2026-11-14 and a time like 19:30.");
       const moved = await calendar().moveEvent(ownerId, itemId.slice(2), startOfDay(b.day, tz) + minute * MIN);

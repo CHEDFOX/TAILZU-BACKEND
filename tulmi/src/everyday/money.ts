@@ -27,6 +27,7 @@ export async function convert(amount: number, fromRaw: string, toRaw: string, o:
   const from = currencyOf(fromRaw), to = currencyOf(toRaw);
   if (!from || !to) throw new Error("from and to are currency codes, like USD and INR");
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1e12) throw new Error("amount must be a positive number");
+  // clock: a published rate has one date, wherever it is read
   if (from === to) return { kind: "money", amount, from, to, rate: 1, result: amount, day: new Date().toISOString().slice(0, 10), source: { name: "Frankfurter (central bank rates)", url: "https://frankfurter.dev" } };
   const f = o.fetch ?? fetch;
   const r = await f(`${o.url ?? FRANKFURTER_URL}/latest?base=${from}&symbols=${to}`, { headers: { accept: "application/json", "user-agent": "X0Bot/1.0 (+https://x0bot.com)" } });

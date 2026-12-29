@@ -41,13 +41,6 @@ export function countWords(text: string): number {
   return t ? t.split(/\s+/).length : 0;
 }
 
-/** A client-sent UTC offset in minutes, clamped to the real range, or
- *  undefined when absent or out of range. Prefer it over the stored one. */
-export function reqTz(v: unknown, stored?: number): number | undefined {
-  if (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 14 * 60) return Math.round(v);
-  return stored;
-}
-
 /**
  * A desktop's first dictation is a milestone for Meta (src/ads/meta.ts),
  * reported the moment it happens rather than at the next launch, which on a

@@ -29,13 +29,12 @@ import { botLook } from "../../palette.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
 import { mailField } from "./mailCards.js";
-import { bubble } from "./parts.js";
 import { abs, CINEMA, openFilm, statusLine } from "./cinemaScreens.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
 import { loadScenes, SCENES, type ScenesData } from "./cinema3dData.js";
 import { editThis } from "./cinemaEdit.js";
 import { howIRead } from "./cinemaRead.js";
-import { isDesk, setState } from "./parts.js";
+import { bubble, dayKeyOf, daysAgo, isDesk, setState, shortDate } from "./parts.js";
 
 type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 
@@ -68,15 +67,13 @@ export async function loadSession(ctx: BotsCtx, deps: Deps): Promise<SessionData
 }
 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "today", "yesterday", "9 Nov" - how the break in the talk says when it was picked up. */
-function whenWord(at: number, now: number): string {
-  const d = new Date(at);
-  const days = Math.floor((now - at) / 86_400_000);
+/** "today", "yesterday", "Fri", "9 Nov" - how the break in the talk says when it was picked up. */
+function whenWord(ctx: BotsCtx, at: number, now: number): string {
+  const days = daysAgo(ctx, at, now);
   if (days <= 0) return "today";
   if (days === 1) return "yesterday";
-  if (days < 7) return DAY[d.getUTCDay()] ?? "";
-  return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+  if (days < 7) return DAY[new Date(dayKeyOf(ctx, at)).getUTCDay()] ?? "";
+  return shortDate(ctx, at);
 }
 
 /** Longer than any column is wide. */
@@ -188,7 +185,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
   const body: Node[] = [
     col([
       text(plain(s.title) || "New session", { size: desk ? 22 : 20, weight: 700, lineHeight: 26 }),
-      meta(`${whenWord(s.startedAt, now)} · ${v.turns.length} messages${made.length ? ` · ${made.length} made` : ""}`, { size: 12 }),
+      meta(`${whenWord(ctx, s.startedAt, now)} · ${v.turns.length} messages${made.length ? ` · ${made.length} made` : ""}`, { size: 12 }),
     ], { gap: 3 }),
   ];
 
@@ -207,7 +204,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
     }
   };
   for (const t of v.turns) {
-    if (last && t.at - last > GAP_MS) body.push(pickedUp(whenWord(t.at, now)));
+    if (last && t.at - last > GAP_MS) body.push(pickedUp(whenWord(ctx, t.at, now)));
     drawMade(t.at);
     // Your own words in the black bubble every other chat draws them in, on the phone and in the window (parts.ts bubble).
     body.push(t.role === "me"

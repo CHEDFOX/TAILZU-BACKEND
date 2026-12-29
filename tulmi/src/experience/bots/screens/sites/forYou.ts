@@ -32,7 +32,7 @@ import {
 } from "../../kit.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { oops } from "../keybotParts.js";
-import { refresh, toast } from "../bots/parts.js";
+import { agoWords, refresh, toast } from "../bots/parts.js";
 import { forgetHistoryPath, historyReadPath, loadPortrait, type PortraitView, type Reader } from "./data.js";
 import { loadDossier, onCard, traceReaders, UNSEEN_MOST, type DossierSite } from "./dossier.js";
 import { freshCard, orderAction, othersCard, photo, thumb } from "./orderCard.js";
@@ -89,25 +89,15 @@ function ready(ctx: BotsCtx, p: SitePortrait): Node[] {
   ];
 }
 
-/** "today", "yesterday", "3 days ago", "21 Nov". */
-function when(at: number, now: number): string {
-  if (!at) return "";
-  const days = Math.floor(now / 86_400_000) - Math.floor(at / 86_400_000);
-  if (days <= 0) return "today";
-  if (days === 1) return "yesterday";
-  if (days < 7) return `${days} days ago`;
-  return new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
-}
-
 /** DONE FOR YOU: what X0 actually did here, newest first. */
-function done(dids: readonly DidView[] | undefined, now: number, site: string): Node[] {
+function done(ctx: BotsCtx, dids: readonly DidView[] | undefined, now: number, site: string): Node[] {
   if (!dids?.length) return [];
   return [
     sectionLabel("Done for you"),
     card([timeline(dids.slice(0, 6).map((d) => ({
       mark: "done" as const, title: d.title,
       ...(d.image ? { left: thumb(d.image, site, 40) } : {}),
-      meta: [d.line, when(d.at, now)].filter(Boolean).join(" · "),
+      meta: [d.line, d.at ? agoWords(ctx, d.at, now) : ""].filter(Boolean).join(" · "),
     })))]),
   ];
 }
@@ -177,7 +167,7 @@ function forYouPage(ctx: BotsCtx, d: SitePage | undefined): ScreenResponse {
   const p = d?.portrait;
   // Not quiet: each landing reads the page again, and the next pages due are read, until nothing is due.
   const readers = unseenReaders(ctx, { history: d?.reader ? [d.reader] : [], trace: d?.dossier?.readers ?? [] });
-  const known = onCard(d?.dossier?.dossier, (d?.dossier?.readers.length ?? 0) > 0);
+  const known = onCard(ctx, d?.dossier?.dossier, (d?.dossier?.readers.length ?? 0) > 0);
   if (!p) {
     const site = String(ctx.params.site ?? "");
     if (!known.length) return page(ctx, { title: "For you", body: [emptyState({ title: "Nothing to show", body: "This isn't switched on here." })], back: back() });
@@ -185,7 +175,7 @@ function forYouPage(ctx: BotsCtx, d: SitePage | undefined): ScreenResponse {
     return page(ctx, { title: name, body: [title(name), ...known, ...readers], back: back() });
   }
   const name = siteName(p.site);
-  const body = [...ready(ctx, p), ...done(p.did, Date.now(), p.site)];
+  const body = [...ready(ctx, p), ...done(ctx, p.did, Date.now(), p.site)];
   if (!body.length) {
     return page(ctx, {
       title: name,

@@ -16,6 +16,7 @@
  *   usage       the usage meter (src/you/usage.ts): this stretch and this month as fractions used, near or out, when the stretch resets. The
  *               You tab's ring draws the stretch. Unknown without the You tab's source: the jobs' month as a fraction
  */
+import { myTz, tzOr } from "../../clock/clock.js";
 import type { ActionSpec } from "../../../../shared/types/sdui.js";
 import type { GatewayDeps } from "../../code/brain/gateway.js";
 import type { CallFn } from "../../code/work/model.js";
@@ -186,7 +187,7 @@ export interface BotsLive {
 // ------------------------------------------------------------------ reading
 
 /** Reads everything at once; a read that fails counts as empty. `userId` only stages sharing a plan (PLAN_SHARE_USERS). */
-export async function loadLive(deps: BotsDeps, tzOffsetMinutes = 0, userId?: string | null): Promise<BotsLive> {
+export async function loadLive(deps: BotsDeps, tzOffsetMinutes = myTz(), userId?: string | null): Promise<BotsLive> {
   const safe = <T>(p: Promise<T>, empty: T): Promise<T> => p.catch(() => empty);
   const [bots, jobs, tasks, saved, budget, stored, share] = await Promise.all([
     safe(deps.bots(), [] as BotLite[]), safe(deps.jobs(), [] as JobLite[]), safe(deps.tasks(), [] as TaskLite[]),
@@ -299,7 +300,7 @@ export interface LiveInput {
 
 /** The model from what the deps returned. Pure. */
 export function liveFrom(i: LiveInput): BotsLive {
-  const tz = i.tzOffsetMinutes ?? 0;
+  const tz = tzOr(i.tzOffsetMinutes);
   const { week, month } = weekAndMonthStart(i.now, tz);
   // The four built-ins are always there, even with the bots platform off or its read failed.
   const listed = new Map(i.bots.map((b) => [b.slug, b]));

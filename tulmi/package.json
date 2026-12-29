@@ -12,6 +12,7 @@
     "build": "tsc",
     "start": "node dist/tulmi/src/server.js",
     "typecheck": "tsc --noEmit",
+    "check:clock": "tsx scripts/check-clock.ts",
     "gen:queries": "tsx scripts/gen-ts-queries.ts",
     "gen:gitleaks": "tsx scripts/gen-gitleaks.ts"
   },

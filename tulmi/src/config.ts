@@ -1817,6 +1817,8 @@ const EnvSchema = z.object({
   MAIL_API_KEY: z.string().optional(),
   MAIL_API_URL: z.string().default("https://postal.mail.xooteq.online"),
   MAIL_FROM: z.string().default("X0 Bot <noreply@x0bot.com>"),
+  /** Who the update mail comes from (src/you/updateMail): the same mail server and domain as MAIL_FROM, an address of its own. */
+  UPDATE_MAIL_FROM: z.string().default("X0 Bot <activity@x0bot.com>"),
   // Supabase — optional when DEV_SKIP_AUTH is true.
   SUPABASE_URL: z.string().optional(),
   SUPABASE_SERVICE_KEY: z.string().optional(),

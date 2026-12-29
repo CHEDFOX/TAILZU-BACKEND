@@ -98,6 +98,14 @@ export function clockOf(ctx: BotsCtx, ms: number): string {
 }
 export const shortDate = (ctx: BotsCtx, ms: number) => { const d = localDate(ctx, ms); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
 
+/** How many of their own days ago `ms` was: 0 today, 1 yesterday. */
+export const daysAgo = (ctx: BotsCtx, ms: number, now: number) => Math.round((Date.parse(dayKeyOf(ctx, now)) - Date.parse(dayKeyOf(ctx, ms))) / DAY);
+/** "today", "yesterday", "3 days ago", "21 Nov". */
+export function agoWords(ctx: BotsCtx, ms: number, now: number): string {
+  const days = daysAgo(ctx, ms, now);
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `${days} days ago` : shortDate(ctx, ms);
+}
+
 /** "Today", "Yesterday, 9:00 pm", "Mon 26 Oct". */
 function dayLabel(ctx: BotsCtx, ms: number): string {
   const k = dayKeyOf(ctx, ms);
@@ -418,17 +426,17 @@ export function threadBreak(ctx: BotsCtx, prev: Pick<Turn, "at" | "session"> | u
 
 /**
  * Under a bot's answer: Copy (its words, as a person would paste them: copy.ts), "Share" to a space or a person, as a copy
- * (screens/spaces.ts bots.share), and Report. Copy only where there are words: a card with none (a job started) has nothing
+ * (screens/spaces.ts bots.share), and Feedback. Copy only where there are words: a card with none (a job started) has nothing
  * to copy.
  */
 export function answerShare(ctx: BotsCtx, slug: string, t: Turn, botName = slug): Node {
   const first = t.text.replace(/[*#>`]/g, "").split("\n").map((l) => l.trim()).find(Boolean) ?? "Answer";
   const words = plainWords(t.text);
-  // Report: App Review 1.2 and 4.7.1, what a bot makes can be reported (reportAction.ts).
+  // Feedback: App Review 1.2 and 4.7.1, what a bot makes can be reported (reportAction.ts).
   return row([
     ...(words ? [link("Copy", copyWords(ctx, words))] : []),
     ...(hasSpaces(ctx) ? [link("Share", shareTo({ kind: "answer", title: first.length > 60 ? `${first.slice(0, 59)}…` : first, text: t.text, bot: slug }))] : []),
-    link("Report", reportAnswer({ bot: botName, text: t.text, ...(t.id ? { id: t.id } : {}) })),
+    link("Feedback", reportAnswer({ bot: botName, text: t.text, ...(t.id ? { id: t.id } : {}) })),
   ], { paddingLeft: 0, gap: 16 });
 }
 

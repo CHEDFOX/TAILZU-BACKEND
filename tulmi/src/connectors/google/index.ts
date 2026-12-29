@@ -19,7 +19,7 @@ import { GoogleSession, type GoogleOAuth } from "./oauth.js";
 import { googleSheets } from "./sheets.js";
 import { googleTasks } from "./tasks.js";
 import { youtubeSearch } from "./youtube.js";
-import { personZone } from "./zone.js";
+import { homeZone, personZone } from "./zone.js";
 
 export interface NativeOptions {
   store: ConnectorStore;
@@ -34,8 +34,8 @@ export interface NativeOptions {
 
 export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions): NativeSet {
   const session = new GoogleSession({ store: o.store, google: o.google, now: o.now });
-  // Tasks, Classroom and Forms say days in the person's zone, which only Calendar knows (zone.ts).
-  const zone = personZone({ session, calendarOn: catalog.some((d) => d.id === "google-calendar"), now: o.now });
+  // Tasks, Classroom and Forms say days in the person's zone: their Google calendar's, else the one their X0 apps are in (zone.ts).
+  const zone = personZone({ session, calendarOn: catalog.some((d) => d.id === "google-calendar"), home: homeZone, now: o.now });
   const ours: Record<string, () => NativeConnector> = {
     "google-calendar": () => googleCalendar({ session, now: o.now }),
     "google-docs": () => googleDocs({ session, notes: o.notes }),
@@ -51,7 +51,7 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
   const out: NativeSet = {};
   for (const def of catalog) {
     if (def.kind !== "native") continue;
-    const made = ours[def.id]?.() ?? handoffConnector(def.id, { now: o.now });
+    const made = ours[def.id]?.() ?? handoffConnector(def.id, { now: o.now, zone: homeZone });
     if (made) out[def.id] = made;
   }
   return out;

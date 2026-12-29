@@ -26,6 +26,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tzOr } from "../clock/clock.js";
 import { supabase } from "../auth/supabase.js";
 import { calendar } from "../calendar/index.js";
 import { v, w, type Phrase } from "../experience/say.js";
@@ -101,7 +102,7 @@ export function askRow(r: AskRow): AskRow {
   };
 }
 
-const tzOf = (r: AskRow): number => (Number.isFinite(Number(r.ask?.tz)) ? Number(r.ask!.tz) : 330);
+const tzOf = (r: AskRow): number => tzOr(r.ask?.tz);
 const dayOfAsk = (r: AskRow): string => dayOf(r.at_ms ?? r.created_ms, tzOf(r));
 const timeOf = (r: AskRow): number | null => (r.all_day || r.at_ms === null ? null : minuteOf(r.at_ms!, tzOf(r)));
 const untilOfAsk = (r: AskRow): number => untilOf(dayOfAsk(r), timeOf(r), tzOf(r));

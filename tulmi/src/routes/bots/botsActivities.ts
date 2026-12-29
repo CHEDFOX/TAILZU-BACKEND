@@ -17,6 +17,7 @@
  * person wrote themselves (their to-do "Pay ₹500 to Ravi") stays as they wrote it, and a change they agreed to has its exact words, on its own page.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/index.js";
 import { allComing, tabOf, type Tab } from "../../botsBots/activityBoard.js";
@@ -54,11 +55,8 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     return user;
   };
 
-  /** The clock and the person's time zone (their offset from UTC, in minutes; no place on earth is past 14 hours). */
-  const when = (req: FastifyRequest): { now: number; tz: number } => {
-    const tz = Math.trunc(Number((req.query as { tz?: unknown } | undefined)?.tz));
-    return { now: Date.now(), tz: Number.isFinite(tz) && Math.abs(tz) <= 14 * 60 ? tz : 0 };
-  };
+  /** Now, and the person's offset from UTC in minutes. */
+  const when = (): { now: number; tz: number } => ({ now: Date.now(), tz: myTz() });
 
   /**
    * The parts that stand behind a route of their own, asked for as this person. One that is off answers 404 and one that is not for them 403: there is none of it for
@@ -75,7 +73,7 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
   app.get("/v1/botsapp/activities", RL, async (req, reply) => {
     const user = await who(req, reply);
     if (!user) return reply;
-    const at = when(req);
+    const at = when();
     try {
       const { board, missing, readers } = await read(req, user, at);
       const answer: ActivitiesAnswer = { ...tabOf(board, at), missing, ...(readers.length ? { readers } : {}) };
@@ -88,7 +86,7 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     if (!user) return reply;
     const part = (req.query as { part?: unknown } | undefined)?.part === "coming" ? "coming" as const : "earlier" as const;
     try {
-      const { board, missing } = await read(req, user, when(req));
+      const { board, missing } = await read(req, user, when());
       const answer: ActivitiesAllAnswer = part === "coming" ? { part, coming: allComing(board), missing } : { part, earlier: board.earlier, missing };
       return reply.send(answer);
     } catch (err) { return fail(req, reply, err); }
@@ -99,7 +97,7 @@ export function registerActivitiesRoutes(app: FastifyInstance, deps: BotsAreaDep
     if (!user) return reply;
     try {
       const look = looksOf(await deps.bots!.list(user.id).catch(() => []));
-      const one = await readOne(deps, parts.chat, user, (req.query as { id?: unknown } | undefined)?.id, { ...when(req), look, over: over(req) });
+      const one = await readOne(deps, parts.chat, user, (req.query as { id?: unknown } | undefined)?.id, { ...when(), look, over: over(req) });
       return one ? reply.send(one) : reply.code(404).send({ code: "not_found", message: "That isn't here any more." });
     } catch (err) { return fail(req, reply, err); }
   });

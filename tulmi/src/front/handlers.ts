@@ -18,8 +18,8 @@
  * The defaults are built from what the server has (defaultHandlers); a road whose part is not switched on answers FrontError with the
  * reason in words, never silence. Nothing here logs what was sent or received.
  */
+import { todayLine } from "../clock/now.js";
 import { aboutLines, sharedFacts } from "../bots/shared.js";
-import { todayLine } from "../bots/prompt.js";
 import type { Artifacts } from "../artifacts/index.js";
 import { CodeChat } from "../code/chat/index.js";
 import type { CodeProject } from "../code/store.js";
@@ -158,7 +158,7 @@ export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, fi
     ...(c.ctx.mode === "voice" ? ["Spoken: yes."] : []),
     ...files.map((f) => `<file name="${esc(f.name)}" kind="${f.kind}">\n${fence(f.text)}\n</file>`),
     // The day and time, theirs when the device said its clock: a model left to itself takes its training's year for today.
-    todayLine(now, c.ctx.tz),
+    todayLine(c.ctx.tz, now),
     ...(recent ? [recent] : []),
     ...(about.length ? [`About them:\n<<<\n${forModel(aboutLines(about)).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(project ? [`The project they are in:\n<<<\n${forModel(project).replace(/>>>/g, "> > >")}\n>>>`] : []),

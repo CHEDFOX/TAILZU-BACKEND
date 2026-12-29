@@ -45,6 +45,7 @@ section 1 says.
 | Data | What exactly | Where in the code | Kept |
 | --- | --- | --- | --- |
 | Email address | The sign-in address (email code, Sign in with Apple, Google) | `app/src/auth/supabaseClient.ts`; Supabase Auth | Until the account is deleted |
+| The update mail | For who turned Email update on: a daily mail of their own day (what needs them, what was done, what is planned) to their sign-in address, through our own mail server. The server puts no tracking pixel and no counted links in it | `tulmi/src/you/updateMail/`; `mail_outbox` | The mail as sent: 7 days after it was queued, and with the account |
 | Phone number | Only for phone sign-in | `supabaseClient.ts` sendPhoneCode; Supabase Auth | Until deleted |
 | Name | The name the person gives (the About you card on Home), or the sign-in provider's; shown to people in their Spaces | `PUT /v1/profile` (`tulmi/src/routes/account/profile.ts`), `profiles` (migrations 0003, 0007); `space_members.name` | Until deleted |
 | Gender | Female, male or other, to address the person correctly | `PUT /v1/profile { gender }` | Until deleted |
@@ -187,7 +188,7 @@ Notes for the questions App Store Connect asks along the way:
   `analytics.enabled`, per person; the app's default is off).
 * **Posting in Spaces is screened** before it is posted (src/botsBots/filter.ts): a word list always, OpenAI's moderation model too
   where OPENAI_API_KEY is set and the sender agreed to AI processing. Refused: 422 blocked_content, with the reason.
-* **A bot's answer can be reported** ("Report" beside "Share", and under Xode's answers): kind "answer" in the same 24-hour queue
+* **A bot's answer can be reported** ("Feedback" beside "Share", and under Xode's answers): kind "answer" in the same 24-hour queue
   (migration 0067).
 
 ## 4. Google Play: Data safety

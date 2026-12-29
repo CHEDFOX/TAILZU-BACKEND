@@ -2,6 +2,7 @@
  * A JOB X0 TOOK ON, AS ITS CARD IN TALK (src/errands): its steps with a mark each, and Stop. While changes wait for a yes and more than one
  * may be said yes to together, one button does. Its answer is a turn of its own, so a job that ended draws only its steps.
  */
+import { tzOr } from "../../../../clock/clock.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { ErrandView } from "../../../../errands/service.js";
 import { type BotsCtx, button, call, col, grow, meta, row, seq, statusMark, text, C } from "../../kit.js";
@@ -16,7 +17,7 @@ const toast = (message: string, error = false) => ({ kind: "toast" as const, mes
 export function errandCard(ctx: BotsCtx, e: ErrandView): Node {
   const working = e.state === "working";
   const when = (at: number): string => {
-    const tz = ctx.tzOffsetMinutes ?? 0;
+    const tz = tzOr(ctx.tzOffsetMinutes);
     return `${dayName(dayOf(at, tz), dayOf(ctx.live.now, tz))}, ${clockAt(at, tz)}`;
   };
   const steps = e.steps.map((s) => row([

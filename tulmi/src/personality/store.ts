@@ -6,7 +6,8 @@
  * in-memory map so the feature still works end-to-end without a database.
  */
 import { randomUUID } from "node:crypto";
-import { dataClientFor, type AuthedUser } from "../auth/supabase.js";
+import { offsetOf } from "../clock/clock.js";
+import { dataClientFor, supabase, type AuthedUser } from "../auth/supabase.js";
 import { applyPresetOverrides, MAX_PINNED_PRESETS } from "../experience/personalityPresets.js";
 import type { Personality } from "../../../shared/types/api.js";
 
@@ -69,6 +70,15 @@ export async function getPersonality(user: AuthedUser): Promise<Personality> {
     return {};
   }
   return (data?.data as Personality) ?? {};
+}
+
+/** The clock kept on somebody's portrait, from before clock/clock.ts kept everybody's; null when there is none. */
+export async function portraitTz(userId: string): Promise<number | null> {
+  const sb = supabase();
+  if (!sb) return offsetOf(memory.get(userId)?.stylePortrait?.tzOffsetMinutes) ?? null;
+  const { data, error } = await sb.from("personalities").select("tz:data->stylePortrait->tzOffsetMinutes").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`personalities: ${error.message}`);
+  return offsetOf((data as { tz?: unknown } | null)?.tz) ?? null;
 }
 
 /**

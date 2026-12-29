@@ -8,6 +8,7 @@
  * needs me?", "how many complaints this week?" or "did Asha get an answer?" are answered from the real mailbox, with one model call and no tool.
  * The sender's subject and the summary come from outside the business: they are fenced as data, not instructions.
  */
+import { tzOr } from "../clock/clock.js";
 import { neutral } from "../bots/prompt.js";
 import { asUntrustedFile } from "../media/untrusted.js";
 import { mailWorker, MailError, ownerOf, type MailWorker } from "./worker.js";
@@ -88,7 +89,7 @@ export const NO_BUSINESS = "They have no business on the mail bot yet: nothing h
 export async function mailDigest(userId: string, o: { worker?: MailWorker | null; tzOffsetMinutes?: number; now?: number } = {}): Promise<string | null> {
   const worker = o.worker !== undefined ? o.worker : mailWorker();
   if (!worker) return null;
-  const tz = o.tzOffsetMinutes ?? 330;
+  const tz = tzOr(o.tzOffsetMinutes);
   const owner = ownerOf(userId);
   let overview: MailOverview;
   try {

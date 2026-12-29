@@ -6,6 +6,7 @@
  * JWT, and sends it to us; we verify it here to resolve the user id.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { clockSignedIn } from "../clock/clock.js";
 import { getConfig } from "../config.js";
 import { digest, sameSecret } from "./secret.js";
 import { DEVICE_TOKEN_PREFIX, deviceTokens } from "./deviceTokens.js";
@@ -138,10 +139,18 @@ export function dataClientFor(user: AuthedUser): SupabaseClient | null {
  * - Otherwise verifies the Supabase JWT and returns the real user.
  *
  * Returns null when the token is missing/invalid (caller should reject).
+ *
+ * From here on the request is theirs, and on their clock (clock/clock.ts): what it reads, says or keeps of a day or an hour is their own.
  */
 export async function resolveUser(
   authorization: string | undefined,
 ): Promise<AuthedUser | null> {
+  const user = await userOf(authorization);
+  if (user) await clockSignedIn(user.id);
+  return user;
+}
+
+async function userOf(authorization: string | undefined): Promise<AuthedUser | null> {
   const cfg = getConfig();
   const token = authorization?.replace(/^Bearer\s+/i, "").trim();
 
