@@ -60,8 +60,10 @@ describe("the routes", () => {
     const put = await s.call("PUT", "/v1/bots/site-watch/jobs/look", { task: "Only the Pro price", when: "Every 30 minutes, 9 am to 6 pm on weekdays", tell: "new", sources: [{ s: PAGE, on: true }], look: "blog.example.com", tz: IST });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
     expect(await s.job("look")).toMatchObject({ task: "Only the Pro price", tell: "new", trigger: { sources: [PAGE, "https://blog.example.com/"], schedule: { mins: 30, days: [1, 2, 3, 4, 5] } } });
-    const add = await s.call("POST", "/v1/bots/site-watch/jobs", { task: "Sum up the week", when: "Every Sunday at 6 pm", tell: "each", tz: IST });
+    // Nothing picked for when it tells: a job at a set time tells each time.
+    const add = await s.call("POST", "/v1/bots/site-watch/jobs", { task: "Sum up the week", when: "Every Sunday at 6 pm", tell: "", tz: IST });
     expect(add.status, JSON.stringify(add.body)).toBe(201);
+    expect((await s.r.bots.madeView(ALICE, "site-watch")).jobs.find((j) => j.key === "sum_up_the_week")!.tell).toBe("each");
     expect((await s.routines.list(ALICE)).map((x) => x.task).sort()).toEqual(["Evening update", "Look at my prices", "Sum up the week"]);
     expect((await s.call("DELETE", "/v1/bots/site-watch/jobs/sum_up_the_week")).status).toBe(200);
     expect((await s.call("POST", "/v1/bots/site-watch/where", { to: "news.example.com/today", tz: IST })).status).toBe(200);
@@ -101,6 +103,7 @@ describe("the page", () => {
       expect(lintTree(n.root!), client).toEqual([]);
       expect(JSON.stringify(n)).toContain("New job");
       expect(JSON.stringify(n)).not.toContain("Run now");
+      expect(JSON.stringify(n)).toContain("A job that looks at nothing tells you every time.");
       const gone = await build("bots.job", client, { slug: "site-watch", job: "gone" }, api);
       expect(JSON.stringify(gone)).toContain("That job is gone");
     }

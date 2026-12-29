@@ -38,7 +38,7 @@ export function jobPage(ctx: BotsCtx, bot: { slug: string; name: string }, v: Ma
   const things = [...b.connections.map(sourceOf), ...v!.offers.map((o) => o.source)].slice(0, 14);
   const watched = new Set(j?.trigger.kind === "watch" ? j.trigger.sources : []);
   const state: Record<string, unknown> = {
-    task: j?.task ?? "", when: j ? whenSaid(j) : "", look: "", tell: seen?.tell ?? "new", del: false, ...Object.fromEntries(things.map((s, i) => [`src_${i}`, watched.has(s)])),
+    task: j?.task ?? "", when: j ? whenSaid(j) : "", look: "", tell: seen?.tell ?? "", del: false, ...Object.fromEntries(things.map((s, i) => [`src_${i}`, watched.has(s)])),
   };
   const body = { task: "$state.task", when: "$state.when", look: "$state.look", tell: "$state.tell", sources: things.map((s, i) => ({ s, on: `$state.src_${i}` })), tz };
   const said = toast("Couldn't save that. Say when like “every 2 hours from 9 am to 6 pm”.", true);
@@ -61,7 +61,9 @@ export function jobPage(ctx: BotsCtx, bot: { slug: string; name: string }, v: Ma
         inputBox([field("job-when", "when", fresh ? "Every 2 hours from 9 am to 6 pm" : whenSaid(j!))], { radius: 16 }),
         row([...new Set([...times, WHEN_ASKED])].map((t) => chip(t, { onPress: setState("when", t) })), { gap: 8, flexWrap: "wrap" }),
         meta("Say it as you would: “every 30 minutes on weekdays”, “every day at 9, 1 and 6”.", { size: 12 })),
-      part("When it tells you", chips(TELL.map(({ label, value }) => ({ label, value })), "tell"), ...TELL.map((t) => when({ eq: ["tell", t.value] }, meta(t.says, { size: 12 })))),
+      part("When it tells you", chips(TELL.map(({ label, value }) => ({ label, value })), "tell"), ...TELL.map((t) => when({ eq: ["tell", t.value] }, meta(t.says, { size: 12 }))),
+        // Nothing picked on a new one: what fits the job (types.ts tellOf), said before it is saved.
+        ...(fresh ? [when({ falsy: "tell" }, meta(`Pick none, and ${b.jobs.some((x) => x.on && x.trigger.kind === "schedule") ? "what it finds goes into the bot's next update" : "a look tells you only what is new"}. A job that looks at nothing tells you every time.`, { size: 12 }))] : [])),
       ...(seen?.last?.text ? [part("Last time", box([meta(seen.last.words, { size: 12 }), text(seen.last.text, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 4, padding: 12, borderRadius: RADIUS.card, backgroundColor: C.surface }))] : []),
       primaryButton("Save", save, { wide: true }),
       ...(fresh ? [] : [
