@@ -1,5 +1,5 @@
 /**
- * THE LIVE CHECK (scripts/making-check.ts, docs/live-check.md): what it measures and says, over made-up makers; and the real services it puts
+ * THE LIVE CHECK (scripts/making-check.ts, docs/making-check.md): what it measures and says, over made-up makers; and the real services it puts
  * together, with real ffmpeg and only the models made up, so the first run on the server is about the models and not about the script.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -200,8 +200,8 @@ describe.skipIf(!have)("the real services, with only the models made up", () => 
   }, 180_000);
 });
 
-describe("deploy/live-check.sh", () => {
-  const here = mkdtempSync(join(tmpdir(), "live-check-sh-"));
+describe("deploy/making-check.sh", () => {
+  const here = mkdtempSync(join(tmpdir(), "making-check-sh-"));
   afterAll(() => rmSync(here, { recursive: true, force: true }));
   /** The script with a `docker` that only writes down what it was asked, and answers the check with `code`. */
   const sh = (args: string[], code = 0) => {
@@ -209,7 +209,7 @@ describe("deploy/live-check.sh", () => {
     mkdirSync(bin, { recursive: true });
     writeFileSync(log, "");
     writeFileSync(join(bin, "docker"), `#!/usr/bin/env bash\necho "$*" >> "${log}"\ncase "$*" in *making-check.js*) exit ${code};; "compose cp backend:"*) mkdir -p "\${@: -1}";; esac\n`, { mode: 0o755 });
-    const r = spawnSync("bash", [fileURLToPath(new URL("../../deploy/live-check.sh", import.meta.url)), ...args], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, LIVE_CHECK_OUT: out }, encoding: "utf8" });
+    const r = spawnSync("bash", [fileURLToPath(new URL("../../deploy/making-check.sh", import.meta.url)), ...args], { env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, MAKING_CHECK_OUT: out }, encoding: "utf8" });
     return { code: r.status, said: r.stdout, err: r.stderr, did: readFileSync(log, "utf8").trim().split("\n"), out };
   };
 

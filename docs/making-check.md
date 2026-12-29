@@ -1,4 +1,4 @@
-# The live check: what we make, with the real models
+# The making check: what we make, with the real models
 
 The tests use stand-in models, so they can't say whether a dub sounds like the person or a poster keeps its look. This makes a few things with the
 real ones, measures what code can measure, and says what to look at.
@@ -8,22 +8,22 @@ real ones, measures what code can measure, and says what to look at.
 What there is, and about what each costs:
 
 ```bash
-ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/live-check.sh'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/making-check.sh'
 ```
 
 Everything (about $2 to $4, twenty minutes or so):
 
 ```bash
-ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/live-check.sh all'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/making-check.sh all'
 ```
 
 Only some, the cheap ones first:
 
 ```bash
-ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/live-check.sh picture subtitles meeting'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/making-check.sh picture subtitles meeting'
 ```
 
-The files land in `~/live-check` on the server. The last line it prints is the command that brings them to your computer.
+The files land in `~/making-check` on the server. The last line it prints is the command that brings them to your computer.
 
 It runs in the server's container, beside the server, with its keys. It opens no database: nothing appears in the app, nobody is charged, and
 nobody is told. A film can't cost more than `CINEMA_FILM_MAX_PAISE`.
@@ -46,7 +46,7 @@ scp clip.mp4 root@91.108.104.168:~/
 ```
 
 ```bash
-ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/live-check.sh subtitles dub ~/clip.mp4'
+ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/making-check.sh subtitles dub ~/clip.mp4'
 ```
 
 Add `--lips` to a dub to move the mouths too. It needs R2 and `CINEMA_MEDIA_SECRET`, because the lip-sync model fetches the clip from a link. It

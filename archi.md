@@ -80,7 +80,7 @@ shared/launch/           the phone's launch motion (launch.json, docs/launch.md)
 shared/servers/           what is run on a person's own server and how its output is cleaned: handed out as one file by GET /x0-server.js (docs/servers.md)
 shared/native/           the native looks: looks.json, skins/ and the fixtures the phone's build checks against (docs/native-looks.md)
 shared/sdui/             kernel.cjs, GENERATED from TAILZU-FRONTEND's app/src/sdui/kernel (expressions, formats, rules, limits)
-deploy/                  ship.sh (the deploy), undo.sh (takes one back), test-up.sh (the test server), live-check.sh (what we make, with the real models), migrate.sh (runs migrations by number), set-env.sh (plain settings in .env), oracle-up.sh and mail-up.sh
+deploy/                  ship.sh (the deploy), undo.sh (takes one back), test-up.sh (the test server), making-check.sh (what we make, with the real models), migrate.sh (runs migrations by number), set-env.sh (plain settings in .env), oracle-up.sh and mail-up.sh
                          (switch on the Oracle's and the mail workers), cloudflare.sh (Xode's jobs
                          on Cloudflare), backup-db.sh (the nightly database backup to R2), Caddyfile, the desktop-release receiver, GitHub App
                          helpers, and the .well-known files for app links
@@ -460,7 +460,7 @@ with signed calls both ways (`code/jobs/handoff/`).
   (`tulmi/scripts/check-clock.ts`) sees that no code brings a clock of its own. CI runs all of it (`.github/workflows/ci.yml`).
 - **Try it first**: `./deploy/test-up.sh <branch>` puts a branch on the test server (docs/test-server.md).
 - **Take it back**: `./deploy/undo.sh server|desktop|ui` (docs/undo.md).
-- **See it with the real models**: `./deploy/live-check.sh all` makes a picture, a recipe, a film, subtitles, a dub and a meeting's notes, and says what to look at (docs/live-check.md).
+- **See it with the real models**: `./deploy/making-check.sh all` makes a picture, a recipe, a film, subtitles, a dub and a meeting's notes, and says what to look at (docs/making-check.md).
 - **Deploy**: on the VPS the repo root is `~/tulmi`; `./deploy/ship.sh` pulls, rebuilds with docker compose and
   checks what matters is live. DEPLOY.md covers the first setup and every optional service (Caddy, the media
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
@@ -480,7 +480,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/office.md`, `docs/gmail.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
-`docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/live-check.md` (the checks with the real models), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
+`docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/making-check.md` (the checks with the real models), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),
 `docs/perms.md`, `docs/blip.md`, `docs/brief.md`, `docs/cinema-3d.md`, `docs/code-flow.md`, `docs/localize.md`, `docs/copy-paste.md` (copying in a chat, pasting a picture into the box), `docs/discover.md`,
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,

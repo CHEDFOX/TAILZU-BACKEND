@@ -71,5 +71,5 @@ to show. Another person's recipe is 404. With the cinema bot off, `cinema_off`; 
 
 ## Not tried yet
 
-Everything here is tested with stand-in models. With the real ones, `deploy/live-check.sh` makes a picture, keeps it and makes it again
-(docs/live-check.md); look at whether the second has the look of the first and none of its words.
+Everything here is tested with stand-in models. With the real ones, `deploy/making-check.sh` makes a picture, keeps it and makes it again
+(docs/making-check.md); look at whether the second has the look of the first and none of its words.

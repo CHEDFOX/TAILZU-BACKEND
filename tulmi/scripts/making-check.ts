@@ -1,12 +1,12 @@
 /**
- * Does what we make still come out right, with the REAL models? Run it and see (docs/live-check.md).
+ * Does what we make still come out right, with the REAL models? Run it and see (docs/making-check.md).
  *
  * On the server, from its repo folder:
  *
- *   ./deploy/live-check.sh                       what there is to check, and about what each costs
- *   ./deploy/live-check.sh picture subtitles     those
- *   ./deploy/live-check.sh all
- *   ./deploy/live-check.sh dub ~/clip.mp4        on a clip of yours, in place of the one it makes
+ *   ./deploy/making-check.sh                       what there is to check, and about what each costs
+ *   ./deploy/making-check.sh picture subtitles     those
+ *   ./deploy/making-check.sh all
+ *   ./deploy/making-check.sh dub ~/clip.mp4        on a clip of yours, in place of the one it makes
  *
  * which runs, in the container (tsx is not installed there; the script is compiled with the server):
  *
@@ -158,7 +158,7 @@ export const RUN: Record<CheckName, (k: Kit, say: (line: string) => void) => Pro
     if (!n) return { ok: false, lines: [...lines, "No notes came back."] };
     lines.push(`Notes: ${n.title}`, `  ${n.summary}`, ...n.highlights.map((h) => `  • ${h}`));
     await k.save("6-meeting-notes.txt", lines.join("\n"));
-    return { ok: good, lines, look: "Read the notes: the budget, Friday and who talks to finance should be there. Then try one real call (docs/live-check.md)." };
+    return { ok: good, lines, look: "Read the notes: the budget, Friday and who talks to finance should be there. Then try one real call (docs/making-check.md)." };
   },
 };
 
