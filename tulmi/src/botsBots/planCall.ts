@@ -224,11 +224,13 @@ export function callTable(): CallTable {
   const c = supabase();
   return withSweep(c ? new SupabaseTable<CallRow>(c, "plan_calls") : new MemoryTable<CallRow>(), c);
 }
+/** A fresh one in memory (tests). */
+export const memoryCallTable = (): CallTable => withSweep(new MemoryTable<CallRow>(), null);
 
 // ------------------------------------------------------------------ the service
 
-/** Words read aloud (routes/writing/speak.ts speakFor), with what the read cost, or why not. */
-export type CallAudio = { audio: Buffer; contentType: string; usd?: number } | { status: number; code: string; message: string };
+/** Words read aloud (routes/writing/speak.ts speakFor), with what the read cost and whether that is on their meter already, or why not. */
+export type CallAudio = { audio: Buffer; contentType: string; usd?: number; charged?: boolean } | { status: number; code: string; message: string };
 
 export interface PlanCallsDeps {
   table?: CallTable;
@@ -920,7 +922,7 @@ export class PlanCalls {
     const speak = this.speak!;
     return speak(user, text).then((out) => {
       // The read already happened, and nothing waits on the write.
-      if (!("status" in out) && out.usd) void this.bumpCost(user.id, id, out.usd);
+      if (!("status" in out) && out.usd) void this.bumpCost(user.id, id, out.usd, { charged: out.charged });
       return out;
     }).catch((): CallAudio => ({ status: 500, code: "tts_failed", message: "Couldn't read that aloud." }));
   }
@@ -953,14 +955,15 @@ export class PlanCalls {
 
   /**
    * One more piece of cost on this call, in US dollars: the row is read again, `usd` is added, and the sum written. For the parts
-   * that have no running total of their own — a turn's answer and a turn's voice. It is the person's own use, so it goes on their meter.
+   * that have no running total of their own — a turn's answer and a turn's voice. It is the person's own use, so it goes on their meter,
+   * unless it is there already (`charged`: a read under their quota, which writes its own usage row).
    *
    * One at a time per call, so a turn and its voice landing together cannot lose each other's dollars.
    */
-  async bumpCost(userId: string, id: string, usd: number): Promise<void> {
+  async bumpCost(userId: string, id: string, usd: number, o: { charged?: boolean } = {}): Promise<void> {
     const add = Math.max(0, Number(usd) || 0);
     if (!add) return;
-    chargeUsd(userId, add, "plan");
+    if (!o.charged) chargeUsd(userId, add, "plan");
     const after = (this.bumps.get(id) ?? Promise.resolve()).then(async () => {
       const row = await this.get(userId, id).catch(() => null);
       if (row) await this.addCost(userId, id, row.cost_usd + add);
@@ -1031,3 +1034,5 @@ export function realtimeOn(userId: string, row: Pick<CallRow, "rt_sec" | "rt_sta
 let shared: PlanCalls | null = null;
 /** The server's. */
 export function planCalls(): PlanCalls { return (shared ??= new PlanCalls()); }
+/** Tests: one of their own (null: a fresh one next time). */
+export function setPlanCalls(p: PlanCalls | null): void { shared = p; }

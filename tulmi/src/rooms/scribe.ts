@@ -63,7 +63,7 @@ export interface ScribeDeps {
   /** The call is over: the note organised (title, summary, to-dos), as the desktop's recordings are. */
   organise(userId: string, noteId: string): Promise<void>;
   /** A question for the bot, answered in writing. `named`: a line of the call with its name in it, and "" when it was only talked about. */
-  answer(o: { asked: string; who: string; named?: boolean; lines: Line[]; title: string; owner: string; botName: string }): Promise<string>;
+  answer(o: { asked: string; who: string; named?: boolean; lines: Line[]; title: string; owner: string; userId: string; botName: string }): Promise<string>;
   /** The call's screens are told something changed. */
   changed(roomId: string): void;
   now(): number;
@@ -215,7 +215,7 @@ export class Scribe {
     if (!o.named) s.answeredAt = now;
     try {
       const lines = await this.d.lines(s.noteId, s.userId);
-      const reply = await this.d.answer({ asked: o.asked, who: o.who, named: o.named, lines, title: s.title, owner: s.owner, botName: SCRIBE_NAME });
+      const reply = await this.d.answer({ asked: o.asked, who: o.who, named: o.named, lines, title: s.title, owner: s.owner, userId: s.userId, botName: SCRIBE_NAME });
       const text = reply.trim();
       if (!text) return null;
       s.answeredAt = now;
