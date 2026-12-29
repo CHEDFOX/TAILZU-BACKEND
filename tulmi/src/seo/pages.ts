@@ -42,11 +42,10 @@ export const CSS = `
 
   /* Said, then written: the product's own before and after. */
   .exs { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin: 44px 0 0; }
-  .nc { text-transform: none; }
   .ex { margin: 0; background: var(--card); border: 1px solid var(--rule); border-radius: 22px; padding: 22px 24px 24px; display: flex; flex-direction: column; gap: 10px; }
   .ex .app { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 0; }
-  .ex .s { font-family: 'Caveat', 'Kalam', cursive; font-size: 24px; line-height: 1.25; color: var(--grey); margin: 0; text-transform: none; }
-  .ex .w { font-family: var(--serif); font-weight: 400; font-size: 24px; line-height: 1.3; letter-spacing: -.01em; color: var(--white); margin: 0; text-transform: none; }
+  .ex .s { font-family: 'Caveat', 'Kalam', cursive; font-size: 24px; line-height: 1.25; color: var(--grey); margin: 0; }
+  .ex .w { font-family: var(--serif); font-weight: 400; font-size: 24px; line-height: 1.3; letter-spacing: -.01em; color: var(--white); margin: 0; }
   .ex .arrow { font-family: var(--mono); font-size: 11px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
 
   /* Facts, two by two. */
@@ -67,7 +66,7 @@ export const CSS = `
   .lang .nm { font-family: var(--serif); font-size: 22px; line-height: 1.15; }
   .lang .nt { font-size: 18px; color: var(--grey); text-transform: none; }
   .lang .sc { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--dim); margin-top: auto; padding-top: 10px; }
-  .lang .wr { font-family: var(--serif); font-size: 16px; line-height: 1.35; color: var(--grey); text-transform: none; margin-top: 6px; }
+  .lang .wr { font-family: var(--serif); font-size: 16px; line-height: 1.35; color: var(--grey); margin-top: 6px; }
   a.lang .go { font-family: var(--mono); font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--white); }
 
   .gets { display: flex; flex-wrap: wrap; gap: 10px; margin: 36px 0 0; }
@@ -267,7 +266,7 @@ const LANG_LINKS = `<div class="chips" style="margin-top:34px">${
 
 /** The search pages, one tap from the FAQ the footer links to; the assistant first. */
 const DEVICE_LINKS = `<div class="chips" style="margin-top:34px">${[
-  ["/ai-assistant", "AI assistant"], ["/ai-keyboard", "The keyboard"], ["/voice-typing", "Voice typing"],
+  ["/ai-assistant", "AI assistant"], ["/ai-meeting-notes", "AI meeting notes"], ["/ai-keyboard", "The keyboard"], ["/voice-typing", "Voice typing"],
   ["/ai-keyboard/android", "Android"], ["/ai-keyboard/iphone", "iPhone"],
   ["/voice-typing/windows", "Windows"], ["/voice-typing/mac", "Mac"],
   ["/voice-typing/chatgpt", "ChatGPT, Claude and Grok"],

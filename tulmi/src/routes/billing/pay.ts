@@ -103,7 +103,7 @@ const CSS = `
   #pay[data-market="IN"] .plan[data-market="world"], #pay[data-market="world"] .plan[data-market="IN"] { display: none; }
 
   .fine { margin: 56px auto 0; padding-top: 26px; border-top: 1px solid var(--hair); max-width: 620px; }
-  .fine p { color: var(--dim); font-size: 13px; line-height: 1.7; margin: 0 0 10px; text-transform: none; }
+  .fine p { color: var(--dim); font-size: 13px; line-height: 1.7; margin: 0 0 10px; }
   .fine strong { color: var(--grey); font-weight: 500; }
   .fine a { text-decoration: underline; text-decoration-color: var(--hair-strong); text-underline-offset: 3px; transition: color .2s; }
   .fine a:hover { color: var(--white); }

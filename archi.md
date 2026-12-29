@@ -403,6 +403,8 @@ ads/               Meta and Google Tag Manager events
 | Reading Gmail, off until `GMAIL_READ` is on | `tulmi/src/connectors/google/gmail.ts`, its entry `GMAIL_DEF` in `connectors/catalog.ts`, the words in `connectors/intent.ts asksMail` (docs/gmail.md) |
 | Everyday tools (flights, hotels, currency, weather) | `tulmi/src/everyday/`, the bot tools in `bots/tools.ts`, `routes/bots/everyday.ts`, cards `experience/bots/screens/finds.ts` (docs/everyday.md) |
 | The website's own pages (privacy, terms, support, pricing, delete account) | `tulmi/src/routes/site/policies/` (their look in `policies/shell.ts`); the pay page `routes/billing/pay.ts`; what each plan is for, on both, and the pricing cards' one-liners (`lines`): `PLAN_USES` in `seo/facts.ts` |
+| Every word on the website starting with a capital, and nothing being selectable | the `text-transform` and `user-select` lines in `tulmi/src/routes/site/policies/shell.ts`; names with letters of their own (iPhone, x0bot.com) are marked by `routes/site/capitals.ts`; the home page and the day: `css/site.css` in TAILZU-WEB |
+| The other spellings of the name search engines are told (Xobot, XO Bot) | `NAME_SPELLINGS` in `seo/facts.ts`; the same list in TAILZU-WEB `index.html` |
 | Xode | `tulmi/src/code/` and `routes/code/`; jobs on Cloudflare in `jobs/` (docs/code-*.md, docs/cloudflare-jobs.md, docs/github-app.md) |
 | The safety check of a project (`/safety`): what it reads, its findings, fixing the picked ones, what was not covered | `tulmi/src/code/safety/`; its door `routes/bots/botsCodeSafety.ts`, its screens `experience/bots/screens/code/safety.ts`; migration 0146; off unless `CODE_SAFETY` (docs/code-safety.md) |
 | Connected apps | `tulmi/src/connectors/` |

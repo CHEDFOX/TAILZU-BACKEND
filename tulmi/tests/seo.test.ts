@@ -17,6 +17,7 @@ import { llmsFullTxt, llmsTxt, sitePages } from "../src/seo/machine.js";
 // eslint-disable-next-line import/first
 import { SITE_LAYOUT_REDESIGN, SITE_SHAPE } from "../src/experience/site/shape.js";
 import { SITE_UI, siteCopy } from "../src/experience/site/copy.js";
+import { titleCase } from "../src/experience/titleCase.js";
 import { PAYWALL_CONFIG } from "../src/experience/phone/paywall.js";
 // eslint-disable-next-line import/first
 import { pricingHtml } from "../src/routes/site/policies/pricing.js";
@@ -79,7 +80,7 @@ describe("every page a search engine can reach", () => {
   it("the search pages answer their search: their words in the title, the heading and the questions", async () => {
     for (const p of landings()) {
       const body = (await get(p.path)).body;
-      expect(body).toContain(`<title>${p.headTitle.replace(/&/g, "&amp;")}</title>`);
+      expect(body).toContain(`<title>${titleCase(p.headTitle).replace(/&/g, "&amp;")}</title>`);
       expect(p.headTitle.length, p.path).toBeLessThanOrEqual(70);
       expect(graphOf(body).some((n: any) => n["@type"] === "FAQPage")).toBe(true);
       // Every example is a sentence the site already shows.
