@@ -151,6 +151,9 @@ export async function fetchPlan(id: string): Promise<RzPlan | null> {
   return plan;
 }
 
+export function forgetPlans(): void {
+  planCache.clear();
+}
 
 /** "₹199", "$9.99": a plan's price as a buyer reads it. */
 export function formatPrice(plan: RzPlan): string {

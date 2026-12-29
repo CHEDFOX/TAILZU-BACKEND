@@ -183,6 +183,7 @@ export function planShareStore(): PlanShareStore {
   return current;
 }
 
+export function setPlanShareStoreForTests(s: PlanShareStore | null): void { current = s; forgetAllPayers(); }
 
 // ===================================================================== whose name, for the one line that says it
 
@@ -221,6 +222,7 @@ export async function forgetPayersOf(ownerId: string): Promise<void> {
   forgetPayer(ownerId);
   try { for (const m of await planShareStore().membersOf(ownerId)) forgetPayer(m.memberId); } catch { /* a cache that cannot be narrowed is cleared whole */ payers.clear(); }
 }
+export function forgetAllPayers(): void { payers.clear(); }
 
 async function resolvePayer(userId: string): Promise<Payer> {
   const self: Payer = { userId };

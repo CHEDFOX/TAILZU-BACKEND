@@ -12,6 +12,7 @@
     "build": "tsc",
     "start": "node dist/tulmi/src/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "gen:queries": "tsx scripts/gen-ts-queries.ts",
     "gen:gitleaks": "tsx scripts/gen-gitleaks.ts"
   },
@@ -41,11 +42,15 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@mozilla/readability": "0.6.0",
     "@types/node": "^20.14.0",
     "@types/ssh2": "1.15.6",
     "@types/ws": "^8.5.12",
+    "defuddle": "0.19.5",
+    "linkedom": "0.18.13",
     "simple-icons": "^16.35.0",
     "tsx": "^4.19.1",
-    "typescript": "^5.6.2"
+    "typescript": "^5.6.2",
+    "vitest": "^2.1.9"
   }
 }

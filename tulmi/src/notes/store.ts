@@ -106,6 +106,8 @@ const mem = (userId: string): Note[] => {
   return rows;
 };
 
+/** Forget every in-process note. Tests only. */
+export function resetNotesForTests(): void { memory.clear(); touched.clear(); }
 
 // ---- one writer per note ----------------------------------------------------------
 

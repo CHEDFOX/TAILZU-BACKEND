@@ -41,3 +41,4 @@ export class TalkWindows {
 let shared: TalkWindows | null = null;
 /** The server's one set of windows. */
 export const talkWindows = (): TalkWindows => (shared ??= new TalkWindows());
+export function setTalkWindowsForTests(w: TalkWindows | null): void { shared = w; }

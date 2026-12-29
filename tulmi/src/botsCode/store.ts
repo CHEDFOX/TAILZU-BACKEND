@@ -62,3 +62,5 @@ export function codeRulesStore(): CodeRulesStore {
   return current;
 }
 
+/** Tests: a fresh memory store. */
+export function resetCodeRulesStoreForTests(s: CodeRulesStore = new MemoryCodeRulesStore()): void { current = s; }

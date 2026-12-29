@@ -61,7 +61,7 @@ export function actsBlock(can: Can): string[] {
   const on = (Object.keys(HOW) as ActTool[]).filter((t) => can[t]);
   if (!on.length) return [];
   return [
-    `Also act: the first step, only when they ask for that one thing to be done and nothing about it is missing. Never for a question about it, a thing only mentioned, or a no. "act":{"tool":"name", its fields, "say":"one short line to go over it, in their language, promising nothing"}\n`
+    `Also act: the first step, only when they ask for that one thing to be done and nothing about it is missing. Never for a question about it, a thing only mentioned, or a no. "act":{"tool":"name", its fields, "say":"one short line over it, in their language, promising nothing"}\n`
       + on.map((t) => `- ${t} ${HOW[t]}`).join("\n"),
   ];
 }

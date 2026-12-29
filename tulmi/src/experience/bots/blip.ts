@@ -269,6 +269,7 @@ export function dropPushedBlip(): void {
   pushed = null;
 }
 
+export function resetBlipForTests(): void { fileBlip = undefined; pushed = undefined; }
 
 /** The bootstrap's word on the catalog: its version, and where the desktop fetches it. Nothing when there is none. */
 export function blipFlags(): Record<string, unknown> {

@@ -61,7 +61,7 @@ export const CONNECTOR_ADDENDUM = [
   "USE <connector>.<tool> <json arguments> — call one of them: one line, the arguments as JSON on that same line, nothing after it",
   ...[
     "Use a tool only for what they asked; when they asked for nothing in an app, ignore <tools> and answer as usual.",
-    "Use the app they named and never another in its place, else the tool that fits the job: the pick, unless another plainly fits better.",
+    "Use the app they named, never another in its place; else the pick, unless another tool plainly fits the job better.",
     "Something to remember is a task or a note, even when it is about a message, a call or a payment.",
     "Do the whole job in one USE, with no SAY before it; to add, just add, never search first.",
     "Look a thing up first only when the change needs an id you do not have, then ASK which only when several match.",

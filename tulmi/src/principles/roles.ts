@@ -24,8 +24,8 @@
  *   call to the next, because nothing dynamic ever sits in front of it.
  *
  * The call sites keep their own parsers and schemas: a contract here is what the model is told, the
- * zod schema beside the call is what is checked: keep the two to the
- * same field names (docs/principles.md).
+ * zod schema beside the call is what is checked, and tests/principles.test.ts holds the two to the
+ * same field names. Evals for each role are in evals/<role>.jsonl (docs/principles.md).
  *
  * Pure. Nothing here reads the environment, a store or a model.
  */
@@ -388,17 +388,6 @@ const ROLE_TABLE = {
       + "Leave out a question they have not answered; never answer for them. what: the product and who it is for, both. who: true when they named the product and not who it is for. "
       + "platforms: where it runs, plainly said. features: what it must do. constraints: a budget, hosting, or a technology they want, have or refuse. examples: a real app or site to take after. "
       + "proceed: true only when they ask to start, or leave the rest to you, with no more questions.",
-  },
-
-  // ------------------------------------------------------------------ resources (code/resources)
-  brief: {
-    identity: "You turn a researched answer into a short brief for a developer, weighed against the project's stack.",
-    principles: ["core.unsure", "core.facts", "safe.data", "res.cite", "out.json"],
-    craft: [
-      "Use only what the answer says, and keep its citations.",
-    ],
-    contract: '{"shortAnswer":"two sentences at most","options":[{"name","what","good":[],"watch":[],"fit":good|poor|unknown for THIS stack}],"recommendation":{"choice","because","caveats":[]}|null}\n'
-      + "Up to 6 options, [] when it compares none; recommendation null when it supports none; [n] only numbers it has.",
   },
 
   // ------------------------------------------------------------------ the web layer (web)
@@ -1757,6 +1746,7 @@ export type RoleId = keyof typeof ROLE_TABLE;
 /** Every role, by id. */
 export const ROLES: Readonly<Record<RoleId, Role>> = ROLE_TABLE;
 
+export const ROLE_IDS = Object.keys(ROLE_TABLE) as RoleId[];
 
 export const isRoleId = (v: unknown): v is RoleId => typeof v === "string" && Object.prototype.hasOwnProperty.call(ROLE_TABLE, v);
 

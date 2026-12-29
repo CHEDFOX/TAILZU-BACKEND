@@ -37,7 +37,11 @@ deploy/
 .DS_Store
 Thumbs.db
 
-# One-off scripts the runtime doesn't need.
+# Tests and one-off scripts the runtime doesn't need.
+tulmi/tests/
+tulmi/test-assets/
+tulmi/evals/
+tulmi/e2e/
 tulmi/scripts/
 # Except what DEPLOY.md and docs/ run inside the container
 # (docker compose exec backend node dist/tulmi/scripts/<name>.js): left out,

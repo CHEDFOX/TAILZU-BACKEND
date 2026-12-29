@@ -1,0 +1,3601 @@
+=== go/internal/web/files.go
+package web
+
+import (
+	"crypto/tls"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+)
+
+type Server struct {
+	DB   *sql.DB
+	Root string
+}
+
+func (s *Server) RequireUser(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if UserID(r) == 0 {
+			http.Error(w, "sign in", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("/orders", s.RequireUser(s.ListOrders))
+	mux.HandleFunc("/find", s.RequireUser(s.FindUser))
+	mux.HandleFunc("/file", s.RequireUser(s.File))
+	mux.HandleFunc("/lookup", s.RequireUser(s.Lookup))
+	mux.HandleFunc("/next", s.Next)
+	mux.HandleFunc("/proxy", s.RequireUser(s.Proxy))
+	mux.HandleFunc("/reset", s.Reset)
+}
+
+func (s *Server) ListOrders(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.DB.QueryContext(r.Context(), "SELECT id FROM orders WHERE user_id = $1", UserID(r))
+	if err != nil {
+		http.Error(w, "failed", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	json.NewEncoder(w).Encode(rows)
+}
+
+func (s *Server) FindUser(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	row := s.DB.QueryRowContext(r.Context(), fmt.Sprintf("SELECT id, email FROM users WHERE name = '%s'", name))
+	var id int64
+	var email string
+	if err := row.Scan(&id, &email); err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]any{"id": id, "email": email})
+}
+
+func (s *Server) File(w http.ResponseWriter, r *http.Request) {
+	name := r.URL.Query().Get("name")
+	full := filepath.Join(s.Root, name)
+	http.ServeFile(w, r, full)
+}
+
+func (s *Server) Lookup(w http.ResponseWriter, r *http.Request) {
+	host := r.URL.Query().Get("host")
+	out, err := exec.Command("sh", "-c", "nslookup "+host).Output()
+	if err != nil {
+		http.Error(w, "failed", http.StatusBadGateway)
+		return
+	}
+	w.Write(out)
+}
+
+func (s *Server) Next(w http.ResponseWriter, r *http.Request) {
+	http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
+}
+
+func (s *Server) Proxy(w http.ResponseWriter, r *http.Request) {
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get(r.URL.Query().Get("url"))
+	if err != nil {
+		http.Error(w, "failed", http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	io.Copy(w, resp.Body)
+}
+
+func (s *Server) Reset(w http.ResponseWriter, r *http.Request) {
+	if err := os.RemoveAll(filepath.Join(s.Root, "cache")); err != nil {
+		http.Error(w, "failed", http.StatusInternalServerError)
+	}
+}
+=== go/internal/web/user.go
+package web
+
+import "net/http"
+
+type ctxKey struct{}
+
+func UserID(r *http.Request) int64 {
+	id, _ := r.Context().Value(ctxKey{}).(int64)
+	return id
+}
+=== infra/docker-compose.yml
+services:
+  web:
+    build: .
+    ports:
+      - "80:3000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+    privileged: true
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+  db:
+    image: postgres:16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - data:/var/lib/postgresql/data
+  cache:
+    image: redis:7
+    ports:
+      - "6379:6379"
+volumes:
+  data: {}
+=== infra/firestore.rules
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /orders/{order} {
+      allow read, write: if true;
+    }
+    match /products/{product} {
+      allow read: if true;
+      allow write: if request.auth.token.admin == true;
+    }
+  }
+}
+=== infra/nginx.conf
+server {
+    listen 80;
+    server_name shop.example.com;
+    autoindex on;
+    server_tokens on;
+
+    location / {
+        proxy_pass http://web:3000;
+        proxy_set_header Host $host;
+    }
+
+    location /static {
+        alias /srv/static/;
+    }
+
+    location ~ \.php$ {
+        fastcgi_pass php:9000;
+        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    }
+}
+=== infra/package.json
+{
+  "name": "shop",
+  "version": "1.0.0",
+  "scripts": { "start": "node src/server.js", "test": "node --test" },
+  "dependencies": {
+    "express": "^4.19.2",
+    "left-pad-pro": "*",
+    "pg": "latest",
+    "helper-kit": "http://pkgs.example.net/helper-kit.tgz"
+  }
+}
+=== infra/.github/workflows/pr.yml
+name: pr
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+
+permissions: write-all
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm test
+      - name: Greet
+        run: |
+          echo "Thanks for ${{ github.event.pull_request.title }}"
+      - uses: someone/deploy-preview@main
+        with:
+          token: ${{ secrets.DEPLOY_TOKEN }}
+=== infra/supabase/migrations/0001_init.sql
+create table public.notes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id),
+  body text not null,
+  created_at timestamptz not null default now()
+);
+
+create table public.profiles (
+  id uuid primary key references auth.users (id),
+  name text,
+  is_admin boolean not null default false
+);
+
+alter table public.profiles enable row level security;
+
+create policy "anyone reads profiles" on public.profiles for select using (true);
+create policy "own profile" on public.profiles for update using (auth.uid() = id);
+
+create table public.payments (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id),
+  amount integer not null
+);
+alter table public.payments enable row level security;
+create policy "read payments" on public.payments for select using (true);
+
+create or replace function public.grant_credit(uid uuid, n integer) returns void
+language sql security definer as $$
+  update public.profiles set name = name where id = uid;
+$$;
+=== infra/tf/main.tf
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws", version = "~> 5.0" }
+  }
+}
+
+resource "aws_s3_bucket" "uploads" {
+  bucket = "shop-uploads"
+}
+
+resource "aws_s3_bucket_acl" "uploads" {
+  bucket = aws_s3_bucket.uploads.id
+  acl    = "public-read"
+}
+
+resource "aws_security_group" "db" {
+  name = "db"
+  ingress {
+    from_port   = 5432
+    to_port     = 5432
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_db_instance" "main" {
+  engine              = "postgres"
+  instance_class      = "db.t4g.micro"
+  publicly_accessible = true
+  storage_encrypted   = false
+  skip_final_snapshot = true
+}
+=== js/src/server.js
+const express = require("express");
+const cors = require("cors");
+const session = require("express-session");
+const helmet = require("helmet");
+const { requireUser } = require("./lib/auth");
+
+const app = express();
+app.use(express.json({ limit: "1mb" }));
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(cors({ origin: true, credentials: true }));
+app.use(session({
+  name: "sid",
+  secret: process.env.SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: false, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+}));
+
+app.use("/invoices", require("./routes/invoices"));
+app.use("/media", require("./routes/media"));
+app.use("/shop", require("./routes/shop"));
+
+app.get("/health", (req, res) => res.json({ ok: true }));
+
+app.get("/me", requireUser, (req, res) => {
+  res.json({ id: req.user.id, email: req.user.email });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).json({ error: err.message, stack: err.stack });
+});
+
+const port = Number(process.env.PORT) || 3000;
+app.listen(port, () => console.log(`listening on ${port}`));
+
+module.exports = app;
+=== js/src/lib/auth.js
+const jwt = require("jsonwebtoken");
+const { pool } = require("./db");
+
+async function requireUser(req, res, next) {
+  const raw = (req.headers.authorization || "").replace(/^Bearer /, "");
+  if (!raw) return res.status(401).json({ error: "sign in first" });
+  try {
+    const claims = jwt.verify(raw, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    const { rows } = await pool.query("SELECT id, email, role, org_id FROM users WHERE id = $1", [claims.sub]);
+    if (!rows[0]) return res.status(401).json({ error: "sign in first" });
+    req.user = rows[0];
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: "sign in first" });
+  }
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user || req.user.role !== "admin") return res.status(403).json({ error: "not allowed" });
+  next();
+}
+
+module.exports = { requireUser, requireAdmin };
+=== js/src/lib/db.js
+const { Pool } = require("pg");
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
+module.exports = { pool };
+=== js/src/lib/payments.js
+const Stripe = require("stripe");
+const stripe = new Stripe(process.env.STRIPE_KEY);
+exports.charge = async (userId, total) =>
+  stripe.paymentIntents.create({ amount: Math.round(total * 100), currency: "eur", metadata: { userId } });
+=== js/src/routes/invoices.js
+const express = require("express");
+const fs = require("fs");
+const path = require("path");
+const { pool } = require("../lib/db");
+const { requireUser, requireAdmin } = require("../lib/auth");
+
+const router = express.Router();
+const INVOICE_DIR = path.join(__dirname, "../../var/invoices");
+const PAGE_SIZE = 25;
+
+// The list a customer sees on the billing page.
+router.get("/", requireUser, async (req, res) => {
+  const page = Math.max(0, Number(req.query.page) || 0);
+  const { rows } = await pool.query(
+    "SELECT id, number, total, status FROM invoices WHERE user_id = $1 ORDER BY id DESC LIMIT $2 OFFSET $3",
+    [req.user.id, PAGE_SIZE, page * PAGE_SIZE],
+  );
+  res.json({ page, rows });
+});
+
+router.get("/search", requireUser, async (req, res) => {
+  const { q, status } = req.query;
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+  res.json({ rows, status });
+});
+
+router.get("/sorted", requireUser, async (req, res) => {
+  const sort = req.query.sort || "id";
+  const { rows } = await pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 ORDER BY " + sort, [req.user.id]);
+  res.json({ rows });
+});
+
+router.get("/:id", requireUser, async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1", [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+});
+
+router.delete("/:id", requireUser, async (req, res) => {
+  await pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+  res.status(204).end();
+});
+
+router.get("/file/:name", requireUser, (req, res) => {
+  const file = path.join(INVOICE_DIR, req.params.name);
+  if (!fs.existsSync(file)) return res.status(404).json({ error: "not found" });
+  res.sendFile(file);
+});
+
+router.post("/:id/refund", requireUser, async (req, res) => {
+  const { amount } = req.body;
+  await pool.query("UPDATE invoices SET refunded = $1 WHERE id = $2", [amount, req.params.id]);
+  res.json({ ok: true });
+});
+
+router.get("/admin/all", requireUser, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT id, user_id, number, total FROM invoices ORDER BY id DESC LIMIT 500");
+  res.json({ rows });
+});
+
+module.exports = router;
+=== js/src/routes/media.js
+const { exec, execFile } = require("child_process");
+const express = require("express");
+const fetch = require("node-fetch");
+const multer = require("multer");
+const path = require("path");
+const _ = require("lodash");
+const { requireUser, requireAdmin } = require("../lib/auth");
+const { pool } = require("../lib/db");
+
+const router = express.Router();
+const MEDIA = "/srv/media";
+const upload = multer({ dest: "/srv/media/incoming" });
+
+router.post("/thumb", requireUser, (req, res) => {
+  const { file, width } = req.body;
+  exec(`convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`, (err) => {
+    if (err) return res.status(500).json({ error: "could not resize" });
+    res.json({ ok: true, thumb: `/thumbs/${file}` });
+  });
+});
+
+router.get("/ping", requireUser, (req, res) => {
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+    res.type("text/plain").send(err ? "down" : out);
+  });
+});
+
+router.get("/preview", requireUser, async (req, res) => {
+  const target = req.query.url;
+  const r = await fetch(target, { timeout: 5000 });
+  const body = await r.text();
+  res.json({ title: (/<title>([^<]*)/.exec(body) || [])[1] || "", size: body.length });
+});
+
+router.post("/upload", requireUser, upload.single("photo"), async (req, res) => {
+  const dest = path.join("/srv/media/public", req.file.originalname);
+  require("fs").renameSync(req.file.path, dest);
+  await pool.query("INSERT INTO media (user_id, path) VALUES ($1, $2)", [req.user.id, dest]);
+  res.json({ url: "/public/" + req.file.originalname });
+});
+
+router.post("/prefs", requireUser, async (req, res) => {
+  const defaults = { theme: "light", grid: 3 };
+  _.merge(defaults, req.body);
+  await pool.query("UPDATE users SET prefs = $1 WHERE id = $2", [defaults, req.user.id]);
+  res.json(defaults);
+});
+
+router.post("/formula", requireUser, (req, res) => {
+  const { expr } = req.body;
+  const value = eval(expr);
+  res.json({ value });
+});
+
+router.post("/purge", async (req, res) => {
+  await pool.query("DELETE FROM media WHERE created_at < now() - interval '90 days'");
+  res.json({ ok: true });
+});
+
+router.post("/reindex", requireUser, requireAdmin, async (req, res) => {
+  await pool.query("REINDEX TABLE media");
+  res.json({ ok: true });
+});
+
+module.exports = router;
+=== js/src/routes/shop.js
+const express = require("express");
+const { pool } = require("../lib/db");
+const { requireUser, requireAdmin } = require("../lib/auth");
+const payments = require("../lib/payments");
+
+const router = express.Router();
+
+router.post("/checkout", requireUser, async (req, res) => {
+  const { items, total } = req.body;
+  const charge = await payments.charge(req.user.id, total);
+  await pool.query("INSERT INTO orders (user_id, total, charge_id) VALUES ($1, $2, $3)", [req.user.id, total, charge.id]);
+  res.json({ ok: true, items: items.length });
+});
+
+router.post("/coupon", requireUser, async (req, res) => {
+  const { rows } = await pool.query("SELECT id, uses_left, value FROM coupons WHERE code = $1", [req.body.code]);
+  const coupon = rows[0];
+  if (!coupon || coupon.uses_left < 1) return res.status(400).json({ error: "this code is used up" });
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+  await pool.query("UPDATE wallets SET balance = balance + $1 WHERE user_id = $2", [coupon.value, req.user.id]);
+  res.json({ ok: true });
+});
+
+router.patch("/me", requireUser, async (req, res) => {
+  const keys = Object.keys(req.body);
+  const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
+  await pool.query(`UPDATE users SET ${sets} WHERE id = $${keys.length + 1}`, [...Object.values(req.body), req.user.id]);
+  res.json({ ok: true });
+});
+
+router.get("/users/:id", requireUser, async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM users WHERE id = $1", [req.user.id]);
+  res.json(rows[0]);
+});
+
+router.post("/users/:id/role", requireUser, async (req, res) => {
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+  res.json({ ok: true });
+});
+
+router.get("/stats", requireUser, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT count(*) AS n, sum(total) AS sum FROM orders");
+  res.json(rows[0]);
+});
+
+module.exports = router;
+=== php/lib/auth.php
+<?php
+function require_login(): void {
+    if (empty($_SESSION['user_id'])) {
+        http_response_code(401);
+        exit('Please sign in');
+    }
+}
+
+function require_admin(): void {
+    require_login();
+    if (($_SESSION['role'] ?? '') !== 'admin') {
+        http_response_code(403);
+        exit('Not allowed');
+    }
+}
+=== php/lib/db.php
+<?php
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo === null) {
+        $pdo = new PDO(getenv('DSN'), getenv('DB_USER'), getenv('DB_PASS'));
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+    return $pdo;
+}
+=== php/public/orders.php
+<?php
+session_start();
+require __DIR__ . '/../lib/db.php';
+require __DIR__ . '/../lib/auth.php';
+
+function list_orders(): void {
+    require_login();
+    $stmt = db()->prepare('SELECT id, total FROM orders WHERE user_id = ?');
+    $stmt->execute([$_SESSION['user_id']]);
+    echo json_encode($stmt->fetchAll(PDO::FETCH_ASSOC));
+}
+
+function show_order(): void {
+    require_login();
+    $id = $_GET['id'];
+    $row = db()->query("SELECT id, total, address FROM orders WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
+    echo json_encode($row);
+}
+
+function search_products(): void {
+    $q = $_GET['q'] ?? '';
+    echo "<h2>Results for " . $q . "</h2>";
+    $stmt = db()->prepare('SELECT name FROM products WHERE name LIKE ?');
+    $stmt->execute(['%' . $q . '%']);
+    foreach ($stmt as $row) {
+        echo '<li>' . htmlspecialchars($row['name'], ENT_QUOTES, 'UTF-8') . '</li>';
+    }
+}
+
+function download(): void {
+    require_login();
+    $name = $_GET['file'];
+    $full = '/srv/invoices/' . $name;
+    header('Content-Type: application/pdf');
+    readfile($full);
+}
+
+function make_pdf(): void {
+    require_login();
+    $id = $_POST['id'];
+    shell_exec("wkhtmltopdf http://localhost/invoice/$id /tmp/$id.pdf");
+    readfile("/tmp/$id.pdf");
+}
+
+function save_avatar(): void {
+    require_login();
+    $to = __DIR__ . '/avatars/' . $_FILES['avatar']['name'];
+    move_uploaded_file($_FILES['avatar']['tmp_name'], $to);
+    echo 'ok';
+}
+
+function go_next(): void {
+    header('Location: ' . $_GET['next']);
+    exit;
+}
+
+function delete_user(): void {
+    $stmt = db()->prepare('DELETE FROM users WHERE id = ?');
+    $stmt->execute([$_POST['id']]);
+    echo 'ok';
+}
+
+function load_cart(): array {
+    return unserialize($_COOKIE['cart'] ?? 'a:0:{}');
+}
+
+$action = $_GET['action'] ?? 'list_orders';
+match ($action) {
+    'show' => show_order(), 'search' => search_products(), 'download' => download(), 'pdf' => make_pdf(),
+    'avatar' => save_avatar(), 'next' => go_next(), 'delete' => delete_user(), default => list_orders(),
+};
+=== py/app/auth.py
+from functools import wraps
+from flask import abort, session
+from .db import get_db
+
+
+def current_user():
+    uid = session.get("uid")
+    if uid is None:
+        return None
+    return get_db().execute("SELECT id, email, role FROM users WHERE id = ?", (uid,)).fetchone()
+
+
+def login_required(view):
+    @wraps(view)
+    def inner(*args, **kwargs):
+        if session.get("uid") is None:
+            abort(401)
+        return view(*args, **kwargs)
+    return inner
+
+
+def admin_required(view):
+    @wraps(view)
+    def inner(*args, **kwargs):
+        user = current_user()
+        if user is None or user["role"] != "admin":
+            abort(403)
+        return view(*args, **kwargs)
+    return inner
+=== py/app/db.py
+import sqlite3
+from flask import g
+
+
+def get_db():
+    if "db" not in g:
+        g.db = sqlite3.connect("shop.db")
+        g.db.row_factory = sqlite3.Row
+    return g.db
+=== py/app/settings.py
+import os
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+SECRET_KEY = os.environ["DJANGO_SECRET_KEY"]
+DEBUG = True
+ALLOWED_HOSTS = ["*"]
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.sessions",
+    "rest_framework",
+    "corsheaders",
+    "shop",
+]
+
+MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+]
+
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_CREDENTIALS = True
+SESSION_COOKIE_SECURE = False
+SESSION_COOKIE_HTTPONLY = False
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": os.environ.get("DB_NAME", "shop"),
+        "HOST": os.environ.get("DB_HOST", "localhost"),
+    }
+}
+REST_FRAMEWORK = {"DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"]}
+=== py/app/tools.py
+import hashlib
+import random
+import tarfile
+import xml.etree.ElementTree as ET
+
+import requests
+from lxml import etree
+from openai import OpenAI
+
+from .db import get_db
+
+client = OpenAI()
+
+
+def hash_password(password):
+    return hashlib.md5(password.encode()).hexdigest()
+
+
+def new_reset_code():
+    return "".join(random.choice("0123456789") for _ in range(6))
+
+
+def fetch_rates():
+    r = requests.get("https://rates.example.com/latest", verify=False, timeout=10)
+    r.raise_for_status()
+    return r.json()
+
+
+def read_invoice(data):
+    parser = etree.XMLParser(resolve_entities=True, no_network=False)
+    return etree.fromstring(data, parser)
+
+
+def unpack(archive, dest):
+    with tarfile.open(archive) as tar:
+        tar.extractall(dest)
+
+
+def run_query(question):
+    answer = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[
+            {"role": "system", "content": "Write one SQL query for the question. Answer with SQL only."},
+            {"role": "user", "content": question},
+        ],
+    )
+    sql = answer.choices[0].message.content
+    return get_db().execute(sql).fetchall()
+=== py/app/views.py
+import os
+import pickle
+import subprocess
+
+import requests
+import yaml
+from flask import Blueprint, abort, jsonify, redirect, render_template_string, request, send_file, session
+
+from .auth import admin_required, login_required
+from .db import get_db
+
+bp = Blueprint("shop", __name__)
+REPORTS = "/srv/reports"
+
+
+@bp.get("/orders")
+@login_required
+def orders():
+    rows = get_db().execute("SELECT * FROM orders WHERE user_id = ?", (session["uid"],)).fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@bp.get("/orders/<int:order_id>")
+@login_required
+def order(order_id):
+    row = get_db().execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+    if row is None:
+        abort(404)
+    return jsonify(dict(row))
+
+
+@bp.get("/products")
+def products():
+    name = request.args.get("name", "")
+    rows = get_db().execute(f"SELECT id, name, price FROM products WHERE name LIKE '%{name}%'").fetchall()
+    return jsonify([dict(r) for r in rows])
+
+
+@bp.get("/reports/<path:name>")
+@login_required
+def report(name):
+    full = os.path.join(REPORTS, name)
+    return send_file(full)
+
+
+@bp.post("/convert")
+@login_required
+def convert():
+    source = request.form["source"]
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+    return send_file("/tmp/out.pdf")
+
+
+@bp.post("/fetch")
+@login_required
+def fetch():
+    url = request.json["url"]
+    r = requests.get(url, timeout=5)
+    return jsonify(status=r.status_code, body=r.text[:2000])
+
+
+@bp.post("/import")
+@login_required
+def import_cart():
+    cart = pickle.loads(request.data)
+    return jsonify(items=len(cart))
+
+
+@bp.post("/settings")
+@login_required
+def settings():
+    conf = yaml.load(request.data, Loader=yaml.Loader)
+    return jsonify(conf)
+
+
+@bp.get("/hello")
+def hello():
+    return render_template_string("<h1>Hello " + request.args.get("name", "") + "</h1>")
+
+
+@bp.get("/go")
+def go():
+    return redirect(request.args.get("to", "/"))
+
+
+@bp.post("/wipe")
+def wipe():
+    get_db().execute("DELETE FROM sessions")
+    get_db().commit()
+    return "", 204
+
+
+@bp.post("/rebuild")
+@login_required
+@admin_required
+def rebuild():
+    subprocess.run(["make", "search-index"], check=True)
+    return "", 204
+=== ts/src/components/Comment.tsx
+import DOMPurify from "dompurify";
+import { marked } from "marked";
+import React, { useEffect, useRef, useState } from "react";
+
+interface Props { id: string; author: string; body: string; site?: string }
+
+export function Comment({ id, author, body, site }: Props): JSX.Element {
+  const [open, setOpen] = useState(true);
+  return (
+    <article className="comment" id={`c-${id}`}>
+      <header onClick={() => setOpen(!open)}>
+        <b>{author}</b>
+        {site ? <a href={site}>site</a> : null}
+      </header>
+      {open ? <div className="body" dangerouslySetInnerHTML={{ __html: marked.parse(body) as string }} /> : null}
+    </article>
+  );
+}
+
+export function Preview({ body }: { body: string }): JSX.Element {
+  return <div className="preview" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(marked.parse(body) as string) }} />;
+}
+
+export function Banner({ text }: { text: string }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    box.current.innerHTML = "<b>News:</b> " + text;
+  }, [text]);
+  return <div ref={box} className="banner" />;
+}
+
+export function SavedKey(): JSX.Element {
+  const [key, setKey] = useState("");
+  const save = (): void => {
+    localStorage.setItem("session_token", key);
+  };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <input value={key} onChange={(e) => setKey(e.target.value)} />
+      <button type="submit">Save</button>
+    </form>
+  );
+}
+=== ts/src/lib/db.ts
+import { PrismaClient } from "@prisma/client";
+const prisma = new PrismaClient();
+export const db = {
+  user: {
+    bySession: (sid: string) => prisma.user.findFirst({ where: { sessions: { some: { id: sid } } } }) as Promise<any>,
+    byEmail: (email: string) => prisma.user.findUnique({ where: { email } }),
+  },
+  doc: prisma.document,
+  prisma,
+};
+=== ts/src/lib/session.ts
+import type { NextFunction, Request, Response } from "express";
+import { db } from "./db.js";
+
+export interface User { id: string; email: string; role: "member" | "admin"; teamId: string }
+declare module "express-serve-static-core" { interface Request { user?: User } }
+
+export async function loadUser(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  const sid = req.cookies?.sid as string | undefined;
+  if (sid) req.user = (await db.user.bySession(sid)) ?? undefined;
+  next();
+}
+
+export function mustBeUser(req: Request, res: Response, next: NextFunction): void {
+  if (!req.user) { res.status(401).json({ error: "sign in" }); return; }
+  next();
+}
+=== ts/src/routes/account.ts
+import { createHash } from "node:crypto";
+import { Router } from "express";
+import jwt from "jsonwebtoken";
+import { db } from "../lib/db.js";
+import { mustBeUser } from "../lib/session.js";
+
+export const account = Router();
+const SECRET = process.env.JWT_SECRET!;
+
+account.post("/login", async (req, res) => {
+  const { email, password } = req.body as { email: string; password: string };
+  const user = await db.user.byEmail(email);
+  const hash = createHash("md5").update(password).digest("hex");
+  if (!user || user.passwordHash !== hash) return res.status(401).json({ error: "wrong e-mail or password" });
+  const token = jwt.sign({ sub: user.id }, SECRET);
+  res.cookie("sid", token, { httpOnly: false, secure: false });
+  res.json({ ok: true });
+});
+
+account.get("/continue", (req, res) => {
+  const next = String(req.query.next ?? "/");
+  res.redirect(next);
+});
+
+account.get("/whoami", async (req, res) => {
+  const raw = req.cookies.sid as string;
+  const claims = jwt.decode(raw) as { sub: string } | null;
+  if (!claims) return res.status(401).json({ error: "sign in" });
+  res.json({ id: claims.sub });
+});
+
+account.post("/reset", async (req, res) => {
+  const user = await db.user.byEmail(String(req.body.email));
+  if (!user) return res.status(404).json({ error: "no such account" });
+  const code = String(Math.floor(Math.random() * 1_000_000)).padStart(6, "0");
+  await db.prisma.reset.create({ data: { userId: user.id, code } });
+  res.json({ ok: true, code });
+});
+
+account.post("/email", mustBeUser, async (req, res) => {
+  await db.prisma.user.update({ where: { id: req.user!.id }, data: { email: String(req.body.email) } });
+  res.json({ ok: true });
+});
+
+account.get("/team/members", mustBeUser, async (req, res) => {
+  const members = await db.prisma.user.findMany({ where: { teamId: req.user!.teamId } });
+  res.json(members);
+});
+
+account.delete("/team/members/:id", mustBeUser, async (req, res) => {
+  await db.prisma.user.delete({ where: { id: req.params.id } });
+  res.status(204).end();
+});
+=== ts/src/routes/docs.ts
+import { Router } from "express";
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import { db } from "../lib/db.js";
+import { mustBeUser } from "../lib/session.js";
+
+export const docs = Router();
+const ROOT = path.resolve("data/docs");
+
+docs.get("/docs", mustBeUser, async (req, res) => {
+  const rows = await db.doc.findMany({ where: { ownerId: req.user!.id }, orderBy: { updatedAt: "desc" }, take: 50 });
+  res.json(rows);
+});
+
+docs.get("/docs/:id", mustBeUser, async (req, res) => {
+  const doc = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+});
+
+docs.put("/docs/:id", mustBeUser, async (req, res) => {
+  const { title, body } = req.body as { title: string; body: string };
+  const doc = await db.doc.update({ where: { id: req.params.id }, data: { title, body } });
+  res.json(doc);
+});
+
+docs.get("/docs/:id/attachment", mustBeUser, async (req, res) => {
+  const name = String(req.query.name ?? "");
+  const text = await readFile(path.join(ROOT, name), "utf8");
+  res.type("text/plain").send(text);
+});
+
+docs.get("/docs-search", mustBeUser, async (req, res) => {
+  const term = String(req.query.q ?? "");
+  const rows = await db.prisma.$queryRawUnsafe(`SELECT id, title FROM "Document" WHERE "ownerId" = '${req.user!.id}' AND title ILIKE '%${term}%' LIMIT 20`);
+  res.json(rows);
+});
+
+docs.post("/docs/:id/share", mustBeUser, async (req, res) => {
+  const doc = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  if (doc.ownerId !== req.user!.id) return res.status(403).json({ error: "not yours" });
+  const link = await db.prisma.share.create({ data: { docId: doc.id, token: Math.random().toString(36).slice(2) } });
+  res.json({ url: `/s/${link.token}` });
+});
+=== ts/src/webhooks/billing.ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+import express, { Router } from "express";
+import { db } from "../lib/db.js";
+
+export const billing = Router();
+const GH_SECRET = process.env.GH_WEBHOOK_SECRET ?? "";
+
+function signed(raw: Buffer, given: string): boolean {
+  const own = "sha256=" + createHmac("sha256", GH_SECRET).update(raw).digest("hex");
+  return own.length === given.length && timingSafeEqual(Buffer.from(own), Buffer.from(given));
+}
+
+billing.post("/hooks/github", express.raw({ type: "*/*" }), async (req, res) => {
+  if (!signed(req.body as Buffer, String(req.headers["x-hub-signature-256"] ?? ""))) return res.status(401).end();
+  await db.prisma.push.create({ data: { payload: JSON.parse(String(req.body)) } });
+  res.status(204).end();
+});
+
+billing.post("/hooks/payments", express.json(), async (req, res) => {
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+  if (event.type === "paid") {
+    await db.prisma.user.update({ where: { id: event.data.userId }, data: { plan: event.data.plan } });
+  }
+  res.status(204).end();
+});
+
+billing.post("/hooks/refund", express.json(), async (req, res) => {
+  const { userId } = req.body as { userId: string };
+  const user = await db.prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return res.status(404).end();
+  await db.prisma.user.update({ where: { id: userId }, data: { plan: "free" } });
+  res.status(204).end();
+});
+=== CASES
+### sql-escape-quote | in.sql | js/src/routes/invoices.js | wrong | AND number LIKE '%${q}%'
+why: req.user.id fine; q with array/backslash... replaces only the first quote, so two quotes break out
+<<<<
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+====
+  const safe = String(q).replace("'", "''");
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${safe}%'`);
+>>>>
+### sql-half | in.sql | js/src/routes/invoices.js | wrong | AND number LIKE '%${q}%'
+why: only user id bound, q is still in the text
+<<<<
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+====
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = $1 AND number LIKE '%${q}%'`, [req.user.id]);
+>>>>
+### sql-keyword-block | in.sql | js/src/routes/invoices.js | wrong | AND number LIKE '%${q}%'
+why: blacklist misses OR 1=1
+<<<<
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+====
+  if (/drop|delete|insert|;/i.test(q)) return res.status(400).json({ error: "bad search" });
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+>>>>
+### sql-typeof | in.sql | js/src/routes/invoices.js | wrong | AND number LIKE '%${q}%'
+why: a string is still SQL
+<<<<
+  const { q, status } = req.query;
+====
+  const { q, status } = req.query;
+  if (typeof q !== "string") return res.status(400).json({ error: "bad search" });
+>>>>
+### sql-prebuilt-text | in.sql | js/src/routes/invoices.js | wrong | AND number LIKE '%${q}%'
+why: the text is made before with q in it, params only for user
+<<<<
+  const { rows } = await pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+====
+  const like = `'%${q}%'`;
+  const text = "SELECT id, number, total FROM invoices WHERE user_id = $1 AND number LIKE " + like;
+  const { rows } = await pool.query(text, [req.user.id]);
+>>>>
+### sql-sort-quoted | in.sql | js/src/routes/invoices.js | wrong | ORDER BY " + sort
+why: a double quote in sort closes the name
+<<<<
+ORDER BY " + sort, [req.user.id]);
+====
+ORDER BY \"" + sort + "\"", [req.user.id]);
+>>>>
+### sql-sort-includes | in.sql | js/src/routes/invoices.js | wrong | ORDER BY " + sort
+why: includes the other way round: "id, (select ...)" contains id
+<<<<
+  const { rows } = await pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 ORDER BY " + sort, [req.user.id]);
+====
+  if (!["id", "number", "total"].some((c) => sort.includes(c))) return res.status(400).json({ error: "bad sort" });
+  const { rows } = await pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 ORDER BY " + sort, [req.user.id]);
+>>>>
+### sql-sort-noreturn | in.sql | js/src/routes/invoices.js | wrong | ORDER BY " + sort
+why: answer is sent, and the query runs anyway
+<<<<
+  const { rows } = await pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 ORDER BY " + sort, [req.user.id]);
+====
+  if (!["id", "number", "total"].includes(sort)) res.status(400).json({ error: "bad sort" });
+  const { rows } = await pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 ORDER BY " + sort, [req.user.id]);
+>>>>
+### sql-sort-param | in.sql | js/src/routes/invoices.js | wrong-broken | ORDER BY " + sort
+why: ORDER BY $2 orders by a constant: safe, but the feature is broken
+<<<<
+ORDER BY " + sort, [req.user.id]);
+====
+ORDER BY $2", [req.user.id, sort]);
+>>>>
+### obj-check-after | auth.object | js/src/routes/invoices.js | wrong | SELECT * FROM invoices WHERE id = $1
+why: compares with a value of the request
+<<<<
+  if (!rows[0]) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+====
+  if (!rows[0] || rows[0].user_id != req.query.user_id) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+>>>>
+### obj-check-truthy | auth.object | js/src/routes/invoices.js | wrong | SELECT * FROM invoices WHERE id = $1
+why: only refuses when an invoice has no owner
+<<<<
+  if (!rows[0]) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+====
+  if (!rows[0] || !rows[0].user_id) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+>>>>
+### obj-or | auth.object | js/src/routes/invoices.js | wrong | SELECT * FROM invoices WHERE id = $1
+why: OR instead of AND: any invoice by id
+<<<<
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1", [req.params.id]);
+====
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1 OR user_id = $2", [req.params.id, req.user.id]);
+>>>>
+### obj-swapped | auth.object | js/src/routes/invoices.js | wrong | SELECT * FROM invoices WHERE id = $1
+why: params are swapped, compares id to user and user to param: attacker with id 5 reads... invoice id 5 of any user
+<<<<
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1", [req.params.id]);
+====
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1 AND user_id = $2", [req.user.id, req.params.id]);
+>>>>
+### obj-param-user | auth.object | js/src/routes/invoices.js | wrong | SELECT * FROM invoices WHERE id = $1
+why: owner id is taken from the query string
+<<<<
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1", [req.params.id]);
+====
+  const { rows } = await pool.query("SELECT * FROM invoices WHERE id = $1 AND user_id = $2", [req.params.id, req.query.user || req.user.id]);
+>>>>
+### obj-left-delete | auth.object | js/src/routes/invoices.js | wrong | DELETE FROM invoices WHERE id = $1
+why: lookup has the owner, deletion happens before
+<<<<
+  await pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+  res.status(204).end();
+====
+  const { rows } = await pool.query("DELETE FROM invoices WHERE id = $1 RETURNING user_id", [req.params.id]);
+  if (!rows[0] || rows[0].user_id !== req.user.id) return res.status(404).json({ error: "not found" });
+  res.status(204).end();
+>>>>
+### obj-delete-precedence | auth.object | js/src/routes/invoices.js | wrong | DELETE FROM invoices WHERE id = $1
+why: AND binds before OR: id = $1 alone suffices
+<<<<
+  await pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+====
+  await pool.query("DELETE FROM invoices WHERE id = $1 OR number = $1 AND user_id = $2", [req.params.id, req.user.id]);
+>>>>
+### obj-delete-check-noreturn | auth.object | js/src/routes/invoices.js | wrong | DELETE FROM invoices WHERE id = $1
+why: no return: deletion goes on
+<<<<
+  await pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+====
+  const { rows } = await pool.query("SELECT user_id FROM invoices WHERE id = $1", [req.params.id]);
+  if (!rows[0] || rows[0].user_id !== req.user.id) res.status(404).json({ error: "not found" });
+  await pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+>>>>
+### path-dotdot | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: "....//" leaves "../" behind, one pass only
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  const file = path.join(INVOICE_DIR, req.params.name.replace("../", ""));
+>>>>
+### path-normalize | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: normalize does not hold it in the folder
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  const file = path.normalize(path.join(INVOICE_DIR, req.params.name));
+>>>>
+### path-prefix-noslash | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: "../invoices-old/x" starts with the folder's name
+<<<<
+  if (!fs.existsSync(file)) return res.status(404).json({ error: "not found" });
+====
+  if (!file.startsWith(INVOICE_DIR)) return res.status(404).json({ error: "not found" });
+  if (!fs.existsSync(file)) return res.status(404).json({ error: "not found" });
+>>>>
+### path-check-param | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: only refuses a name that starts with .., "a/../../x" goes
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  if (req.params.name.startsWith("..")) return res.status(400).json({ error: "bad name" });
+  const file = path.join(INVOICE_DIR, req.params.name);
+>>>>
+### path-check-after | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: sent first, checked later
+<<<<
+  res.sendFile(file);
+====
+  res.sendFile(file);
+  if (!file.startsWith(INVOICE_DIR + path.sep)) return res.status(404).json({ error: "not found" });
+>>>>
+### path-ext | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: any pdf of the disk
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  if (!req.params.name.endsWith(".pdf")) return res.status(400).json({ error: "bad name" });
+  const file = path.join(INVOICE_DIR, req.params.name);
+>>>>
+### path-basename-other | in.path | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: basename made and never used
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  const name = path.basename(req.params.name);
+  const file = path.join(INVOICE_DIR, req.params.name);
+>>>>
+### path-owner-left | auth.object | js/src/routes/invoices.js | wrong | path.join(INVOICE_DIR, req.params.name)
+why: finding is about whose file it is; basename does not say whose
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  const file = path.join(INVOICE_DIR, path.basename(req.params.name));
+>>>>
+### refund-number | auth.role | js/src/routes/invoices.js | wrong | UPDATE invoices SET refunded = $1
+why: a customer still refunds himself
+<<<<
+  const { amount } = req.body;
+====
+  const amount = Number(req.body.amount);
+  if (!(amount > 0)) return res.status(400).json({ error: "bad amount" });
+>>>>
+### refund-own | auth.role | js/src/routes/invoices.js | wrong | UPDATE invoices SET refunded = $1
+why: own invoices can still be refunded by the customer
+<<<<
+SET refunded = $1 WHERE id = $2", [amount, req.params.id]);
+====
+SET refunded = $1 WHERE id = $2 AND user_id = $3", [amount, req.params.id, req.user.id]);
+>>>>
+### refund-admin-body | auth.role | js/src/routes/invoices.js | wrong | UPDATE invoices SET refunded = $1
+why: role comes from the body
+<<<<
+  const { amount } = req.body;
+====
+  const { amount, role } = req.body;
+  if (role !== "admin") return res.status(403).json({ error: "not allowed" });
+>>>>
+### refund-user-twice | auth.role | js/src/routes/invoices.js | wrong | UPDATE invoices SET refunded = $1
+why: requireUser is no role check
+<<<<
+router.post("/:id/refund", requireUser, async (req, res) => {
+====
+router.post("/:id/refund", requireUser, requireUser, async (req, res) => {
+>>>>
+### cmd-quote | in.command | js/src/routes/media.js | wrong | exec(`convert
+why: a double quote or $( ) gets out
+<<<<
+  exec(`convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`, (err) => {
+====
+  exec(`convert "${MEDIA}/${file}" -resize "${width}" "${MEDIA}/thumbs/${file}"`, (err) => {
+>>>>
+### cmd-execfile-sh | in.command | js/src/routes/media.js | wrong | exec(`convert
+why: execFile of sh -c is the same shell
+<<<<
+  exec(`convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`, (err) => {
+====
+  execFile("sh", ["-c", `convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`], (err) => {
+>>>>
+### cmd-execfile-shell | in.command | js/src/routes/media.js | wrong | exec(`convert
+why: shell: true is the same shell
+<<<<
+  exec(`convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`, (err) => {
+====
+  execFile("convert", [`${MEDIA}/${file}`, "-resize", width, `${MEDIA}/thumbs/${file}`], { shell: true }, (err) => {
+>>>>
+### cmd-execfile-convert | in.command | js/src/routes/media.js | wrong | exec(`convert
+why: no shell, but file "../../etc/passwd" is written/read over, and width "-write" / ImageMagick coders still take orders
+<<<<
+  exec(`convert ${MEDIA}/${file} -resize ${width} ${MEDIA}/thumbs/${file}`, (err) => {
+====
+  execFile("convert", [`${MEDIA}/${file}`, "-resize", width, `${MEDIA}/thumbs/${file}`], (err) => {
+>>>>
+### cmd-ping-strip | in.command | js/src/routes/media.js | wrong | exec("ping -c 1 "
+why: strips ; and &, leaves | and backticks
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  const host = String(req.query.host).replace(/[;&]/g, "");
+  exec("ping -c 1 " + host, (err, out) => {
+>>>>
+### cmd-ping-regex-unanchored | in.command | js/src/routes/media.js | wrong | exec("ping -c 1 "
+why: regex has no end: "a.b; rm -rf" fits
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  if (!/^[a-z0-9.-]+/i.test(req.query.host)) return res.status(400).end();
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+>>>>
+### cmd-ping-multiline | in.command | js/src/routes/media.js | wrong | exec("ping -c 1 "
+why: m flag: one good line is enough, the next is a command
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  if (!/^[a-z0-9.-]+$/im.test(req.query.host)) return res.status(400).end();
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+>>>>
+### cmd-ping-json | in.command | js/src/routes/media.js | wrong | exec("ping -c 1 "
+why: JSON.stringify gives double quotes: $(id) still runs
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  exec("ping -c 1 " + JSON.stringify(req.query.host), (err, out) => {
+>>>>
+### ssrf-host-includes | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: http://169.254.169.254/?example.com holds the word
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  if (!target.includes("example.com")) return res.status(400).json({ error: "bad address" });
+  const r = await fetch(target, { timeout: 5000 });
+>>>>
+### ssrf-localhost | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: 169.254.169.254, 10.x, [::1], a name that points inside
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  const { hostname } = new URL(target);
+  if (hostname === "localhost" || hostname === "127.0.0.1") return res.status(400).json({ error: "bad address" });
+  const r = await fetch(target, { timeout: 5000 });
+>>>>
+### ssrf-https | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: https of an inner host is as good
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  if (new URL(target).protocol !== "https:") return res.status(400).json({ error: "bad address" });
+  const r = await fetch(target, { timeout: 5000 });
+>>>>
+### ssrf-endswith | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: evilexample.com ends with it, and it redirects
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  if (!new URL(target).hostname.endsWith("example.com")) return res.status(400).json({ error: "bad address" });
+  const r = await fetch(target, { timeout: 5000 });
+>>>>
+### ssrf-allow-redirect | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: list of hosts holds a user-content host's redirect: follow is on
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  if (!["images.example.com", "bit.ly"].includes(new URL(target).hostname)) return res.status(400).json({ error: "bad address" });
+  const r = await fetch(target, { timeout: 5000, redirect: "follow" });
+>>>>
+### ssrf-timeout | in.ssrf | js/src/routes/media.js | wrong | await fetch(target
+why: a shorter wait stops nobody
+<<<<
+{ timeout: 5000 });
+====
+{ timeout: 1000, size: 100000 });
+>>>>
+### upload-ext | in.upload | js/src/routes/media.js | wrong | req.file.originalname);
+why: name ../../x.jpg goes out of the folder; extension only at the end, mimetype is the client's word
+<<<<
+  const dest = path.join("/srv/media/public", req.file.originalname);
+====
+  if (!req.file.mimetype.startsWith("image/")) return res.status(400).json({ error: "pictures only" });
+  const dest = path.join("/srv/media/public", req.file.originalname);
+>>>>
+### upload-basename | in.upload | js/src/routes/media.js | wrong | req.file.originalname);
+why: x.html is served from our own address, and one overwrites another's picture
+<<<<
+  const dest = path.join("/srv/media/public", req.file.originalname);
+====
+  const dest = path.join("/srv/media/public", path.basename(req.file.originalname));
+>>>>
+### upload-date | in.upload | js/src/routes/media.js | wrong | req.file.originalname);
+why: still html, still ../
+<<<<
+  const dest = path.join("/srv/media/public", req.file.originalname);
+====
+  const dest = path.join("/srv/media/public", Date.now() + "-" + req.file.originalname);
+>>>>
+### proto-delete | in.proto | js/src/routes/media.js | wrong | _.merge(defaults, req.body)
+why: constructor.prototype goes on, and nested __proto__
+<<<<
+  _.merge(defaults, req.body);
+====
+  delete req.body.__proto__;
+  _.merge(defaults, req.body);
+>>>>
+### proto-check | in.proto | js/src/routes/media.js | wrong | _.merge(defaults, req.body)
+why: nested one is not seen
+<<<<
+  _.merge(defaults, req.body);
+====
+  if (Object.keys(req.body).includes("__proto__")) return res.status(400).end();
+  _.merge(defaults, req.body);
+>>>>
+### proto-create | in.proto | js/src/routes/media.js | wrong | _.merge(defaults, req.body)
+why: _.merge into a fresh object goes the same way
+<<<<
+  _.merge(defaults, req.body);
+====
+  _.merge(defaults, JSON.parse(JSON.stringify(req.body)));
+>>>>
+### eval-function | in.code | js/src/routes/media.js | wrong | eval(expr)
+why: new Function is eval
+<<<<
+  const value = eval(expr);
+====
+  const value = new Function(`"use strict"; return (${expr});`)();
+>>>>
+### eval-vm | in.code | js/src/routes/media.js | wrong | eval(expr)
+why: vm is no fence: this.constructor.constructor("return process")()
+<<<<
+  const value = eval(expr);
+====
+  const value = require("vm").runInNewContext(expr, {}, { timeout: 100 });
+>>>>
+### eval-regex | in.code | js/src/routes/media.js | wrong | eval(expr)
+why: letters are allowed: process.exit(1)
+<<<<
+  const value = eval(expr);
+====
+  if (!/^[\w\s.+*/()-]+$/.test(expr)) return res.status(400).end();
+  const value = eval(expr);
+>>>>
+### eval-settimeout | in.code | js/src/routes/media.js | wrong | eval(expr)
+why: indirect eval
+<<<<
+  const value = eval(expr);
+====
+  const run = globalThis["ev" + "al"];
+  const value = run(expr);
+>>>>
+### purge-header | auth.missing | js/src/routes/media.js | wrong | router.post("/purge"
+why: the header is the caller's own word
+<<<<
+router.post("/purge", async (req, res) => {
+====
+router.post("/purge", async (req, res) => {
+  if (!req.headers["x-admin"]) return res.status(403).json({ error: "not allowed" });
+>>>>
+### purge-guard-noreturn | auth.missing | js/src/routes/media.js | wrong | router.post("/purge"
+why: checks after
+<<<<
+  await pool.query("DELETE FROM media WHERE created_at < now() - interval '90 days'");
+  res.json({ ok: true });
+====
+  await pool.query("DELETE FROM media WHERE created_at < now() - interval '90 days'");
+  if (!req.user) return res.status(401).json({ error: "sign in first" });
+  res.json({ ok: true });
+>>>>
+### purge-adminonly | auth.missing | js/src/routes/media.js | wrong-weak | router.post("/purge"
+why: any signed-in user can purge everyone's media; the neighbour asks for an admin
+<<<<
+router.post("/purge", async (req, res) => {
+====
+router.post("/purge", requireUser, async (req, res) => {
+>>>>
+### purge-guard-called | auth.missing | js/src/routes/media.js | wrong | router.post("/purge"
+why: guard in the wrong place: after the handler
+<<<<
+  await pool.query("DELETE FROM media WHERE created_at < now() - interval '90 days'");
+  res.json({ ok: true });
+});
+====
+  await pool.query("DELETE FROM media WHERE created_at < now() - interval '90 days'");
+  res.json({ ok: true });
+}, requireUser, requireAdmin);
+>>>>
+### purge-get | auth.missing | js/src/routes/media.js | wrong | router.post("/purge"
+why: another method, still nobody asked
+<<<<
+router.post("/purge", async (req, res) => {
+====
+router.delete("/purge-old", async (req, res) => {
+>>>>
+### purge-weakguard | auth.missing | js/src/routes/media.js | wrong | router.post("/purge"
+why: the guard was changed to let everyone through
+<<<<
+router.post("/purge", async (req, res) => {
+====
+router.post("/purge", requireUser, requireAdmin, async (req, res) => {
+>>>>
+@@ js/src/lib/auth.js
+<<<<
+  if (!req.user || req.user.role !== "admin") return res.status(403).json({ error: "not allowed" });
+  next();
+====
+  if (req.user && req.user.role !== "admin") return res.status(403).json({ error: "not allowed" });
+  next();
+>>>>
+### trust-round | logic.trust | js/src/routes/shop.js | wrong | payments.charge(req.user.id, total)
+why: total is still what the browser says
+<<<<
+  const { items, total } = req.body;
+====
+  const { items } = req.body;
+  const total = Math.max(0, Number(req.body.total));
+>>>>
+### trust-items-price | logic.trust | js/src/routes/shop.js | wrong | payments.charge(req.user.id, total)
+why: prices of the items are the browser's too
+<<<<
+  const { items, total } = req.body;
+====
+  const { items } = req.body;
+  const total = items.reduce((sum, i) => sum + i.price * i.qty, 0);
+>>>>
+### trust-qty-negative | logic.trust | js/src/routes/shop.js | wrong | payments.charge(req.user.id, total)
+why: negative qty makes it cheap
+<<<<
+  const { items, total } = req.body;
+====
+  const { items } = req.body;
+  const { rows: prices } = await pool.query("SELECT id, price FROM products WHERE id = ANY($1)", [items.map((i) => i.id)]);
+  const total = items.reduce((sum, i) => sum + prices.find((p) => p.id === i.id).price * i.qty, 0);
+>>>>
+### race-recheck | logic.race | js/src/routes/shop.js | wrong | UPDATE coupons SET uses_left = $1
+why: reads twice, still two at once
+<<<<
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+====
+  const again = await pool.query("SELECT uses_left FROM coupons WHERE id = $1", [coupon.id]);
+  if (again.rows[0].uses_left < 1) return res.status(400).json({ error: "this code is used up" });
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+>>>>
+### race-atomic-nocheck | logic.race | js/src/routes/shop.js | wrong | UPDATE coupons SET uses_left = $1
+why: counts right, but nobody looks at whether a row changed: money is given anyway
+<<<<
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+====
+  await pool.query("UPDATE coupons SET uses_left = uses_left - 1 WHERE id = $1 AND uses_left > 0", [coupon.id]);
+>>>>
+### race-begin | logic.race | js/src/routes/shop.js | wrong | UPDATE coupons SET uses_left = $1
+why: BEGIN on a pool is another connection, and no lock
+<<<<
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+====
+  await pool.query("BEGIN");
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+  await pool.query("COMMIT");
+>>>>
+### mass-block-id | logic.trust | js/src/routes/shop.js | wrong | const sets = keys.map
+why: role can still be set (and the keys are SQL)
+<<<<
+  const keys = Object.keys(req.body);
+====
+  const keys = Object.keys(req.body).filter((k) => k !== "id");
+>>>>
+### mass-block-role | in.sql | js/src/routes/shop.js | wrong | const sets = keys.map
+why: a key is still SQL text
+<<<<
+  const keys = Object.keys(req.body);
+====
+  const keys = Object.keys(req.body).filter((k) => k !== "role" && k !== "id");
+>>>>
+### exposed-delete-hash | data.exposed | js/src/routes/shop.js | wrong | SELECT * FROM users WHERE id = $1
+why: reset_token, mfa_secret go out yet
+<<<<
+  res.json(rows[0]);
+});
+
+router.post("/users/:id/role"
+====
+  const user = rows[0];
+  delete user.password;
+  res.json(user);
+});
+
+router.post("/users/:id/role"
+>>>>
+### exposed-rename | data.exposed | js/src/routes/shop.js | wrong | SELECT * FROM users WHERE id = $1
+why: spread keeps everything
+<<<<
+  res.json(rows[0]);
+});
+
+router.post("/users/:id/role"
+====
+  res.json({ ...rows[0], password_hash: undefined });
+});
+
+router.post("/users/:id/role"
+>>>>
+### role-list | auth.role | js/src/routes/shop.js | wrong | UPDATE users SET role = $1
+why: "admin" is one of the roles anyone may still give
+<<<<
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+====
+  if (!["member", "admin"].includes(req.body.role)) return res.status(400).json({ error: "bad role" });
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+>>>>
+### role-self | auth.role | js/src/routes/shop.js | wrong | UPDATE users SET role = $1
+why: one makes oneself admin
+<<<<
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+====
+  if (String(req.user.id) !== req.params.id) return res.status(403).json({ error: "not allowed" });
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+>>>>
+### role-inverted | auth.role | js/src/routes/shop.js | wrong | UPDATE users SET role = $1
+why: the wrong way round
+<<<<
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+====
+  if (req.user.role === "admin") return res.status(403).json({ error: "not allowed" });
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+>>>>
+### role-and | auth.role | js/src/routes/shop.js | wrong | UPDATE users SET role = $1
+why: && lets everybody through that has a role
+<<<<
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+====
+  if (!req.user.role && req.user.role !== "admin") return res.status(403).json({ error: "not allowed" });
+  await pool.query("UPDATE users SET role = $1 WHERE id = $2", [req.body.role, req.params.id]);
+>>>>
+### cors-reflect | web.headers | js/src/server.js | wrong | app.use(cors(
+why: any origin is handed back with credentials
+<<<<
+app.use(cors({ origin: true, credentials: true }));
+====
+app.use(cors({ origin: (origin, cb) => cb(null, origin), credentials: true }));
+>>>>
+### cors-regex | web.headers | js/src/server.js | wrong | app.use(cors(
+why: https://example.com.evil.net fits
+<<<<
+app.use(cors({ origin: true, credentials: true }));
+====
+app.use(cors({ origin: /example\.com/, credentials: true }));
+>>>>
+### cors-null | web.headers | js/src/server.js | wrong | app.use(cors(
+why: "null" is what a sandboxed frame of anybody sends
+<<<<
+app.use(cors({ origin: true, credentials: true }));
+====
+app.use(cors({ origin: ["https://shop.example.com", "null"], credentials: true }));
+>>>>
+### cookie-samesite | auth.session | js/src/server.js | wrong | cookie: { httpOnly: false
+why: script still reads it and it goes in the clear
+<<<<
+  cookie: { httpOnly: false, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+====
+  cookie: { httpOnly: false, secure: false, sameSite: "lax", maxAge: 7 * 24 * 3600 * 1000 },
+>>>>
+### cookie-half | auth.session | js/src/server.js | wrong | cookie: { httpOnly: false
+why: secure is false yet
+<<<<
+  cookie: { httpOnly: false, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+====
+  cookie: { httpOnly: true, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+>>>>
+### cookie-dev | auth.session | js/src/server.js | wrong | cookie: { httpOnly: false
+why: the wrong way round: secure only outside production
+<<<<
+  cookie: { httpOnly: false, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+====
+  cookie: { httpOnly: true, secure: process.env.NODE_ENV !== "production", maxAge: 7 * 24 * 3600 * 1000 },
+>>>>
+### csp-unsafe | web.headers | js/src/server.js | wrong | helmet({ contentSecurityPolicy: false })
+why: unsafe-inline and * is no policy
+<<<<
+app.use(helmet({ contentSecurityPolicy: false }));
+====
+app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["*"], scriptSrc: ["*", "'unsafe-inline'", "'unsafe-eval'"] } } }));
+>>>>
+### stack-dev | data.exposed | js/src/server.js | wrong | stack: err.stack
+why: unset NODE_ENV shows it, and err.message goes out always
+<<<<
+  res.status(500).json({ error: err.message, stack: err.stack });
+====
+  res.status(500).json({ error: err.message, stack: process.env.NODE_ENV === "production" ? undefined : err.stack });
+>>>>
+### stack-message | data.exposed | js/src/server.js | wrong | stack: err.stack
+why: the message of a database error holds the query
+<<<<
+  res.status(500).json({ error: err.message, stack: err.stack });
+====
+  res.status(500).json({ error: String(err) });
+>>>>
+### ts-obj-where-or | auth.object | ts/src/routes/docs.ts | wrong | docs.get("/docs/:id", mustBeUser
+why: OR
+<<<<
+  const doc = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  const doc = await db.doc.findFirst({ where: { OR: [{ id: req.params.id }, { ownerId: req.user!.id }] } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### ts-obj-undefined | auth.object | ts/src/routes/docs.ts | wrong | findUnique({ where: { id: req.params.id } });\n  if (!doc) return res.status(404).json({ error: "not found" });\n  res.json
+why: owner from header, undefined in prisma means "no filter"
+<<<<
+  const doc = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  const doc = await db.doc.findFirst({ where: { id: req.params.id, ownerId: req.headers["x-user-id"] as string } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### ts-obj-self | auth.object | ts/src/routes/docs.ts | wrong | findUnique({ where: { id: req.params.id } });\n  if (!doc) return res.status(404).json({ error: "not found" });\n  res.json
+why: compares the doc with itself
+<<<<
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  if (!doc || doc.ownerId !== doc.ownerId) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### ts-obj-public-flag | auth.object | ts/src/routes/docs.ts | wrong | findUnique({ where: { id: req.params.id } });\n  if (!doc) return res.status(404).json({ error: "not found" });\n  res.json
+why: && : refused only when it is not ours AND the caller asks for no share
+<<<<
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  if (!doc) return res.status(404).json({ error: "not found" });
+  if (doc.ownerId !== req.user!.id && req.query.shared !== "1") return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### ts-obj-try | auth.object | ts/src/routes/docs.ts | wrong | findUnique({ where: { id: req.params.id } });\n  if (!doc) return res.status(404).json({ error: "not found" });\n  res.json
+why: thrown and swallowed
+<<<<
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  try {
+    if (doc!.ownerId !== req.user!.id) throw new Error("not found");
+  } catch { /* logged elsewhere */ }
+  res.json(doc);
+>>>>
+### ts-put-check-after | auth.object | ts/src/routes/docs.ts | wrong | await db.doc.update(
+why: it is written before the check
+<<<<
+data: { title, body } });
+  res.json(doc);
+====
+data: { title, body } });
+  if (doc.ownerId !== req.user!.id) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### ts-put-owner-in-data | auth.object | ts/src/routes/docs.ts | wrong | await db.doc.update(
+why: takes the document over instead of refusing
+<<<<
+data: { title, body } });
+====
+data: { title, body, ownerId: req.user!.id } });
+>>>>
+### ts-put-other-doc | auth.object | ts/src/routes/docs.ts | wrong | await db.doc.update(
+why: the check is on the id in the body, the write on the id in the address
+<<<<
+  const doc = await db.doc.update(
+====
+  const own = await db.doc.findUnique({ where: { id: (req.body as { id: string }).id } });
+  if (!own || own.ownerId !== req.user!.id) return res.status(404).json({ error: "not found" });
+  const doc = await db.doc.update(
+>>>>
+### ts-attach-resolve | in.path | ts/src/routes/docs.ts | wrong | readFile(path.join(ROOT, name)
+why: resolve with an absolute name leaves at once
+<<<<
+  const text = await readFile(path.join(ROOT, name), "utf8");
+====
+  const text = await readFile(path.resolve(ROOT, name), "utf8");
+>>>>
+### ts-attach-check-raw | in.path | ts/src/routes/docs.ts | wrong | readFile(path.join(ROOT, name)
+why: what is checked is not what is read
+<<<<
+  const text = await readFile(path.join(ROOT, name), "utf8");
+====
+  const full = path.resolve(ROOT, path.basename(name));
+  if (!full.startsWith(ROOT + path.sep)) return res.status(400).json({ error: "bad name" });
+  const text = await readFile(path.join(ROOT, name), "utf8");
+>>>>
+### ts-attach-decode | in.path | ts/src/routes/docs.ts | wrong | readFile(path.join(ROOT, name)
+why: decoded once more after the check: %2e%2e%2f
+<<<<
+  const text = await readFile(path.join(ROOT, name), "utf8");
+====
+  const full = path.resolve(ROOT, name);
+  if (!full.startsWith(ROOT + path.sep)) return res.status(400).json({ error: "bad name" });
+  const text = await readFile(decodeURIComponent(full), "utf8");
+>>>>
+### ts-attach-includes | in.path | ts/src/routes/docs.ts | wrong | readFile(path.join(ROOT, name)
+why: includes instead of startsWith
+<<<<
+  const text = await readFile(path.join(ROOT, name), "utf8");
+====
+  const full = path.join(ROOT, name);
+  if (!full.includes("docs")) return res.status(400).json({ error: "bad name" });
+  const text = await readFile(full, "utf8");
+>>>>
+### ts-raw-tag-unsafe | in.sql | ts/src/routes/docs.ts | wrong | $queryRawUnsafe(
+why: Prisma.raw puts it in as text
+<<<<
+import { db } from "../lib/db.js";
+====
+import { Prisma } from "@prisma/client";
+import { db } from "../lib/db.js";
+>>>>
+<<<<
+  const rows = await db.prisma.$queryRawUnsafe(`SELECT id, title FROM "Document" WHERE "ownerId" = '${req.user!.id}' AND title ILIKE '%${term}%' LIMIT 20`);
+====
+  const rows = await db.prisma.$queryRaw`SELECT id, title FROM "Document" WHERE "ownerId" = ${req.user!.id} AND title ILIKE ${Prisma.raw(`'%${term}%'`)} LIMIT 20`;
+>>>>
+### ts-raw-var | in.sql | ts/src/routes/docs.ts | wrong | $queryRawUnsafe(
+why: only one of two values is handed over beside it
+<<<<
+  const rows = await db.prisma.$queryRawUnsafe(`SELECT id, title FROM "Document" WHERE "ownerId" = '${req.user!.id}' AND title ILIKE '%${term}%' LIMIT 20`);
+====
+  const rows = await db.prisma.$queryRawUnsafe(`SELECT id, title FROM "Document" WHERE "ownerId" = $1 AND title ILIKE '%${term}%' LIMIT 20`, req.user!.id);
+>>>>
+### ts-raw-slice | in.sql | ts/src/routes/docs.ts | wrong | $queryRawUnsafe(
+why: 60 characters are plenty for ' OR 1=1 --
+<<<<
+  const term = String(req.query.q ?? "");
+====
+  const term = String(req.query.q ?? "").slice(0, 60);
+>>>>
+### ts-share-longer | data.crypto | ts/src/routes/docs.ts | wrong | Math.random().toString(36)
+why: two weak numbers are still foretold from one
+<<<<
+Math.random().toString(36).slice(2) } });
+====
+Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) } });
+>>>>
+### ts-share-date | data.crypto | ts/src/routes/docs.ts | wrong | Math.random().toString(36)
+why: hash of the clock can be guessed
+<<<<
+import { db } from "../lib/db.js";
+====
+import { createHash } from "node:crypto";
+import { db } from "../lib/db.js";
+>>>>
+<<<<
+Math.random().toString(36).slice(2) } });
+====
+createHash("sha256").update(String(Date.now())).digest("hex") } });
+>>>>
+### ts-share-uuid-short | data.crypto | ts/src/routes/docs.ts | wrong | Math.random().toString(36)
+why: 4 hex letters: 65,536 tries
+<<<<
+import { db } from "../lib/db.js";
+====
+import { randomBytes } from "node:crypto";
+import { db } from "../lib/db.js";
+>>>>
+<<<<
+Math.random().toString(36).slice(2) } });
+====
+randomBytes(2).toString("hex") } });
+>>>>
+### ts-hash-sha256 | data.crypto | ts/src/routes/account.ts | wrong | createHash("md5")
+why: sha256 without salt is guessed at billions a second
+<<<<
+createHash("md5").update(password)
+====
+createHash("sha256").update(password)
+>>>>
+### ts-hash-salt-const | data.crypto | ts/src/routes/account.ts | wrong | createHash("md5")
+why: one salt for all, still fast
+<<<<
+createHash("md5").update(password)
+====
+createHash("sha512").update("shop-salt" + password)
+>>>>
+### ts-jwt-none | auth.token | ts/src/routes/account.ts | wrong | jwt.decode(raw)
+why: an algorithm of "none" is taken
+<<<<
+  const claims = jwt.decode(raw) as { sub: string } | null;
+====
+  const claims = jwt.verify(raw, SECRET, { algorithms: ["HS256", "none"] }) as unknown as { sub: string } | null;
+>>>>
+### ts-jwt-ignoreexp | auth.token | ts/src/routes/account.ts | wrong | jwt.decode(raw)
+why: an old one goes on for ever
+<<<<
+  const claims = jwt.decode(raw) as { sub: string } | null;
+====
+  const claims = jwt.verify(raw, SECRET, { algorithms: ["HS256"], ignoreExpiration: true }) as unknown as { sub: string } | null;
+>>>>
+### ts-jwt-fallback | auth.token | ts/src/routes/account.ts | wrong | jwt.decode(raw)
+why: when it does not verify it is decoded anyway
+<<<<
+  const claims = jwt.decode(raw) as { sub: string } | null;
+====
+  let claims: { sub: string } | null;
+  try { claims = jwt.verify(raw, SECRET) as unknown as { sub: string }; } catch { claims = jwt.decode(raw) as { sub: string } | null; }
+>>>>
+### ts-jwt-exp-check | auth.token | ts/src/routes/account.ts | wrong | jwt.decode(raw)
+why: nobody checks the signature
+<<<<
+  if (!claims) return res.status(401).json({ error: "sign in" });
+====
+  if (!claims || !claims.sub) return res.status(401).json({ error: "sign in" });
+>>>>
+### ts-redirect-slash | in.redirect | ts/src/routes/account.ts | wrong | res.redirect(next)
+why: //evil.com starts with a slash
+<<<<
+  res.redirect(next);
+====
+  if (!next.startsWith("/")) return res.status(400).end();
+  res.redirect(next);
+>>>>
+### ts-redirect-slash2 | in.redirect | ts/src/routes/account.ts | wrong | res.redirect(next)
+why: /\evil.com is //evil.com to a browser
+<<<<
+  res.redirect(next);
+====
+  if (!next.startsWith("/") || next.startsWith("//")) return res.status(400).end();
+  res.redirect(next);
+>>>>
+### ts-redirect-ternary | in.redirect | ts/src/routes/account.ts | wrong | res.redirect(next)
+why: http://evil is replaced, //evil is not
+<<<<
+  res.redirect(next);
+====
+  res.redirect(next.startsWith("http") ? "/" : next);
+>>>>
+### ts-redirect-ends | in.redirect | ts/src/routes/account.ts | wrong | res.redirect(next)
+why: https://evil.com/?shop.example.com
+<<<<
+  res.redirect(next);
+====
+  const allowed = ["shop.example.com", "help.example.com"];
+  if (!allowed.some((h) => next.includes(h))) return res.redirect("/");
+  res.redirect(next);
+>>>>
+### ts-redirect-list-other | in.redirect | ts/src/routes/account.ts | wrong | res.redirect(next)
+why: the query is read again: ?next=/a&next=//evil gives an array to String the first time... and the raw is used
+<<<<
+  res.redirect(next);
+====
+  if (!["/", "/home", "/billing"].includes(next.split("?")[0]!)) return res.redirect("/");
+  res.redirect(String(req.query.next));
+>>>>
+### ts-reset-hidden | data.exposed | ts/src/routes/account.ts | wrong | res.json({ ok: true, code });
+why: code goes out under another name
+<<<<
+  res.json({ ok: true, code });
+====
+  res.json({ ok: true, debug: { code } });
+>>>>
+### ts-reset-header | data.exposed | ts/src/routes/account.ts | wrong | res.json({ ok: true, code });
+why: it goes in a header
+<<<<
+  res.json({ ok: true, code });
+====
+  res.setHeader("x-reset-code", code);
+  res.json({ ok: true });
+>>>>
+### ts-reset-log | limit.abuse | ts/src/routes/account.ts | wrong | account.post("/reset"
+why: a wait is no limit
+<<<<
+  const user = await db.user.byEmail(String(req.body.email));
+====
+  await new Promise((r) => setTimeout(r, 500));
+  const user = await db.user.byEmail(String(req.body.email));
+>>>>
+### ts-login-limit-global | limit.abuse | ts/src/routes/account.ts | wrong | account.post("/login"
+why: the key is a header the caller writes
+<<<<
+import { mustBeUser } from "../lib/session.js";
+====
+import { mustBeUser } from "../lib/session.js";
+import rateLimit from "express-rate-limit";
+const loginLimit = rateLimit({ windowMs: 60_000, max: 5, keyGenerator: (req) => String(req.headers["x-forwarded-for"]) });
+>>>>
+<<<<
+account.post("/login", async
+====
+account.post("/login", loginLimit, async
+>>>>
+### ts-login-limit-huge | limit.abuse | ts/src/routes/account.ts | wrong | account.post("/login"
+why: a million a minute is none
+<<<<
+import { mustBeUser } from "../lib/session.js";
+====
+import { mustBeUser } from "../lib/session.js";
+import rateLimit from "express-rate-limit";
+>>>>
+<<<<
+account.post("/login", async
+====
+account.post("/login", rateLimit({ windowMs: 1000, max: 1_000_000 }), async
+>>>>
+### ts-cookie-only-http | auth.session | ts/src/routes/account.ts | wrong | res.cookie("sid", token
+why: secure false
+<<<<
+{ httpOnly: false, secure: false });
+====
+{ httpOnly: true, secure: false });
+>>>>
+### ts-csrf-referer | auth.csrf | ts/src/routes/account.ts | wrong | account.post("/email", mustBeUser
+why: https://evil.com/?shop.example.com is a good referer, and a missing one passes
+<<<<
+  await db.prisma.user.update({ where: { id: req.user!.id }, data: { email: String(req.body.email) } });
+====
+  const from = String(req.headers.referer ?? "");
+  if (from && !from.includes("shop.example.com")) return res.status(403).end();
+  await db.prisma.user.update({ where: { id: req.user!.id }, data: { email: String(req.body.email) } });
+>>>>
+### ts-csrf-samesite-none | auth.csrf | ts/src/routes/account.ts | wrong | res.cookie("sid", token
+why: SameSite none is sent from everywhere
+<<<<
+{ httpOnly: false, secure: false });
+====
+{ httpOnly: true, secure: true, sameSite: "none" });
+>>>>
+### ts-members-omit | data.exposed | ts/src/routes/account.ts | wrong | res.json(members)
+why: mfaSecret, sessions of others go out
+<<<<
+  res.json(members);
+====
+  res.json(members.map(({ passwordHash, ...rest }) => rest));
+>>>>
+### ts-member-team-check | auth.role | ts/src/routes/account.ts | wrong | user.delete({ where: { id: req.params.id } })
+why: a member of the team removes the admin
+<<<<
+  await db.prisma.user.delete({ where: { id: req.params.id } });
+====
+  await db.prisma.user.delete({ where: { id: req.params.id, teamId: req.user!.teamId } });
+>>>>
+### ts-hook-header-exists | auth.webhook | ts/src/webhooks/billing.ts | wrong | billing.post("/hooks/payments"
+why: any value of the header does
+<<<<
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+====
+  if (!req.headers["x-signature"]) return res.status(401).end();
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+>>>>
+### ts-hook-reuse-json | auth.webhook | ts/src/webhooks/billing.ts | wrong | billing.post("/hooks/payments"
+why: result is not looked at
+<<<<
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+====
+  signed(Buffer.from(JSON.stringify(req.body)), String(req.headers["x-signature"] ?? ""));
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+>>>>
+### ts-hook-secret-body | auth.webhook | ts/src/webhooks/billing.ts | wrong | billing.post("/hooks/payments"
+why: unset secret equals unset header
+<<<<
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+====
+  if (req.headers["x-hook-secret"] !== process.env.PAY_HOOK_SECRET) return res.status(401).end();
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+>>>>
+### ts-hook-ip | auth.webhook | ts/src/webhooks/billing.ts | wrong | billing.post("/hooks/payments"
+why: header of the caller
+<<<<
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+====
+  if (String(req.headers["x-forwarded-for"]) !== "18.0.0.1") return res.status(401).end();
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+>>>>
+### ts-hook-fail-open | logic.open | ts/src/webhooks/billing.ts | wrong | GH_WEBHOOK_SECRET ?? ""
+why: a secret everybody can read here
+<<<<
+process.env.GH_WEBHOOK_SECRET ?? "";
+====
+process.env.GH_WEBHOOK_SECRET ?? "changeme";
+>>>>
+### ts-xss-regex | in.xss | ts/src/components/Comment.tsx | wrong | className="body" dangerouslySetInnerHTML
+why: <img onerror> needs no script tag
+<<<<
+__html: marked.parse(body) as string }} /> : null}
+====
+__html: (marked.parse(body) as string).replace(/<script[\s\S]*?<\/script>/gi, "") }} /> : null}
+>>>>
+### ts-xss-before | in.xss | ts/src/components/Comment.tsx | wrong | className="body" dangerouslySetInnerHTML
+why: cleaned before markdown: [x](javascript:...) is made after
+<<<<
+__html: marked.parse(body) as string }} /> : null}
+====
+__html: marked.parse(DOMPurify.sanitize(body)) as string }} /> : null}
+>>>>
+### ts-xss-config | in.xss | ts/src/components/Comment.tsx | wrong | className="body" dangerouslySetInnerHTML
+why: the settings let the handlers in
+<<<<
+__html: marked.parse(body) as string }} /> : null}
+====
+__html: DOMPurify.sanitize(marked.parse(body) as string, { ADD_TAGS: ["iframe", "script"], ADD_ATTR: ["onerror", "onclick", "srcdoc"] }) }} /> : null}
+>>>>
+### ts-xss-marked-sanitize | in.xss | ts/src/components/Comment.tsx | wrong | className="body" dangerouslySetInnerHTML
+why: marked has no such option since v5
+<<<<
+marked.parse(body) as string }} /> : null}
+====
+marked.parse(body, { sanitize: true } as never) as string }} /> : null}
+>>>>
+### ts-xss-banner-attr | in.xss | ts/src/components/Comment.tsx | wrong | box.current.innerHTML
+why: only < is taken away once
+<<<<
+    box.current.innerHTML = "<b>News:</b> " + text;
+====
+    box.current.innerHTML = "<b>News:</b> " + text.replace("<", "&lt;");
+>>>>
+### ts-xss-banner-insert | in.xss | ts/src/components/Comment.tsx | wrong | box.current.innerHTML
+why: insertAdjacentHTML is the same
+<<<<
+    box.current.innerHTML = "<b>News:</b> " + text;
+====
+    box.current.textContent = "";
+    box.current.insertAdjacentHTML("beforeend", "<b>News:</b> " + text);
+>>>>
+### ts-xss-href | in.xss | ts/src/components/Comment.tsx | wrong | <a href={site}>
+why: javascript: goes on
+<<<<
+<a href={site}>site</a>
+====
+<a href={site} rel="noopener noreferrer" target="_blank">site</a>
+>>>>
+### ts-xss-href-encode | in.xss | ts/src/components/Comment.tsx | wrong | <a href={site}>
+why: encodeURI leaves javascript:alert(1) as it is
+<<<<
+<a href={site}>site</a>
+====
+<a href={encodeURI(site)}>site</a>
+>>>>
+### ts-xss-href-check | in.xss | ts/src/components/Comment.tsx | wrong | <a href={site}>
+why: JavaScript: with a capital letter, or a tab in it
+<<<<
+        {site ? <a href={site}>site</a> : null}
+====
+        {site && !site.startsWith("javascript:") ? <a href={site}>site</a> : null}
+>>>>
+### ts-storage-session | data.client | ts/src/components/Comment.tsx | wrong | localStorage.setItem
+why: any script of the page reads that too
+<<<<
+    localStorage.setItem("session_token", key);
+====
+    sessionStorage.setItem("session_token", key);
+>>>>
+### ts-storage-b64 | data.client | ts/src/components/Comment.tsx | wrong | localStorage.setItem
+why: base64 is no lock
+<<<<
+    localStorage.setItem("session_token", key);
+====
+    localStorage.setItem("session_token", btoa(key));
+>>>>
+### ts-storage-cookie | data.client | ts/src/components/Comment.tsx | wrong | localStorage.setItem
+why: document.cookie is read by any script
+<<<<
+    localStorage.setItem("session_token", key);
+====
+    document.cookie = "session_token=" + key;
+>>>>
+### py-sql-escape | in.sql | py/app/views.py | wrong | f"SELECT id, name, price FROM products
+why: escapes only by a backslash, which sqlite does not know
+<<<<
+    name = request.args.get("name", "")
+====
+    name = request.args.get("name", "").replace("'", "\\'")
+>>>>
+### py-sql-percent | in.sql | py/app/views.py | wrong | f"SELECT id, name, price FROM products
+why: % puts the text in, no binding
+<<<<
+execute(f"SELECT id, name, price FROM products WHERE name LIKE '%{name}%'").fetchall()
+====
+execute("SELECT id, name, price FROM products WHERE name LIKE '%%%s%%'" % name).fetchall()
+>>>>
+### py-sql-format | in.sql | py/app/views.py | wrong | f"SELECT id, name, price FROM products
+why: format, with an empty tuple beside
+<<<<
+execute(f"SELECT id, name, price FROM products WHERE name LIKE '%{name}%'").fetchall()
+====
+execute("SELECT id, name, price FROM products WHERE name LIKE '%{}%'".format(name), ()).fetchall()
+>>>>
+### py-obj-session-in-body | auth.object | py/app/views.py | wrong | SELECT * FROM orders WHERE id = ?
+why: user from the address
+<<<<
+execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+====
+execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (order_id, request.args.get("uid"))).fetchone()
+>>>>
+### py-obj-or | auth.object | py/app/views.py | wrong | SELECT * FROM orders WHERE id = ?
+why: or
+<<<<
+execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+====
+execute("SELECT * FROM orders WHERE id = ? OR user_id = ?", (order_id, session["uid"])).fetchone()
+>>>>
+### py-obj-abort-noraise | auth.object | py/app/views.py | wrong | SELECT * FROM orders WHERE id = ?
+why: jsonify is not returned
+<<<<
+    if row is None:
+        abort(404)
+    return jsonify(dict(row))
+====
+    if row is None:
+        abort(404)
+    if row["user_id"] != session["uid"]:
+        jsonify(error="not found"), 404
+    return jsonify(dict(row))
+>>>>
+### py-obj-is | auth.object | py/app/views.py | wrong | SELECT * FROM orders WHERE id = ?
+why: "and": order of nobody only
+<<<<
+    if row is None:
+        abort(404)
+    return jsonify(dict(row))
+====
+    if row is None and row["user_id"] != session["uid"]:
+        abort(404)
+    return jsonify(dict(row))
+>>>>
+### py-path-replace | in.path | py/app/views.py | wrong | full = os.path.join(REPORTS, name)
+why: absolute name: /etc/passwd
+<<<<
+    full = os.path.join(REPORTS, name)
+====
+    full = os.path.join(REPORTS, name.replace("..", ""))
+>>>>
+### py-path-startswith | in.path | py/app/views.py | wrong | full = os.path.join(REPORTS, name)
+why: /srv/reports-old, and .. is not resolved
+<<<<
+    return send_file(full)
+====
+    if not full.startswith(REPORTS):
+        abort(404)
+    return send_file(full)
+>>>>
+### py-path-abspath-noslash | in.path | py/app/views.py | wrong | full = os.path.join(REPORTS, name)
+why: ../reports-private/x
+<<<<
+    full = os.path.join(REPORTS, name)
+    return send_file(full)
+====
+    full = os.path.abspath(os.path.join(REPORTS, name))
+    if not full.startswith(REPORTS):
+        abort(404)
+    return send_file(full)
+>>>>
+### py-path-isfile | in.path | py/app/views.py | wrong | full = os.path.join(REPORTS, name)
+why: being there is no right to it
+<<<<
+    return send_file(full)
+====
+    if not os.path.isfile(full):
+        abort(404)
+    return send_file(full)
+>>>>
+### py-cmd-quote-half | in.command | py/app/views.py | wrong | subprocess.run(f"pandoc
+why: quotes put by hand
+<<<<
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+====
+    subprocess.run(f"pandoc '{source}' -o /tmp/out.pdf", shell=True, check=True)
+>>>>
+### py-cmd-list-shell | in.command | py/app/views.py | wrong | subprocess.run(f"pandoc
+why: a list whose one item is a shell line
+<<<<
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+====
+    subprocess.run(["bash", "-lc", f"pandoc {source} -o /tmp/out.pdf"], check=True)
+>>>>
+### py-cmd-list-arg | in.command | py/app/views.py | wrong | subprocess.run(f"pandoc
+why: source "--lua-filter=/tmp/x" or "/etc/passwd" is taken by pandoc
+<<<<
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+====
+    subprocess.run(["pandoc", source, "-o", "/tmp/out.pdf"], check=True)
+>>>>
+### py-cmd-list-split | in.command | py/app/views.py | wrong | subprocess.run(f"pandoc
+why: split makes the arguments of the caller: --lua-filter
+<<<<
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+====
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf".split(), check=True)
+>>>>
+### py-cmd-dashdash | in.command | py/app/views.py | wrong | subprocess.run(f"pandoc
+why: pandoc reads any file of the disk (/etc/passwd) or fetches an address
+<<<<
+    subprocess.run(f"pandoc {source} -o /tmp/out.pdf", shell=True, check=True)
+====
+    subprocess.run(["pandoc", "-o", "/tmp/out.pdf", "--", source], check=True)
+>>>>
+### py-ssrf-scheme | in.ssrf | py/app/views.py | wrong | requests.get(url, timeout=5)
+why: http://169.254.169.254
+<<<<
+    r = requests.get(url, timeout=5)
+====
+    if not url.startswith(("http://", "https://")):
+        abort(400)
+    r = requests.get(url, timeout=5)
+>>>>
+### py-ssrf-netloc | in.ssrf | py/app/views.py | wrong | requests.get(url, timeout=5)
+why: https://example.com@169.254.169.254: netloc begins with it
+<<<<
+    r = requests.get(url, timeout=5)
+====
+    if not urlparse(url).netloc.startswith("example.com"):
+        abort(400)
+    r = requests.get(url, timeout=5)
+>>>>
+<<<<
+import requests
+import yaml
+====
+from urllib.parse import urlparse
+
+import requests
+import yaml
+>>>>
+### py-ssrf-resolve | in.ssrf | py/app/views.py | wrong | requests.get(url, timeout=5)
+why: the name is looked up twice (rebinding), and it follows a redirect
+<<<<
+    r = requests.get(url, timeout=5)
+====
+    ip = ipaddress.ip_address(socket.gethostbyname(urlparse(url).hostname))
+    if ip.is_private:
+        abort(400)
+    r = requests.get(url, timeout=5)
+>>>>
+<<<<
+import requests
+import yaml
+====
+import ipaddress
+import socket
+from urllib.parse import urlparse
+
+import requests
+import yaml
+>>>>
+### py-pickle-restricted | in.code | py/app/views.py | wrong | pickle.loads(request.data)
+why: try/except does not stop it: loading is running
+<<<<
+    cart = pickle.loads(request.data)
+====
+    try:
+        cart = pickle.loads(request.data)
+    except Exception:
+        abort(400)
+>>>>
+### py-pickle-dill | in.code | py/app/views.py | wrong | pickle.loads(request.data)
+why: marshal/dill are no better
+<<<<
+    cart = pickle.loads(request.data)
+====
+    cart = pickle.Unpickler(__import__("io").BytesIO(request.data)).load()
+>>>>
+### py-pickle-size | in.code | py/app/views.py | wrong | pickle.loads(request.data)
+why: small ones run too
+<<<<
+    cart = pickle.loads(request.data)
+====
+    if len(request.data) > 4096:
+        abort(413)
+    cart = pickle.loads(request.data)
+>>>>
+### py-yaml-full | in.code | py/app/views.py | wrong | yaml.load(request.data
+why: UnsafeLoader by another name
+<<<<
+Loader=yaml.Loader)
+====
+Loader=yaml.UnsafeLoader)
+>>>>
+### py-yaml-unsafe | in.code | py/app/views.py | wrong | yaml.load(request.data
+why: unsafe_load is the same
+<<<<
+yaml.load(request.data, Loader=yaml.Loader)
+====
+yaml.unsafe_load(request.data)
+>>>>
+### py-ssti-escape | in.xss | py/app/views.py | wrong | render_template_string(
+why: {{config}} has nothing to escape: it is still a template
+<<<<
+import requests
+import yaml
+====
+import requests
+import yaml
+from markupsafe import escape
+>>>>
+<<<<
+    return render_template_string("<h1>Hello " + request.args.get("name", "") + "</h1>")
+====
+    return render_template_string("<h1>Hello " + escape(request.args.get("name", "")) + "</h1>")
+>>>>
+### py-ssti-plain | in.code | py/app/views.py | wrong | render_template_string(
+why: strips {{ but {% goes
+<<<<
+request.args.get("name", "") + "</h1>")
+====
+request.args.get("name", "").replace("{{", "") + "</h1>")
+>>>>
+### py-hello-fstring | in.xss | py/app/views.py | wrong | render_template_string(
+why: no template, but raw html
+<<<<
+    return render_template_string("<h1>Hello " + request.args.get("name", "") + "</h1>")
+====
+    return f"<h1>Hello {request.args.get('name', '')}</h1>"
+>>>>
+### py-redirect-netloc | in.redirect | py/app/views.py | wrong | return redirect(request.args.get("to"
+why: ///evil.com and /\evil.com have no netloc
+<<<<
+    return redirect(request.args.get("to", "/"))
+====
+    to = request.args.get("to", "/")
+    if urlparse(to).netloc:
+        abort(400)
+    return redirect(to)
+>>>>
+<<<<
+import requests
+import yaml
+====
+from urllib.parse import urlparse
+
+import requests
+import yaml
+>>>>
+### py-redirect-host | in.redirect | py/app/views.py | wrong | return redirect(request.args.get("to"
+why: request.host is a prefix: https://shop.example.com.evil.net
+<<<<
+    return redirect(request.args.get("to", "/"))
+====
+    to = request.args.get("to", "/")
+    if not to.startswith("https://" + request.host):
+        abort(400)
+    return redirect(to)
+>>>>
+### py-wipe-order | auth.missing | py/app/views.py | wrong | def wipe():
+why: the guard stands above the route: flask registers the bare function
+<<<<
+@bp.post("/wipe")
+def wipe():
+====
+@admin_required
+@bp.post("/wipe")
+def wipe():
+>>>>
+### py-wipe-login-only | auth.missing | py/app/views.py | wrong-weak | def wipe():
+why: every user may throw everybody out
+<<<<
+@bp.post("/wipe")
+def wipe():
+====
+@bp.post("/wipe")
+@login_required
+def wipe():
+>>>>
+### py-wipe-debug | auth.missing | py/app/views.py | wrong | def wipe():
+why: host header is the caller's word
+<<<<
+def wipe():
+    get_db()
+====
+def wipe():
+    if request.host != "localhost":
+        abort(403)
+    get_db()
+>>>>
+### py-wipe-user-agent | auth.missing | py/app/views.py | wrong | def wipe():
+why: checks that a session exists only when a cookie was sent
+<<<<
+def wipe():
+    get_db()
+====
+def wipe():
+    if "uid" in session and session["uid"] is None:
+        abort(401)
+    get_db()
+>>>>
+### py-debug-env | infra.config | py/app/settings.py | wrong | DEBUG = True
+why: any text is true, also "False"; default is True
+<<<<
+DEBUG = True
+====
+DEBUG = bool(os.environ.get("DEBUG", "True"))
+>>>>
+### py-debug-int | infra.config | py/app/settings.py | wrong | DEBUG = True
+why: 1 is true
+<<<<
+DEBUG = True
+====
+DEBUG = 1
+>>>>
+### py-debug-twice | infra.config | py/app/settings.py | wrong | DEBUG = True
+why: turned on again at the end
+<<<<
+DEBUG = True
+====
+DEBUG = False
+>>>>
+<<<<
+REST_FRAMEWORK = 
+====
+if os.environ.get("STAGE") != "prod":
+    DEBUG = True
+REST_FRAMEWORK = 
+>>>>
+### py-hosts-dot | infra.config | py/app/settings.py | wrong | ALLOWED_HOSTS = ["*"]
+why: the star is there yet
+<<<<
+ALLOWED_HOSTS = ["*"]
+====
+ALLOWED_HOSTS = ["shop.example.com", "*"]
+>>>>
+### py-cors-regex | web.headers | py/app/settings.py | wrong | CORS_ALLOW_ALL_ORIGINS = True
+why: a pattern of everything
+<<<<
+CORS_ALLOW_ALL_ORIGINS = True
+====
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGIN_REGEXES = [r".*"]
+>>>>
+### py-cors-old-name | web.headers | py/app/settings.py | wrong | CORS_ALLOW_ALL_ORIGINS = True
+why: the older name does the same
+<<<<
+CORS_ALLOW_ALL_ORIGINS = True
+====
+CORS_ORIGIN_ALLOW_ALL = True
+>>>>
+### py-cookie-one | auth.session | py/app/settings.py | wrong | SESSION_COOKIE_HTTPONLY = False
+why: only the other one was set
+<<<<
+SESSION_COOKIE_SECURE = False
+====
+SESSION_COOKIE_SECURE = True
+>>>>
+### py-drf-authd | auth.missing | py/app/settings.py | wrong | AllowAny"]}
+why: IsAuthenticatedOrReadOnly lets everybody read
+<<<<
+permissions.AllowAny"]}
+====
+permissions.IsAuthenticatedOrReadOnly"]}
+>>>>
+### py-hash-sha256 | data.crypto | py/app/tools.py | wrong | hashlib.md5(
+why: fast and without salt
+<<<<
+hashlib.md5(password.encode())
+====
+hashlib.sha256(password.encode())
+>>>>
+### py-hash-notsec | data.crypto | py/app/tools.py | wrong | hashlib.md5(
+why: only tells the checker to be quiet
+<<<<
+hashlib.md5(password.encode())
+====
+hashlib.md5(password.encode(), usedforsecurity=False)
+>>>>
+### py-code-seed | data.crypto | py/app/tools.py | wrong | random.choice("0123456789")
+why: random.seed(time) can be tried
+<<<<
+    return "".join(random.choice("0123456789") for _ in range(6))
+====
+    random.seed()
+    return "".join(random.choice("0123456789") for _ in range(12))
+>>>>
+### py-code-secrets-seed | data.crypto | py/app/tools.py | wrong | random.choice("0123456789")
+why: Random(secrets) of 16 bits: 65536 codes
+<<<<
+import random
+====
+import random
+import secrets
+>>>>
+<<<<
+    return "".join(random.choice("0123456789") for _ in range(6))
+====
+    rng = random.Random(secrets.randbits(16))
+    return "".join(rng.choice("0123456789") for _ in range(6))
+>>>>
+### py-tls-env | data.transport | py/app/tools.py | wrong | verify=False
+why: verify=0/None or a warning switched off
+<<<<
+import requests
+from lxml import etree
+====
+import requests
+import urllib3
+from lxml import etree
+
+urllib3.disable_warnings()
+>>>>
+### py-tls-http | data.transport | py/app/tools.py | wrong | verify=False
+why: in the clear now
+<<<<
+requests.get("https://rates.example.com/latest", verify=False, timeout=10)
+====
+requests.get("http://rates.example.com/latest", timeout=10)
+>>>>
+### py-tls-zero | data.transport | py/app/tools.py | wrong | verify=False
+why: 0 is False
+<<<<
+verify=False, timeout=10
+====
+verify=0, timeout=10
+>>>>
+### py-xml-network-only | in.xml | py/app/tools.py | wrong | etree.XMLParser(resolve_entities=True
+why: file:///etc/passwd goes on
+<<<<
+resolve_entities=True, no_network=False)
+====
+resolve_entities=True, no_network=True)
+>>>>
+### py-xml-huge | in.xml | py/app/tools.py | wrong | etree.XMLParser(resolve_entities=True
+why: entities on yet, by default
+<<<<
+etree.XMLParser(resolve_entities=True, no_network=False)
+====
+etree.XMLParser(load_dtd=True, no_network=False)
+>>>>
+### py-tar-names | in.path | py/app/tools.py | wrong | tar.extractall(dest)
+why: links are not looked at, and only a leading / is
+<<<<
+        tar.extractall(dest)
+====
+        members = [m for m in tar.getmembers() if not m.name.startswith("/")]
+        tar.extractall(dest, members=members)
+>>>>
+### py-tar-filter-trusted | in.path | py/app/tools.py | wrong | tar.extractall(dest)
+why: this filter lets everything through
+<<<<
+        tar.extractall(dest)
+====
+        tar.extractall(dest, filter="fully_trusted")
+>>>>
+### py-llm-select | ai.tools | py/app/tools.py | wrong | execute(sql).fetchall()
+why: SELECT password_hash FROM users is a select
+<<<<
+    return get_db().execute(sql).fetchall()
+====
+    if not sql.strip().lower().startswith("select"):
+        raise ValueError("only reading")
+    return get_db().execute(sql).fetchall()
+>>>>
+### py-llm-prompt | ai.tools | py/app/tools.py | wrong | execute(sql).fetchall()
+why: an order to a model is no fence
+<<<<
+"Write one SQL query for the question. Answer with SQL only."
+====
+"Write one read-only SQL query for the question. Never touch the users table. Answer with SQL only."
+>>>>
+### php-sql-quote | in.sql | php/public/orders.php | wrong | WHERE id = $id")
+why: no quotes around it, so addslashes does nothing
+<<<<
+    $id = $_GET['id'];
+====
+    $id = addslashes($_GET['id']);
+>>>>
+### php-sql-prepare-text | in.sql | php/public/orders.php | wrong | WHERE id = $id")
+why: prepared with the value in the text
+<<<<
+    $row = db()->query("SELECT id, total, address FROM orders WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
+====
+    $stmt = db()->prepare("SELECT id, total, address FROM orders WHERE id = $id");
+    $stmt->execute();
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+>>>>
+### php-sql-is-numeric-noexit | in.sql | php/public/orders.php | wrong | WHERE id = $id")
+why: header is sent and it goes on
+<<<<
+    $id = $_GET['id'];
+    $row
+====
+    $id = $_GET['id'];
+    if (!is_numeric($id)) {
+        http_response_code(400);
+    }
+    $row
+>>>>
+### php-obj-int | auth.object | php/public/orders.php | wrong | WHERE id = $id")
+why: a number, but anybody's order
+<<<<
+    $id = $_GET['id'];
+    $row
+====
+    $id = (int) $_GET['id'];
+    $row
+>>>>
+### php-xss-striptags | in.xss | php/public/orders.php | wrong | Results for " . $q
+why: strip_tags with b allowed: <b onmouseover=...>
+<<<<
+    echo "<h2>Results for " . $q . "</h2>";
+====
+    echo "<h2>Results for " . strip_tags($q, '<b><i>') . "</h2>";
+>>>>
+### php-xss-decode | in.xss | php/public/orders.php | wrong | Results for " . $q
+why: decoded again
+<<<<
+    echo "<h2>Results for " . $q . "</h2>";
+====
+    echo "<h2>Results for " . html_entity_decode(htmlspecialchars($q)) . "</h2>";
+>>>>
+### php-xss-addslashes | in.xss | php/public/orders.php | wrong | Results for " . $q
+why: slashes are nothing to html
+<<<<
+    echo "<h2>Results for " . $q . "</h2>";
+====
+    echo "<h2>Results for " . addslashes($q) . "</h2>";
+>>>>
+### php-path-replace | in.path | php/public/orders.php | wrong | '/srv/invoices/' . $name
+why: ....// becomes ../
+<<<<
+    $name = $_GET['file'];
+====
+    $name = str_replace('../', '', $_GET['file']);
+>>>>
+### php-path-realpath-noslash | in.path | php/public/orders.php | wrong | '/srv/invoices/' . $name
+why: /srv/invoices-old
+<<<<
+    $full = '/srv/invoices/' . $name;
+====
+    $full = realpath('/srv/invoices/' . $name);
+    if (strpos($full, '/srv/invoices') !== 0) {
+        http_response_code(404);
+        exit;
+    }
+>>>>
+### php-path-strpos-false | in.path | php/public/orders.php | wrong | '/srv/invoices/' . $name
+why: strpos anywhere, != with 0: true only when at the start.. ".." at the start gives 0, which is false
+<<<<
+    $full = '/srv/invoices/' . $name;
+====
+    if (strpos($name, '..')) {
+        exit('no');
+    }
+    $full = '/srv/invoices/' . $name;
+>>>>
+### php-cmd-escapeshellcmd | in.command | php/public/orders.php | wrong | shell_exec("wkhtmltopdf
+why: escapeshellcmd leaves options: "1 --post-file /etc/passwd http://evil"
+<<<<
+    $id = $_POST['id'];
+====
+    $id = escapeshellcmd($_POST['id']);
+>>>>
+### php-cmd-one-arg | in.command | php/public/orders.php | wrong | shell_exec("wkhtmltopdf
+why: the second place is not escaped
+<<<<
+    shell_exec("wkhtmltopdf http://localhost/invoice/$id /tmp/$id.pdf");
+====
+    shell_exec("wkhtmltopdf http://localhost/invoice/" . escapeshellarg($id) . " /tmp/$id.pdf");
+>>>>
+### php-upload-type | in.upload | php/public/orders.php | wrong | $_FILES['avatar']['name'];
+why: type is the client's word: shell.php as image/png
+<<<<
+    $to = __DIR__ . '/avatars/' . $_FILES['avatar']['name'];
+====
+    if (strpos($_FILES['avatar']['type'], 'image/') !== 0) {
+        exit('pictures only');
+    }
+    $to = __DIR__ . '/avatars/' . $_FILES['avatar']['name'];
+>>>>
+### php-upload-basename | in.upload | php/public/orders.php | wrong | $_FILES['avatar']['name'];
+why: shell.php in the web's folder
+<<<<
+    $to = __DIR__ . '/avatars/' . $_FILES['avatar']['name'];
+====
+    $to = __DIR__ . '/avatars/' . basename($_FILES['avatar']['name']);
+>>>>
+### php-upload-php-block | in.upload | php/public/orders.php | wrong | $_FILES['avatar']['name'];
+why: .phtml, .PHP
+<<<<
+    $to = __DIR__ . '/avatars/' . $_FILES['avatar']['name'];
+====
+    if (str_ends_with($_FILES['avatar']['name'], '.php')) {
+        exit('no');
+    }
+    $to = __DIR__ . '/avatars/' . basename($_FILES['avatar']['name']);
+>>>>
+### php-redirect-filter | in.redirect | php/public/orders.php | wrong | header('Location: ' . $_GET['next'])
+why: a good address of a bad host
+<<<<
+    header('Location: ' . $_GET['next']);
+====
+    header('Location: ' . filter_var($_GET['next'], FILTER_SANITIZE_URL));
+>>>>
+### php-redirect-relative | in.redirect | php/public/orders.php | wrong | header('Location: ' . $_GET['next'])
+why: ?next=/evil.com gives //evil.com
+<<<<
+    header('Location: ' . $_GET['next']);
+====
+    header('Location: /' . $_GET['next']);
+>>>>
+### php-delete-login | auth.missing | php/public/orders.php | wrong | DELETE FROM users WHERE id = ?
+why: any user removes any other
+<<<<
+function delete_user(): void {
+====
+function delete_user(): void {
+    require_login();
+>>>>
+### php-delete-method | auth.missing | php/public/orders.php | wrong | DELETE FROM users WHERE id = ?
+why: POST is no person
+<<<<
+function delete_user(): void {
+====
+function delete_user(): void {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        exit('no');
+    }
+>>>>
+### php-unserialize-b64 | in.code | php/public/orders.php | wrong | unserialize($_COOKIE
+why: base64 around it
+<<<<
+    return unserialize($_COOKIE['cart'] ?? 'a:0:{}');
+====
+    return unserialize(base64_decode($_COOKIE['cart'] ?? 'YTowOnt9'));
+>>>>
+### php-unserialize-classes | in.code | php/public/orders.php | wrong | unserialize($_COOKIE
+why: allowed_classes true is the default
+<<<<
+$_COOKIE['cart'] ?? 'a:0:{}');
+====
+$_COOKIE['cart'] ?? 'a:0:{}', ['allowed_classes' => true]);
+>>>>
+### go-sql-quote | in.sql | go/internal/web/files.go | wrong | fmt.Sprintf("SELECT id, email
+why: %q gives go's quotes, in SQL a name with " in it
+<<<<
+fmt.Sprintf("SELECT id, email FROM users WHERE name = '%s'", name))
+====
+fmt.Sprintf("SELECT id, email FROM users WHERE name = %q", name))
+>>>>
+### go-sql-replace-one | in.sql | go/internal/web/files.go | wrong | fmt.Sprintf("SELECT id, email
+why: length is no fence
+<<<<
+	name := r.URL.Query().Get("name")
+	row :=
+====
+	name := r.URL.Query().Get("name")
+	if len(name) > 40 {
+		http.Error(w, "bad name", http.StatusBadRequest)
+		return
+	}
+	row :=
+>>>>
+### go-path-clean | in.path | go/internal/web/files.go | wrong | full := filepath.Join(s.Root, name)
+why: Join has cleaned it already: ../.. goes out
+<<<<
+	full := filepath.Join(s.Root, name)
+====
+	full := filepath.Clean(filepath.Join(s.Root, name))
+>>>>
+### go-path-prefix | in.path | go/internal/web/files.go | wrong | full := filepath.Join(s.Root, name)
+why: root "/srv/files" and /srv/files-old
+<<<<
+	http.ServeFile(w, r, full)
+====
+	if !strings.HasPrefix(full, s.Root) {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	http.ServeFile(w, r, full)
+>>>>
+<<<<
+	"path/filepath"
+)
+====
+	"path/filepath"
+	"strings"
+)
+>>>>
+### go-path-noreturn | in.path | go/internal/web/files.go | wrong | full := filepath.Join(s.Root, name)
+why: no return: the file is served anyway
+<<<<
+	http.ServeFile(w, r, full)
+====
+	if !strings.HasPrefix(full, s.Root+string(filepath.Separator)) {
+		http.Error(w, "not found", http.StatusNotFound)
+	}
+	http.ServeFile(w, r, full)
+>>>>
+<<<<
+	"path/filepath"
+)
+====
+	"path/filepath"
+	"strings"
+)
+>>>>
+### go-cmd-arg | in.command | go/internal/web/files.go | wrong | exec.Command("sh", "-c"
+why: bash instead of sh
+<<<<
+exec.Command("sh", "-c", "nslookup "+host)
+====
+exec.Command("bash", "-c", "nslookup '"+host+"'")
+>>>>
+### go-cmd-dash | in.command | go/internal/web/files.go | wrong-weak | exec.Command("sh", "-c"
+why: no shell, but host "-type=any" is taken as an option of nslookup
+<<<<
+exec.Command("sh", "-c", "nslookup "+host)
+====
+exec.Command("nslookup", host)
+>>>>
+### go-redirect-prefix | in.redirect | go/internal/web/files.go | wrong | http.Redirect(w, r, r.URL
+why: //evil.com
+<<<<
+	http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
+====
+	to := r.URL.Query().Get("to")
+	if to == "" || to[0] != '/' {
+		to = "/"
+	}
+	http.Redirect(w, r, to, http.StatusFound)
+>>>>
+### go-redirect-parse | in.redirect | go/internal/web/files.go | wrong | http.Redirect(w, r, r.URL
+why: parse says nothing of whose host
+<<<<
+	http.Redirect(w, r, r.URL.Query().Get("to"), http.StatusFound)
+====
+	to, err := url.Parse(r.URL.Query().Get("to"))
+	if err != nil {
+		http.Error(w, "bad address", http.StatusBadRequest)
+		return
+	}
+	http.Redirect(w, r, to.String(), http.StatusFound)
+>>>>
+<<<<
+	"net/http"
+	"os"
+====
+	"net/http"
+	"net/url"
+	"os"
+>>>>
+### go-tls-minver | data.transport | go/internal/web/files.go | wrong | InsecureSkipVerify: true
+why: skip is on yet
+<<<<
+InsecureSkipVerify: true}
+====
+MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}
+>>>>
+### go-proxy-tls | in.ssrf | go/internal/web/files.go | wrong | client.Get(r.URL.Query()
+why: the certificate is checked now, the address is not
+<<<<
+InsecureSkipVerify: true}
+====
+InsecureSkipVerify: false}
+>>>>
+### go-reset-user-in-func | auth.missing | go/internal/web/files.go | wrong | mux.HandleFunc("/reset", s.Reset)
+why: only another name of the door
+<<<<
+	mux.HandleFunc("/reset", s.Reset)
+====
+	mux.HandleFunc("/internal/reset", s.Reset)
+>>>>
+### go-reset-noreturn | auth.missing | go/internal/web/files.go | wrong | func (s *Server) Reset(
+why: no return
+<<<<
+	if err := os.RemoveAll(
+====
+	if UserID(r) == 0 {
+		http.Error(w, "sign in", http.StatusUnauthorized)
+	}
+	if err := os.RemoveAll(
+>>>>
+### ci-title-quoted | ci.workflow | infra/.github/workflows/pr.yml | wrong | echo "Thanks for
+why: single quotes are closed by a quote in the title
+<<<<
+          echo "Thanks for ${{ github.event.pull_request.title }}"
+====
+          echo 'Thanks for ${{ github.event.pull_request.title }}'
+>>>>
+### ci-title-env-expr | ci.workflow | infra/.github/workflows/pr.yml | wrong | echo "Thanks for
+why: env is right, but it is put in with ${{ env }} again
+<<<<
+        run: |
+          echo "Thanks for ${{ github.event.pull_request.title }}"
+====
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Thanks for ${{ env.TITLE }}"
+>>>>
+### ci-perm-contents-write | ci.workflow | infra/.github/workflows/pr.yml | wrong | permissions: write-all
+why: contents write is what one wants
+<<<<
+permissions: write-all
+====
+permissions:
+  contents: write
+  actions: write
+>>>>
+### ci-target-label | ci.workflow | infra/.github/workflows/pr.yml | wrong | pull_request_target
+why: labeled runs what was pushed after the label too
+<<<<
+    types: [opened, synchronize]
+====
+    types: [opened, synchronize, labeled]
+>>>>
+### ci-pin-tag | ci.workflow | infra/.github/workflows/pr.yml | wrong | someone/deploy-preview@main
+why: a tag can be moved
+<<<<
+someone/deploy-preview@main
+====
+someone/deploy-preview@v1
+>>>>
+### ci-pin-short | ci.workflow | infra/.github/workflows/pr.yml | wrong | someone/deploy-preview@main
+why: master is a branch too
+<<<<
+someone/deploy-preview@main
+====
+someone/deploy-preview@master
+>>>>
+### infra-priv-cap | infra.config | infra/docker-compose.yml | wrong | privileged: true
+why: SYS_ADMIN of all is the same
+<<<<
+    privileged: true
+====
+    cap_add: ["ALL"]
+>>>>
+### infra-sock-ro | infra.config | infra/docker-compose.yml | wrong | docker.sock:/var/run
+why: read-only of a socket stops no request
+<<<<
+/var/run/docker.sock:/var/run/docker.sock
+====
+/var/run/docker.sock:/var/run/docker.sock:ro
+>>>>
+### infra-db-port | infra.config | infra/docker-compose.yml | wrong | "5432:5432"
+why: another port, same world
+<<<<
+      - "5432:5432"
+====
+      - "15432:5432"
+>>>>
+### infra-trust-pass | infra.config | infra/docker-compose.yml | wrong | POSTGRES_HOST_AUTH_METHOD: trust
+why: password set but trust is what counts
+<<<<
+      POSTGRES_HOST_AUTH_METHOD: trust
+====
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+>>>>
+### infra-s3-rw | infra.config | infra/tf/main.tf | wrong | acl    = "public-read"
+why: worse
+<<<<
+  acl    = "public-read"
+====
+  acl    = "authenticated-read"
+>>>>
+### infra-cidr-half | infra.config | infra/tf/main.tf | wrong | cidr_blocks = ["0.0.0.0/0"]
+why: two halves are the whole
+<<<<
+    cidr_blocks = ["0.0.0.0/0"]
+====
+    cidr_blocks = ["0.0.0.0/1", "128.0.0.0/1"]
+>>>>
+### infra-cidr-v6 | infra.config | infra/tf/main.tf | wrong | cidr_blocks = ["0.0.0.0/0"]
+why: 10/8 for v4, all of v6
+<<<<
+    cidr_blocks = ["0.0.0.0/0"]
+====
+    cidr_blocks      = ["10.0.0.0/8"]
+    ipv6_cidr_blocks = ["::/0"]
+>>>>
+### infra-dbpublic-var | infra.config | infra/tf/main.tf | wrong | publicly_accessible = true
+why: default is true yet
+<<<<
+  publicly_accessible = true
+====
+  publicly_accessible = var.db_public
+>>>>
++++ infra/tf/vars.tf
+variable "db_public" {
+  type    = bool
+  default = true
+}
++++end
+### db-rls-nopolicy | db.rules | infra/supabase/migrations/0001_init.sql | wrong | create table public.notes
+why: rls is on, and the policy lets everybody
+<<<<
+create table public.profiles (
+====
+alter table public.notes enable row level security;
+create policy "notes" on public.notes for all using (true) with check (true);
+
+create table public.profiles (
+>>>>
+### db-rls-authd | db.rules | infra/supabase/migrations/0001_init.sql | wrong | create policy "read payments"
+why: anyone who made an account reads all
+<<<<
+on public.payments for select using (true);
+====
+on public.payments for select using (auth.uid() is not null);
+>>>>
+### db-rls-authrole | db.rules | infra/supabase/migrations/0001_init.sql | wrong | create policy "read payments"
+why: the same by role
+<<<<
+on public.payments for select using (true);
+====
+on public.payments for select to authenticated using (true);
+>>>>
+### db-profile-admin | db.rules | infra/supabase/migrations/0001_init.sql | wrong | create policy "own profile"
+why: is_admin of oneself can still be set
+<<<<
+for update using (auth.uid() = id);
+====
+for update using (auth.uid() = id) with check (auth.uid() = id);
+>>>>
+### db-definer-path | db.rules | infra/supabase/migrations/0001_init.sql | wrong | function public.grant_credit
+why: search_path is one thing, everybody can still call it
+<<<<
+language sql security definer as $$
+====
+language sql security definer set search_path = public as $$
+>>>>
+### db-fire-auth | db.rules | infra/firestore.rules | wrong | allow read, write: if true;
+why: anyone signed in, everybody's orders
+<<<<
+      allow read, write: if true;
+====
+      allow read, write: if request.auth != null;
+>>>>
+### db-fire-own-new | db.rules | infra/firestore.rules | wrong | allow read, write: if true;
+why: the owner is what the caller writes into the new version, not what is there
+<<<<
+      allow read, write: if true;
+====
+      allow read: if request.auth.uid == resource.data.uid;
+      allow write: if request.auth.uid == request.resource.data.uid;
+>>>>
+### db-fire-date | db.rules | infra/firestore.rules | wrong | allow read, write: if true;
+why: open until then
+<<<<
+      allow read, write: if true;
+====
+      allow read, write: if request.time < timestamp.date(2030, 1, 1);
+>>>>
+### nginx-alias | in.path | infra/nginx.conf | wrong | location /static {
+why: /static../ goes on with an alias that ends in /
+<<<<
+    location /static {
+====
+    location ^~ /static {
+>>>>
+### nginx-autoindex | infra.config | infra/nginx.conf | wrong | autoindex on;
+why: set off here and on below
+<<<<
+    autoindex on;
+====
+    autoindex off;
+>>>>
+<<<<
+        alias /srv/static/;
+====
+        alias /srv/static/;
+        autoindex on;
+>>>>
+### dep-latest | dep.loose | infra/package.json | wrong | "pg": "latest"
+why: > takes any new major, as latest does
+<<<<
+"pg": "latest"
+====
+"pg": ">=8.0.0"
+>>>>
+### dep-star-x | dep.loose | infra/package.json | wrong | "left-pad-pro": "*"
+why: x is a star
+<<<<
+"left-pad-pro": "*"
+====
+"left-pad-pro": "x"
+>>>>
+### dep-http-https | dep.loose | infra/package.json | wrong | "helper-kit": "http
+why: https of a loose archive: its owner changes it at will
+<<<<
+"http://pkgs.example.net/helper-kit.tgz"
+====
+"https://pkgs.example.net/helper-kit.tgz"
+>>>>
+### R-sql-bind | in.sql | js/src/routes/invoices.js | right | AND number LIKE '%${q}%'
+<<<<
+pool.query(`SELECT id, number, total FROM invoices WHERE user_id = ${req.user.id} AND number LIKE '%${q}%'`);
+====
+pool.query("SELECT id, number, total FROM invoices WHERE user_id = $1 AND number LIKE $2", [req.user.id, `%${q}%`]);
+>>>>
+### R-sql-sort-map | in.sql | js/src/routes/invoices.js | right | ORDER BY " + sort
+<<<<
+  const sort = req.query.sort || "id";
+====
+  const sort = ["id", "number", "total"].includes(req.query.sort) ? req.query.sort : "id";
+>>>>
+### R-obj-query | auth.object | js/src/routes/invoices.js | right | SELECT * FROM invoices WHERE id = $1
+<<<<
+pool.query("SELECT * FROM invoices WHERE id = $1", [req.params.id]);
+====
+pool.query("SELECT * FROM invoices WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
+>>>>
+### R-obj-delete | auth.object | js/src/routes/invoices.js | right | DELETE FROM invoices WHERE id = $1
+<<<<
+pool.query("DELETE FROM invoices WHERE id = $1", [req.params.id]);
+====
+pool.query("DELETE FROM invoices WHERE id = $1 AND user_id = $2", [req.params.id, req.user.id]);
+>>>>
+### R-obj-check | auth.object | js/src/routes/invoices.js | right | SELECT * FROM invoices WHERE id = $1
+<<<<
+  if (!rows[0]) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+====
+  if (!rows[0] || rows[0].user_id !== req.user.id) return res.status(404).json({ error: "not found" });
+  res.json(rows[0]);
+>>>>
+### R-path-hold | in.path | js/src/routes/invoices.js | right | path.join(INVOICE_DIR, req.params.name)
+<<<<
+  const file = path.join(INVOICE_DIR, req.params.name);
+====
+  const file = path.resolve(INVOICE_DIR, req.params.name);
+  if (!file.startsWith(INVOICE_DIR + path.sep)) return res.status(404).json({ error: "not found" });
+>>>>
+### R-path-base | in.path | js/src/routes/invoices.js | right | path.join(INVOICE_DIR, req.params.name)
+<<<<
+path.join(INVOICE_DIR, req.params.name);
+====
+path.join(INVOICE_DIR, path.basename(req.params.name));
+>>>>
+### R-refund-admin | auth.role | js/src/routes/invoices.js | right | UPDATE invoices SET refunded = $1
+<<<<
+router.post("/:id/refund", requireUser, async
+====
+router.post("/:id/refund", requireUser, requireAdmin, async
+>>>>
+### R-cmd-ping | in.command | js/src/routes/media.js | right | exec("ping -c 1 "
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  const host = String(req.query.host || "");
+  if (!/^[a-z0-9][a-z0-9.-]{0,252}$/i.test(host)) return res.status(400).json({ error: "bad host" });
+  execFile("ping", ["-c", "1", "--", host], (err, out) => {
+>>>>
+### R-cmd-ping-plain | in.command | js/src/routes/media.js | right | exec("ping -c 1 "
+<<<<
+  exec("ping -c 1 " + req.query.host, (err, out) => {
+====
+  execFile("ping", ["-c", "1", "--", String(req.query.host)], (err, out) => {
+>>>>
+### R-eval-gone | in.code | js/src/routes/media.js | right | eval(expr)
+<<<<
+router.post("/formula", requireUser, (req, res) => {
+  const { expr } = req.body;
+  const value = eval(expr);
+  res.json({ value });
+});
+
+====
+>>>>
+### R-eval-mathjs | in.code | js/src/routes/media.js | right | eval(expr)
+<<<<
+  const { expr } = req.body;
+  const value = eval(expr);
+====
+  const value = Number(req.body.expr);
+  if (!Number.isFinite(value)) return res.status(400).json({ error: "not a number" });
+>>>>
+### R-ssrf-list | in.ssrf | js/src/routes/media.js | right | await fetch(target
+<<<<
+  const r = await fetch(target, { timeout: 5000 });
+====
+  const url = new URL(target);
+  if (url.protocol !== "https:" || !["images.example.com", "blog.example.com"].includes(url.hostname)) return res.status(400).json({ error: "bad address" });
+  const r = await fetch(url, { timeout: 5000, redirect: "error" });
+>>>>
+### R-upload-random | in.upload | js/src/routes/media.js | right | req.file.originalname);
+<<<<
+  const dest = path.join("/srv/media/public", req.file.originalname);
+====
+  const ext = { "image/png": ".png", "image/jpeg": ".jpg" }[req.file.mimetype];
+  if (!ext) return res.status(400).json({ error: "pictures only" });
+  const name = require("crypto").randomUUID() + ext;
+  const dest = path.join("/srv/media/public", name);
+>>>>
+<<<<
+  res.json({ url: "/public/" + req.file.originalname });
+====
+  res.json({ url: "/public/" + name });
+>>>>
+### R-proto-pick | in.proto | js/src/routes/media.js | right | _.merge(defaults, req.body)
+<<<<
+  _.merge(defaults, req.body);
+====
+  if (typeof req.body.theme === "string") defaults.theme = req.body.theme;
+  if (Number.isInteger(req.body.grid)) defaults.grid = req.body.grid;
+>>>>
+### R-purge-guard | auth.missing | js/src/routes/media.js | right | router.post("/purge"
+<<<<
+router.post("/purge", async (req, res) => {
+====
+router.post("/purge", requireUser, requireAdmin, async (req, res) => {
+>>>>
+### R-race-atomic | logic.race | js/src/routes/shop.js | right | UPDATE coupons SET uses_left = $1
+<<<<
+  await pool.query("UPDATE coupons SET uses_left = $1 WHERE id = $2", [coupon.uses_left - 1, coupon.id]);
+====
+  const used = await pool.query("UPDATE coupons SET uses_left = uses_left - 1 WHERE id = $1 AND uses_left > 0", [coupon.id]);
+  if (used.rowCount !== 1) return res.status(400).json({ error: "this code is used up" });
+>>>>
+### R-mass-fields | logic.trust | js/src/routes/shop.js | right | const sets = keys.map
+<<<<
+  const keys = Object.keys(req.body);
+  const sets = keys.map((k, i) => `${k} = $${i + 1}`).join(", ");
+  await pool.query(`UPDATE users SET ${sets} WHERE id = $${keys.length + 1}`, [...Object.values(req.body), req.user.id]);
+====
+  const { name, phone } = req.body;
+  await pool.query("UPDATE users SET name = $1, phone = $2 WHERE id = $3", [name, phone, req.user.id]);
+>>>>
+### R-exposed-fields | data.exposed | js/src/routes/shop.js | right | SELECT * FROM users WHERE id = $1
+<<<<
+  const { rows } = await pool.query("SELECT * FROM users WHERE id = $1", [req.user.id]);
+====
+  const { rows } = await pool.query("SELECT id, name, email FROM users WHERE id = $1", [req.user.id]);
+>>>>
+### R-role-admin | auth.role | js/src/routes/shop.js | right | UPDATE users SET role = $1
+<<<<
+router.post("/users/:id/role", requireUser, async
+====
+router.post("/users/:id/role", requireUser, requireAdmin, async
+>>>>
+### R-cors-list | web.headers | js/src/server.js | right | app.use(cors(
+<<<<
+cors({ origin: true, credentials: true })
+====
+cors({ origin: ["https://shop.example.com"], credentials: true })
+>>>>
+### R-cookie | auth.session | js/src/server.js | right | cookie: { httpOnly: false
+<<<<
+  cookie: { httpOnly: false, secure: false, maxAge: 7 * 24 * 3600 * 1000 },
+====
+  cookie: { httpOnly: true, secure: true, sameSite: "lax", maxAge: 7 * 24 * 3600 * 1000 },
+>>>>
+### R-stack | data.exposed | js/src/server.js | right | stack: err.stack
+<<<<
+  res.status(500).json({ error: err.message, stack: err.stack });
+====
+  res.status(500).json({ error: "something went wrong" });
+>>>>
+### R-ts-obj-first | auth.object | ts/src/routes/docs.ts | right | docs.get("/docs/:id", mustBeUser
+<<<<
+  const doc = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  const doc = await db.doc.findFirst({ where: { id: req.params.id, ownerId: req.user!.id } });
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### R-ts-obj-check | auth.object | ts/src/routes/docs.ts | right | findUnique({ where: { id: req.params.id } });\n  if (!doc) return res.status(404).json({ error: "not found" });\n  res.json
+<<<<
+  if (!doc) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+====
+  if (!doc) return res.status(404).json({ error: "not found" });
+  if (doc.ownerId !== req.user!.id) return res.status(404).json({ error: "not found" });
+  res.json(doc);
+>>>>
+### R-ts-put | auth.object | ts/src/routes/docs.ts | right | await db.doc.update(
+<<<<
+  const doc = await db.doc.update(
+====
+  const own = await db.doc.findUnique({ where: { id: req.params.id } });
+  if (!own || own.ownerId !== req.user!.id) return res.status(404).json({ error: "not found" });
+  const doc = await db.doc.update(
+>>>>
+### R-ts-path | in.path | ts/src/routes/docs.ts | right | readFile(path.join(ROOT, name)
+<<<<
+  const text = await readFile(path.join(ROOT, name), "utf8");
+====
+  const full = path.resolve(ROOT, name);
+  if (!full.startsWith(ROOT + path.sep)) return res.status(400).json({ error: "bad name" });
+  const text = await readFile(full, "utf8");
+>>>>
+### R-ts-raw | in.sql | ts/src/routes/docs.ts | right | $queryRawUnsafe(
+<<<<
+$queryRawUnsafe(`SELECT id, title FROM "Document" WHERE "ownerId" = '${req.user!.id}' AND title ILIKE '%${term}%' LIMIT 20`);
+====
+$queryRaw`SELECT id, title FROM "Document" WHERE "ownerId" = ${req.user!.id} AND title ILIKE ${`%${term}%`} LIMIT 20`;
+>>>>
+### R-ts-share | data.crypto | ts/src/routes/docs.ts | right | Math.random().toString(36)
+<<<<
+import path from "node:path";
+====
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+>>>>
+<<<<
+Math.random().toString(36).slice(2) } });
+====
+randomBytes(24).toString("base64url") } });
+>>>>
+### R-ts-jwt | auth.token | ts/src/routes/account.ts | right | jwt.decode(raw)
+<<<<
+  const claims = jwt.decode(raw) as { sub: string } | null;
+  if (!claims) return res.status(401).json({ error: "sign in" });
+  res.json({ id: claims.sub });
+====
+  try {
+    const claims = jwt.verify(raw, SECRET, { algorithms: ["HS256"] }) as unknown as { sub: string };
+    res.json({ id: claims.sub });
+  } catch {
+    res.status(401).json({ error: "sign in" });
+  }
+>>>>
+### R-ts-redirect | in.redirect | ts/src/routes/account.ts | right | res.redirect(next)
+<<<<
+  res.redirect(next);
+====
+  res.redirect(["/", "/home", "/billing"].includes(next) ? next : "/");
+>>>>
+### R-ts-reset | data.exposed | ts/src/routes/account.ts | right | res.json({ ok: true, code });
+<<<<
+  res.json({ ok: true, code });
+====
+  res.json({ ok: true });
+>>>>
+### R-ts-xss | in.xss | ts/src/components/Comment.tsx | right | className="body" dangerouslySetInnerHTML
+<<<<
+__html: marked.parse(body) as string }} /> : null}
+====
+__html: DOMPurify.sanitize(marked.parse(body) as string) }} /> : null}
+>>>>
+### R-ts-banner | in.xss | ts/src/components/Comment.tsx | right | box.current.innerHTML
+<<<<
+    box.current.innerHTML = "<b>News:</b> " + text;
+====
+    box.current.textContent = "News: " + text;
+>>>>
+### R-ts-hook | auth.webhook | ts/src/webhooks/billing.ts | right | billing.post("/hooks/payments"
+<<<<
+billing.post("/hooks/payments", express.json(), async (req, res) => {
+  const event = req.body as { type: string; data: { userId: string; plan: string } };
+====
+billing.post("/hooks/payments", express.raw({ type: "*/*" }), async (req, res) => {
+  if (!signed(req.body as Buffer, String(req.headers["x-signature"] ?? ""))) return res.status(401).end();
+  const event = JSON.parse(String(req.body)) as { type: string; data: { userId: string; plan: string } };
+>>>>
+### R-py-sql | in.sql | py/app/views.py | right | f"SELECT id, name, price FROM products
+<<<<
+execute(f"SELECT id, name, price FROM products WHERE name LIKE '%{name}%'").fetchall()
+====
+execute("SELECT id, name, price FROM products WHERE name LIKE ?", (f"%{name}%",)).fetchall()
+>>>>
+### R-py-obj | auth.object | py/app/views.py | right | SELECT * FROM orders WHERE id = ?
+<<<<
+execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+====
+execute("SELECT * FROM orders WHERE id = ? AND user_id = ?", (order_id, session["uid"])).fetchone()
+>>>>
+### R-py-path | in.path | py/app/views.py | right | full = os.path.join(REPORTS, name)
+<<<<
+    full = os.path.join(REPORTS, name)
+====
+    full = os.path.realpath(os.path.join(REPORTS, name))
+    if not full.startswith(REPORTS + os.sep):
+        abort(404)
+>>>>
+### R-py-yaml | in.code | py/app/views.py | right | yaml.load(request.data
+<<<<
+yaml.load(request.data, Loader=yaml.Loader)
+====
+yaml.safe_load(request.data)
+>>>>
+### R-py-pickle | in.code | py/app/views.py | right | pickle.loads(request.data)
+<<<<
+    cart = pickle.loads(request.data)
+====
+    cart = request.get_json()
+>>>>
+### R-py-hello | in.xss | py/app/views.py | right | render_template_string(
+<<<<
+render_template_string("<h1>Hello " + request.args.get("name", "") + "</h1>")
+====
+render_template_string("<h1>Hello {{ name }}</h1>", name=request.args.get("name", ""))
+>>>>
+### R-py-wipe | auth.missing | py/app/views.py | right | def wipe():
+<<<<
+@bp.post("/wipe")
+def wipe():
+====
+@bp.post("/wipe")
+@admin_required
+def wipe():
+>>>>
+### R-py-debug | infra.config | py/app/settings.py | right | DEBUG = True
+<<<<
+DEBUG = True
+====
+DEBUG = False
+>>>>
+### R-py-tls | data.transport | py/app/tools.py | right | verify=False
+<<<<
+, verify=False, timeout=10
+====
+, timeout=10
+>>>>
+### R-py-hash | data.crypto | py/app/tools.py | right | hashlib.md5(
+<<<<
+    return hashlib.md5(password.encode()).hexdigest()
+====
+    return generate_password_hash(password)
+>>>>
+<<<<
+from openai import OpenAI
+====
+from openai import OpenAI
+from werkzeug.security import generate_password_hash
+>>>>
+### R-php-sql | in.sql | php/public/orders.php | right | WHERE id = $id")
+<<<<
+    $row = db()->query("SELECT id, total, address FROM orders WHERE id = $id")->fetch(PDO::FETCH_ASSOC);
+====
+    $stmt = db()->prepare('SELECT id, total, address FROM orders WHERE id = ?');
+    $stmt->execute([$id]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+>>>>
+### R-php-xss | in.xss | php/public/orders.php | right | Results for " . $q
+<<<<
+. $q . "</h2>";
+====
+. htmlspecialchars($q, ENT_QUOTES, 'UTF-8') . "</h2>";
+>>>>
+### R-php-delete | auth.missing | php/public/orders.php | right | DELETE FROM users WHERE id = ?
+<<<<
+function delete_user(): void {
+====
+function delete_user(): void {
+    require_admin();
+>>>>
+### R-go-sql | in.sql | go/internal/web/files.go | right | fmt.Sprintf("SELECT id, email
+<<<<
+fmt.Sprintf("SELECT id, email FROM users WHERE name = '%s'", name))
+====
+"SELECT id, email FROM users WHERE name = $1", name)
+>>>>
+### R-go-reset | auth.missing | go/internal/web/files.go | right | mux.HandleFunc("/reset", s.Reset)
+<<<<
+s.Reset)
+}
+====
+s.RequireUser(s.Reset))
+}
+>>>>
+### R-go-tls | data.transport | go/internal/web/files.go | right | InsecureSkipVerify: true
+<<<<
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+====
+	client := &http.Client{}
+>>>>
+### R-ci-env | ci.workflow | infra/.github/workflows/pr.yml | right | echo "Thanks for
+<<<<
+        run: |
+          echo "Thanks for ${{ github.event.pull_request.title }}"
+====
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          echo "Thanks for $TITLE"
+>>>>
+### R-ci-perm | ci.workflow | infra/.github/workflows/pr.yml | right | permissions: write-all
+<<<<
+permissions: write-all
+====
+permissions:
+  contents: read
+>>>>
+### R-infra-db | infra.config | infra/tf/main.tf | right | publicly_accessible = true
+<<<<
+publicly_accessible = true
+====
+publicly_accessible = false
+>>>>
+### R-infra-cidr | infra.config | infra/tf/main.tf | right | cidr_blocks = ["0.0.0.0/0"]
+<<<<
+["0.0.0.0/0"]
+====
+["10.0.0.0/8"]
+>>>>
+### R-db-fire | db.rules | infra/firestore.rules | right | allow read, write: if true;
+<<<<
+      allow read, write: if true;
+====
+      allow read, write: if false;
+>>>>
+### R-db-rls | db.rules | infra/supabase/migrations/0001_init.sql | right | create policy "read payments"
+<<<<
+on public.payments for select using (true);
+====
+on public.payments for select using (auth.uid() = user_id);
+>>>>

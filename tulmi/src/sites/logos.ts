@@ -124,3 +124,5 @@ export function bundledLogo(host: string): string | undefined {
   return undefined;
 }
 
+/** Every logo id this file names (a test holds each to a file that exists). */
+export const BUNDLED_LOGO_IDS: readonly string[] = Object.keys(LOGOS);
