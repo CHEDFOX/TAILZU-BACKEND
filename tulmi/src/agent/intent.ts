@@ -127,6 +127,8 @@ export function intentOf(first: string, names: string[] = [], on: IntentOn = {})
   const clean = commandText(first, names).toLowerCase().replace(/[’‘]/g, "'").replace(/[?!.\s]+$/, "");
   const howTo = HOW_TO_DO.test(clean) || HOW_TO_HI.test(clean), fetched = SEEKS.test(clean) || MINE.test(clean);
   const orders = modeOf(first, names) === "do", ordered = orders && (ORDER_FIRST.test(clean) || ORDERS.test(clean) || ORDERS_HI.test(clean));
+  // Read as a job and said as an order, it is one, whatever of theirs it names ("organise my downloads"), as it is without the brain.
+  if (decided === "task" && orders && !howTo && !(ASKED.test(clean) && MINE.test(clean)) && !wantsWords(first, names)) return "act";
   // A job that reads like a question or like words asked for ("write me a haiku"): what is said may be all of it.
   if (decided === "task") return howTo || fetched || WRITTEN.test(clean) || !!orderIn(first, names) ? "either" : "act";
   // Words asked for with nowhere to put them (a poem, three names) are the answer itself.
