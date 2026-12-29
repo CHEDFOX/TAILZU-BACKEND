@@ -969,6 +969,12 @@ const EnvSchema = z.object({
   MEETING_BRIEF: bool(false),
   /** How often the document is written while the meeting goes on (the notes pass's own cadence by default). */
   MEETING_BRIEF_EVERY_S: z.coerce.number().int().min(30).max(900).default(180),
+  /**
+   * "Add to Slack" for meeting notes (notes/slack.ts): the client id and secret of our Slack app, with the incoming-webhook scope and the
+   * redirect address <PUBLIC_ORIGIN>/v1/notes/slack/callback. Without them a person pastes an address they made in Slack.
+   */
+  SLACK_CLIENT_ID: z.string().trim().optional(),
+  SLACK_CLIENT_SECRET: z.string().trim().optional(),
   /** What the bot listens for in the calls of a person who hasn't said: "en" is English, anything else is any language (docs/meet.md, "How it hears"). */
   MEET_LANGUAGE: z.string().trim().default("en"),
   /**

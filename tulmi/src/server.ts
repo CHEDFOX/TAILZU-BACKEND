@@ -37,6 +37,8 @@ import { installLiveWrites, liveJob, livePublish } from "./live/writes.js";
 import { registerMediaRoutes, loadMediaRegistry, getMediaRegistry } from "./routes/app/media.js";
 import { registerSeoRoutes } from "./routes/site/seo.js";
 import { registerNotesRoutes } from "./routes/notes.js";
+import { registerNotesSlackRoutes } from "./routes/notesSlack.js";
+import { startSlackByItself } from "./notes/slack.js";
 import { createConnectors, type Connectors } from "./connectors/index.js";
 import { registerConnectorRoutes } from "./routes/connectors/connectors.js";
 import { createCode } from "./code/index.js";
@@ -455,6 +457,9 @@ if (cfg.PUSH_ENGINE) initPush({ accessToken: cfg.EXPO_ACCESS_TOKEN });
 registerPushRoutes(app, { rateLimit: AUTHED_RL });
 // The desktop's note-taker: a hotkey, the room's audio, notes kept in the app.
 registerNotesRoutes(app, { rateLimit: AUTHED_RL, effectiveLanguage });
+registerNotesSlackRoutes(app, { rateLimit: AUTHED_RL });
+const stopSlack = startSlackByItself();
+app.addHook("onClose", async () => { stopSlack(); });
 // Connected apps: Ask acting in the person's own apps through MCP. Off unless
 // CONNECTORS is true; the routes then say so and the agent's planner is untouched.
 const connectors: Connectors | null = cfg.CONNECTORS

@@ -169,7 +169,7 @@ export class SupabaseMeetStore implements MeetStore {
   constructor(private readonly db: SupabaseClient) {}
 
   async settings(userId: string): Promise<MeetSettings> {
-    const { data, error } = await this.db.from("meet_settings").select("auto_join,voice,bot_name,hears").eq("user_id", userId).maybeSingle();
+    const { data, error } = await this.db.from("meet_settings").select("*").eq("user_id", userId).maybeSingle();
     if (error) throw new Error("meet_settings read failed");
     return data ? {
       autoJoin: !!data.auto_join, voice: !!data.voice, botName: String(data.bot_name ?? ""),
@@ -178,7 +178,7 @@ export class SupabaseMeetStore implements MeetStore {
   }
   async saveSettings(userId: string, s: MeetSettings): Promise<MeetSettings> {
     const { error } = await this.db.from("meet_settings").upsert({
-      user_id: userId, auto_join: s.autoJoin, voice: s.voice, bot_name: s.botName, hears: s.hears ?? null, updated_at: new Date().toISOString(),
+      user_id: userId, auto_join: s.autoJoin, voice: s.voice, bot_name: s.botName, ...(s.hears ? { hears: s.hears } : {}), updated_at: new Date().toISOString(),
     }, { onConflict: "user_id" });
     if (error) throw new Error("meet_settings write failed");
     return { ...s };

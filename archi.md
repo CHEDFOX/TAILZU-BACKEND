@@ -290,7 +290,8 @@ you/               the You area: settings, limits, spend, usage meter, billing, 
                    updateMail/ the day by email, for who turned it on: what it says, how it looks, when it goes, its way out (docs/update-mail.md)
 clock/             the person's clock: clock.ts whose offset any work is on, now.ts the time as a model is told it (docs/clock.md)
 calendar/          the person's own calendar and to-dos
-notes/             meeting notes: speakers, organising, extraction, store
+notes/             meeting notes: speakers, organising, extraction, store; translate.ts a note in another language with its originals
+                   kept, slack.ts notes sent to a person's Slack channel (docs/notes.md)
 connectors/        connected apps over MCP: catalog, OAuth, egress guard, routing, tasks; google/ (native Google apps), handoffs/
 artifacts/         things bots make (pages, components, diagrams): store, versions, edits, screenshots (docs/artifacts.md)
 media/             files: sniffing, chunks, PDFs, tables, speech, the media worker client (docs/media.md)

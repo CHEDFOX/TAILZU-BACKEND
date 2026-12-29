@@ -158,7 +158,7 @@ describe("a meeting", () => {
       if (client === "desktop") expect(words).toEqual(expect.arrayContaining(["Kavya Rao", "Rohan", "By Friday", "You"]));
       else expect(words).toEqual(expect.arrayContaining(["Rohan · By Friday", "You", "Kavya Rao · Done at 5:40 pm"]));
       // Its to-dos were read: nothing more is asked (only which are on the person's own list).
-      expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/notes/n1", "GET /v1/botsapp/calendar/notes/n1"]);
+      expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/notes/n1", "GET /v1/notes/slack", "GET /v1/botsapp/calendar/notes/n1"]);
       // "Add to my tasks": a to-do onto the person's own list (src/calendar), once; one that is there says so, and its tick ticks it there too.
       expect(words).toContain("In your tasks");
       expect(j).toContain('"path":"/v1/botsapp/calendar/notes/n1/t2"');
@@ -170,7 +170,7 @@ describe("a meeting", () => {
     const calls: Array<{ method: string; path: string; body?: unknown }> = [];
     const old = { ...NOTE, todos: undefined, decisions: undefined, found: undefined };
     const s = await buildBotsScreen(req("bots.note", "desktop", { id: "n1" }), fakeDeps({ api: { "GET /v1/notes/n1": { note: old }, "POST /v1/notes/n1/find": { finding: true } }, calls }));
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/notes/n1", "POST /v1/notes/n1/find"]);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /v1/notes/n1", "GET /v1/notes/slack", "POST /v1/notes/n1/find"]);
     expect(texts(s.root!)).toContain("Finding the to-dos and decisions…");
   });
   it("every Notes screen keeps the kit's rules on both clients, with data and without", async () => {

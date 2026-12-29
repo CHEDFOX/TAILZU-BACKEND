@@ -45,6 +45,7 @@ export const SCREENS = {
   routines: "bots.routines",         // routines: what each bot does on a schedule (screens/routines.ts; no board)
   routine: "bots.routine",           // one routine changed: what it does and when, in words (screens/routines.ts; params: id; no board)
   note: "bots.note",                 // DeskNote (one meeting's notes; params: id)
+  noteSlack: "bots.note.slack",      // the Slack channel their notes go to (screens/noteSlack.ts; no board)
   // screens/you.ts: You and its settings
   you: "bots.you",                   // You / DYou
   usage: "bots.usage",               // Usage: this stretch and this month as meters, when each resets (no board; Budget's place)

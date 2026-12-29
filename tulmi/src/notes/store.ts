@@ -41,7 +41,7 @@ interface Row {
   words: number;
   title: string;
   summary: string;
-  body: (Partial<Pick<NoteBody, "highlights" | "people">> & Pick<Note, "systemAudio" | "todos" | "decisions" | "found">) | null;
+  body: (Partial<Pick<NoteBody, "highlights" | "people">> & Pick<Note, "systemAudio" | "todos" | "decisions" | "found" | "translations" | "shown">) | null;
   transcript: NoteSegment[] | null;
   organised: boolean;
   deleted_at: string | null;
@@ -69,6 +69,8 @@ function fromRow(r: Row): Note {
     ...(Array.isArray(body.todos) ? { todos: body.todos } : {}),
     ...(Array.isArray(body.decisions) ? { decisions: body.decisions } : {}),
     ...(body.found && typeof body.found.hash === "string" ? { found: body.found } : {}),
+    ...(body.translations && typeof body.translations === "object" ? { translations: body.translations } : {}),
+    ...(typeof body.shown === "string" && body.shown ? { shown: body.shown } : {}),
   };
 }
 
@@ -80,6 +82,8 @@ function bodyOf(n: Note): NonNullable<Row["body"]> {
     ...(n.todos ? { todos: n.todos } : {}),
     ...(n.decisions ? { decisions: n.decisions } : {}),
     ...(n.found ? { found: n.found } : {}),
+    ...(n.translations ? { translations: n.translations } : {}),
+    ...(n.shown ? { shown: n.shown } : {}),
   };
 }
 

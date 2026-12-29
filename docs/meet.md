@@ -107,7 +107,8 @@ Recall sends a webhook again when it is not answered in time. A webhook id is ne
 Recall's second try is processed.
 
 **The note.** When the call ends the existing Notes pipeline organises the transcript into a title, a summary, highlights, people, to-dos
-and decisions (`notes/organise.ts`). The meeting page opens it with "Open the notes". No audio is kept by us.
+and decisions (`notes/organise.ts`). The meeting page opens it with "Open the notes". On its page the note can be read in another
+language with the words said kept, and sent to a Slack channel (`docs/notes.md`). No audio is kept by us.
 
 ## 3. In the call
 

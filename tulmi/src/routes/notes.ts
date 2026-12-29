@@ -13,7 +13,8 @@
  *   POST   /v1/notes/:id/organise   organise again from the kept transcript
  *   GET    /v1/notes                the list → { notes } (each with its to-dos counted)
  *   GET    /v1/notes/stats          the week's meetings, hours and people, the open to-dos
- *   GET    /v1/notes/:id            one note → { note, finding } (finding: its to-dos are being read now)
+ *   GET    /v1/notes/:id            one note → { note, finding, translating?, couldNotTranslate? } (finding: its to-dos are being read now)
+ *   POST   /v1/notes/:id/translate  show it in another language (JSON: to, a code; "" = as it was said) → { state: shown | started } (notes/translate.ts)
  *   POST   /v1/notes/:id/find       read its to-dos and decisions if not yet read for this transcript → { finding }
  *   POST   /v1/notes/:id/todos/:todo  tick a to-do (JSON: done) → { todo }
  *   DELETE /v1/notes/:id            → { ok }
@@ -31,6 +32,7 @@ import { appendHeard, diarize, labelSpeakers, type Track, type Utterance } from 
 import { organiseNote } from "../notes/finish.js";
 import { findOnce, findingNow, needsFinding, tickTodo } from "../notes/extract.js";
 import { notesStats } from "../notes/stats.js";
+import { isNoteLanguage, startTranslate, translateState } from "../notes/translate.js";
 import {
   NotesNeedAccount, createNote, deleteNote, getNote, listNotes, msSinceTouched, updateNote,
 } from "../notes/store.js";
@@ -270,7 +272,7 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
     if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
     try {
       const note = await getNote(user, req.params.id);
-      return note ? reply.send({ note, finding: findingNow(note.id) }) : reply.code(404).send({ code: "not_found", message: "No such note" });
+      return note ? reply.send({ note, finding: findingNow(note.id), ...translateState(note.id) }) : reply.code(404).send({ code: "not_found", message: "No such note" });
     } catch (err) { return fail(reply, err); }
   });
 
@@ -294,6 +296,23 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
       const go = findingNow(note.id) || needsFinding(note);
       if (go) void findOnce(user, note.id);
       return reply.code(go ? 202 : 200).send({ finding: go });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // The note in another language, its originals kept beside it (notes/translate.ts). One already made is only shown, and costs nothing.
+  app.post<{ Params: { id: string }; Body: { to?: unknown } }>("/v1/notes/:id/translate", { config: RL }, async (req, reply) => {
+    const user = await resolveUser(req.headers["authorization"]);
+    if (!user) return reply.code(401).send({ code: "unauthorized", message: "Missing or invalid token" });
+    const to = (req.body ?? {}).to;
+    if (typeof to !== "string" || (to && !isNoteLanguage(to))) return reply.code(400).send({ code: "bad_request", message: "I can't translate into that language yet." });
+    try {
+      const quota = to ? await enforceQuota(user) : null;
+      if (quota) return reply.code(429).headers(quotaHeaders(quota)).send(quotaBody(quota));
+      const state = await startTranslate(user, req.params.id, to, (w) => chargedTo(user.id, "keybot", w));
+      if (state === "none") return reply.code(404).send({ code: "not_found", message: "No such note" });
+      if (state === "empty") return reply.code(409).send({ code: "empty", message: "There is nothing to translate yet." });
+      if (state === "busy") return reply.code(409).send({ code: "busy", message: "It is being translated already." });
+      return reply.code(state === "started" ? 202 : 200).send({ state });
     } catch (err) { return fail(reply, err); }
   });
 
