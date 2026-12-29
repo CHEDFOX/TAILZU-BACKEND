@@ -6,7 +6,8 @@
  *
  *   words      text, callout, list, facts, table, stat, steps, divider
  *   numbers    chart (bars or a line), progress
- *   pictures   draw (circles and paths on a canvas: anything the rest cannot say), image, link
+ *   pictures   draw (circles and paths on a canvas: anything the rest cannot say), solid (a thing in 3D that turns under the finger and
+ *              works: solid/), image, link
  *   boxes      row, grid, card: they hold any of the others, and each other
  *   asking     choice (one tap sends it, or several and Send), suggest (next questions), form (a few fields and Send)
  *
@@ -15,6 +16,8 @@
  * (dots.ts), whose dots spring in on real springs (experience/bots/show.ts). Now and then Blip, the app's little bot, stands beside
  * a drawing (`blip`). Nothing here reads the environment, a store or a model.
  */
+
+import type { SolidSpec } from "./solid/types.js";
 
 /** How a box or a callout is coloured: the natural palette's quiet tones, or the bot's own colour. */
 export const TONES = ["info", "tip", "warn", "good", "bot"] as const;
@@ -47,6 +50,9 @@ export interface DrawShape {
   width?: number;
 }
 
+/** A thing in 3D, once it is built and checked (solid/check.ts). What a model asks for is only {"type":"solid","what"}: solid/build.ts builds it. */
+export type SolidBlock = { type: "solid"; spec: SolidSpec; label?: string };
+
 export interface Option { label: string; note?: string }
 export interface Field { label: string; kind: FieldKind; options?: string[]; placeholder?: string }
 
@@ -61,6 +67,7 @@ export type Block =
   | { type: "steps"; items: Array<{ title: string; note?: string; state?: StepState }> }
   | { type: "chart"; kind: ChartKind; items: Array<{ label: string; value: number }>; unit?: string }
   | { type: "draw"; width: number; height: number; shapes: DrawShape[]; label?: string }
+  | SolidBlock
   | { type: "image"; url: string; alt: string }
   | { type: "link"; label: string; url: string }
   | { type: "divider" }

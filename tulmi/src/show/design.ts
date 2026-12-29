@@ -3,7 +3,8 @@
  *
  *   worthDrawing(answer, o)   free: whether to ask at all (a "hi" or a "Done." is never drawn)
  *   designUser(input)         what the model reads: the ask, the answer and the links the turn saw, each fenced as data
- *   drawFor(ctx, input)       one small call (role bot_show, the tiny tier), held to the request's cap, its blocks checked
+ *   drawFor(ctx, input)       one small call (role bot_show, the tiny tier), held to the request's cap, its blocks checked; a thing it
+ *                             wants in 3D is then built by a call of its own (solid/build.ts)
  *
  * A bot writes words; this decides, answer by answer, whether a picture of them helps more: a selector when the answer asks the
  * person to pick, the one warning they must not miss, the steps of a plan, a table or a chart of the numbers, a few next questions
@@ -21,7 +22,8 @@ import { neutral } from "../bots/prompt.js";
 import { checkShown } from "./check.js";
 import { withoutRestated } from "./restates.js";
 import type { Seen } from "./links.js";
-import type { Shown } from "./types.js";
+import { buildSolid, type SolidCtx } from "./solid/build.js";
+import type { Block, Shown, SolidBlock } from "./types.js";
 
 /** What the model answers. Loose on purpose: check.ts reads every block, and one bad block must not lose the others. */
 export const ShowReply = z.object({ blocks: z.array(z.unknown()), lists: z.unknown().optional(), blip: z.unknown().optional() });
@@ -77,6 +79,8 @@ export interface DesignInput {
   answer: string;
   /** The addresses this turn saw: the only ones a block may use. */
   seen: Seen;
+  /** What the bot itself is having built in 3D under this answer (its draw_3d tool): nothing here draws it a second time. */
+  solid?: string;
 }
 
 const fence = (name: string, body: string): string => `${name}:\n<<<\n${neutral(body)}\n>>>`;
@@ -88,6 +92,7 @@ export function designUser(i: DesignInput): string {
   return [
     fence("Asked", cut(i.asked.trim(), ASKED_CHARS)),
     fence("Answer", cut(i.answer.trim(), ANSWER_CHARS)),
+    ...(i.solid ? [fence("Already drawn, in 3D", cut(i.solid.trim(), ASKED_CHARS))] : []),
     ...(links.length ? [fence("Links", links.map((u) => `- ${u}`).join("\n"))] : []),
   ].join("\n");
 }
@@ -100,6 +105,24 @@ export interface DesignCtx {
   /** What the request has left, in paise. */
   leftPaise: number;
   signal?: AbortSignal;
+  /** How a thing in 3D is built and paid for; none, and none is. */
+  solid?: Pick<SolidCtx, "call" | "leftPaise" | "spent"> & { begun?: () => void };
+}
+
+/** Nobody asked for this one, and their next question is waiting on it: a short wait, or none is drawn. */
+const UNASKED_WAIT_MS = 24_000;
+
+const isSolid = (b: unknown): b is { type: "solid"; what?: unknown } => !!b && typeof b === "object" && (b as { type?: unknown }).type === "solid";
+
+/** The blocks, with a thing asked for in 3D built where it was put. One an answer, and none where the bot is having its own built. */
+async function built(ctx: DesignCtx, i: DesignInput, blocks: readonly unknown[]): Promise<unknown[]> {
+  const first = blocks.find(isSolid), what = first && typeof first.what === "string" ? first.what : "";
+  let made: SolidBlock | null = null;
+  if (what && ctx.solid && !i.solid) {
+    ctx.solid.begun?.();
+    made = await buildSolid({ ...ctx, ...ctx.solid, waitMs: UNASKED_WAIT_MS }, { asked: i.asked, what, answer: i.answer });
+  }
+  return blocks.flatMap((b): unknown[] => (isSolid(b) ? (b === first && made ? [made] : []) : i.solid && (b as Block | null)?.type === "draw" ? [] : [b]));
 }
 
 /** What to draw under `answer`, or null: nothing worth it, no money left for it, or a model that drew nothing usable. */
@@ -110,7 +133,7 @@ export async function drawFor(ctx: DesignCtx, i: DesignInput): Promise<Shown | n
     ...(ctx.call ? { call: ctx.call } : {}), ...(ctx.gateway ? { gateway: ctx.gateway } : {}), userId: ctx.userId,
     budget: { maxPaise: Math.min(SHOW_CAP_PAISE, ctx.leftPaise) }, ...(ctx.signal ? { signal: ctx.signal } : {}),
   }, { tier: "tiny", purpose: "bot.show", role: "bot_show", user: designUser(i), schema: ShowReply, maxTokens: SHOW_TOKENS });
-  const shown = r.ok ? checkShown(r.value, { seen: i.seen }) : null;
+  const shown = r.ok ? checkShown({ ...r.value, blocks: await built(ctx, i, r.value.blocks) }, { seen: i.seen }) : null;
   // A callout that only repeats the answer is dropped (show/restates.ts); nothing left is nothing worth drawing.
   return shown ? withoutRestated(shown, i.answer) : null;
 }

@@ -26,11 +26,12 @@ const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
+const { SOLID_CAP_PAISE, SOLID_TOKENS } = await import("../src/show/solid/build.js");
 const { WIDGET_DEFAULTS } = await import("../src/widgets/defaults.js") as never as { WIDGET_DEFAULTS?: Record<string, unknown> };
 const defaults = await import("../src/widgets/defaults.js");
 
 type Role = Parameters<typeof compose>[0];
-type Tier = "tiny" | "cheap" | "vision";
+type Tier = "tiny" | "cheap" | "vision" | "code";
 /** A picture is sent beside the words: about what one costs to read, as characters. */
 const PICTURE = 6000;
 
@@ -61,7 +62,8 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a recipe read as it is saved", "cinema_recipe_read", "cheap", 500, RECIPE_READ_CAP_PAISE, 7700],
   ["a recipe with something different", "cinema_recipe_change", "cheap", 3000, RECIPE_CHANGE_CAP_PAISE, 9000],
   ["a picture's words checked", "cinema_picture_check", "vision", 500, PICTURE_CHECK_CAP_PAISE, PICTURE + 1500],
-  ["a bot's answer drawn", "bot_show", "tiny", 600, SHOW_CAP_PAISE, 4000],
+  ["a bot's answer drawn", "bot_show", "tiny", 1000, SHOW_CAP_PAISE, 4000],
+  ["a thing in 3D built", "bot_solid", "code", SOLID_TOKENS, SOLID_CAP_PAISE, 2700],
   ["a bot's brief", "bot_brief", "tiny", 200, 30, 2500],
   ["a job's plan", "errand_plan", "cheap", PLAN_MAX_TOKENS, PLAN_CAP_PAISE, 10000],
   ["the glance's digest line", "widget_digest", "tiny", 60, digestDefault(), 900],

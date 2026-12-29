@@ -31,12 +31,14 @@
 import type { ActionRef, ActionSpec, Condition, Node, SvgShape } from "../../../../shared/types/sdui.js";
 import { BAR_ROW, barsPic, drawPic, glyphPic, linePic, meterPic, thinPic, type DotPic, type GlyphKind } from "../../show/dots.js";
 import { boxLook, textLook } from "../../show/style.js";
+import { solidHeight, solidPic } from "../../show/solid/pic.js";
+import { solidUrl } from "../../show/solid/page.js";
 import type { Block, BlipAct, Shown } from "../../show/types.js";
 import type { BlipPose } from "./art.js";
 import { done as momentDone, failed, SENT, start as momentStart, streamed } from "./askMoment.js";
 import { free, nextPill } from "./askNext.js";
 import {
-  bigNumber, blip, botBuddy, box, button, C, call, canBuddy, canMove, card, chips, col, FACE, grid, heading, labelled, listCard, listRow,
+  bigNumber, blip, botBuddy, box, button, C, call, canBuddy, canLive, canMove, card, chips, col, FACE, grid, heading, labelled, listCard, listRow, liveView,
   meta, mono, picture, row, sectionLabel, seq, shapes, table, text, when, type BotsCtx,
 } from "./kit.js";
 import { said } from "./said.js";
@@ -52,6 +54,8 @@ export interface ShowOpts {
   fresh?: boolean;
   /** What is left of the screen's dot budget, shared by every turn of a chat (each copy of a dot counts); none: no limit. */
   budget?: { left: number };
+  /** The turn whose thing in 3D is the live one (solidTurn): one page runs in a chat, not one an answer. None: this turn's, while it is the latest. */
+  solid?: string;
   /** What the person said next, for an older turn: which options of a choice they picked. */
   picked?: string;
   /**
@@ -299,6 +303,43 @@ function drawing(ctx: BotsCtx, b: Extract<Block, { type: "draw" }>, room: number
   return b.label ? col([pic, meta(b.label, { size: 12 })], { gap: 6, alignSelf: "flex-start" }) : pic;
 }
 
+/** The newest turn of a chat with a thing in 3D: the one that is live until another is tapped. */
+export const solidTurn = (turns: ReadonlyArray<{ id: string; show?: Shown | null }>): string | undefined =>
+  [...turns].reverse().find((t) => t.show?.blocks.some((b) => b.type === "solid"))?.id;
+
+/** Which thing in 3D is live when it is not the newest, and which could not be opened, by their keys. */
+const SOLID_OPEN = "solid.open", SOLID_BAD = "solid.bad";
+/** As wide as it is drawn: the phone's column, and in the window not so wide that the chat is only that. */
+const SOLID_W = { phone: 320, desktop: 440 } as const;
+
+/**
+ * A THING IN 3D (src/show/solid). On a build with LiveView, a page of its own where it turns under the finger and its parts work: one at a
+ * time in a chat, the newest answer's until another is tapped, so a long chat runs one and not twenty. Any other, and one whose page
+ * would not open, is its first moment in dots, which a tap brings to life. On a build without LiveView it is a dotted picture like the rest.
+ */
+function solidNode(ctx: BotsCtx, b: Extract<Block, { type: "solid" }>, room: number, o: ShowOpts, key: string): Node | null {
+  const w = Math.round(Math.min(room, SOLID_W[ctx.client])), h = solidHeight(b.spec, w), name = b.label ?? "A 3D drawing";
+  const dots = { kind: "draw" as const, key, label: name, ...(o.budget ? { budget: o.budget } : {}) };
+  const under = (n: Node, more = ""): Node => (b.label || more ? col([n, meta([b.label, more].filter(Boolean).join(" · "), { size: 12 })], { gap: 6, alignSelf: "flex-start" }) : n);
+  if (!canLive(ctx)) {
+    const pic = dotsNode(ctx, solidPic(b.spec, w, h), { ...dots, fresh: !!o.fresh, live: o.live });
+    return pic && under(pic);
+  }
+  const newest = o.solid ? o.solid === o.turn : o.live;
+  const open: Condition = { all: [{ any: [...(newest ? [{ falsy: SOLID_OPEN }] : []), { eq: [SOLID_OPEN, key] }] }, { not: { eq: [SOLID_BAD, key] } }] };
+  const start = seq({ kind: "setState", path: SOLID_BAD, value: "" }, { kind: "setState", path: SOLID_OPEN, value: key });
+  // The dots here stand in for the page, and travel with it: fewer of them than where they are all there is.
+  const still = dotsNode(ctx, solidPic(b.spec, w, h, 420), { ...dots, fresh: false, live: false });
+  return col([
+    when(open, under(liveView({ url: solidUrl(b.spec), height: h, title: name, loadingText: "", errorText: "Couldn't open it here." }, {
+      onError: { kind: "setState", path: SOLID_BAD, value: key }, style: { width: w, maxWidth: "100%" },
+    }), "Drag to turn it")),
+    when({ not: open }, still
+      ? under(box([still], { width: w, height: h, flexShrink: 0 }, start), "Tap to turn it")
+      : button(b.label ? `See it in 3D: ${b.label}` : "See it in 3D", start, { kind: "secondary", size: "md" })),
+  ], { alignSelf: "flex-start" });
+}
+
 /** A callout: a dotted edge (ink for a warning), its dotted mark and title, its words. */
 function callout(b: Extract<Block, { type: "callout" }>): Node {
   const kind: GlyphKind = b.tone === "bot" ? "info" : b.tone;
@@ -445,6 +486,7 @@ function node(ctx: BotsCtx, b: Block, o: ShowOpts, room: number, key: string): N
     case "steps": return steps(b);
     case "chart": return b.kind === "line" ? line(ctx, b, room, o, key) : bars(ctx, b, room, o, key);
     case "draw": return drawing(ctx, b, room, o, key);
+    case "solid": return solidNode(ctx, b, room, o, key);
     case "image": {
       const w = Math.min(room, 440);
       return picture(b.url, Math.round(w), Math.round(w * 0.6), { radius: 12, fit: "cover", label: b.alt, background: C.surface });

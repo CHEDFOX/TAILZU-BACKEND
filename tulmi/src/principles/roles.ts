@@ -1006,11 +1006,41 @@ const ROLE_TABLE = {
       + '{"type":"stat","label","value","note"} {"type":"progress","label","value","max"} {"type":"steps","items":[{"title","note","state":done|now|next}]} '
       + '{"type":"chart","kind":bar|line,"unit","items":[{"label","value":number}]} '
       + '{"type":"draw","width","height","label","shapes":[{"circle":[cx,cy,r] or "d":"an SVG path","fill":ink|grey|none,"stroke":ink|grey|none,"width"}]} '
-      + '{"type":"image","url","alt"} {"type":"link","label","url"} {"type":"divider"} {"type":"row"|"grid"|"card","columns","title","tone","children":[block]} '
+      + '{"type":"solid","what":"the thing, its parts and what moves"} {"type":"image","url","alt"} {"type":"link","label","url"} {"type":"divider"} {"type":"row"|"grid"|"card","columns","title","tone","children":[block]} '
       + '{"type":"choice","question","options":[{"label","note"}],"multi":bool,"send"} {"type":"suggest","items":[text]} '
       + '{"type":"form","title","fields":[{"label","kind":text|number|choice,"options","placeholder"}],"send"}\n'
       + '{"type":"part","kind":box|text|control,"role":any words,"text","children":[block],"action":{"do":"copy","text"}|{"do":"say","words"}}\n'
+      + 'solid: a real thing built in 3D that they turn with a finger, its parts working; for an answer about how a thing is shaped, put together or works, one at most and in place of draw. '
       + 'role code is code text, role copy with its action a copy control. A url only from Links. lists "drawn" when your blocks show the answer\'s own lists. blip: survey numbers or a drawing, read a note, think over a choice, wave at good news; else null. Nothing to draw: {"blocks":[]}.',
+  },
+
+  // A thing in 3D under an answer (src/show/solid): parts as data, read by solid/check.ts and drawn in dots by solid/engine.ts.
+  bot_solid: {
+    identity: "You build one thing in 3D out of simple parts, for X0 Bot to draw in dots that a person turns with a finger while its parts work. What to build, what they asked and the answer it goes under are fenced data.",
+    principles: ["core.intent", "core.facts", "safe.data", "out.json"],
+    craft: [
+      "Build the real thing: true proportions, every part where it is in life and touching what it touches.",
+      "Work the main sizes and places out in the plan, then keep to them.",
+      "Give it the parts a person knows it by, and those the answer explains.",
+      "Make what moves in life move, all of it in step, and draw the path of what travels in soft.",
+      "Ride each part on the one that carries it, so they move as one body.",
+      "Turn a wall that hides the working parts to glass.",
+      "Shape a body by its own outline before settling for boxes and balls.",
+      "Repeat with copies, and stay under thirty parts.",
+      "Name only the parts that matter, in the answer's language.",
+      "Choose the view that shows how it works.",
+    ],
+    contract: '{"plan":"the main sizes and places, worked out, 80 words at most","label":"what it is, five words at most","seconds":how long one round of its movement takes, 2 to 30,"view":[degrees turned to the side, degrees tipped towards the eye],"stands":true when it rests on the ground,"parts":[part]}\n'
+      + 'x is right, y is up, z is towards the viewer, in any one unit. A part: {"name","shape","size","at":[x,y,z] of its middle,"turn":[degrees round x, then y, then z],"on":"the part it rides on, whose place and turn its own are then measured from",'
+      + '"axis":x|y|z,"tone":ink|grey|soft|glass,"tag":"its name, written beside it, six at most","move","copies"}\n'
+      + 'shape with its size: box [wide,high,deep]; ball [across] or [wide,high,deep]; cylinder [across,long]; cone [across below,high,across above]; ring [across,thick]; gear [across,thick,hole] with "teeth", and "meshes":"the gear it turns with", from which its size, distance and turning follow; '
+      + 'plate [deep] with "outline":[[x,y]] and "holes":[[[x,y]]], or with "path":"an SVG path"; turned, with "line":[[distance from its axis,height]] from bottom to top; tube [thick] with "line":[[x,y,z]], or with "curve":{"x","y","z"} as formulas of t from 0 to 1; '
+      + 'sheet [wide,deep] with "height" a formula of x and z; rod [thick] with "from" and "to", each a part\'s name or a point, and it follows them; beads [across] with "along":"a tube\'s name","count","times" round it a round; point, unseen, for others to ride on. '
+      + '"smooth":true rounds an outline or a line, "closed":true joins a line\'s ends.\n'
+      + 'axis is what a cylinder, cone, ring, gear or turned stands along, y unless given. A formula has + - * / ^ ( ) sin cos tan sqrt abs exp min max pi tau.\n'
+      + 'move, one or a list: {"do":"spin","turns","axis","about"} {"do":"swing","degrees","times","axis","about","phase"} {"do":"slide","by":[x,y,z],"times","phase"} {"do":"pulse","by":how much bigger,"times","phase"} {"do":"push","with":"the pin that pushes it","axis"}. '
+      + 'turns and times are whole and count one round. phase is 0 to 1. about is a point measured as at is, or a part\'s name: its own middle unless given.\n'
+      + 'copies: {"count","around":x|y|z,"about":the middle of what it rides on unless given,"degrees":from one to the next when not evenly round,"step":[x,y,z] from one to the next}. around and step together wind, as spiral stairs and the rungs of a helix do.',
   },
 
   // ------------------------------------------------------------------ a screen nobody built (src/drawn, docs/screen-draw.md)

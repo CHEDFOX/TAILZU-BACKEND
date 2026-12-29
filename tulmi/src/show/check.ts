@@ -13,6 +13,7 @@
  */
 import { scanForSecrets } from "../code/policy.js";
 import { safeUrl } from "./links.js";
+import { keptSolid } from "./solid/check.js";
 import { controlLook } from "./style.js";
 import {
   BLIP_ACTS, BOXES, CHART_KINDS, DRAW_COLOURS, FIELD_KINDS, LIST_STYLES, PART_ACTIONS, PART_KINDS, SHOW_LIMITS as L,
@@ -88,6 +89,8 @@ interface Walk {
   suggests: number;
   /** Controls so far (part kind="control"), so a drawing cannot become a control panel. */
   controls: number;
+  /** Things in 3D so far: one an answer. */
+  solids: number;
 }
 
 function blockOf(v: unknown, depth: number, w: Walk): Block | null {
@@ -152,6 +155,13 @@ function blockOf(v: unknown, depth: number, w: Walk): Block | null {
         const shapes = (Array.isArray(v.shapes) ? v.shapes : []).slice(0, L.shapes).map((s) => shapeOf(s, width, height)).filter((s): s is DrawShape => !!s);
         const lab = opt(v.label);
         return shapes.length ? { type: "draw", width, height, shapes, ...(lab ? { label: lab } : {}) } : null;
+      }
+      // A thing in 3D, already built (solid/build.ts), read as strictly as if it were not ours: one an answer.
+      case "solid": {
+        const spec = w.solids ? null : keptSolid(v.spec), lab = opt(v.label, 60);
+        if (!spec) return null;
+        w.solids += 1;
+        return { type: "solid", spec, ...(lab ? { label: lab } : {}) };
       }
       case "image": case "link": {
         const url = safeUrl(v.url);
@@ -269,7 +279,7 @@ const listy = (b: Block): boolean => LISTY.has(b.type) || (BOXES.has(b.type) && 
 /** The model's `blocks` and `lists`, checked. Null when nothing is left to draw. */
 export function checkShown(raw: { blocks?: unknown; lists?: unknown; blip?: unknown } | null | undefined, o: { seen: { has(url: string): boolean } }): Shown | null {
   if (!raw || !Array.isArray(raw.blocks)) return null;
-  const w: Walk = { seen: o.seen, count: 0, links: 0, keys: 0, asks: 0, suggests: 0, controls: 0 };
+  const w: Walk = { seen: o.seen, count: 0, links: 0, keys: 0, asks: 0, suggests: 0, controls: 0, solids: 0 };
   const blocks: Block[] = [];
   for (const v of raw.blocks) {
     if (blocks.length >= L.top) break;

@@ -13,6 +13,7 @@
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
  *   making     make_media                       a video, a song, or a change to what is in the talk (cinema/make.ts): Talk's runs only, one an answer
  *   files made make_file                        src/office: a Word, Excel or PowerPoint file; a built-in bot on the owner's own turn (ToolEnv.files)
+ *   in 3D      draw_3d                          a thing in 3D under the answer, wherever the answer is drawn (show/solid): any bot's
  *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
  *   talk       order_options, computer_task, routine_draft   what Talk itself can open (an order card, a job for their computer, a routine
  *                                               to save), only on a turn of Talk's own thread, where it is drawn (talkTools.ts, ToolEnv.cards)
@@ -121,6 +122,8 @@ export interface ToolEnv {
   cards?: TalkCards;
   /** Look things up on the web although the bot's own skills do not say so (run.ts lookUp): search and page reading, and nothing else with them. */
   lookUp?: boolean;
+  /** This answer is drawn, and a thing in 3D may be drawn under it: begins building one (run.ts). False when one is being built already. */
+  solid?: (what: string) => boolean;
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
   book?: boolean;
 }
@@ -327,6 +330,21 @@ const LOOKS: ReadonlySet<string> = new Set([
 /** Never by a job working by itself: what a bot is, is changed with its owner there. */
 const NEVER_UNSEEN: ReadonlySet<string> = new Set(["bot_change"]);
 
+/**
+ * A thing in 3D under the answer (src/show/solid). The bot decides that seeing it is what they want; building it is another model's work,
+ * begun at once and done beside the words, so nothing waits here.
+ */
+export const DRAW_3D_TOOL: ToolDef = {
+  name: "draw_3d",
+  description:
+    "Draw a real thing in 3D under your answer, live, in dots: they turn it with a finger and its parts work. Quick and free. For when they ask to see "
+    + "a thing or how it is built, moves or works, or for something in 3D. Not a picture or a photo.",
+  parameters: {
+    type: "object", additionalProperties: false, required: ["what"],
+    properties: { what: { type: "string", minLength: 2, maxLength: 600, description: "The thing, the parts to show, and what moves and how." } },
+  },
+};
+
 export interface ToolResult { content: string; ok: boolean }
 
 export interface ToolKit {
@@ -513,6 +531,18 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       env.record.opens.push({ label: `Open ${r.file.name}`.slice(0, 80), url: r.file.url });
       env.record.line = { text: "Here it is. Tell me what to change." };
       return { content: `${r.file.name} is made, and the button that opens it is under your answer. Say so in a line or two: what is in it, and anything you had to assume. Never write its link or its contents again.`, ok: true };
+    });
+  }
+
+  // ---- a thing in 3D under the answer, any bot's (src/show/solid)
+  if (env.solid) {
+    const begin = env.solid;
+    defs.push(DRAW_3D_TOOL);
+    handlers.set(DRAW_3D_TOOL.name, async (a) => {
+      const what = typeof a.what === "string" ? a.what.trim().slice(0, 600) : "";
+      if (what.length < 2) return { content: "draw_3d needs what to draw.", ok: false };
+      if (!begin(what)) return { content: "One an answer: the first is being drawn.", ok: false };
+      return { content: "It is being drawn in 3D now and comes in under your answer. Write the answer itself, short; do not describe the drawing, draw one in letters, or say how to turn it.", ok: true };
     });
   }
 

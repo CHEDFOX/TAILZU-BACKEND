@@ -75,6 +75,8 @@ const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { readMood } = await import("../src/talk/speak.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
 const { ShowReply } = await import("../src/show/design.js");
+const { SolidReply } = await import("../src/show/solid/build.js");
+const { checkSolid } = await import("../src/show/solid/check.js");
 const { DrawReply } = await import("../src/drawn/draw.js");
 const { checkShown } = await import("../src/show/check.js");
 const { Seen } = await import("../src/show/links.js");
@@ -430,6 +432,16 @@ describe("a known-good answer for each role", () => {
     bot_show: {
       text: '{"blocks":[{"type":"choice","question":"Which one should I plan?","options":[{"label":"Lonavala","note":"1.5 hours"},{"label":"Mahabaleshwar","note":"3 hours"},{"label":"Alibaug","note":"3 hours"}]}],"lists":"drawn"}',
       reads: (t) => ShowReply.parse(JSON.parse(t)),
+    },
+    bot_solid: {
+      text: '{"plan":"Oxygen 1.4 across at the middle; each hydrogen 0.9 across, 1.15 out, 104 degrees apart.","label":"Water molecule","seconds":8,"view":[-20,12],"stands":false,"parts":[{"name":"oxygen","shape":"ball","size":[1.4],"at":[0,0,0],"tag":"Oxygen"},'
+        + '{"name":"h1","shape":"ball","size":[0.9],"at":[0.91,-0.71,0],"tone":"grey","tag":"Hydrogen"},{"name":"h2","shape":"ball","size":[0.9],"at":[-0.91,-0.71,0],"tone":"grey"},{"shape":"rod","size":[0.3],"from":"oxygen","to":"h1","tone":"soft"},{"shape":"rod","size":[0.3],"from":"oxygen","to":"h2","tone":"soft"}]}',
+      // The call site goes past the schema: every part is read by the 3D checker, and a good answer keeps them all.
+      reads: (t) => {
+        const spec = checkSolid(SolidReply.parse(JSON.parse(t)));
+        if (spec?.parts.length !== 5) throw new Error("bot_solid: the checker dropped a part");
+        return spec;
+      },
     },
     screen_draw: {
       text: '{"title":"Saved places","blocks":[{"type":"text","text":"Saved places","style":"title"},{"type":"text","text":"Nothing saved yet. Places you keep from the travel bot are shown here.","style":"body"}]}',

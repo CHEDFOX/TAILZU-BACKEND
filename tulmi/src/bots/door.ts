@@ -362,7 +362,7 @@ export const BRIEF: Readonly<Record<string, { for: string; not?: string }>> = {
   mail: { for: "questions about their own business mailbox and meetings: what came, what is waiting for a reply, what was said, decided or agreed in a meeting", not: "writing, sending or sorting a message, joining a call, or anything to be done in their inbox (those are done on its page; a message they will send is keybot's)" },
   meet: { for: "questions about their video calls: the notes, decisions and to-dos from one", not: "scheduling a meeting, or joining a call now (that is done on its page)" },
   lingo: { for: "learning a language: lessons, practice, how to say something in another language, what a word means in it, their course", not: "translating a text they will send" },
-  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, building a thing in 3D", not: "finding a picture or a video that exists" },
+  cinema: { for: "making something to look at: pictures, posters, product shots, portraits, logos, a 3D model to keep or film", not: "finding a picture or a video that exists, or seeing how a thing looks or works in 3D: any bot draws that under its answer" },
 };
 
 const MENTION = /^\s*@([a-z0-9]+(?:-[a-z0-9]+)*)\b[\s,:.-]*/i;

@@ -8,7 +8,7 @@ import {
   type WorkLine, type JobRow, isOver, approvalLineOf, type ProjectRow, isUuid, projectName, stageOf, STAGES, firstSentence,
 } from "../../../../botsCodeWork/read.js";
 import type { ChatTurn } from "../../../../code/chat/threads.js";
-import { showNodes } from "../../show.js";
+import { showNodes, solidTurn } from "../../show.js";
 import { SCREEN_DOTS } from "../bots/parts.js";
 import { askMoment } from "../../askMoment.js";
 import { notifyWhenDone, PUSH_STATE, withPushCheck } from "../pushAsk.js";
@@ -152,6 +152,7 @@ function history(ctx: BotsCtx, turns: readonly ChatTurn[], size: number, budget:
       text(clip(t.a.replace(/[#*`_]/g, "").replace(/\s+/g, " ").trim(), FOLDED_ANSWER), { size: size - 2, lineHeight: Math.round((size - 2) * 1.45), color: C.meta }),
     ]), { gap: 10 })));
   }
+  const solid = solidTurn(full.map((t) => ({ id: String(t.at), show: t.s })));
   for (const t of full) {
     out.push(mine(t.q, size, ctx), t.a ? reportable(theirs(t.a, { size, ctx }), t.a, ctx) : meta("Xode didn't send words back.", { size: 13 }));
     /**
@@ -159,7 +160,7 @@ function history(ctx: BotsCtx, turns: readonly ChatTurn[], size: number, budget:
      * anything the open `part` named. `live: false` because this chat's Send is not the bots chat's: a control that sends
      * words is left out, and a copy — which says nothing to anybody — is drawn on every turn.
      */
-    if (t.s) out.push(...showNodes(ctx, t.s, { slug: "code", turn: String(t.at), live: false, budget }));
+    if (t.s) out.push(...showNodes(ctx, t.s, { slug: "code", turn: String(t.at), live: false, budget, ...(solid ? { solid } : {}) }));
   }
   return out;
 }

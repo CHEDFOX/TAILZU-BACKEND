@@ -51,6 +51,7 @@ export function lookLines(i: LookInput): string[] {
   if (t.has("order_options")) out.push("food or a thing to buy, what they could get, what is open now: order_options, right away with what you know, and again with `avoid` for something else");
   if (t.has("site_connect")) out.push("anything to get done on a site they are not signed in to: site_connect at once, never asking which one they use");
   if (t.has("make_file")) out.push("a document, a spreadsheet or slides to open, print or send: make_file");
+  if (t.has("draw_3d")) out.push("a thing to see from all sides, or how one works inside: draw_3d");
   if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
   if (t.has("make_media")) out.push("a video, a song, or a change to the picture, video or song in this talk: make_media");
   if (t.has("make_recipe")) out.push("something they made before and kept as a recipe, made again: make_recipe");

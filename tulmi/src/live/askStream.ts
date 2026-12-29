@@ -98,6 +98,7 @@ export function stepWords(stage: string): string | null {
     if (t === "read_page") return "Reading a page…";
     if (t === "research") return "Looking into it…";
     if (t === "code_ask") return "Asking Xode…";
+    if (t === "draw_3d") return "Building it in 3D…";
     if (t === "search_knowledge") return "Looking through its files…";
     if (/^artifact/.test(t)) return "Making it…";
     if (/^(calendar|tasks)_/.test(t)) return t.startsWith("tasks") ? "Checking your to-dos…" : "Checking your calendar…";
@@ -115,6 +116,7 @@ export function stepWords(stage: string): string | null {
     case "researching": return "Looking into it…";
     case "planning": return "Making a plan…";
     case "visual": return "Drawing it…";
+    case "solid": return "Building it in 3D…";
     default: return null;
   }
 }

@@ -72,6 +72,7 @@ const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
 const { ShowReply } = await import("../src/show/design.js");
+const { SolidReply } = await import("../src/show/solid/build.js");
 const { DrawReply } = await import("../src/drawn/draw.js");
 const { SceneReply } = await import("../src/cinema/scene/make.js");
 const { EyeReply } = await import("../src/cinema/scene/eye.js");
@@ -393,7 +394,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   talk_reply: 2057, // 2054 measured, with help.*
   bot_run: 1866, // 1864 measured, with help.*
   bot_memory: 1163, // 1091 measured
-  bot_show: 3125, // 2840 measured
+  bot_show: 3560, // 3237 measured, with a thing in 3D (solid) among the blocks
+  bot_solid: 3650, // 3480 measured
   screen_draw: 2233, // 2030 measured
   cinema_scene: 7490, // 6809 measured
   cinema_eye: 1755, // 1595 measured
@@ -568,6 +570,7 @@ describe("the contracts say what the parsers read", () => {
     ["ask_decide", AskDecideReply],
     ["bot_memory", BotMemoryReply],
     ["bot_show", ShowReply],
+    ["bot_solid", SolidReply],
     ["screen_draw", DrawReply],
     ["cinema_scene", SceneReply],
     ["cinema_eye", EyeReply],

@@ -116,7 +116,7 @@ const blocksOf = (list: readonly Block[]): Block[] => list.flatMap((b) => [b, ..
 /** What was made under an answer that is a thing to come back to: rows and columns, a chart, a drawing. */
 function drawn(t: ChatTurn): Phrase | null {
   const kinds = new Set(blocksOf(t.show?.blocks ?? []).map((b) => b.type));
-  return kinds.has("chart") ? w("Made a chart") : kinds.has("table") ? w("Made a table") : kinds.has("draw") ? w("Made a drawing") : null;
+  return kinds.has("chart") ? w("Made a chart") : kinds.has("table") ? w("Made a table") : kinds.has("draw") || kinds.has("solid") ? w("Made a drawing") : null;
 }
 
 /** It left something that has a record, and so a row, of its own. */

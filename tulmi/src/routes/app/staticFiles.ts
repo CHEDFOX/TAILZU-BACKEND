@@ -7,6 +7,7 @@ import type { FastifyInstance } from "fastify";
 import fs from "node:fs";
 import path from "node:path";
 import { registerBotSoundFiles } from "../bots/botSounds.js";
+import { registerSolidPage } from "../../show/solid/page.js";
 
 export interface StaticFileRouteDeps {
   downloadsDir: string;
@@ -143,4 +144,9 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
   // Pull-a-bot's and the bots' moments' sounds (experience/bots/sounds.ts), made by scripts/make-bot-sounds.py and kept
   // in shared/bots/sounds: served the way the typefaces are, immutable, each URL carrying its file's hash.
   await registerBotSoundFiles(app);
+
+  // --- A thing in 3D, live -----------------------------------------------------
+  // The page the apps' LiveView opens for one drawn under an answer (show/solid/page.ts): the same file for everyone, the thing itself
+  // in the part of its address that is never sent.
+  registerSolidPage(app);
 }

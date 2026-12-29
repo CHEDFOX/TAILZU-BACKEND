@@ -185,6 +185,7 @@ export const AREAS: readonly MapArea[] = [
           { id: "run", name: "Answer with tools", what: "The bot answers, or calls a tool and reads what it returns, up to five times.", kind: "text", slots: BOT, purposes: ["bot.run"] },
           { id: "tools", name: "Use other pipelines", what: "A tool may search the web, make a page or a picture, or ask Xode about a project.", kind: "rules", slots: [], purposes: [] },
           { id: "show", name: "Draw the answer", what: "The answer is turned into a small drawing to show under it.", kind: "text", slots: ["tier:tiny"], purposes: ["bot.show"], optional: true, when: "The answer is worth drawing" },
+          { id: "solid", name: "Build it in 3D", what: "A thing worth turning in the hand is built from parts that move, and drawn in dots.", kind: "text", slots: ["tier:code"], purposes: ["bot.solid"], optional: true, when: "They ask to see it, or its shape is the answer" },
           { id: "remember", name: "Remember", what: "New facts about the owner are kept and the running summary is updated.", kind: "text", slots: ["tier:tiny"], purposes: ["bot.memory"], optional: true, when: "Something worth keeping was said" },
         ],
       },

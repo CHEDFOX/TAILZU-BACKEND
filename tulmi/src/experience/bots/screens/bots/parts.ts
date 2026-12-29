@@ -21,7 +21,7 @@ import { verbatim } from "../../../verbatim.js";
 import { shareTo } from "../../shareAction.js";
 import { reportAnswer } from "../../reportAction.js";
 import { said } from "../../said.js";
-import { showNodes } from "../../show.js";
+import { showNodes, solidTurn } from "../../show.js";
 import type { Shown } from "../../../../show/types.js";
 import { GAP_MS } from "../../../../botsBots/sessions.js";
 import { boxFiles, boxSendKey, deskSendFace, FILES_ON, insertCard, insertKey, INSERT_PATHS } from "../../ask.js";
@@ -374,10 +374,10 @@ export const SCREEN_DOTS = 5_000;
  * its pictures spring in.
  */
 export function botTurn(ctx: BotsCtx, look: { color: string; icon: Parameters<typeof botAvatar>[0]["icon"]; head?: string }, t: Turn, big = false,
-  draw?: { slug: string; live: boolean; picked?: string; budget?: { left: number } }): Node {
+  draw?: { slug: string; live: boolean; picked?: string; budget?: { left: number }; solid?: string }): Node {
   const fresh = !!draw?.live && ctx.live.now - t.at < FRESH_MS;
   const drawn = t.show && draw
-    ? showNodes(ctx, t.show, { slug: draw.slug, turn: t.id, live: draw.live, fresh, ...(draw.picked !== undefined ? { picked: draw.picked } : {}), ...(draw.budget ? { budget: draw.budget } : {}) })
+    ? showNodes(ctx, t.show, { slug: draw.slug, turn: t.id, live: draw.live, fresh, ...(draw.picked !== undefined ? { picked: draw.picked } : {}), ...(draw.budget ? { budget: draw.budget } : {}), ...(draw.solid ? { solid: draw.solid } : {}) })
     : [];
   const words = answerBlocks(t.text, look.color, big ? 15 : 14, { ctx, ...(drawn.length && t.show?.lists === "drawn" ? { drawn: shownWords(t.show) } : {}) });
   const blocks = [...words, ...drawn, ...turnActions(ctx, t)];
@@ -445,14 +445,14 @@ export function chatTurns(ctx: BotsCtx, bot: { slug: string; colour?: string }, 
   const look = lookOf(bot.slug, bot.colour);
   const name = ctx.live.bots.find((b) => b.slug === bot.slug)?.name ?? bot.slug;
   // The bot's turns, newest first, so the newest answer's pictures take the screen's dot budget before the older ones.
-  const budget = { left: SCREEN_DOTS };
+  const budget = { left: SCREEN_DOTS }, solid = solidTurn(turns);
   const drawn = new Map<number, Node>();
   for (let i = turns.length - 1; i >= 0; i--) {
     const t = turns[i]!;
     if (t.role === "me") continue;
     // What it drew: live on the chat's last turn; on an older one, still, with what the person said next.
     const next = turns[i + 1];
-    const draw = { slug: bot.slug, live: i === turns.length - 1, budget, ...(next?.role === "me" ? { picked: next.text } : {}) };
+    const draw = { slug: bot.slug, live: i === turns.length - 1, budget, ...(solid ? { solid } : {}), ...(next?.role === "me" ? { picked: next.text } : {}) };
     drawn.set(i, col([botTurn(ctx, look, t, o.big, draw), answerShare(ctx, bot.slug, t, name)], { gap: 4 }));
   }
   const out: Node[] = [];

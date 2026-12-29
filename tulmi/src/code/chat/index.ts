@@ -226,6 +226,7 @@ export class CodeChat {
         const shown = await drawFor({
           ...(this.d.call ? { call: this.d.call } : {}), ...(this.d.gateway ? { gateway: this.d.gateway } : {}),
           userId: r.userId, leftPaise: Math.max(0, r.maxPaise - out.paise), ...(r.signal ? { signal: r.signal } : {}),
+          solid: { leftPaise: Math.max(0, r.maxPaise - out.paise) },
         }, { asked: r.question, answer: out.text, seen: new Seen() });
         const turn = out.thread.history.at(-1);
         if (shown && turn) turn.s = shown;

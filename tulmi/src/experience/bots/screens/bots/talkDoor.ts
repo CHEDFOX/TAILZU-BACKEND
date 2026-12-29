@@ -55,7 +55,7 @@ import { askMoment, askMomentInThread, beside, type MomentBot, SENT, SENT_FILES,
 import { waitPeek, waitReady } from "../../askWait.js";
 import { whoWaits } from "../../waitXobe.js";
 import type { CallColourName } from "../../callXobe.js";
-import { showNodes } from "../../show.js";
+import { showNodes, solidTurn } from "../../show.js";
 import { free, NEXT_TAP, nextAsks, type NextOpts, stands } from "../../askNext.js";
 import { verbatim } from "../../../verbatim.js";
 import { answerBlocks, answerShare, shownWords, turnActions, bubble, clearState, clockOf, FRESH_MS, inputBox, refresh, SCREEN_DOTS, sendField, setState, threadBreak, toast, type Turn } from "./parts.js";
@@ -392,7 +392,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`chat.say`, the box's own send), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; solid?: string; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -415,7 +415,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
   const drawn = t.show
     ? showNodes(ctx, t.show, {
       // Taps go back through Xobe's door, which hands an answer to a bot's own question back to that bot (botsTalk.ts askedBy).
-      slug, turn: t.id, live: o.live, fresh, budget: o.budget, chat: { ...o.out, drawsNext: o.drawsNext, say: (words, picks) => sendWords(ctx, words, { newest: o.newest, ...(picks ? { picks: t.id } : {}) }) },
+      slug, turn: t.id, live: o.live, fresh, budget: o.budget, ...(o.solid ? { solid: o.solid } : {}), chat: { ...o.out, drawsNext: o.drawsNext, say: (words, picks) => sendWords(ctx, words, { newest: o.newest, ...(picks ? { picks: t.id } : {}) }) },
       ...(o.next?.role === "me" ? { picked: o.next.text } : {}),
     })
     : [];
@@ -492,7 +492,7 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
   const budget = { left: SCREEN_DOTS };
   const { waitRoom } = unseenUsed(ctx, d);
   const next = nextOf(ctx, d);
-  const lastBot = [...turns].reverse().find((t) => t.role === "bot");
+  const lastBot = [...turns].reverse().find((t) => t.role === "bot"), solid = solidTurn(turns);
   // The person's newest turn, on the phone: what they just sent, whose pictures this phone still has (sentFiles `underlay`).
   const lastMine = inThread(ctx) ? [...turns].reverse().find((t) => t.role === "me") : undefined;
   const out: Node[] = [];
@@ -505,7 +505,7 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
     out.push(talkTurn(ctx, t, {
       out: outAt(ctx, d), newest: newestOf(d), drawsNext: next?.turn === t.id,
       ...(cards.has(t.id) ? { make: cards.get(t.id) } : {}), ...(t.id === lastMade ? { newestMade: true } : {}),
-      live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
+      live: t === lastBot, next: turns[i + 1], budget, ...(solid ? { solid } : {}), ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
       ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
     }));

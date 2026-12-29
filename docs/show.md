@@ -16,6 +16,7 @@ Code: `tulmi/src/show/` (the blocks, the checker, the designer, picks back into 
 * [10. Adding a block](#10-adding-a-block)
 * [11. Settings](#11-settings)
 * [12. What needs a live check](#12-what-needs-a-live-check)
+* [13. A thing in 3D](#13-a-thing-in-3d)
 
 ## 1. The building blocks
 
@@ -25,7 +26,7 @@ Code: `tulmi/src/show/` (the blocks, the checker, the designer, picks back into 
 | --- | --- | --- |
 | words | `text` (title, heading, body, label, meta, big, mono), `callout` (info, tip, warn, good, bot), `list` (bullet, number, check), `facts`, `table`, `stat`, `steps` (done, now, next), `divider` | the kit's text, a card with a coloured edge, a list card, the kit's table (cards on a phone when it has more than three columns), the bead timeline |
 | numbers | `chart` (bar or line), `progress` | bars from Stacks; a line, its dots and its low and high as an SVG; the kit's meter |
-| pictures | `draw` (circles and SVG paths on a canvas of its own), `image`, `link` | an SVG with shapes, sized to its box and captioned; a picture; an outline button that opens the page |
+| pictures | `draw` (circles and SVG paths on a canvas of its own), `solid` (a thing in 3D that turns under the finger and works: section 13), `image`, `link` | an SVG with shapes, sized to its box and captioned; a picture; an outline button that opens the page |
 | boxes | `row`, `grid`, `card` | a wrapping row, the kit's grid, a card (a tone colours its edge) |
 | asking | `choice` (one tap, or several and Send), `suggest` (next questions in the person's voice), `form` (text, number and choice fields, and Send) | outlined chips, or rows with a note; filled grey chips; a card with fields |
 | open | `part` (`kind`: `box`, `text` or `control`; `role`: any words) | whatever look its role resolves to (section 1a) — the one block for a thing this app has no name for |
@@ -128,7 +129,7 @@ Now and then Blip, the app's little bot, stands beside the first picture (or cal
 
 ## 9. Money
 
-The call goes through the request's meter, so it comes off the bot's own request and day like every other call of the turn: at most `SHOW_CAP_PAISE` (70, as the memory note), never with under 4 paise left, and the memory step is given what is left after the drawing's share. The input is capped (600 characters of the ask, 2,400 of the answer, 8 links) and the answer at 600 tokens.
+The call goes through the request's meter, so it comes off the bot's own request and day like every other call of the turn: at most `SHOW_CAP_PAISE` (70, as the memory note), never with under 4 paise left, and the memory step is given what is left after the drawing's share. The input is capped (600 characters of the ask, 2,400 of the answer, 8 links) and the answer at 1,000 tokens. A thing in 3D has a cap of its own (section 13).
 
 ## 10. Adding a block
 
@@ -145,3 +146,28 @@ ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/set-env.sh BOT_SHOW=true BOT_SHO
 ## 12. What needs a live check
 
 What needs a real model: how often the role draws, and how well.
+
+And for a thing in 3D: on a real iPhone, that a finger moving up over it scrolls the chat and one moving sideways turns it; in the Mac and Windows window, that the wheel over it still scrolls the chat. Both are set up in the page (`touch-action`, `overscroll-behavior`) and neither could be tried where this was written.
+
+## 13. A thing in 3D
+
+"Show me how an engine works" is answered with an engine: a crank that turns, a rod that keeps its length, a piston the rod pushes, in the same dots as everything else, turned with a finger. Code: `tulmi/src/show/solid/`.
+
+| File | What it does |
+| --- | --- |
+| `types.ts` | what a thing is: parts, never code and never a mesh. A shape, its size, where it is, what it rides on, how it moves. And the same with its names taken out (`pack`), for the address |
+| `check.ts` | a model's parts read one by one: what is wrong goes alone, and what a model should not have to work out is worked out (below) |
+| `build.ts` | the call that builds one: role `bot_solid`, the `code` tier |
+| `engine.ts` | the dots of one moment, from any side. One function with nothing outside it, so the server draws the still with it and the page carries a copy |
+| `page.ts` | the page it is live on, and its address |
+| `pic.ts` | its first moment as dots, for where there is no page |
+
+**Who asks for one.** Two ways, and no rule on the words in either. The bot itself, with its `draw_3d` tool, when seeing the thing is what they want: it is offered wherever an answer is drawn, the building begins at once beside the writing, and the words do not wait. Or the designer of section 2, which may put `{"type":"solid","what"}` among its blocks when the answer is about how a thing is shaped, put together or works. One an answer. When the bot asked and it could not be built, a line says so where it would have been, because the words above speak of it; when nobody asked, nothing is said.
+
+**What code works out.** A gear only names the one it `meshes` with: its size of tooth, its distance, its turning the other way in the ratio of the teeth and a tooth of one in a gap of the other follow. A piston names the pin that pushes it. A rod names what it joins. Anything may be copied round an axis, a step on, or both at once, which winds: spokes, the rungs of a helix, a spiral stair. A name is written once, however many parts have it. A point to turn round may be a part's name, or its carrier's place as it stands on the ground: both mean the carrier's own middle. A curve or a surface may be a formula, read by the cinema's own little grammar (`cinema/scene/formula.ts`); nothing a model wrote is ever run. A curve keeps only the points it needs.
+
+**Where it is live.** In the apps' `LiveView`, which every build in use has, so nothing had to be released. One page, `GET /solid/<version>`, the same for everyone and kept for good; the thing itself is in its address **after the `#`**, which no browser sends, so the server keeps nothing for it and no log has it. Its content policy lets it run its own script and load one typeface, and nothing else. A finger moving sideways turns it, two bring it nearer, a tap springs its dots, two taps put it back; it sways a little when left alone, rests after a minute and a half, and with Reduce Motion on nothing moves until it is touched. A phone that falls behind is given fewer dots.
+
+**One at a time.** In a chat the newest is live, and tapping another makes that one live instead (`solid.open`); the rest are their first moment in dots. One whose page will not open goes back to its dots too (`solid.bad`). A build without `LiveView` draws the dots, which spring as any drawing's do.
+
+**What it costs.** At most `SOLID_CAP_PAISE` (220) a thing, a few tens of paise in practice. For X0's own bots it is on top of what one ask may cost, because their budgets for an ask are smaller than its worst case; for a bot someone made it comes out of that bot's budget. It is waited for 45 seconds at most, 24 when nobody asked for it.

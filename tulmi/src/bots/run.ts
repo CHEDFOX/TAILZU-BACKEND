@@ -46,7 +46,7 @@ import { scopeMessage } from "./scope.js";
 import { REPLY_TOKENS } from "../front/path.js";
 import type { BotStore } from "./store.js";
 import { actLine, type Act } from "./act.js";
-import { aboutLine, buildTools, CALLS_PER_STEP, newRecord, type ToolKit, type ToolRecord } from "./tools.js";
+import { aboutLine, buildTools, CALLS_PER_STEP, DRAW_3D_TOOL, newRecord, type ToolKit, type ToolRecord } from "./tools.js";
 import { BotError, type BotAnswer, type BotDef, type BotEvent } from "./types.js";
 import { ORACLE_SLUG, runOracle, type OracleDeps } from "../oracle/run.js";
 import { abilitiesText } from "../abilities/list.js";
@@ -73,6 +73,8 @@ import { namesSite, placesTold } from "../sites/map.js";
 import { earlierOf, THREAD_CAP_PAISE } from "./thread.js";
 import type { Background } from "../connectors/background.js";
 import { Seen } from "../show/links.js";
+import { buildSolid, SOLID_CAP_PAISE } from "../show/solid/build.js";
+import type { Shown, SolidBlock } from "../show/types.js";
 import { REASONING_ALLOWANCE } from "../agent/reasoning.js";
 import { tierTable, type ModelTier } from "../code/brain/tiers.js";
 import { computerTasks } from "../computer/index.js";
@@ -194,6 +196,8 @@ export function endedClean(text: string): string {
 }
 const KEY_SHAPE = /\btzb_[A-Za-z0-9_-]{16,}/g;
 
+/** Said where the thing in 3D would have been, when the bot said one was coming and it could not be built. */
+const NO_SOLID = "The 3D drawing didn't come out this time. Ask for it again and I'll build it afresh.";
 const isAbort = (e: unknown): boolean => (e as { name?: unknown } | null)?.name === "AbortError";
 
 /** The answer, with anything that looks like a secret taken out. */
@@ -313,12 +317,22 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     };
   };
   const sentMedia = ctx.attachments.filter((a) => /^(?:image|video|audio)\//.test(a.mime)).map((a) => ({ id: a.id, name: a.name, mime: a.mime }));
+  // A THING IN 3D UNDER THE ANSWER (show/solid): begun the moment the bot asks for one, and built while it writes. It is paid for on top of
+  // what one ask of X0's own bots may cost, and out of a made bot's own budget.
+  let solid: { what: string; made: Promise<SolidBlock | null> } | null = null;
+  const mayDraw = r.draw === true && r.surface !== "api" && !r.work && showOn(r.userId);
+  const solidMoney = () => ({ call: base, leftPaise: bot.ownerId === null ? SOLID_CAP_PAISE : meter.left(), spent: (paise: number) => meter.add(paise) });
+  const beginSolid = (what: string): boolean => {
+    if (solid) return false;
+    solid = { what, made: buildSolid({ ...solidMoney(), ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, ...(r.signal ? { signal: r.signal } : {}) }, { asked: r.message, what }).catch(() => null) };
+    return true;
+  };
   const makeKit = async () => {
     const cards = await cardsOf();
     return buildTools({
       // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
       bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
-      ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
+      ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}), ...(mayDraw ? { solid: beginSolid } : {}),
       ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
       ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
       // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
@@ -504,7 +518,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // Never the tiny tier with tools in front of it: it picks a near miss among them. A tool turn gets room for the tool's own
   // arguments (an email's body, a picture's words), which the answer's length is no measure of; a cut call does not parse.
   // With a picture to look at: the tier whose every model sees.
-  const plainTier = pictures.length ? "vision" : tools.defs.length && scope.tier === "tiny" ? "cheap" : scope.tier;
+  // draw_3d is there wherever answers are drawn: by itself it is no reason for either.
+  const working = tools.defs.some((t) => t.name !== DRAW_3D_TOOL.name);
+  const plainTier = pictures.length ? "vision" : working && scope.tier === "tiny" ? "cheap" : scope.tier;
   // A TIER THAT THINKS GETS ROOM TO, ON TOP OF THE ANSWER'S. Its thinking is written into the same limit, and nothing adds to it for a
   // caller that sized its own (code/brain/gateway.ts tokensFor): with the answer's limit alone, the thinking took it all and the
   // answer came back cut or empty. A bot whose budget for one ask cannot hold that writes on its own tier instead (below), never an
@@ -521,7 +537,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // A file is written whole in the tool's own arguments (src/office): room for one, when that is what they are after. Given up when the
   // ask's budget cannot hold it, and a short file still fits.
   let filing = tools.defs.some((t) => t.name === MAKE_FILE_TOOL.name) && wantsFile(r.message, r.attached?.map((f) => f.name));
-  const turnTokens = (last: boolean): number => (tools.defs.length && !last ? Math.max(answerTokens, filing ? FILE_TOKENS : TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
+  const turnTokens = (last: boolean): number => (working && !last ? Math.max(answerTokens, filing ? FILE_TOKENS : TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
   /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
   const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {
     const left = meter.left();
@@ -606,12 +622,25 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // What to draw under the words, where they are drawn (`draw`): never for an API caller, never over a yes the person is being asked
   // (its own card is that) or over a card the bot opened (it would show the same things twice), never for words that were cut for a secret. Its call is charged to the request as it goes (meter.wrap).
   read.add(knowledge);
-  const draws = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !record.order && !record.routine && !clean.cleaned && showOn(r.userId)
-    && worthDrawing(text, { links: found.list(1).length });
-  const drawing = draws
-    ? drawFor({ call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, leftPaise: meter.left(), ...(r.signal ? { signal: r.signal } : {}) },
-      { asked: r.message, answer: text, seen: read }).catch(() => null)
-    : Promise.resolve(null);
+  const may = r.draw === true && r.surface !== "api" && !r.signal?.aborted && !record.approvals.length && !record.order && !record.routine && !clean.cleaned && showOn(r.userId);
+  const draws = may && worthDrawing(text, { links: found.list(1).length });
+  // What it is having built in 3D, begun while it wrote (beginSolid): first under the words, and drawn once. One that could not be built is
+  // said there, since the words above it speak of it.
+  const asked3d = may ? (solid as { what: string; made: Promise<SolidBlock | null> } | null) : null;
+  if (asked3d) emit({ t: "status", stage: "solid" });
+  const drawing: Promise<Shown | null> = Promise.all([
+    asked3d?.made ?? null,
+    draws
+      ? drawFor({
+        call, ...(d.gateway ? { gateway: d.gateway } : {}), userId: r.userId, leftPaise: meter.left(), ...(r.signal ? { signal: r.signal } : {}),
+        // A picture they were made is what they asked to see.
+        ...(record.images.length || record.make ? {} : { solid: { ...solidMoney(), begun: () => emit({ t: "status", stage: "solid" }) } }),
+      }, { asked: r.message, answer: text, seen: read, ...(asked3d ? { solid: asked3d.what } : {}) }).catch(() => null)
+      : null,
+  ]).then(([thing, rest]) => {
+    if (!asked3d) return rest;
+    return { ...rest, blocks: [thing ?? { type: "text" as const, style: "meta" as const, text: NO_SOLID }, ...(rest?.blocks ?? [])] };
+  });
   // What the owner told it, and how the talk is going: beside the drawing, with what the drawing may take kept back.
   const remembering = remember && !r.work && !r.signal?.aborted
     ? rememberTurn(
@@ -636,7 +665,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   if (lacks && bot.ownerId !== null && !answer.opens.some((o) => needOf(o.url))) answer.opens = [...answer.opens, needButton({ kind: "app", ref: lacks.id }, `Connect ${lacks.name}`)];
   if (inXobe) {
     // The way on to the page the answer was about (ways.ts), and Kutt's card for what it understood they want made.
-    const idea = record.images.length ? null : await ideaRead;
+    const idea = record.images.length || asked3d ? null : await ideaRead;
     if (idea) answer.opens = withCard(answer.opens, cardLink({ k: "make", ...idea }, idea.kind === "film" ? "Start the film" : "Start in 3D"));
     answer.opens = [...answer.opens, ...waysAfter({ slug: bot.slug, message: r.message, tools: record.tools, opens: answer.opens, mailShort: !!mailShort, meetings: !!meet })];
   }
