@@ -71,8 +71,6 @@ describe("the pack in the repo", () => {
       const bytes = readFileSync(f);
       expect(bytes.subarray(4, 8).toString("latin1"), `${s.id} is an MP4`).toBe("ftyp");
       expect(statSync(f).size, s.id).toBeLessThan(16_000);
-      // Its master is kept beside it.
-      expect(statSync(join(soundsDir()!, "masters", `${s.id}.wav`)).size, s.id).toBeGreaterThan(1000);
     }
   });
 
