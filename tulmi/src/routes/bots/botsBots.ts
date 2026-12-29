@@ -59,7 +59,7 @@ import { getConfig } from "../../config.js";
 import { refFromBody } from "../../front/attachments.js";
 import type { AttachmentRef } from "../../front/types.js";
 import type { Front } from "../../front/index.js";
-import { openFor, photosMeant, type Opened } from "../../front/open.js";
+import { openFor, filesMeant, type Opened } from "../../front/open.js";
 import { askCap } from "../../bots/service.js";
 import { defaultGuard } from "../../guard/index.js";
 import { botsAreaParts, shareAsk, shareLine, shareMessage, type BotsAreaParts } from "../../botsBots/index.js";
@@ -149,7 +149,7 @@ export function apiOrigin(): string {
  * is not the right shape is skipped rather than failing the message — a bad attachment should not lose the words.
  */
 async function readChatFiles(
-  front: Pick<Front, "readFiles" | "pictures">, userId: string, askPaise: number, body: unknown, question: string, earlier: readonly string[], signal?: AbortSignal,
+  front: Pick<Front, "readFiles" | "pictures" | "keptFiles">, userId: string, askPaise: number, body: unknown, question: string, earlier: readonly string[], signal?: AbortSignal,
 ): Promise<Pick<Opened, "files" | "pictures">> {
   const raw = (body as { attachments?: unknown } | null)?.attachments;
   const refs: AttachmentRef[] = [];
@@ -178,7 +178,7 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
    * SAME reader, not a second one. Absent (FRONT_DOOR off): a message's files are ignored and its words are asked as
    * they always were.
    */
-  files?: Pick<Front, "readFiles" | "pictures">;
+  files?: Pick<Front, "readFiles" | "pictures" | "keptFiles">;
   /** Videos, songs and changes in Talk (cinema/make.ts). */
   makes?: TalkRoutesParts["makes"];
   /** Talk's orders (src/sites/history), asked for at each message because they are built after this (botsTalk.ts). */
@@ -302,10 +302,10 @@ export function registerBotsBotsRoutes(app: FastifyInstance, deps: BotsAreaDeps,
         // FILES ON THE MESSAGE (the insert key beside the box: experience/bots/screens/bots/parts.ts chatBar). Read the
         // front door's way and handed to the bot as `attached`, beside what the person's spaces shared — a bot without
         // the `files` skill is given none, and nothing is read for it.
-        // With none sent, the photo of a moment ago is looked at again when the message is about it (front/open.ts photosMeant).
+        // With none sent, the photo or file of a moment ago is opened again when the message is about it (front/open.ts filesMeant).
         const canRead = o.files && found?.def.skills.files ? o.files : null;
         const before = canRead && !(Array.isArray(body.attachments) && body.attachments.length) ? sinceGap(await parts.chat!.recent(s.user.id, slug, 8).catch(() => []), Date.now()) : [];
-        const opened = canRead ? await readChatFiles(canRead, s.user.id, askCap(found!.def, { files: true }), req.body, String(body.message ?? ""), photosMeant(before, String(body.message ?? "")), stop) : { files: [], pictures: [] };
+        const opened = canRead ? await readChatFiles(canRead, s.user.id, askCap(found!.def, { files: true }), req.body, String(body.message ?? ""), filesMeant(before, String(body.message ?? "")), stop) : { files: [], pictures: [] };
         // SENT FROM TALK WITH THIS BOT CHOSEN (routes/bots/botsTalk.ts `in`): the words as typed, who they were for, and the
         // files' refs, so the person's turn reads as they sent it. Their own turn on their own thread, and nothing more.
         const kept = {

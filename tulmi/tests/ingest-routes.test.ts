@@ -363,6 +363,23 @@ describe("a person's own picture, by a signed link (media/link.ts)", () => {
     expect(verifyFilePicture({ userId: "alice", id, exp, sig, secret: "other", now: 1_000_000_000_500 })).toBe(false);
   });
 
+  it("a file a bot made is a download by its signed link; one they sent is never served that way", async () => {
+    const { madeFileUrl } = await import("../src/media/link.js");
+    const s = await served();
+    const media = new MediaService({ store: s.store, blobs: s.blobs, worker: null, speech: null });
+    const item = (await media.keepMade("alice", { data: Buffer.from("PK made"), name: "छुट्टी \"a\".docx", kind: "document", format: "docx", mime: "application/x-made", text: "hello" }))!;
+    const path = (id: string, who = "alice") => { const u = new URL(madeFileUrl(who, id)); return u.pathname + u.search; };
+    const got = await s.app.inject({ method: "GET", url: path(item.id) });
+    expect([got.statusCode, got.body, got.headers["content-type"], got.headers["x-content-type-options"]]).toEqual([200, "PK made", "application/x-made", "nosniff"]);
+    expect(got.headers["content-disposition"]).toMatch(/^attachment; filename="[ -~]*"; filename\*=UTF-8''%E0%A4/);
+    const signed = path(item.id);
+    expect((await s.app.inject({ method: "GET", url: signed.replace("/alice/", "/bob/") })).statusCode).toBe(403);
+    expect((await s.app.inject({ method: "GET", url: `${signed.slice(0, -2)}xx` })).statusCode).toBe(403);
+    expect((await s.app.inject({ method: "GET", url: path(item.id, "bob") })).statusCode).toBe(404);
+    const theirs = (await media.ingest("alice", { name: "notes.txt", data: Buffer.from("mine") })).item.id;
+    expect((await s.app.inject({ method: "GET", url: path(theirs) })).statusCode).toBe(404);
+  });
+
   it("with reading files off, there is no picture either", async () => {
     const s = await served({ media: false });
     expect((await s.app.inject({ method: "GET", url: `/v1/files/alice/${ID}/picture?exp=1&sig=x` })).statusCode).toBe(404);

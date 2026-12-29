@@ -382,6 +382,30 @@ export class MediaService {
     return this.store.setText(userId, id, joined, safe, meta);
   }
 
+  /**
+   * A file a bot made for them (src/office): its bytes kept, and the words it was made from, so it can be asked about and changed. Null when
+   * the bytes could not be kept: there is then nothing to open.
+   */
+  async keepMade(userId: string, f: { data: Buffer; name: string; kind: MediaItem["kind"]; format: string; mime: string; text: string }): Promise<MediaItem | null> {
+    if (!this.blobs) return null;
+    const sha = sha256Of(f.data);
+    const had = await this.store.find(userId, sha, { light: true });
+    if (had?.meta.made && had.blobKey) return (await this.store.update(userId, had.id, { expiresAt: this.expiry() })) ?? had;
+    const key = blobKey(userId, sha);
+    try { await this.blobs.put(key, f.data, f.mime); } catch (err) {
+      this.log?.warn({ error: (err as Error)?.name }, "media: a made file was not kept");
+      return null;
+    }
+    const { chunks } = this.withhold(chunkSections([{ text: f.text }]).chunks);
+    return this.store.put({
+      userId, sha256: sha, kind: f.kind, format: f.format, mime: f.mime, name: f.name, bytes: f.data.length, text: chunks.map((c) => c.text).join("\n\n").slice(0, TEXT_CHARS_MAX),
+      meta: { made: true, chunks: chunks.length }, blobKey: key, keep: false, expiresAt: this.expiry(),
+    }, chunks);
+  }
+
+  /** Whether a file made here can be kept, and so opened. */
+  get keepsBytes(): boolean { return this.blobs !== null; }
+
   /** A blob of an item, or null. */
   async bytesOf(item: MediaItem, suffix = ""): Promise<Buffer | null> {
     if (!this.blobs || !item.blobKey) return null;

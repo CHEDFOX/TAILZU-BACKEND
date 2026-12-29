@@ -56,6 +56,7 @@ import { builtinBrief } from "./door.js";
 import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
+import { FILE_TOKENS, MAKE_FILE_TOOL, wantsFile } from "../office/tool.js";
 import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
 import { lingoDigest } from "../lingo/digest.js";
 import type { MailWorker } from "../mail/worker.js";
@@ -157,6 +158,8 @@ export interface RunRequest {
 const MAX_TURNS = 5;
 /** Room on a turn that may call a tool, whatever the answer's own length (scope.ts). */
 const TOOL_TURN_TOKENS = 1_500;
+/** The bots that make no files: one talks a language with them, and the other makes films. */
+const NO_FILES: ReadonlySet<string> = new Set([LINGO_SLUG, CINEMA_SLUG]);
 /** What each tool result keeps when the last turn is written from them on what is left of the budget. */
 const SQUEEZED_RESULT = 1_200;
 /** Talk's own bot: their apps and the sites they are signed in to are its job. */
@@ -319,6 +322,8 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
       // and only Talk, Nudj, or whichever bot answers as the one door over every app. (Voice calls build their own tools and never get it.)
       ...(bot.ownerId === null && (r.surface === "chat" || r.surface === "command") && (bot.slug === "talk" || bot.slug === "plan" || r.everyApp === true) ? { book: true } : {}),
+      // A file is made for the person themselves, by X0's own bots, never in the background or for an API caller.
+      ...(bot.ownerId === null && !r.work && (r.surface === "chat" || r.surface === "command") && !NO_FILES.has(bot.slug) ? { files: true } : {}),
       ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}),
     });
   };
@@ -469,7 +474,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     const computer = linked && ctx.device !== "desktop";
     // Only what is truly on: the tools this very turn holds, the apps connected, the bots listed.
     const text = abilitiesText({
-      at: "xobe", search: has("web_search"), pictures: has("make_picture"), films: has("make_picture") && filmsOn() && builtinBots().some((b) => b.slug === CINEMA_SLUG),
+      at: "xobe", search: has("web_search"), pictures: has("make_picture"), office: has("make_file"), films: has("make_picture") && filmsOn() && builtinBots().some((b) => b.slug === CINEMA_SLUG),
       computer, apps: theirs.map((a) => a.name),
       bots: [
         ...builtinBots().filter((b) => b.slug !== TALK_BOT).map((b) => ({ name: b.name, does: builtinBrief(b.slug)?.for ?? b.purpose })),
@@ -511,7 +516,10 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // Given up when one ask's budget cannot hold it on a tier that is the ask's own (a page, research): the answer comes first.
   let room = true;
   const answerTokens = Math.max(scope.maxTokens, r.deep ? REPLY_TOKENS.medium : 0);
-  const turnTokens = (last: boolean): number => (tools.defs.length && !last ? Math.max(answerTokens, TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
+  // A file is written whole in the tool's own arguments (src/office): room for one, when that is what they are after. Given up when the
+  // ask's budget cannot hold it, and a short file still fits.
+  let filing = tools.defs.some((t) => t.name === MAKE_FILE_TOOL.name) && wantsFile(r.message, r.attached?.map((f) => f.name));
+  const turnTokens = (last: boolean): number => (tools.defs.length && !last ? Math.max(answerTokens, filing ? FILE_TOKENS : TOOL_TURN_TOKENS) : answerTokens) + (room ? thinks(tier) : 0);
   /** One last call with no tools, the tools' long results cut down: the answer from what was found, when the budget is nearly spent. */
   const finishFrom = async (msgs: readonly ChatMessage[]): Promise<string> => {
     const left = meter.left();
@@ -550,6 +558,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
         const over = err instanceof BudgetExceeded || (err as { code?: unknown } | null)?.code === "budget_exceeded";
         if (turn === 0 && over && tier !== plainTier) { tier = ladder[ladder.indexOf(tier) + 1]!; turn -= 1; continue; }
         if (turn === 0 && over && room && thinks(tier)) { room = false; turn -= 1; continue; }
+        if (over && filing) { filing = false; turn -= 1; continue; }
         if (turn === 0) {
           throw over
             ? new BotError("budget", "That would cost more than this bot may spend on one request. Ask for less, or raise the bot's budget.", 402)

@@ -94,6 +94,8 @@ export interface Front {
   feedback(userId: string, id: string, outcome: Outcome): Promise<boolean>;
   /** What is attached, read the way the front door reads it (once, by SHA-256, only the part that matters): for a bot with the Files skill (docs/bots.md). */
   readFiles(userId: string, refs: FrontCtx["attachments"], data: ReadonlyMap<string, Buffer>, question: string, o: { maxPaise: number; chars?: number; signal?: AbortSignal }): Promise<ReadResult>;
+  /** Files of theirs named by their ids alone (one sent, or made, a moment ago), to be read again with no bytes sent. */
+  keptFiles(userId: string, ids: readonly string[]): Promise<FrontCtx["attachments"]>;
   /** The pictures among what is attached, or the ones named by a file id (a photo sent a moment ago), for a bot that looks at them itself (open.ts). */
   pictures(userId: string, refs: FrontCtx["attachments"], data: ReadonlyMap<string, Buffer>, ids?: readonly string[]): Promise<Picture[]>;
 }
@@ -259,6 +261,7 @@ export function createFront(o: FrontOptions = {}): Front | null {
       userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })),
       { question, lang: "en", budget: { maxPaise: opts.maxPaise }, ...(opts.chars ? { chars: opts.chars } : {}), model: { ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}), userId, ...(opts.signal ? { signal: opts.signal } : {}) } },
     )),
+    keptFiles: (userId, ids) => attachments.keptFiles(userId, ids),
     pictures: (userId, refs, data, ids) => attachments.pictures(userId, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })), ids),
     awaits(userId, message, ctx) {
       const wait = ctx.projectId || ctx.attachments.length ? undefined : waiting.get(userId);

@@ -16,7 +16,7 @@ const { ALICE, rig } = await import("./bots-rig.js");
 const files = await import("./ingest-rig.js");
 const { fileInput } = await import("./front-rig.js");
 const { AttachmentRegistry } = await import("../src/front/attachments.js");
-const { openFor, photosMeant } = await import("../src/front/open.js");
+const { openFor, filesMeant } = await import("../src/front/open.js");
 const { MediaService } = await import("../src/media/service.js");
 const { registerMedia } = await import("../src/media/attach.js");
 const { MemoryMediaStore } = await import("../src/media/store.js");
@@ -34,7 +34,8 @@ function front(o: { worker?: boolean; media?: boolean } = {}) {
   const reg = new AttachmentRegistry();
   if (o.media !== false) registerMedia(reg, media);
   const read: string[] = [];
-  const f: Pick<Front, "readFiles" | "pictures"> = {
+  const f: Pick<Front, "readFiles" | "pictures" | "keptFiles"> = {
+    keptFiles: (u, ids) => reg.keptFiles(u, ids),
     pictures: (u, refs, data, ids) => reg.pictures(u, refs.map((ref) => ({ ref, ...(data.get(ref.id) ? { data: data.get(ref.id)! } : {}) })), ids),
     readFiles: async (_u, refs) => { read.push(...refs.map((r) => r.name)); return { files: refs.map((r) => ({ name: r.name, kind: r.kind, text: `read ${r.name}` })), notes: refs.map((r) => ({ id: r.id, name: r.name, kind: r.kind, status: "described" as const })), paise: 7, tables: [] }; },
   };
@@ -120,11 +121,11 @@ describe("the photos a message means", () => {
   const said = { role: "me" as const }, bot = { role: "bot" as const };
 
   it("the one sent just before, whatever is asked; an older one only when the words name a picture", () => {
-    expect(photosMeant([photo, bot], "and how much is it?")).toEqual(["p1"]);
-    expect(photosMeant([photo, bot, said, bot], "what's the weather?")).toEqual([]);
-    expect(photosMeant([photo, bot, said, bot], "what did the photo say at the top?")).toEqual(["p1"]);
-    expect(photosMeant([photo, bot, said, bot], "फोटो में क्या लिखा है?")).toEqual(["p1"]);
-    expect(photosMeant([{ role: "me", files: [{ id: "d1", mime: "application/pdf" }] }, bot], "and the photo?")).toEqual([]);
+    expect(filesMeant([photo, bot], "and how much is it?")).toEqual(["p1"]);
+    expect(filesMeant([photo, bot, said, bot], "what's the weather?")).toEqual([]);
+    expect(filesMeant([photo, bot, said, bot], "what did the photo say at the top?")).toEqual(["p1"]);
+    expect(filesMeant([photo, bot, said, bot], "फोटो में क्या लिखा है?")).toEqual(["p1"]);
+    expect(filesMeant([{ role: "me", files: [{ id: "d1", mime: "application/pdf" }] }, bot], "and the photo?")).toEqual([]);
   });
 });
 

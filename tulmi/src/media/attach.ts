@@ -19,7 +19,7 @@
  *      and what comes out is the few chunks that answer the question, wrapped as untrusted data (untrusted.ts), with the rows of any spreadsheet
  *      so a chart or a table can be offered.
  *
- *   3. hands over the pictures themselves for the bot that answers (pictureReader).
+ *   3. hands over the pictures themselves for the bot that answers (pictureReader), and finds a file again by its id alone.
  *
  * A refusal (a password, a bomb, a file too big, a kind we do not read) comes back as the sentence MediaError carries: nothing is guessed.
  */
@@ -205,5 +205,10 @@ export function registerMedia(registry: AttachmentRegistry, media: MediaService)
   registry.register(h);
   registry.useRetype(retypeFromBytes);
   registry.usePictures(pictureReader(media));
+  registry.useKept(async (userId, ids) => {
+    const items = await Promise.all(ids.map((id) => media.store.get(userId, id, { light: true }).catch(() => null)));
+    // A picture is looked at, not read: the pictures' own reader has it.
+    return items.flatMap((i): AttachmentRef[] => (i && i.kind !== "image" ? [{ id: i.id, kind: attachmentKindOf(i.kind), mime: i.mime, bytes: i.bytes, sha256: i.sha256, name: i.name }] : []));
+  });
   return h;
 }

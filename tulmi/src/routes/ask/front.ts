@@ -109,7 +109,7 @@ export interface AskInput {
   routine?: boolean;
   /** Talk: a look at a site that asked which area it should come to (sites/research), so what they say may be the answer. */
   area?: string;
-  /** Talk: the photos this message is about when it sends none (front/open.ts photosMeant), as file ids, for the bot to look at again. */
+  /** Talk: the photos and files this message is about when it sends none (front/open.ts filesMeant), by id, for the bot to open again. */
   look: string[];
   ctx: Omit<FrontCtx, "userId" | "plan">;
   data: Map<string, Buffer>;
@@ -358,7 +358,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             // Files attached to the message are read the front door's way, once, for a bot that can read files; a bot that can't is told so (its note), and nothing is read.
             // In Talk (everyApp) the file is read for whichever bot answers.
             let read: Opened | null = null;
-            // A photo sent a moment ago is looked at again, unless the first step is to make something of it (make_picture is sent it by itself).
+            // A photo or a file of a moment ago is opened again, unless the first step is to make something of it (make_picture is sent it by itself).
             const earlier = target.act ? [] : input.look;
             if (front && (ctx.attachments.length || earlier.length) && (target.bot.skills.files || input.everyApp === true)) {
               emit({ t: "status", stage: "reading" });

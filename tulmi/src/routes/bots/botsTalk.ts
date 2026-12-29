@@ -35,7 +35,7 @@ import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBot
 import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import type { PicturePort } from "../../bots/ports.js";
 import { outlineOf, RECENT_EXCHANGES } from "../../bots/thread.js";
-import { photosMeant } from "../../front/open.js";
+import { filesMeant } from "../../front/open.js";
 import { GAP_MS } from "../../botsBots/sessions.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
@@ -392,7 +392,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A follow-up about the photo they just sent ("turn it into a cartoon") sends no photo of its own: the thread's last one is meant.
       const sentPhotos = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
       const photoIds = sentPhotos.length ? sentPhotos : threadPhotos(before);
-      const look = photosMeant(before, message);
+      const look = filesMeant(before, message);
       // What the newest answer's look at a site came to is on their screen, and not in the thread: read back, so it can be spoken of.
       const orders = parts.orders?.() ?? null;
       const lastRun = last?.role === "bot" ? last.did?.research : undefined;
@@ -412,7 +412,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           ...(recent.length ? { recent } : {}),
           ...(earlier.length ? { earlier } : {}),
           ...(photoIds.length ? { photos: photoIds } : {}),
-          // A question about a photo already sent: the bot looks at the photo again (front/open.ts).
+          // A question about a photo or a file already sent, or made here: the bot opens it again (front/open.ts).
           ...(!files.length && look.length ? { look } : {}),
           // A look at a site that asked which area it should come to: what they say next may be that.
           ...(lastRun && !found?.options.length && last?.text.includes("?") ? { area: lastRun } : {}),

@@ -12,6 +12,7 @@
  *   everyday   flights_search, hotels_search, currency_convert, weather   src/everyday: live, free, no sign-in of the person's; Nomaz
  *                                               and any bot that searches the web get all four, Nudj currency and weather (everyday/tools.ts)
  *   making     make_media                       a video, a song, or a change to what is in the talk (cinema/make.ts): Talk's runs only, one an answer
+ *   files made make_file                        src/office: a Word, Excel or PowerPoint file; a built-in bot on the owner's own turn (ToolEnv.files)
  *   pictures   make_picture                     the picture engine (cinema/service.ts), for the cinema bot and Talk only: one picture an answer
  *   talk       order_options, computer_task, routine_draft   what Talk itself can open (an order card, a job for their computer, a routine
  *                                               to save), only on a turn of Talk's own thread, where it is drawn (talkTools.ts, ToolEnv.cards)
@@ -64,6 +65,8 @@ import { CINEMA_SLUG } from "../cinema/types.js";
 import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
 import type { Background } from "../connectors/background.js";
+import { madeIdOf } from "../media/link.js";
+import { MAKE_FILE_TOOL, runMakeFile } from "../office/tool.js";
 import { talkTools, type TalkCards, type TalkRecord } from "./talkTools.js";
 
 /** Everything the tools of one request write down, for the answer. */
@@ -104,6 +107,8 @@ export interface ToolEnv {
   allow?: (name: string) => boolean;
   /** Offer the person's signed-in sites (read only: watching a page). Talk's runs, where the bot may use everything they connected. */
   sites?: boolean;
+  /** The person's own turn with one of X0's own bots: it may make them a file (run.ts decides). */
+  files?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
   photoIds?: string[];
   /** The pictures, videos and sounds sent with this message: what make_media works on. */
@@ -117,6 +122,9 @@ export interface ToolEnv {
   /** Offer the book tools (src/book). Only for a built-in bot on the owner's own turn: run.ts decides, and ports.book must be there too. */
   book?: boolean;
 }
+
+/** The most files one answer makes. */
+const FILES_MAX = 3;
 
 /** Talk's own id: a person's bot has a uuid, and the slug is reserved (types.ts), so this is only ever the built-in. */
 const TALK_BOT = "talk";
@@ -454,6 +462,20 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return r;
       });
     }
+  }
+
+  // ---- a Word, Excel or PowerPoint file, written by the bot itself (src/office)
+  if (env.files && ports.office) {
+    const office = ports.office;
+    defs.push(MAKE_FILE_TOOL);
+    handlers.set(MAKE_FILE_TOOL.name, async (a) => {
+      if (env.record.opens.filter((o) => madeIdOf(o.url)).length >= FILES_MAX) return { content: "That is as many files as one answer makes.", ok: false };
+      const r = await runMakeFile(office, userId, a);
+      if (!r.ok) return { content: r.why, ok: false };
+      env.record.opens.push({ label: `Open ${r.file.name}`.slice(0, 80), url: r.file.url });
+      env.record.line = { text: "Here it is. Tell me what to change." };
+      return { content: `${r.file.name} is made, and the button that opens it is under your answer. Say so in a line or two: what is in it, and anything you had to assume. Never write its link or its contents again.`, ok: true };
+    });
   }
 
   // ---- a picture: the cinema bot's, and Talk's when the quick road did not catch the ask (src/cinema, docs/talk-door.md 3b)

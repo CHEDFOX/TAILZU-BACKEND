@@ -295,6 +295,9 @@ export interface Picture {
   data: Buffer;
 }
 
+/** The files named by an id alone (one sent, or made, a moment ago), as the refs a message would have sent. One that is gone is left out. */
+export type KeptReader = (userId: string, ids: readonly string[]) => Promise<AttachmentRef[]>;
+
 /** Hands over the pictures among `inputs`, and the ones named by a file id alone (a photo sent a moment ago). What it cannot show it leaves out. */
 export type PictureReader = (userId: string, inputs: readonly AttachmentInput[], ids: readonly string[]) => Promise<Picture[]>;
 
@@ -307,6 +310,7 @@ export class AttachmentRegistry {
   readonly cache: AttachmentCache;
   private retype: ((ref: AttachmentRef, data: Buffer) => AttachmentKind) | undefined;
   private show: PictureReader | undefined;
+  private keptBy: KeptReader | null = null;
 
   constructor(o: {
     cache?: AttachmentCache; handlers?: readonly AttachmentHandler[];
@@ -323,6 +327,14 @@ export class AttachmentRegistry {
 
   /** From now on pictures are handed over by the media feature: from what it keeps, with no metadata, and shrunk (media/attach.ts). */
   usePictures(fn: PictureReader): void { this.show = fn; }
+
+  /** From now on a file is found again by its id alone (media/attach.ts). */
+  useKept(fn: KeptReader): void { this.keptBy = fn; }
+
+  /** The files of theirs these ids name, to be read again: none without the media feature, which is what keeps them. */
+  async keptFiles(userId: string, ids: readonly string[]): Promise<AttachmentRef[]> {
+    return ids.length && this.keptBy ? this.keptBy(userId, ids.slice(0, ATTACHMENTS_MAX)) : [];
+  }
 
   /**
    * The pictures of a message as a bot that sees them is sent them, ATTACHMENTS_MAX at most. Without the media feature: the ones that came

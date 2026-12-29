@@ -32,6 +32,7 @@ import type { Shown } from "../show/types.js";
 import { table, type Table } from "./rows.js";
 import { botSaid } from "../bots/notifyReply.js";
 import { sessions as sessionStore, type Sessions } from "./sessions.js";
+import { freshLink } from "../media/link.js";
 import { ORDER_ASK_MAX, ORDER_TOKEN_MAX } from "../sites/history/token.js";
 
 export interface ChatTurnRow {
@@ -263,7 +264,7 @@ function turnOf(r: ChatTurnRow): ChatTurn {
   return {
     id: r.id, role: r.role, text: r.text, at: Number(r.at_ms) || 0,
     ...(r.session_id ? { session: r.session_id } : {}),
-    opens: r.extra?.opens ?? [], approvals: r.extra?.approvals ?? [], paise: r.extra?.paise ?? 0, ...(show ? { show } : {}),
+    opens: (r.extra?.opens ?? []).map((o) => ({ ...o, url: freshLink(r.user_id, o.url) })), approvals: r.extra?.approvals ?? [], paise: r.extra?.paise ?? 0, ...(show ? { show } : {}),
     ...(by ? { by } : {}), ...(did ? { did } : {}), ...(forName ? { forName } : {}), ...(files.length ? { files } : {}),
     ...(images.length ? { images } : {}),
   };

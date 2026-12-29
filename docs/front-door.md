@@ -152,8 +152,8 @@ A question is a result with `clarify` set and no road taken: no model call, no c
 
 **The bot looks at the picture itself.** It used to be sent what one model had written of a photo, once, for the first question, and every later question
 was answered from that. Now `openFor` hands the photo to the bot that answers (metadata out, made smaller when it is over 1 MB), on the vision tier, whose
-every model sees. A message with no photo of its own is sent the one from just before it, or, when its words name a picture, the newest of the last few turns
-(`photosMeant`); any other message is sent none. `BOT_LOOKS=false` puts the description back for everyone.
+every model sees. A message with no file of its own is sent the photo, the document or the file a bot made (`docs/office.md`) from just before it, or, when its words name
+one, the newest of its kind in the last few turns (`filesMeant`); any other message is sent none. `BOT_LOOKS=false` puts the description back for everyone.
 
 **How much of a file a bot is shown** follows what the ask may cost (`bots/prompt.ts fileRoom`): 16,000 characters over all the files at 300 paise or more, 8,000 at
 200, 3,500 a file under that. X0's own bots may spend up to 300 paise on an ask with a file (`service.ts askCap`). When the words of the question fill only part

@@ -64,6 +64,7 @@ import { forgetSharedTexts, sharedFacts, usableForBots, SHARED_ID } from "./shar
 import { BotError, LIMITS, type BotAnswer, type BotDef, type BotEvent, type BotView, type StoredBot } from "./types.js";
 import { parseBotInput, slugOf, type CleanInput, type Limits } from "./validate.js";
 import { isLeaving, LEAVING_MESSAGE } from "../you/deletion.js";
+import { wantsFile } from "../office/tool.js";
 
 export interface ServiceLimits extends Limits {
   botsMax: number;
@@ -193,11 +194,13 @@ export interface AskInput {
 const DEEP_ASK_PAISE = 400;
 /** And what one about a file or a picture of theirs may: the file is read whole where it can be, not its first page. */
 const FILE_ASK_PAISE = 300;
+/** And what making one may (src/office): eight pages written out, over a long talk, is 350 at the dearest. */
+const FILE_MAKE_PAISE = 500;
 
 /** The most one ask of a bot may cost, in paise, before what is left of its day. A bot of the person's own keeps the budget they gave it. */
-export function askCap(def: BotDef, o: { deep?: boolean; files?: boolean }): number {
+export function askCap(def: BotDef, o: { deep?: boolean; files?: boolean; makes?: boolean }): number {
   const own = def.budgets.perRequestPaise;
-  return def.ownerId !== null ? own : Math.max(own, o.deep ? DEEP_ASK_PAISE : 0, o.files ? FILE_ASK_PAISE : 0);
+  return def.ownerId !== null ? own : Math.max(own, o.deep ? DEEP_ASK_PAISE : 0, o.files ? FILE_ASK_PAISE : 0, o.makes ? FILE_MAKE_PAISE : 0);
 }
 
 export interface KeyAnswer {
@@ -795,7 +798,7 @@ export class Bots {
       // A call's turn is metered against a runaway loop, not against a budget: no ₹ cap of the bot's holds a person mid-sentence.
       bot: def, userId, message, surface: ran ? "command" : "chat",
       capPaise: input.call ? CALL_RUN_PAISE : input.work ? left : strong ? getConfig().BOT_STRONG_PAISE
-        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length }), left), ...(strong ? { strong: true } : {}), ...this.rest(input),
+        : Math.min(askCap(def, { deep: input.deep === true, files: !!input.attached?.length || !!input.pictures?.length, makes: !!this.ports.office && wantsFile(message, input.attached?.map((f) => f.name)) }), left), ...(strong ? { strong: true } : {}), ...this.rest(input),
     });
     if (strong) this.strongDaily.add(userId, answer.paise);
     else if (!input.call && !input.work) this.daily.add(`${userId}|${def.id}`, answer.paise);

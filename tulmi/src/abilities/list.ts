@@ -35,6 +35,8 @@ export interface AbilitiesOn {
   /** Xobe: pictures can be made; films too. */
   pictures?: boolean;
   films?: boolean;
+  /** Xobe: Word, Excel and PowerPoint files can be made. */
+  office?: boolean;
 }
 
 const one = (s: string, max: number) => { const t = s.replace(/\s+/g, " ").trim(); return t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t; };
@@ -55,6 +57,7 @@ export function abilitiesText(on: AbilitiesOn): string {
     lines.push("Answer, explain, think something through with them, write anything.");
     lines.push("Plans, reminders, to-dos and events for their days, and things done again on a schedule.");
     if (on.pictures) lines.push(`Make pictures, posters and logos${on.films ? ", and films" : ""}.`);
+    if (on.office) lines.push("Make Word, Excel and PowerPoint files, and change them after.");
     lines.push(on.computer
       ? "Do a job on their computer: Blip there works its apps, files and settings (open, find, send, shut down) when asked from here, and comes out on its screen to show them when they want him."
       : "On their computer, Blip works its apps, files and settings for them: they press the X0 key there, or link the computer to ask from here.");

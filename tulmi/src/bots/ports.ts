@@ -23,6 +23,7 @@ import type { KnowledgeMedia } from "./knowledge.js";
 import type { Everyday } from "../everyday/index.js";
 import type { Discover } from "../discover/index.js";
 import type { Book } from "../book/index.js";
+import type { OfficePort } from "../office/tool.js";
 
 export interface ConnectorToolInfo {
   name: string;
@@ -85,6 +86,8 @@ export interface BotPorts {
   trips?: TripPort | null;
   /** Videos, songs and changes to what is in the talk (src/cinema/make.ts), for the make_media tool in Talk's runs. Absent, or null: no such tool. */
   makes?: () => MakePort | null;
+  /** Word, Excel and PowerPoint files (src/office), for the make_file tool. Null where files cannot be kept: no such tool. */
+  office?: OfficePort | null;
   /** The thing in the person's talk that "it" means now, or null (botsBots/makeAsk.ts makeTarget over their thread). */
   makeTarget?: (userId: string, sent: readonly { id: string; name: string; mime: string }[]) => Promise<MakeTarget | null>;
   /** A made bot's blueprint at work (src/bots/blueprint): its rows, changing itself, steps on a site. Absent: no blueprint tools. */

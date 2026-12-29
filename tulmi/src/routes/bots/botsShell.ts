@@ -270,7 +270,7 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(Array.isArray(b.earlier) && b.earlier.length ? { earlier: b.earlier } : {}),
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
-      // And the ones the bot is to look at again (Talk; front/open.ts photosMeant).
+      // And the ones the bot is to look at again (Talk; front/open.ts filesMeant).
       ...(Array.isArray(b.look) && b.look.length ? { look: b.look } : {}),
       // Their clock, as this device or an app of theirs said it: "tomorrow at 9" is theirs. One nobody has said is not made up here, or the
       // answer would be told it is sure of it.
