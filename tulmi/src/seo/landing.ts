@@ -23,6 +23,7 @@
  */
 import { siteShell } from "../routes/site/policies/shell.js";
 import { SITE_UI } from "../experience/site/copy.js";
+import { offlineAnswer } from "../experience/offlineWords.js";
 import {
   ASSISTANT_QA, INDIA, PAGED, WORLD, crumbsLd, faqLd, pageLd, plans,
   type Example, type QA,
@@ -173,7 +174,7 @@ export function landings(): Landing[] {
         { q: "Does X0 Bot add punctuation automatically?", a: "Yes. Full stops, commas and question marks are added for you, and filler words are removed." },
         { q: "How is it different from Google voice typing or Apple dictation?", a: "Built-in dictation types what it hears, ums and all. X0 Bot writes what you meant: filler gone, punctuation in, misheard words repaired, and your names and numbers kept exactly." },
         { q: "Can I voice type in Hindi, Tamil or Bengali?", a: `Yes, in all 22 languages of India, Hinglish, and ${WORLD.length - 1} more languages besides English.` },
-        { q: "Does voice typing work offline?", a: "No. Recognition and cleanup run on servers, so X0 Bot needs a connection." },
+        { q: "Does voice typing work offline?", a: offlineAnswer().full },
         priceQA("X0 Bot voice typing"),
       ],
     },

@@ -1228,6 +1228,11 @@ const EnvSchema = z.object({
   ERRANDS: bool(false),
   ERRAND_PAISE: z.coerce.number().int().min(200).max(20_000).default(2_000),
   /**
+   * The website's "Does it work offline?" (experience/offlineWords.ts). Off, it says no. Turn it on once the apps that can write
+   * with no internet are the ones people get: the iPhone, Android and desktop releases that carry it.
+   */
+  OFFLINE_LIVE: bool(false),
+  /**
    * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
    * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration
    * 0122 first, then WALL=true. Off, there is no tab, its routes answer 404 wall_off and no bot does anything; what was made stays.

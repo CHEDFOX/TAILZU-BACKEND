@@ -22,6 +22,7 @@
 import { SITE_UI } from "../experience/site/copy.js";
 import { PAYWALL_CONFIG } from "../experience/phone/paywall.js";
 import { getConfig } from "../config.js";
+import { offlineAnswer } from "../experience/offlineWords.js";
 import { timesFree } from "../you/usage.js";
 import { ID, ORIGIN, OG_IMAGE, abs } from "./head.js";
 
@@ -227,7 +228,7 @@ export function faqGroups(): QAGroup[] {
         { q: "Can I use X0 Bot to prompt ChatGPT, Claude or Grok?", a: "Yes. Say it rough and a clean, structured prompt lands in the box, with nothing added that you did not say." },
         { q: "Can developers use it in Cursor or VS Code?", a: "Yes. The desktop app types into any window, so you say the change and it lands where the cursor is." },
         { q: "Why does the iPhone keyboard ask for Full Access?", a: "An iPhone keyboard cannot reach the internet without it, and X0 Bot needs the internet to hear you." },
-        { q: "Does X0 Bot work offline?", a: "No. Recognition and cleanup run on servers, so it needs a connection." },
+        { q: "Does X0 Bot work offline?", a: offlineAnswer().full },
       ],
     },
     {

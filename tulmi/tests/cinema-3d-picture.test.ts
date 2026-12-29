@@ -263,8 +263,8 @@ describe("the service and the door", () => {
     expect(w.glb).toMatch(new RegExp(`^/v1/cinema/media/c/${ME}/c1/v1/scene\\.glb\\?exp=\\d+&sig=[A-Za-z0-9_-]+$`));
     expect(w.exr).toMatch(new RegExp(`^/v1/cinema/media/c/${ME}/c1/v1/passes\\.exr\\?exp=\\d+&sig=[A-Za-z0-9_-]+$`));
     expect(w.script).toContain("scene.py");
-    // a signed link of ours, never the bucket's own address
-    expect(w.glb).not.toMatch(/r2|amazonaws|https?:/);
+    // a signed link of ours, never the bucket's own address (read without its signature: random letters, which now and then spell "r2")
+    expect(String(w.glb).split("&sig=")[0]).not.toMatch(/r2|amazonaws|https?:/);
     const wo = (await a.inject({ method: "GET", url: "/v1/cinema/scenes/without" })).json();
     expect("glb" in wo).toBe(false);
     expect("exr" in wo).toBe(false);

@@ -1662,6 +1662,8 @@ export const CALENDAR_READ_CAPABILITY = "CalendarRead1";     // calendar.sync (i
 export const REMINDERS_CAPABILITY = "Reminders1";            // reminders.sync (iPhone 17+)
 export const FOCUS_CAPABILITY = "Focus1";                    // focus.sync; the Focus Filter (iPhone) / Do Not Disturb (Android)
 export const MOTION_CAPABILITY = "Motion1";                  // health.sync source "motion"; motion.watch; requestPermission "motion"
+/** The iPhone's own speech recognition, for a dictation the server never answered; requestPermission "speech". Android needs no yes for it. */
+export const OFFLINE_SPEECH_CAPABILITY = "OfflineSpeech1";
 export const HEALTH_SLEEP_CAPABILITY = "HealthSleep1";       // health.sync sleep: true
 export const ARRIVAL_CAPABILITY = "Arrival1";                // arrival.sync (iPhone; Android behind TULMI_ANDROID_ARRIVAL)
 export const APP_ATTEST_CAPABILITY = "AppAttest1";           // TrustAsk "appAttest" | "appAssert"
@@ -2289,7 +2291,9 @@ export type ActionSpec =
         | "motion"
         /** ARRIVAL_CAPABILITY on Android only: "Allow all the time", as a REQUEST and not a bare openSettings. The iPhone
          *  has no such kind and answers unsupported. */
-        | "backgroundLocation";
+        | "backgroundLocation"
+        /** OFFLINE_SPEECH_CAPABILITY only (iPhone): Apple's speech recognition, on the phone, for a dictation with no internet. */
+        | "speech";
       onGranted?: ActionRef;
       onDenied?: ActionRef;
       /**
@@ -2359,7 +2363,7 @@ export type ActionSpec =
       kind: "checkPermission";
       permission:
         | "microphone" | "camera" | "notifications" | "photoLibrary"
-        | "contacts" | "calendar" | "location" | "tracking" | "motion" | "backgroundLocation";
+        | "contacts" | "calendar" | "location" | "tracking" | "motion" | "backgroundLocation" | "speech";
       onGranted?: ActionRef;
       onDenied?: ActionRef;
       /** Optional: also write the boolean answer to this state path. */
