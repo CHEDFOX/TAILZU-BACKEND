@@ -93,6 +93,22 @@ jobs:
         run: npx tsc --noEmit
         working-directory: jobs
 
+      # The next step builds the cloud runner's image, and Amazon's mirror, which its Dockerfile names, at times refuses GitHub's shared
+      # computers (429 Too Many Requests), which held up releases. Google's mirror and Docker Hub serve the very same image: it is taken from
+      # there and kept here under the Dockerfile's own name, where the build finds it. With neither, the build still asks Amazon.
+      - name: The runner image's base, from a mirror that answers
+        run: |
+          want=$(awk '$1 == "FROM" { print $2; exit }' container/Dockerfile)
+          for try in 1 2 3; do
+            for from in mirror.gcr.io docker.io; do
+              image="$from/${want#public.ecr.aws/docker/}"
+              if timeout 120 docker pull -q "$image" && docker tag "$image" "$want"; then exit 0; fi
+            done
+            sleep $((try * 10))
+          done
+          echo "::warning::No mirror gave $want; the build asks Amazon for it."
+        working-directory: jobs
+
       - name: Bundle (dry run)
         run: npx wrangler deploy --dry-run --outdir dist
         working-directory: jobs

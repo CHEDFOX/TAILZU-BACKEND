@@ -444,7 +444,8 @@ with signed calls both ways (`code/jobs/handoff/`).
   `DEV_SKIP_AUTH=true` runs without Supabase). More in `tulmi/README.md`.
 - **Typecheck and build**: `cd tulmi && npx tsc --noEmit -p . && npm run build`. `jobs/`, `viewer/` and `mail-worker/` have their own
   `npx tsc --noEmit`. `npm run check:clock` (`tulmi/scripts/check-clock.ts`) sees that no code brings a clock of its own. CI runs all of
-  it (`.github/workflows/ci.yml`).
+  it (`.github/workflows/ci.yml`), and takes the cloud runner's base image from Google's mirror or Docker Hub, since Amazon's at times
+  refuses it (429).
 - **Deploy**: on the VPS the repo root is `~/tulmi`; `./deploy/ship.sh` pulls, rebuilds with docker compose and
   checks what matters is live. DEPLOY.md covers the first setup and every optional service (Caddy, the media
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
