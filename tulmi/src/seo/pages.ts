@@ -267,7 +267,7 @@ const LANG_LINKS = `<div class="chips" style="margin-top:34px">${
 
 /** The search pages, one tap from the FAQ the footer links to; the assistant first. */
 const DEVICE_LINKS = `<div class="chips" style="margin-top:34px">${[
-  ["/ai-assistant", "AI assistant"], ["/ai-keyboard", "The keyboard"], ["/voice-typing", "Voice typing"],
+  ["/ai-assistant", "AI assistant"], ["/ai-meeting-notes", "AI meeting notes"], ["/ai-keyboard", "The keyboard"], ["/voice-typing", "Voice typing"],
   ["/ai-keyboard/android", "Android"], ["/ai-keyboard/iphone", "iPhone"],
   ["/voice-typing/windows", "Windows"], ["/voice-typing/mac", "Mac"],
   ["/voice-typing/chatgpt", "ChatGPT, Claude and Grok"],

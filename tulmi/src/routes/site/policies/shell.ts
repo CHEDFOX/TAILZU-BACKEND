@@ -8,11 +8,14 @@
  * natural colours as the only colour, in small doses.
  *
  * The token names are the old dark room's, kept so every page's own rules still work, with the app's values: --ink is the PAGE
- * (paper), --white is the TEXT (ink), --sun is the price's field (the app's surface grey), --ink2 the ink on it. Sentence case, as
- * in the app.
+ * (paper), --white is the TEXT (ink), --sun is the price's field (the app's surface grey), --ink2 the ink on it.
+ *
+ * Two of the owner's rules hold on every page: each word starts with a capital (../capitals.ts), and nothing can be selected or
+ * dragged, but what someone types in a field.
  */
 import { headTags } from "../../../seo/head.js";
 import { gtmBody, gtmHead } from "../../../ads/gtm.js";
+import { htmlCapitals } from "../capitals.js";
 
 /** The X0 dot mark (experience/bots/glyphs.ts tailzuMark): eight dots in a ring, two eyes. */
 const DOTS: Array<[number, number, number]> = [
@@ -42,7 +45,9 @@ const CSS = `
     --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  html { background: var(--ink); }
+  html { background: var(--ink); -webkit-user-select: none; user-select: none; }
+  input, textarea, select { -webkit-user-select: text; user-select: text; }
+  a, img, svg { -webkit-user-drag: none; }
   body { margin: 0; background: var(--ink); color: var(--white); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; }
   button, input { font-family: inherit; }
   a { color: inherit; }
@@ -142,7 +147,7 @@ export function siteShell(o: {
   const here = (href: string) => o.path === href || (o.path ?? "").startsWith(`${href}/`);
   const nav = NAV.map(([href, label]) =>
     `<a href="${href}"${here(href) ? ' aria-current="page"' : ""}>${label}</a>`).join("");
-  return `<!DOCTYPE html>
+  return htmlCapitals(`<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -167,5 +172,5 @@ ${o.main}
 </div></main>
 <footer><div class="wrap"><div class="in"><span class="who"><span class="dots" aria-hidden="true">${BOT_DOTS}</span>© 2026 X0 Bot</span><nav aria-label="Footer">${nav}</nav></div></div></footer>
 ${o.script ? `<script${o.nonce ? ` nonce="${o.nonce}"` : ""}>${o.script}</script>\n` : ""}</body>
-</html>`;
+</html>`);
 }

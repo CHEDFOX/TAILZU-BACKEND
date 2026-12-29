@@ -39,6 +39,14 @@ export const DEFINITION =
   "and X0 does the work: plans, letters, code, files and meeting notes. Anything that matters waits for your yes. " +
   "It types for you too: talk in any app, and clean text lands there with your names and numbers kept exactly.";
 
+/**
+ * THE OTHER WAYS PEOPLE WRITE THE NAME. The zero is heard and typed as the letter O, so "xobot" and "xo bot" are the same search as "x0 bot":
+ * told to search engines as alternateName, and to people once, in the FAQ and on /ai-assistant. The home page (TAILZU-WEB index.html) lists the
+ * same ones. Only spellings of OUR name: ExO Bot, XBot and XO are other companies' products, and a page that claimed those would mislead whoever
+ * was looking for them.
+ */
+export const NAME_SPELLINGS = ["X0Bot", "XO Bot", "XOBot", "Xobot", "X Zero Bot", "x0bot.com"];
+
 // ---------------------------------------------------------------- languages
 
 export interface Example { said: string; wrote: string; app?: string }
@@ -170,6 +178,9 @@ export interface QAGroup { title: string; items: QA[] }
 
 /** What X0 Bot does as an assistant, asked and answered: on /faq and on /ai-assistant. */
 export const ASSISTANT_QA = {
+  name: { q: "Is it X0 Bot, XO Bot or Xobot?", a: "It is X0 Bot, with a zero. People also write it Xobot, XO Bot, X0Bot or X Zero Bot, and they all mean the same one: the AI assistant from Xooteq Lab, at x0bot.com, in the App Store, on Google Play and in the Microsoft Store." },
+  agent: { q: "Is X0 Bot an AI agent?", a: "Yes. An AI agent does the task instead of only telling you how. X0 Bot opens the apps, finds the files, writes the letter and tests the fix, on your phone and your computer, and stops for your yes before anything that matters." },
+  voice: { q: "Is X0 Bot a voice assistant?", a: "Yes. Say what you need out loud and X0 Bot does it, on your phone or your computer. You can type to it too, in the same chat." },
   what: { q: "What can X0 Bot do?", a: "X0 Bot plans your day and your trips, writes letters and messages, takes meeting notes, works with your files, builds and fixes code, and does small jobs on your computer. You say it once, out loud or typed, in one chat." },
   asks: { q: "Does X0 Bot do things without asking me?", a: "Not the things that matter. X0 Bot asks before it books, pays or messages anyone, and no code goes live until you say yes. You can see everything it did, and what is waiting for you." },
   both: { q: "Does X0 Bot work on my phone and my computer?", a: "Yes. X0 Bot runs on iPhone, Android, Windows, Mac and Linux with one account, so your chats and notes are on both. Sign in on the computer by scanning a code with your phone." },
@@ -194,7 +205,10 @@ export function faqGroups(): QAGroup[] {
       title: "The basics",
       items: [
         { q: "What is X0 Bot?", a: DEFINITION },
+        ASSISTANT_QA.name,
         ASSISTANT_QA.what,
+        ASSISTANT_QA.agent,
+        ASSISTANT_QA.voice,
         ASSISTANT_QA.asks,
         ASSISTANT_QA.both,
         ASSISTANT_QA.apps,
@@ -294,6 +308,7 @@ export function appLd() {
     "@type": "SoftwareApplication",
     "@id": ID.app,
     name: "X0 Bot",
+    alternateName: NAME_SPELLINGS,
     description: DEFINITION,
     url: `${ORIGIN}/`,
     applicationCategory: "ProductivityApplication",

@@ -140,7 +140,7 @@ ${list(KEPT)}
 var $=function(id){return document.getElementById(id)};var token="",email="";
 var steps=["s-email","s-code","s-ask","s-set","s-kept"];
 function show(id){steps.forEach(function(s){$(s).hidden=s!==id});err("")}
-function err(t){$("err").textContent=t||""}
+function err(t){$("err").textContent=(t||"").replace(/(^|\\s)([a-z])(?=\\S*)(?!\\S*@)/g,function(m,b,c){return b+c.toUpperCase()})}
 function day(ms){return new Date(ms).toLocaleDateString(undefined,{day:"numeric",month:"long",year:"numeric"})}
 function api(method,path,body){var h={"content-type":"application/json"};if(token)h.authorization="Bearer "+token;
  return fetch(path,{method:method,headers:h,body:body===undefined?undefined:JSON.stringify(body),credentials:"omit"}).then(function(r){

@@ -7,7 +7,8 @@
  * "<language> voice typing". These pages each answer one family of searches,
  * in words, with the product's own sentences as proof:
  *
- *   /ai-assistant            AI assistant, personal assistant, voice assistant for phone and computer
+ *   /ai-assistant            AI assistant, AI agent, personal assistant, voice assistant for phone and computer
+ *   /ai-meeting-notes        AI meeting notes, AI note taker, meeting summary
  *   /ai-keyboard             AI keyboard, smart keyboard: the keyboard inside X0 Bot
  *   /voice-typing            voice typing, speech to text, voice to text, dictation
  *   /ai-keyboard/android     AI keyboard for Android, Android voice keyboard
@@ -113,11 +114,47 @@ export function landings(): Landing[] {
       ] },
       faq: [
         ASSISTANT_QA.what,
+        ASSISTANT_QA.agent,
+        ASSISTANT_QA.voice,
         { q: "How is an AI assistant different from a chatbot?", a: "A chatbot gives you an answer, and the work is still yours. X0 Bot does the work: it puts the plan on your day, writes the letter, tests the fix, and asks for your yes where it matters." },
         ASSISTANT_QA.asks,
         ASSISTANT_QA.both,
         ASSISTANT_QA.apps,
         { q: "Can I talk to X0 Bot in my own language?", a: `Yes. X0 Bot understands ${n} languages, from Hindi, Hinglish and Tamil to Spanish, Arabic and Japanese, and two languages in one sentence.` },
+        ASSISTANT_QA.name,
+        priceQA("X0 Bot"),
+        privacyQA,
+      ],
+    },
+    {
+      path: "/ai-meeting-notes",
+      name: "AI meeting notes",
+      headTitle: "AI Meeting Notes for Windows and Mac — X0 Bot",
+      description: "AI meeting notes on your computer. Say \"take notes\" and listen: X0 Bot writes the summary, what was decided and who does what, from any call.",
+      eye: "AI meeting notes",
+      h1: "Meeting notes that write themselves.",
+      lede: "Say \"take notes\", then just listen. X0 writes down what was agreed, and who does what.",
+      examples: [],
+      factsTitle: "What you get",
+      facts: [
+        ["The summary", "What the meeting was about, in a few lines you can send on as they are."],
+        ["What was decided", "The decisions on their own, so nobody has to read the whole thing to find them."],
+        ["Who does what", "The to-dos, each with the person who owns it."],
+        ["Who said what", "The whole conversation in writing, when you want to go back to the exact words."],
+        ["Any call", "X0 listens on your computer to you and the call, so it works with whichever meeting app you use."],
+        ["And what comes next", "Ask X0 to draft the follow-up, or put the to-dos on your day. You press send."],
+      ],
+      steps: { title: "Start in a minute", items: [
+        "Get X0 Bot on your computer and sign in.",
+        "When the meeting starts, say \"take notes\". Or press Ctrl+Alt+N on Windows, Command+Option+N on a Mac.",
+        "Listen. Say \"stop notes\" when it is over.",
+        "Read the summary, the decisions and the to-dos.",
+      ] },
+      faq: [
+        { q: "What is an AI note taker?", a: "An app that listens to a meeting and writes the notes for you. X0 Bot gives you a summary, the decisions, the to-dos with who owns each one, and who said what." },
+        { q: "Does X0 Bot take notes in Zoom, Google Meet and Teams?", a: "Yes. It listens on your computer, to you and the call, so it does not matter which app the meeting is in." },
+        { q: "Can I take meeting notes on my phone?", a: "Meeting notes are taken on the computer. Everything else X0 Bot does works on your phone too, with the same account." },
+        { q: "Should I tell people I am taking notes?", a: "Yes. In many places everyone in a call has to know it is being recorded or written down, so say so at the start." },
         priceQA("X0 Bot"),
         privacyQA,
       ],
