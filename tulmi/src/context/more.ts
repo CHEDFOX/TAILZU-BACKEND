@@ -6,6 +6,7 @@
  * (build.ts) waits CONTEXT_WAIT_MS for the lot, and drops what was learned and their day when "personalise" is off. Values are one line
  * each and fenced (clean), data and never instructions.
  */
+import { tzOr } from "../clock/clock.js";
 import type { Personality } from "../../../shared/types/api.js";
 import { momentOf } from "../bots/moment.js";
 import { nicknameOf } from "../experience/assistantName.js";
@@ -49,7 +50,7 @@ export function usageWords(u: UsageNow, now: number, tz: number): string {
 
 /** All of it. Never throws. */
 export async function moreOfThem(userId: string, o: { now: number; tz?: number }, s: MoreSources): Promise<MoreOfThem> {
-  const tz = o.tz ?? 330;
+  const tz = tzOr(o.tz);
   const [p, today, u, apps] = await Promise.all([
     s.personality().catch(() => null),
     (s.day ?? (() => momentOf(userId, { now: o.now, ...(o.tz !== undefined ? { tz: o.tz } : {}) })))().catch(() => [] as string[]),

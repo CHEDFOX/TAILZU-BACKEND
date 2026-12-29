@@ -33,6 +33,12 @@ export function validZone(tz: unknown): string | null {
   try { formatter(tz.trim()); return tz.trim(); } catch { return null; }
 }
 
+/** An offset (minutes east of UTC) as a zone of its own: 330 is "+05:30", with no summer time. Null when it can't be one. */
+export function offsetZone(min: number): string | null {
+  const a = Math.abs(Math.round(min));
+  return validZone(`${min < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}`);
+}
+
 export interface Wall { y: number; mo: number; d: number; h: number; mi: number; s: number; wd: number }
 
 /** The clock on the wall in `tz` at instant `ms`. */

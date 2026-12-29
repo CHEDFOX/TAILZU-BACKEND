@@ -23,6 +23,7 @@
  * ONE EXCEPTION: A CALL. `AskInput.call` says this turn is part of a live call X0 made (botsBots/planCall.ts liveCallFor). It asks no
  * day budget and adds nothing to one; what it cost goes on the person's usage meter with the call (bumpCost). The bot's per-request budget still holds, because that ends one runaway answer, never the call.
  */
+import { myTz, tzOr } from "../clock/clock.js";
 import type { Blueprint } from "./blueprint/types.js";
 import { design, openMakeToken, sealMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
 import { triggerWords } from "./blueprint/service.js";
@@ -552,8 +553,7 @@ export class Bots {
     if (!sentence || sentence.length < 4) throw new BotError("bad_request", "Say in a sentence what the bot should do.");
     if (sentence.length > 600) throw new BotError("too_large", "Keep it to a sentence or two: 600 characters at most.", 413);
     const answers = cleanAnswers(b.answers);
-    const tzRaw = Number(b.tz);
-    const tz = Number.isFinite(tzRaw) ? Math.max(-720, Math.min(840, Math.round(tzRaw))) : 330;
+    const tz = tzOr(b.tz);
     if (!this.draftRate.allow(userId)) throw new BotError("rate_limited", "That's a lot of bots at once. Try again in a little while.", 429, { retryAfterSec: this.draftRate.retryAfterSec(userId) });
     if ((await this.store.countBots(userId)) >= this.limits.botsMax) throw new BotError("bot_limit", `You can have ${this.limits.botsMax} bots of your own. Remove one to make another.`, 409);
 
@@ -635,7 +635,7 @@ export class Bots {
   }
 
   /** A change from its screen: a job on or off. Every other change is made by talking to it (blueprint/tools.ts bot_change). */
-  async madeJob(userId: string, ref: string, key: string, on: unknown, tz = 330): Promise<{ said: string }> {
+  async madeJob(userId: string, ref: string, key: string, on: unknown, tz = myTz()): Promise<{ said: string }> {
     if (typeof on !== "boolean") throw new BotError("bad_request", "on is true or false.");
     const r = await this.made.change(userId, await this.mine(userId, ref), { op: "set_job", key, on }, tz);
     if (!r.ok) throw new BotError("bad_request", r.errors.join(" "));
@@ -882,7 +882,7 @@ export class Bots {
         ...(connected ? { connected } : {}), ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}), ...(signal ? { signal } : {}),
         understand: {
           ...(reachParts.length ? { reach: reachParts.join("; ") } : {}), ...(o.everyApp ? { make: true } : {}),
-          ...(can ? { acts: { can, now: this.now(), tz: o.turn?.tz ?? 330, ...(o.turn?.photos ? { photos: o.turn.photos, ...(ctx.attachments.length ? {} : { earlier: true }) } : {}) } } : {}),
+          ...(can ? { acts: { can, now: this.now(), tz: tzOr(o.turn?.tz), ...(o.turn?.photos ? { photos: o.turn.photos, ...(ctx.attachments.length ? {} : { earlier: true }) } : {}) } } : {}),
         },
       }, userId, message, defs, ctx);
       // Making things is Kutt's; on a day its budget is spent, Talk's own bot has the same tools. The box is Nudj's alone.

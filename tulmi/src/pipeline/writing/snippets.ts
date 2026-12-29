@@ -2,6 +2,7 @@
  * The person's snippets: a short trigger said, its text written, with {date}-style variables filled in.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import type { CleanupOptions } from "../../../../shared/types/api.js";
 
 // --- Snippets (text expansion) ---------------------------------------------
@@ -34,7 +35,7 @@ export interface SnippetContext {
   phone?: string;
   targetApp?: string;
   recipient?: string;
-  /** Injected in tests so time-based variables are deterministic. */
+  /** Their clock, read in UTC (ctxFromOpts shifts it by their offset). */
   now?: Date;
 }
 
@@ -122,5 +123,7 @@ export function ctxFromOpts(opts: CleanupOptions, recipient?: string): SnippetCo
     phone: opts.variables?.phone,
     targetApp: opts.targetApp,
     recipient,
+    // {date}, {time} and {day} are theirs, not the server's. India's when no offset came.
+    now: new Date(Date.now() + tzOr(opts.tzOffsetMinutes) * 60_000),
   };
 }

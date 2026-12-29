@@ -8,13 +8,14 @@ import {
   call, seq, row, icon, C, meta, box, text, whenEq, type IconName, labelled, when, col, grow, button, type BotsCtx, botAvatar, page, card,
   table, switchMark, divider, sectionLabel, canFocus, canMotionDrive, switchRow, listRow,
 } from "../../kit.js";
+import { saying, w } from "../../../say.js";
 import { line as cardLine, permitStep } from "../firstRun/parts.js";
 import { DRIVE, FOCUS } from "../permitWords.js";
 import { type Settings, toast, refresh, oops, clock, botOf, heading, couldNot, columns, glyph, G } from "./parts.js";
 
-/** `name`: the name Nudj calls as ("Zara", else "X0"); `calls`: calls can come here (BOT_CALLS), so the Calls row is drawn. */
+/** `name`: the name Nudj calls as ("Zara", else "X0"); `calls`: calls can come here (BOT_CALLS), so the Calls row is drawn; `mail`: where the update mail goes, none where it can't. */
 export interface NotifyData {
-  settings: Settings; today: { done: number; needs: number; spentPaise: number } | null; line: string | null; name?: string; calls?: boolean;
+  settings: Settings; today: { done: number; needs: number; spentPaise: number } | null; line: string | null; name?: string; calls?: boolean; mail?: string | null;
   /** Follow-through is on here (PLAN_V2_FOLLOW): the Must not miss part shows. */
   follow?: boolean;
   /** The people whose must-not-miss items may ring this person louder and call them, by name. */
@@ -91,7 +92,7 @@ export function timePicker(key: ClockKey, field: "summaryAt" | "quietFrom" | "qu
 }
 
 export const notifyState = (s: Settings, ctx: BotsCtx) => ({
-  done: s.notify.done, summary: s.notify.summary, quiet: s.notify.quiet, calls: s.notify.calls !== false, edit: "",
+  done: s.notify.done, summary: s.notify.summary, mail: s.notify.mail === true, quiet: s.notify.quiet, calls: s.notify.calls !== false, edit: "",
   // Build 8.9.1's two holds (docs: perms2 §4, §5.2): both off until the person turns the row on. The driving row's own card,
   // the Settings line it falls back to, and whether Motion & Fitness is already granted (read, never asked, on appear).
   focusHold: s.notify.focusHold === true, driveWait: s.notify.driveWait === true,
@@ -104,6 +105,10 @@ export const notifyState = (s: Settings, ctx: BotsCtx) => ({
 export const doneSeg = (width?: number) => segments([{ label: "Quiet", value: "quiet" }, { label: "Ping", value: "ping" }], "done",
   (v) => save({ notify: { done: v } }, v === "ping" ? "Done pings you" : "Done comes without a sound"), width);
 export const summarySwitch = () => seq({ kind: "toggleState", path: "summary" }, when2("summary", save({ notify: { summary: true } }, "Daily summary on"), save({ notify: { summary: false } }, "Daily summary off")));
+/** The update mail on or off (src/you/updateMail). */
+export const mailSwitch = () => seq({ kind: "toggleState", path: "mail" }, when2("mail", save({ notify: { mail: true } }, "Email update on"), save({ notify: { mail: false } }, "Email update off")));
+/** Where it goes, and when: the summary's hour is its hour too. The address is a name to the localizer, never words of ours to translate (say.ts). */
+export const mailLine = (to: string): Node => saying(meta("", { size: 12 }), [w("At the same time, to {email}", { email: to })]);
 /** Calls on or off, saved (after the switch has flipped `calls`): the phone's switchRow flips it first, the window's box with callsSwitch. */
 export const callsSave = (): ActionRef => when2("calls", save({ notify: { calls: true } }, "Calls on"), save({ notify: { calls: false } }, "Calls off"));
 export const callsSwitch = () => seq({ kind: "toggleState", path: "calls" }, callsSave());
@@ -318,6 +323,7 @@ export function notifyDesk(ctx: BotsCtx, d: NotifyData | undefined) {
           divider(),
           row([col([text("Daily summary", { size: 15, weight: 600 }), row([meta("One note at", { size: 12 }), timeChip("sum", s.notify.summaryAt)], { gap: 8 })], { flexGrow: 1, gap: 6 }), box([switchMark("summary")], {}, summarySwitch())], { gap: 12 }),
           timePicker("sum", "summaryAt", "Summary time changed"),
+          ...(d.mail ? [row([col([text("Email update", { size: 15, weight: 600 }), mailLine(d.mail)], { flexGrow: 1, flexShrink: 1, gap: 2 }), box([switchMark("mail")], {}, mailSwitch())], { gap: 12 })] : []),
           sectionLabel("Tonight's summary, as it will look"),
           summaryPreview(ctx, d),
           // "X0 is calling" (botsBots/planCall.ts): only while calls can come here, so the screen never promises one that won't.

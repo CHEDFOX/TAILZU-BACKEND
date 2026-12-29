@@ -28,6 +28,7 @@
  *
  * A person who never opened the screen has the defaults (settings.ts), which are what the pushes did before it: nothing changes for them.
  */
+import { theirTz } from "../clock/clock.js";
 import type { PushVerdict } from "../push/engine.js";
 import { pushEngine } from "../push/index.js";
 import { clock, inQuietHours, type YouSettings } from "./settings.js";
@@ -114,7 +115,7 @@ export function verdict(s: YouSettings, kind: string, minute: number, bot?: stri
 export function pushGate(spending: Spending) {
   return async (p: { userId: string; kind: string; data?: Record<string, string>; tzOffsetMin: number | null; now: number }): Promise<PushVerdict> => {
     const s = await spending.store.getSettings(p.userId);
-    const tz = p.tzOffsetMin ?? spending.tzOf(p.userId);
+    const tz = p.tzOffsetMin ?? await theirTz(p.userId);
     // A bot's push says which bot it is (data.slug), so the one the person turned off stays off — unless it is a routine's answer
     // (data.routineId), which they asked for at that time and which went before the reply box existed.
     return verdict(s, p.kind, minuteOf(p.now, tz), p.data?.slug, p.data?.routineId);
@@ -152,6 +153,17 @@ const TICK_MS = 5 * 60_000;
 /** A summary is sent in the half hour after the chosen minute; the engine's claim makes it once a day. */
 const WINDOW_MIN = 30;
 
+/**
+ * Whether the hour they chose has just come, and whose day it is; null at any other time. `day` is the day the hour fell on: a summary at
+ * 11:45 pm is still that day's when the look at five past midnight sends it, and `at` never runs past that day's end.
+ */
+export function summaryDue(now: number, tz: number, summaryAt: number): { day: string; at: number } | null {
+  const since = (minuteOf(now, tz) - summaryAt + 1440) % 1440;
+  if (since >= WINDOW_MIN) return null;
+  const day = new Date(now - since * 60_000 + tz * 60_000).toISOString().slice(0, 10);
+  return { day, at: Math.min(now, Date.parse(`${day}T00:00:00Z`) - tz * 60_000 + 86_400_000 - 1) };
+}
+
 /** Every five minutes: the people whose summary hour has come. Returns the stop. */
 export function startSummaries(o: { spending: Spending; count: DayCount; log?: { warn: (o: object, m: string) => void } }): () => void {
   let busy = false;
@@ -163,18 +175,15 @@ export function startSummaries(o: { spending: Spending; count: DayCount; log?: {
     busy = true;
     try {
       const now = o.spending.now();
-      for (const p of await o.spending.store.summaryPeople(2000)) {
-        const tz = o.spending.tzOf(p.userId);
-        const minute = minuteOf(now, tz);
-        const since = (minute - p.settings.notify.summaryAt + 1440) % 1440;
-        if (since >= WINDOW_MIN) continue;
-        // The day its hour fell on: a summary at 11:45 pm is still that day's when the look at five past midnight sends it.
-        const local = new Date(now - since * 60_000 + tz * 60_000).toISOString().slice(0, 10);
-        const end = Date.parse(`${local}T00:00:00Z`) - tz * 60_000 + 86_400_000;
+      for (const p of await o.spending.store.peopleWith("summary", 2000)) {
+        const tz = await theirTz(p.userId);
+        const due = summaryDue(now, tz, p.settings.notify.summaryAt);
+        if (!due) continue;
+        const local = due.day;
         // One evening push, not two: Nudj's evening note carries the line tonight.
         if (counted.get(p.userId) === local) continue;
         if (summaryRide && await summaryRide(p.userId, local).catch(() => false)) continue;
-        const day = await dayOf(p.userId, { ...o, now: Math.min(now, end - 1), tz }).catch(() => null);
+        const day = await dayOf(p.userId, { ...o, now: due.at, tz }).catch(() => null);
         if (!day) continue;
         const line = summaryLine(day);
         // Nothing was counted, and something could not be read: the next look asks again.

@@ -26,8 +26,9 @@
  * It never pushes a commit of its own and has no powers a person's job lacks. `CODE_SCHEDULES=false` turns the whole thing off:
  * the routes answer 404 and the tick does nothing.
  */
+import { tzOr } from "../../clock/clock.js";
 import { LATE_MS } from "../../routines/service.js";
-import { cleanSchedule, nextRun, readRoutine, scheduleWords, TASK_MAX, type Schedule } from "../../routines/words.js";
+import { cleanSchedule, movedRun, nextRun, readRoutine, scheduleWords, TASK_MAX, type Schedule } from "../../routines/words.js";
 import type { CodeSchedule, CodeScheduleStore, RunStatus } from "./store.js";
 
 export { codeScheduleStore, type CodeSchedule, type CodeScheduleStore } from "./store.js";
@@ -131,13 +132,13 @@ export class CodeSchedules {
 
   /** Kept, on, with its first run worked out. The time is a `schedule`, or `when` in words ("every Monday at 9"), read by the routines' rules. */
   async create(userId: string, o: { projectId: string; task: unknown; schedule?: unknown; when?: unknown; tz?: unknown; budgetPaise?: unknown }): Promise<ScheduleView> {
-    const schedule = o.schedule === undefined && typeof o.when === "string" ? this.said(o.when, Number(o.tz) || 0) : cleanSchedule(o.schedule);
+    const tz = tzOr(o.tz);
+    const schedule = o.schedule === undefined && typeof o.when === "string" ? this.said(o.when, tz) : cleanSchedule(o.schedule);
     if (!schedule) throw new ScheduleError("bad_schedule", "Say when, like “every Monday at 9” or “every day at 7 pm”.");
     const project = await this.d.project(userId, o.projectId);
     if (!project) throw new ScheduleError("not_found", "That project is not one of yours.", 404);
     const mine = await this.d.store.list(userId);
     if (mine.length >= SCHEDULES_MAX) throw new ScheduleError("too_many", `You already have ${SCHEDULES_MAX} standing jobs, which is as many as one account keeps.`);
-    const tz = Number.isInteger(o.tz) ? Math.max(-840, Math.min(840, Number(o.tz))) : 0;
     const now = this.now();
     const row = await this.d.store.create({
       userId, projectId: project.id, task: taskOf(o.task), schedule, tz, budgetPaise: budgetOf(o.budgetPaise), nextAt: nextRun(schedule, tz, now),
@@ -186,6 +187,14 @@ export class CodeSchedules {
     const saved = await this.d.store.update(id, next);
     if (!saved) throw new ScheduleError("not_found", "There is no standing job of yours with that id.", 404);
     return viewOf(saved);
+  }
+
+  /** Their clock is another one now (clock/clock.ts onClock): each standing job keeps its hour, on the clock they have. */
+  async clockMoved(userId: string, tz: number): Promise<void> {
+    const now = this.now();
+    for (const s of await this.d.store.list(userId)) {
+      if (s.tz !== tz) await this.d.store.update(s.id, { tz, ...(s.status === "on" ? { nextAt: movedRun(s, tz, now) } : {}) });
+    }
   }
 
   async remove(userId: string, id: string): Promise<void> {

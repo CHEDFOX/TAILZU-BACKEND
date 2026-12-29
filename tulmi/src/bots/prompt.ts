@@ -12,6 +12,7 @@
  *
  * Pure. Nothing here reads the environment, a store or a model.
  */
+import { todayLine } from "../clock/now.js";
 import { forModel } from "../code/work/model.js";
 import { LIMITS, SKILL_NAMES, type BotDef } from "./types.js";
 import { inertRules } from "./validate.js";
@@ -78,7 +79,7 @@ export interface PromptParts {
   moment?: readonly string[];
   /** Xobe only: what X0 can do that is on for them (abilities/list.ts). */
   abilities?: string;
-  /** Now, and the person's offset from UTC in minutes (India's 330 when not known): a model left to itself takes its training's
+  /** Now, and the person's offset from UTC in minutes (theirs as kept when the ask had none): a model left to itself takes its training's
    *  year for today, and "next Friday" becomes a day long gone. */
   now?: number;
   tzOffsetMinutes?: number;
@@ -96,16 +97,6 @@ export function cutTo(text: string, max: number): string {
   return `${(at > max * 0.6 ? head.slice(0, at) : head).trimEnd()}\n(…cut: there is more than fits here)`;
 }
 
-/** "Today: Monday 2 November 2026, 14:05 (UTC+05:30)", in the person's own clock. */
-export function todayLine(now: number, given?: number): string {
-  // India's when the device sent none, said to be assumed.
-  const tz = typeof given === "number" && Number.isFinite(given) ? given : 330;
-  const d = new Date(now + tz * 60_000);
-  const day = d.toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).replace(",", "");
-  const time = d.toISOString().slice(11, 16), sign = tz < 0 ? "-" : "+", a = Math.abs(tz);
-  return `Today: ${day}, ${time} (UTC${sign}${String(Math.floor(a / 60)).padStart(2, "0")}:${String(a % 60).padStart(2, "0")}${tz === given ? "" : ", assumed: their time zone was not sent"})`;
-}
-
 /** The owner's rules as the model reads them: numbered, each capped, the ones that try to change our rules replaced by a note. */
 export function rulesBlock(rules: readonly string[]): string {
   const inert = new Set(inertRules(rules).map((r) => r.index));
@@ -121,7 +112,7 @@ export function botUserMessage(p: PromptParts): string {
   const b = p.bot;
   const missing = (p.notConnected ?? []).slice(0, LIMITS.connectors).map((n) => oneLine(n, 40)).filter(Boolean);
   const parts: string[] = [
-    `${todayLine(p.now ?? Date.now(), p.tzOffsetMinutes)}\n<bot>\nName: ${oneLine(b.name, 40)}\nPurpose: ${oneLine(b.purpose, LIMITS.purpose)}\nTone: ${oneLine(b.tone || "plain and friendly", LIMITS.tone)}\nSkills: ${skillsLine(b.skills)}`
+    `${todayLine(p.tzOffsetMinutes, p.now ?? Date.now())}\n<bot>\nName: ${oneLine(b.name, 40)}\nPurpose: ${oneLine(b.purpose, LIMITS.purpose)}\nTone: ${oneLine(b.tone || "plain and friendly", LIMITS.tone)}\nSkills: ${skillsLine(b.skills)}`
     + `${missing.length ? `\nNot connected yet: ${missing.join(", ")}` : ""}`
     + `${p.look?.length ? `\nWhere to look:\n${p.look.slice(0, 10).map((l) => `- ${oneLine(l, 160)}`).join("\n")}` : ""}\n</bot>`,
   ];

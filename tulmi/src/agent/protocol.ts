@@ -25,6 +25,7 @@
  * called. So may a clip, in place of the picture (readClip), read the same
  * way: a WebM or an MP4 by its first bytes as well as its label.
  */
+import { offsetOf } from "../clock/clock.js";
 import { withoutOpener } from "./openers.js";
 import { hasTags, shownText, spokenText, withFeeling } from "./voiceTags.js";
 import type {
@@ -299,9 +300,8 @@ export function readStepRequest(
   if (o.privateWindow === true) req.privateWindow = true;
   const language = oneLine(o.language, 16);
   if (/^[A-Za-z][A-Za-z-]*$/.test(language)) req.language = language;
-  if (typeof o.tzOffsetMinutes === "number" && Number.isFinite(o.tzOffsetMinutes) && Math.abs(o.tzOffsetMinutes) <= 14 * 60) {
-    req.tzOffsetMinutes = Math.round(o.tzOffsetMinutes);
-  }
+  const tz = offsetOf(o.tzOffsetMinutes);
+  if (tz !== undefined) req.tzOffsetMinutes = tz;
   if (history.length) {
     // A result is prompt the person pays for at every later step: only the newest two are kept.
     let kept = 0;
@@ -506,6 +506,8 @@ export interface SinkHooks {
    * terminal event: those always end the stream.
    */
   divert?(e: AgentEvent): boolean;
+  /** An event as this device is sent it, or null for nothing of it (computer/quiet.ts). A terminal one is always another terminal one. */
+  sent?(e: AgentEvent): AgentEvent | null;
 }
 
 /**
@@ -592,7 +594,8 @@ export class EventSink {
 
   private send(e: AgentEvent): void {
     this.sent += 1;
-    this.write(JSON.stringify(e) + "\n");
+    const out = this.hooks.sent ? this.hooks.sent(e) : e;
+    if (out) this.write(JSON.stringify(out) + "\n");
     this.hook(() => this.hooks.seen?.(e));
   }
 

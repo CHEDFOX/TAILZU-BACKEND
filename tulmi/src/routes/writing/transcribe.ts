@@ -6,6 +6,7 @@
  */
 
 import type { FastifyInstance } from "fastify";
+import { deviceSaid, myTz } from "../../clock/clock.js";
 import type { AudioFormat, TargetAppHint, LanguageHint, Personality, FieldKind } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import { appendHistoryEntry } from "../../history/store.js";
@@ -19,7 +20,7 @@ import { estimateDurationSeconds } from "../../pipeline/stt.js";
 import { keepReading } from "../../pipeline/stt/otherReading.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { enforceQuota, quotaBody, quotaHeaders, recordUsage } from "../../usage/metering.js";
-import { unauthorized, reqTz, countWords, desktopDictated } from "../../http/helpers.js";
+import { unauthorized, countWords, desktopDictated } from "../../http/helpers.js";
 import { room, roomPartOf } from "../../room/service.js";
 import { getConfig } from "../../config.js";
 
@@ -64,7 +65,6 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
     let surroundings: string | undefined; // what is on the screen around the field
     let privateField = false; // a sensitive app (or a private window the desktop has off): screen off limits
     let privateWindow = false; // a private (incognito) window: read as any other, nothing of it kept
-    let tzOffsetMinutes: number | undefined; // the device's current UTC offset
     let tone: string | undefined; // active tone override from the client
     let tonePrompt: string | undefined; // the active tone's inline prompt text
     let selection: string | undefined; // the text selected in the field: what they say is about it
@@ -92,7 +92,7 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
       } else if (part.fieldname === "privateWindow") {
         privateWindow = part.value === "true" || part.value === "1";
       } else if (part.fieldname === "tzOffsetMinutes") {
-        const n = Number(part.value); if (Number.isFinite(n)) tzOffsetMinutes = n;
+        deviceSaid(part.value); // the device's current UTC offset
       } else if (part.fieldname === "tone") {
         tone = String(part.value);
       } else if (part.fieldname === "tonePrompt") {
@@ -171,7 +171,7 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
         selection: privateField ? undefined : selection,
         variables: { email: user.email, phone: user.phone },
         recent: await recentRead,
-        tzOffsetMinutes: reqTz(tzOffsetMinutes, personality.stylePortrait?.tzOffsetMinutes),
+        tzOffsetMinutes: myTz(),
         heldStop,
       });
       // The same words may be on their way to the one key's brain or to Ask, which are told both readings.

@@ -15,6 +15,7 @@
  * migration has, so a test sees a second server's insert fail the way Supabase's does.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tzOr } from "../clock/clock.js";
 import { supabase } from "../auth/supabase.js";
 import { MemoryTable, SupabaseTable, type Row, type Table } from "./rows.js";
 import type {
@@ -76,7 +77,7 @@ export function followRowOf(r: Record<string, unknown>): FollowRow {
     ...(r as FollowRow),
     place: typeof r.place === "string" ? r.place : "",
     why: (typeof r.why === "string" ? r.why : null) as FollowRow["why"],
-    due_ms: numOrNull(r.due_ms), tz_min: num(r.tz_min, 330),
+    due_ms: numOrNull(r.due_ms), tz_min: tzOr(r.tz_min),
     people: peopleOf(r.people), holder: num(r.holder), cant: strings(r.cant), told: strings(r.told),
     answers: Array.isArray(r.answers) ? (r.answers as FollowAnswer[]).filter((a) => a && typeof a === "object").map((a) => ({ ...a, at: num(a.at), n: num(a.n, 1) })) : [],
     n: num(r.n, 1), laters: num(r.laters), base_ms: num(r.base_ms), climb_ms: num(r.climb_ms), next_ms: numOrNull(r.next_ms),

@@ -13,6 +13,9 @@
   needed. Look at new screens before they go live.
 - **Build the renderer way.** Before adding a screen, a visual or anything a client draws, read `docs/renderer.md`: use the
   blocks and catalogs, not new client components.
+- **The person's clock.** Every day, hour and date is on the person's own clock, and it is there already: `myTz()`, `tzOr(v)`, `myDay()`,
+  `theirTz(userId)` from `tulmi/src/clock/clock.ts`. Never a default, a limit or a map of offsets of a feature's own, and never the
+  server's time. `npm run check:clock` fails on one, in CI too (`docs/clock.md`).
 - **Data.** A new table needs the next numbered migration in `tulmi/supabase/migrations`, safe to run again; give the owner the command:
   `ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh <number>"`.
 - **Commits.** Author `CHEDFOX <madefox6666@gmail.com>`, with no trailers (no co-author or session lines). Commits, code, comments and
@@ -88,7 +91,7 @@ tulmi/
   src/                   the server (below)
   scripts/               tools run by hand: checks and generators (listed in "Run, check, deploy")
   supabase/              schema: migrations/ (applied in order), full_schema.sql, email templates
-  fonts/ blip/ icons/    files the server serves as they are: typefaces, Blip's animations, connected apps' logos
+  fonts/ blip/ icons/    files the server serves as they are: typefaces, Blip's animations, connected apps' logos (icons/signs/: the update mail's signs)
   brand/                 art for media keys nothing has been uploaded to yet (the sign-in email's mark)
   media-seed/            rendered media and its manifest, published with scripts/seed-media.sh
   third_party/gitleaks/  the secret-scanning rules Xode uses (generated into code by scripts/gen-gitleaks.ts)
@@ -159,6 +162,7 @@ pipeline/          the writing pipeline; which language a few words are in (lang
   stt.ts, stt/     speech-to-text: transcribe() and each engine, the prompt, duration probes, transcript checks
   assistPrompt.ts  the writer's data blocks; tts.ts, openrouter.ts, field.ts, compose.ts, session.ts, …
 principles/        the prompt library: one role per model call (roles.ts), composed with compose()
+computer/          a task sent from the phone to their computer: kept, started there quietly, its answer written in Talk (docs/talk-door.md).
 agent/             the desktop's on-screen agent (Ask): one step, the planner, the resolver, risk; long jobs (docs/long-jobs.md).
                    An off-limits screen (privateField) or a sensitive app is refused; a private window (privateWindow) is
                    answered like any other and nothing of it is kept (docs/context.md)
@@ -278,6 +282,8 @@ shell/             the Bots app's shell: the activity feed, search, events, sent
 keybot/            Keybot (the keyboard as a bot): its preferences, stats and views
 you/               the You area: settings, limits, spend, usage meter, billing, data export, account deletion sweep;
                    your space: what bots know about you, in sections, pinned, moved, switched off (docs/user-space.md)
+                   updateMail/ the day by email, for who turned it on: what it says, how it looks, when it goes, its way out (docs/update-mail.md)
+clock/             the person's clock: clock.ts whose offset any work is on, now.ts the time as a model is told it (docs/clock.md)
 calendar/          the person's own calendar and to-dos
 notes/             meeting notes: speakers, organising, extraction, store
 connectors/        connected apps over MCP: catalog, OAuth, egress guard, routing, tasks; google/ (native Google apps), handoffs/
@@ -325,6 +331,7 @@ ads/               Meta and Google Tag Manager events
 | Xode in the terminal's sign-in (`xode login`) | `auth/deviceTokens.ts`, `auth/deviceLink.ts` (kind cli), `routes/account/devices.ts`, `http/deviceScope.ts`, `routes/site/devicePage.ts`, screens `bots/screens/link.ts` and `bots/screens/you/devicesPage.ts`, migration 0066 (docs/xode-cli.md) |
 | Payments | `tulmi/src/routes/billing/`, `tulmi/src/billing/`, `tulmi/src/you/billing.ts`; plans `experience/phone/paywall.ts` |
 | Usage and limits | `tulmi/src/usage/`, `tulmi/src/you/` |
+| The update mail (a person's day by email, from activity@x0bot.com, off until they turn it on) | `tulmi/src/you/updateMail/` (`mail.ts` what it says, `look.ts` how it looks (the Activities tab's rows; its signs from `experience/bots/screens/bots/activitySigns.ts`, drawn by `scripts/make-mail-signs.ts` into `icons/signs/`), `send.ts` when it goes, `off.ts` its sender and its way out), sent by the outbox `botsBots/mail.ts`, its pages in a browser `routes/bots/updateMail.ts`, its switch on What pings you `experience/bots/screens/you/notifyDesk.ts`, `UPDATE_MAIL_FROM` (docs/update-mail.md) |
 | The writing pipeline | `tulmi/src/pipeline/cleanup.ts` → `pipeline/writing/`; speech `pipeline/stt.ts` → `pipeline/stt/` |
 | Prompts | `tulmi/src/principles/roles.ts` (docs/principles.md) |
 | Model gateway | Xode and the bots: `tulmi/src/code/brain/gateway.ts`; the writer: `pipeline/writing/model.ts`; Ask: `agent/llm.ts`; client `pipeline/openrouter.ts` |
@@ -332,6 +339,7 @@ ads/               Meta and Google Tag Manager events
 | **Talk, the one screen the app opens on**: one thread every bot answers in, "/" a bot and "@" a person, Xobe the one door: no switcher and no bot's own chat on Talk, the header Xobe's name plate (`screens/shell/modeHead.ts`), the door routing every message to the bot whose workflow it is (`bots/door.ts`), every chat one chat throughout with a dotted line per session (`parts.ts threadBreak`). It answers nothing itself — every message goes through the front door, and this is the thread over it | `tulmi/src/botsBots/talkWords.ts` (the two marks, pure), `routes/bots/botsTalk.ts` (the door), `botsBots/chat.ts` (`keepDoor`, a turn's `by` and `did`), the screen `experience/bots/screens/bots/talkDoor.ts`, the cards it shares with Ask `screens/shell/doorCards.ts`, the field `TAILZU-FRONTEND app/src/sdui/components/MentionField.tsx` + `mentionCore.ts` and `TAILZU-DESKTOP src/app/sdui/mention.js` (capability `MentionCommands`); "@" with nobody: "+ add people" and the add-a-person card (`talkDoor.ts` `addPersonCard`, capability `MentionAdd`) (docs/talk-door.md) |
 | What is kept of a video call with X0 (the pictures it looked at, what was said, a write-up), on Activities | `tulmi/src/botsBots/callKeep.ts`, handed over by `botsBots/talkLive.ts` (`leaveKept`), its row in `activityWork.ts`, its page `experience/bots/screens/bots/callAfter.ts`, its doors in `routes/bots/talkLive.ts`, migration 0146 (docs/talk-door.md "After the call") |
 | Speaking to Talk: the mic key in Talk's box and a bot's chat box (speech written into the box), and talking by voice right in Talk (the voice key in Talk's box starts a hands-free conversation; a strip above the box while it is on; the thread and the box go on working, and taps on the thread wait for the quiet reload instead of refreshing) | the keys and the mic card `tulmi/src/experience/bots/media.ts` (`micKeys`, `micAsk`), the boxes in `screens/bots/talkDoor.ts` (`bar`, the send's `whileTalking`) and `screens/bots/parts.ts` (`chatBar`), the conversation's state, actions, key, card and strip and the thread's `quietTaps` in `screens/bots/talkVoice.ts`, what is said and shown of an answer `botsBots/talkSpoken.ts`, the door's voice fields and telling a live conversation what was typed in `routes/bots/botsTalk.ts`; live: the session `botsBots/talkLive.ts`, its words and numbers `botsBots/talkLiveWords.ts`, its switch `botsBots/talkLiveSwitch.ts`, its doors `routes/bots/talkLive.ts` (docs/talk-door.md 6e) |
+| The person's own clock: any day, hour or date the server works out or writes for someone | `tulmi/src/clock/` (`clock.ts`: `myTz()` for whoever the work is for, `theirTz(userId)` for somebody else; `now.ts`: the time in a prompt), set by `http/hooks.ts` and `auth/supabase.ts`, kept in `plan_prefs.tz_min`, checked by `tulmi/scripts/check-clock.ts` (docs/clock.md) |
 | The person's context (what the brain and Ask know of someone) | `tulmi/src/context/`, `routes/ask/context.ts` (docs/context.md) |
 | The voice chat (POST /v1/talk) | `tulmi/src/talk/`, `routes/ask/talk.ts` (docs/talk.md) |
 | The Oracle bot (a reading of the person's sky) | `tulmi/src/oracle/`, `routes/bots/oracle.ts`, the page `experience/bots/screens/bots/oraclePage.ts` and its cards `oracleCards.ts`, the engine `oracle-worker/`, migration 0078 (docs/oracle.md) |
@@ -435,7 +443,8 @@ with signed calls both ways (`code/jobs/handoff/`).
 - **Run**: `cd tulmi && npm install && npm run dev` (settings: copy `.env.example` to `tulmi/.env`;
   `DEV_SKIP_AUTH=true` runs without Supabase). More in `tulmi/README.md`.
 - **Typecheck and build**: `cd tulmi && npx tsc --noEmit -p . && npm run build`. `jobs/`, `viewer/` and `mail-worker/` have their own
-  `npx tsc --noEmit`. CI runs all of it (`.github/workflows/ci.yml`).
+  `npx tsc --noEmit`. `npm run check:clock` (`tulmi/scripts/check-clock.ts`) sees that no code brings a clock of its own. CI runs all of
+  it (`.github/workflows/ci.yml`).
 - **Deploy**: on the VPS the repo root is `~/tulmi`; `./deploy/ship.sh` pulls, rebuilds with docker compose and
   checks what matters is live. DEPLOY.md covers the first setup and every optional service (Caddy, the media
   worker, the Oracle, the jobs Worker, the GitHub App, push, payments). Database changes go through
@@ -444,7 +453,7 @@ with signed calls both ways (`code/jobs/handoff/`).
   `scripts/apple-signin-check.ts` (`docker compose exec backend node dist/tulmi/scripts/<name>.js`; the
   `.dockerignore` lets these four into the image).
 - **Other tools** (`tulmi/scripts/`): generators (`sync-knobs.mjs`, `gen-gitleaks.ts`, `gen-ts-queries.ts`,
-  `make-app-icons.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
+  `make-app-icons.ts`, `make-mail-signs.ts`, `make-blip-loops.ts`, `make-bot-sounds.py`, `make-bots-art.ts`, `insights-map.ts`) and operational helpers (`paylink.sh`, `seed-media.sh`, `indexnow.sh`, `revoke-github-oauth.ts`).
   Each says how to run it at its top.
 
 ## Documents
@@ -452,7 +461,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/ARCHITECTURE.md` (the SDUI model and the keyboard), `docs/SUPABASE.md`, `docs/bots.md`, `docs/bots-app.md`, `docs/bots-gaps.md`,
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
 `docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/code-safety.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`, `docs/servers.md`,
-`docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
+`docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
 `docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
 `docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
@@ -461,4 +470,4 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/follow-channels.md` (follow-through's real phone call), `docs/launch.md`, `docs/meet.md`, `docs/native-looks.md`,
 `docs/owner-8.9.1.md` (the owner's checklist for build 8.9.1), `docs/plan-call-judge.md`, `docs/plan-ease-people.md`, `docs/plan-ease.md`,
 `docs/plan-share.md`, `docs/renderer.md`, `docs/screen-draw.md`, `docs/sign-in.md`, `docs/site-portrait.md`, `docs/sites.md`, `docs/trust.md`, `docs/user-space.md`,
-`docs/window-setup.md`, `viewer/docs/artifact-viewer.md`.
+`docs/update-mail.md`, `docs/window-setup.md`, `viewer/docs/artifact-viewer.md`.

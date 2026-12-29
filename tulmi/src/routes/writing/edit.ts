@@ -3,6 +3,7 @@
  */
 
 import type { FastifyInstance } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import type { EditRequest, EditResponse, Personality } from "../../../../shared/types/api.js";
 import { resolveUser } from "../../auth/supabase.js";
 import type { AppConfig } from "../../config.js";
@@ -72,6 +73,7 @@ export function registerEditRoutes(app: FastifyInstance, deps: EditRouteDeps): v
         language: lang,
         personality,
         variables: { email: user.email, phone: user.phone },
+        tzOffsetMinutes: myTz(),
       });
       // The rewritten text is user-facing written words, like a refine — so it
       // is metered by its word count and recorded.

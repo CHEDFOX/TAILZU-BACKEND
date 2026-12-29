@@ -24,6 +24,7 @@
  */
 import { createHash, createHmac, randomInt, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { myTz, theirTz, tzOr } from "../clock/clock.js";
 import { supabase } from "../auth/supabase.js";
 import { BotError } from "../bots/types.js";
 import { decrypt, encrypt, tokenKey } from "../connectors/crypto.js";
@@ -114,7 +115,7 @@ export function linkRow(r: LinkRow): LinkRow {
     fails: num(r.fails ?? 0), events: num(r.events ?? 0), created_ms: num(r.created_ms), updated_ms: num(r.updated_ms),
   };
 }
-const eventRowOf = (r: LinkEventRow): LinkEventRow => ({ ...r, occurs_ms: num(r.occurs_ms), end_ms: num(r.end_ms), people: num(r.people ?? 0), tz_min: num(r.tz_min ?? 0), all_day: r.all_day === true, busy: r.busy !== false });
+const eventRowOf = (r: LinkEventRow): LinkEventRow => ({ ...r, occurs_ms: num(r.occurs_ms), end_ms: num(r.end_ms), people: num(r.people ?? 0), tz_min: tzOr(r.tz_min), all_day: r.all_day === true, busy: r.busy !== false });
 
 class MemoryLinkStore implements LinkStore {
   readonly links = new MemoryTable<LinkRow>();
@@ -266,7 +267,7 @@ export class PlanLinks {
   // ------------------------------------------------------------------ linking
 
   /** The link pasted on the phone or the window: checked, read once to see it opens, and kept. The same link again is the one kept. */
-  async add(userId: string, raw: unknown, tz = 330): Promise<{ link: LinkView; n: number }> {
+  async add(userId: string, raw: unknown, tz = myTz()): Promise<{ link: LinkView; n: number }> {
     const url = linkOf(raw);
     if (!url) throw bad("That doesn't look like a calendar link. Copy the whole link, starting with https or webcal.");
     try { await this.checkUrl(url); } catch { throw bad("That link can't be read from here. Check you copied the whole link."); }
@@ -337,7 +338,7 @@ export class PlanLinks {
    * The phone types the code from x0bot.com/cal: once, within 15 minutes; then it is linked as if pasted here. `from` is the address the
    * request came from, counted (hashed) with the person and with everyone, so guessing a waiting code is stopped long before it works.
    */
-  async claim(userId: string, rawCode: unknown, tz = 330, from: string | null = null): Promise<{ link: LinkView; n: number }> {
+  async claim(userId: string, rawCode: unknown, tz = myTz(), from: string | null = null): Promise<{ link: LinkView; n: number }> {
     const code = typeof rawCode === "string" ? rawCode.replace(/\D/g, "") : "";
     if (code.length !== 6) throw bad("The code is 6 numbers, from x0bot.com/cal on your computer.");
     const at = this.now();
@@ -473,7 +474,7 @@ export class PlanLinks {
   }
 
   /** Every 5 minutes: the links due a read, each claimed by moving its time on (so two servers never read one twice). */
-  async tick(limit = 50, tzOf: (userId: string) => Promise<number> = async () => 330): Promise<number> {
+  async tick(limit = 50): Promise<number> {
     if (!planOn("links")) return 0;
     const at = this.now();
     let n = 0;
@@ -483,7 +484,7 @@ export class PlanLinks {
       const row = linkRow(raw);
       const claimed = await this.store.links.update({ id: row.id, next_fetch_ms: row.next_fetch_ms } as Partial<LinkRow>, { next_fetch_ms: at + EVERY_MS });
       if (!claimed) continue;
-      await this.readOnce(row, null, await tzOf(row.user_id).catch(() => 330)).catch(() => undefined);
+      await this.readOnce(row, null, await theirTz(row.user_id)).catch(() => undefined);
       n += 1;
     }
     return n;
@@ -589,7 +590,7 @@ type Skip = { [k: string]: unknown; user_id: string; key: string; at_ms: number 
  * The work calendar as a source of the person's days (planSources.ts): its meetings, what its two cards read, its one line in the
  * evening note when it stopped, a read before a note and on a Plan open, and its lines in the chat's list.
  */
-export function linkSource(links: () => PlanLinks, skips: () => Table<Skip>, tzOf: (userId: string) => Promise<number> = async () => 330): PlanSource {
+export function linkSource(links: () => PlanLinks, skips: () => Table<Skip>): PlanSource {
   const has = async (userId: string, key: string) => (await skips().select({ user_id: userId, key }, { limit: 1 }).catch(() => [])).length > 0;
   const mark = (userId: string, key: string, at: number) => skips().upsert({ user_id: userId, key, at_ms: at }, ["user_id", "key"]).catch(() => undefined);
   return {
@@ -607,7 +608,7 @@ export function linkSource(links: () => PlanLinks, skips: () => Table<Skip>, tzO
     },
     async beforeNote(userId) {
       if (!planOn("links")) return;
-      await links().freshen(userId, await tzOf(userId).catch(() => 330), 6000);
+      await links().freshen(userId, await theirTz(userId), 6000);
     },
     async seen(userId, tz, now) {
       if (!planOn("links")) return;
@@ -628,6 +629,6 @@ export function linkSource(links: () => PlanLinks, skips: () => Table<Skip>, tzO
 const clockLine = (ms: number, tz: number): string => { const d = new Date(ms + tz * MIN); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 
 /** The work calendar on the person's days, once at start (the server's plan_skips unless a test hands in its own). */
-export function plugLinks(skips?: () => Table<Skip>, tzOf?: (userId: string) => Promise<number>): void {
-  addPlanSource(linkSource(planLinks, skips ?? (() => table<Skip>("plan_skips")), tzOf));
+export function plugLinks(skips?: () => Table<Skip>): void {
+  addPlanSource(linkSource(planLinks, skips ?? (() => table<Skip>("plan_skips"))));
 }

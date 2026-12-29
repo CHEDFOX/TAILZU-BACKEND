@@ -17,7 +17,7 @@
  * desktop is a PLACE on it: "delete everything on my desktop" and "desktop ki saari files delete kar do" keep their words whole, since
  * without it they would be about every file there is.
  *
- * Whatever is handed over, the card on the computer still counts down or asks first (service.ts): nothing here is a yes.
+ * What is handed over starts at once on a computer that is on, and is asked about first on one that was off (service.ts).
  */
 const NOUN = "(?:computer|pc|laptop|desktop|mac(?:book)?(?: pro| air)?|imac|notebook|system|machine)";
 /** "My office laptop", "the Dell pc". Only these, so a washing machine stays one. */

@@ -34,6 +34,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { offsetOf, theirTz } from "../clock/clock.js";
 import { supabase } from "../auth/supabase.js";
 import { BotError } from "../bots/types.js";
 import type { Calendar, CalEvent, CalTask } from "../calendar/index.js";
@@ -395,8 +396,6 @@ export interface CaptureDeps {
   send?: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data?: Record<string, string>; category?: string }) => Promise<unknown>;
   /** The day's six: whether one more of Nudj's own pushes fits today (planEase.ts policy.spend). */
   fits?: (userId: string, day: string) => Promise<boolean>;
-  /** Their offset. */
-  tzOf?: (userId: string) => Promise<number>;
   /** USD to paise (the same rate the usage meter uses). */
   usdInr?: () => number;
 }
@@ -429,8 +428,8 @@ export class PlanCapture {
   }
 
   private tz(userId: string, given?: number): Promise<number> {
-    if (Number.isFinite(given)) return Promise.resolve(Math.max(-720, Math.min(840, Math.round(given!))));
-    return this.d.tzOf ? this.d.tzOf(userId).catch(() => 330) : this.d.calendar.tzOf(userId);
+    const own = offsetOf(given);
+    return own !== undefined ? Promise.resolve(own) : theirTz(userId);
   }
   /** Their stored yes to AI (privacy/aiGate.ts; every call asks the gate again). "Plan something"'s setup asks it too. */
   aiOk(userId: string): Promise<boolean> { return (this.d.aiOk ?? aiAllowedFor)(userId).catch(() => false); }

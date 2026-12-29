@@ -16,6 +16,7 @@
  * "Veg" on its own names nothing: it keeps to what they order that is veg, and with none of that, to veg picks for the hour.
  * When they have no history at all there is no plan: Talk answers in words, as it did before.
  */
+import { myTz } from "../../clock/clock.js";
 import { catalogFor } from "../catalog.js";
 import { searchUrlOf } from "../known.js";
 import { kindOf } from "./kinds.js";
@@ -288,7 +289,7 @@ export function planOrder(histories: readonly SiteHistory[], ask: OrderAsk, now:
  * asked for nothing in particular — so the usual, what is due again and one new thing, in the order this person takes
  * them — and then the other new finds after it, up to four in all.
  */
-export function readyFor(h: SiteHistory, now: number, tz = 330): OrderOption[] {
+export function readyFor(h: SiteHistory, now: number, tz = myTz()): OrderOption[] {
   const out = planOrder([h], { usual: false, last: false, want: [] }, now, tz);
   for (const d of h.picks ?? []) {
     if (out.length >= 4) break;

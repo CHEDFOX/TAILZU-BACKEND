@@ -35,6 +35,7 @@
  * Pure: no model, no network, no clock of its own. Everything it needs is an argument, which is what makes the
  * judgement in here testable without stubbing anything.
  */
+import { myDay } from "../clock/clock.js";
 import { distanceKm } from "../places/index.js";
 import { budgetLevel, inSeason, monthsOf, type Budget } from "./taxonomy.js";
 import { because, match, readingOf, weKnow, type Taste, type Level } from "./taste.js";
@@ -184,7 +185,7 @@ function becauseOf(card: Card, taste: Taste | undefined, used: Set<string>): str
 }
 
 export function plan(cards: readonly Card[], ask: TripAsk, taste?: Taste, now: Date = new Date()): Plan {
-  const today = now.toISOString().slice(0, 10);
+  const today = myDay(now.getTime());
   const until = Math.max(0, Math.round((dayMs(ask.leaving) - dayMs(today)) / MS_DAY));
 
   // ---- what we do not know, and will not guess -------------------------------------------------
