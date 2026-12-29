@@ -1,5 +1,5 @@
 /**
- * WHAT THE PHONE ASKED THE COMPUTER TO DO (migration 0143, computer_tasks), with a memory twin for tests and a server with no
+ * WHAT THE PHONE ASKED THE COMPUTER TO DO (migrations 0143 and 0148, computer_tasks), with a memory twin for tests and a server with no
  * Supabase. The service around it is service.ts; the phone's words become one here in intent.ts.
  *
  * NOTHING STAYS OPEN FOR EVER (overOf). A computer that is never turned on again never says so, and neither does a run that nobody answered: a task that has stood
@@ -17,6 +17,8 @@ export interface ComputerTask {
   userId: string;
   goal: string;
   source: "phone" | "desktop" | "web";
+  /** They asked for Blip himself there (migration 0148): he comes out for it. Otherwise it is done quietly. */
+  blip?: boolean;
   state: ComputerTaskState;
   runId: string | null;
   result: string;
@@ -88,15 +90,14 @@ export class MemoryComputerTaskStore implements ComputerTaskStore {
 }
 
 const TABLE = "computer_tasks";
-const COLUMNS = "id, user_id, goal, source, state, run_id, result, why, created_at, started_at, ended_at, updated_at";
 interface Row {
-  id: string; user_id: string; goal: string; source: ComputerTask["source"]; state: ComputerTaskState; run_id: string | null;
+  id: string; user_id: string; goal: string; source: ComputerTask["source"]; blip?: boolean; state: ComputerTaskState; run_id: string | null;
   result: string; why: string; created_at: string; started_at: string | null; ended_at: string | null; updated_at: string;
 }
 const ms = (s: string | null) => (s ? Date.parse(s) : null);
 const iso = (n: number | null | undefined) => (n === null || n === undefined ? null : new Date(n).toISOString());
 const fromRow = (r: Row): ComputerTask => ({
-  id: r.id, userId: r.user_id, goal: r.goal, source: r.source, state: r.state, runId: r.run_id, result: r.result ?? "", why: r.why ?? "",
+  id: r.id, userId: r.user_id, goal: r.goal, source: r.source, ...(r.blip ? { blip: true } : {}), state: r.state, runId: r.run_id, result: r.result ?? "", why: r.why ?? "",
   createdAt: Date.parse(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), updatedAt: Date.parse(r.updated_at),
 });
 function toRow(p: ComputerTaskPatch): Record<string, unknown> {
@@ -113,31 +114,32 @@ function toRow(p: ComputerTaskPatch): Record<string, unknown> {
 export class SupabaseComputerTaskStore implements ComputerTaskStore {
   constructor(private readonly sb: SupabaseClient) {}
   async add(t: ComputerTask) {
-    const { error } = await this.sb.from(TABLE).insert({
-      id: t.id, user_id: t.userId, goal: t.goal, source: t.source, ...toRow(t), created_at: iso(t.createdAt), updated_at: iso(t.updatedAt),
-    });
+    const row = { id: t.id, user_id: t.userId, goal: t.goal, source: t.source, ...toRow(t), created_at: iso(t.createdAt), updated_at: iso(t.updatedAt) };
+    let { error } = await this.sb.from(TABLE).insert({ ...row, ...(t.blip ? { blip: true } : {}) });
+    // 0148 not run yet: the task matters more than Blip coming out for it.
+    if (error && t.blip && (error.code === "42703" || error.code === "PGRST204")) ({ error } = await this.sb.from(TABLE).insert(row));
     if (error) throw new Error(`${TABLE}: add failed: ${error.message}`);
   }
   async get(userId: string, id: string) {
-    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId).eq("id", id).maybeSingle<Row>();
+    const { data, error } = await this.sb.from(TABLE).select("*").eq("user_id", userId).eq("id", id).maybeSingle<Row>();
     if (error) throw new Error(`${TABLE}: read failed: ${error.message}`);
     return data ? fromRow(data) : null;
   }
   async list(userId: string, states: readonly ComputerTaskState[], limit = 50) {
-    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId).in("state", [...states])
+    const { data, error } = await this.sb.from(TABLE).select("*").eq("user_id", userId).in("state", [...states])
       .order("created_at", { ascending: true }).limit(limit);
     if (error) throw new Error(`${TABLE}: list failed: ${error.message}`);
     return ((data ?? []) as Row[]).map(fromRow);
   }
   async recent(userId: string, limit = 20) {
-    const { data, error } = await this.sb.from(TABLE).select(COLUMNS).eq("user_id", userId)
+    const { data, error } = await this.sb.from(TABLE).select("*").eq("user_id", userId)
       .order("created_at", { ascending: false }).limit(limit);
     if (error) throw new Error(`${TABLE}: list failed: ${error.message}`);
     return ((data ?? []) as Row[]).map(fromRow);
   }
   async move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number) {
     const { data, error } = await this.sb.from(TABLE).update({ ...toRow(patch), updated_at: iso(now) })
-      .eq("user_id", userId).eq("id", id).in("state", [...from]).select(COLUMNS).maybeSingle<Row>();
+      .eq("user_id", userId).eq("id", id).in("state", [...from]).select("*").maybeSingle<Row>();
     if (error) throw new Error(`${TABLE}: update failed: ${error.message}`);
     return data ? fromRow(data) : null;
   }

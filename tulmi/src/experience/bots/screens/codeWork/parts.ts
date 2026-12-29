@@ -247,12 +247,12 @@ export function mine(s: string, size = 15, ctx?: BotsCtx): Node {
 
 
 /**
- * Xode's answer with "Report" under it (App Review 1.2 and 4.7.1: what a bot makes can be reported; reportAction.ts), and, given
+ * Xode's answer with "Feedback" under it (App Review 1.2 and 4.7.1: what a bot makes can be reported; reportAction.ts), and, given
  * `ctx`, "Copy" before it: the answer's words as a person would paste them (copy.ts), on every build.
  */
 export function reportable(box: Node, words: string, ctx?: BotsCtx): Node {
   const under = (label: string, act: ActionRef): Node => row([text(label, { size: 12, lineHeight: 16, color: C.meta })], { paddingLeft: 6, minHeight: 24, alignItems: "center" }, act);
-  const report = under("Report", reportAnswer({ bot: "Xode", text: words }));
+  const report = under("Feedback", reportAnswer({ bot: "Xode", text: words }));
   const said = ctx ? pasteable(words) : "";
   return col([box, said && ctx ? row([under("Copy", copyWords(ctx, said)), report], { gap: 10 }) : report], { gap: 2 });
 }

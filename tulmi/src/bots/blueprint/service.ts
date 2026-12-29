@@ -9,6 +9,7 @@
  *   siteAct   a thing to do on a site it may act on, sealed for the phone, where X0 does it while the person watches
  *             (sites/act); nothing runs until they tap
  */
+import { myTz } from "../../clock/clock.js";
 import { scheduleWords, type Schedule } from "../../routines/words.js";
 import type { Routines } from "../../routines/service.js";
 import type { BotStore } from "../store.js";
@@ -92,7 +93,7 @@ export class MadeBots {
 
   // ------------------------------------------------------------------ changing itself
 
-  async change(userId: string, bot: StoredBot, ch: BlueprintChange, tz = 330): Promise<Done<StoredBot>> {
+  async change(userId: string, bot: StoredBot, ch: BlueprintChange, tz = myTz()): Promise<Done<StoredBot>> {
     const b: Blueprint = structuredClone(bot.blueprint ?? EMPTY_BLUEPRINT);
     let principles = bot.principles;
     let said = "";
@@ -167,7 +168,7 @@ export class MadeBots {
    * removed; a job asked for only on demand has none. What the routines refuse (too many, the same one twice) is said, and the
    * job is kept without one, so nothing pretends to run.
    */
-  async syncJobs(userId: string, bot: StoredBot, b: Blueprint, tz = 330): Promise<{ blueprint: Blueprint; notes: string[] }> {
+  async syncJobs(userId: string, bot: StoredBot, b: Blueprint, tz = myTz()): Promise<{ blueprint: Blueprint; notes: string[] }> {
     const routines = this.d.routines?.() ?? null;
     const out = structuredClone(b);
     const notes: string[] = [];

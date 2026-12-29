@@ -3,6 +3,7 @@
  * (statsForUser, for Stats, the desk's Insights and Keybot).
  */
 
+import { myTz, tzOr } from "../clock/clock.js";
 import { type AuthedUser, dataClientFor } from "../auth/supabase.js";
 import { usageEventsSince } from "../usage/metering.js";
 import { memoryRows } from "./store.js";
@@ -159,7 +160,7 @@ export interface AppDetail {
 export async function statsForUser(
   user: AuthedUser,
   window: "week" | "month" | "all",
-  tzOffsetMinutes = 0,
+  tzOffsetMinutes = myTz(),
   /**
    * The user's saved dictionary, for the density breakdown.
    *
@@ -206,9 +207,8 @@ export async function statsForUser(
 
   // All day/hour bucketing runs in the CALLER'S local time: shift every
   // timestamp by their UTC offset, then bucket on UTC fields of the shifted
-  // value. Clamp the offset to the real-world range so a bogus client value
-  // can't fling buckets days away.
-  const tz = Math.max(-14 * 60, Math.min(14 * 60, Math.round(tzOffsetMinutes || 0))) * 60_000;
+  // value.
+  const tz = tzOr(tzOffsetMinutes) * 60_000;
   const localMidnight = (ms: number) => utcMidnightMs(ms + tz);
 
   let requests = 0;

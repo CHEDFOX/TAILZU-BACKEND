@@ -2,6 +2,7 @@
  * The paywall: the plans, their prices and the subscribe flow.
  */
 
+import { myTz } from "../../clock/clock.js";
 import type { PaywallConfig, PaywallPlan } from "../../../../shared/types/api.js";
 import { type ActionSpec, type ScreenResponse, type ActionRef, type Node, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { POLICY, freeMonthlyWords } from "../policy.js";
@@ -140,9 +141,9 @@ export const PAYWALL_CONFIG: PaywallConfig = {
   heroFrameMs: 2200,
   heroLoops: 0,
   title: "Type once. Sound like you always.",
-  subtitle: "Unlock unlimited voice cleanups, every tone, every language.",
+  subtitle: "Far more of X0 every month, in every tone and every language.",
   features: [
-    "Unlimited voice-to-text refinement",
+    "Far more of X0, every month",
     "All 12 personality presets + tones",
     "Priority speech recognition",
     "Cancel anytime",
@@ -253,6 +254,8 @@ export function paywallScreen(
   live?: { store?: string; expiresAt?: string; renews?: boolean } | null,
   // Where a purchase lands: the phone's Stats, or the desk's Today.
   landing: ActionSpec = { kind: "navigate", screenId: "stats" },
+  // Their offset, for the day a plan they have renews.
+  tz = myTz(),
 ): ScreenResponse {
   // NOBODY IS SOLD SOMETHING THEY HAVE ALREADY BOUGHT.
   //
@@ -267,7 +270,7 @@ export function paywallScreen(
   // has one looks like. Nothing to choose, nothing to refuse, and the store
   // named exactly once — in the one place somebody would look for it, which
   // is when they want to stop or change it.
-  if (live) return subscribedScreen(live.store, live.expiresAt, live.renews);
+  if (live) return subscribedScreen(live.store, live.expiresAt, live.renews, tz);
   const cfg = PAYWALL_CONFIG;
   const pw = PAYWALL_UI;
   const dk = pw.desktop;
@@ -559,7 +562,7 @@ export function paywallScreen(
               },
           children: [
             // Not a headline — a label on what is being bought.
-            { type: "Text", props: { content: cfg.title ? "X0 Unlimited" : "" },
+            { type: "Text", props: { content: cfg.title ? "More X0, every month" : "" },
               style: { fontSize: 9, letterSpacing: 3, textTransform: "uppercase",
                        color: "rgba(255,255,255,0.5)", textAlign: "center", marginBottom: 14 } },
             // PAID FIRST. The free row is the way out, and a way out listed

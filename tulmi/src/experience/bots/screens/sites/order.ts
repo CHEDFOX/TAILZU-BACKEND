@@ -45,6 +45,7 @@ const siteName = (site: string): string => catalogFor(site)?.name ?? site;
  * dishes twice. A new day is a new order.
  */
 export function orderId(token: string, now = Date.now()): string {
+  // clock: a key for what was done once, not a day anybody is told
   return createHash("sha256").update(`${token}|${new Date(now).toISOString().slice(0, 10)}`).digest("hex").slice(0, 16);
 }
 

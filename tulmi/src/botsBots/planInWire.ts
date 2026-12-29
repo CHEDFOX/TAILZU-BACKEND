@@ -96,9 +96,9 @@ export function wirePlanIn(o: {
     changed: (userId, tz) => { if (o.send) void clashPush(ease, userId, tz, o.send).catch(() => undefined); },
   });
   setPlanLinks(links);
-  plugLinks(() => ease.answers, (u) => ease.calendar.tzOf(u));
+  plugLinks(() => ease.answers);
   const capture = new PlanCapture({
-    calendar: o.calendar ?? ease.calendar, prefs: ease.prefs, tzOf: (u) => ease.calendar.tzOf(u),
+    calendar: o.calendar ?? ease.calendar, prefs: ease.prefs,
     fits: (u, d) => ease.policy.spend(u, d),
     // A meeting's someone-else's to-do becomes a wait (step 4) when its card is added.
     addWait: async (u, w, x) => ({ id: (await planWaits().add(u, w, x)).id }),
@@ -123,7 +123,7 @@ export function wirePlanIn(o: {
     every(5 * MIN, async () => {
       if (busyLinks) return;
       busyLinks = true;
-      try { await links.tick(50, (u) => ease.calendar.tzOf(u)); } catch (err) { o.log?.warn({ err: (err as Error)?.name }, "plan ease: links"); } finally { busyLinks = false; }
+      try { await links.tick(); } catch (err) { o.log?.warn({ err: (err as Error)?.name }, "plan ease: links"); } finally { busyLinks = false; }
     });
     every(MIN, async () => {
       if (busyCap) return;

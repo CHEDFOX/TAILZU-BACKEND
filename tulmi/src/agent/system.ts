@@ -128,6 +128,8 @@ export function systemRisk(act: SystemAct, said: string): "free" | "confirm" | "
 }
 
 const wait = (s: number) => (s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 360) / 10} hours`);
+/** Leaves nobody there to finish the run: the task is done as it starts (routes/ask/agent.ts, a task from the phone). */
+export const endsTheRun = (c: SystemCommand): boolean => !c.inS && (POWER_ACTS.has(c.act) || c.act === "lock");
 /** What Ask says as it does it. */
 export function systemSay(c: SystemCommand): string {
   const when = c.inS ? ` in ${wait(c.inS)}` : "";

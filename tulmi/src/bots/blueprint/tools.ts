@@ -9,6 +9,7 @@
  *
  * Every write goes through MadeBots (service.ts), the same as the screen's and the routes', so the checks are the same.
  */
+import { tzOr } from "../../clock/clock.js";
 import type { ToolDef } from "../../code/brain/types.js";
 import { FIELD_TYPES, type Blueprint } from "./types.js";
 import type { BlueprintChange, MadeBots } from "./service.js";
@@ -121,7 +122,7 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
         : op === "add_metric" ? { op, metric: a.metric as never }
         : null;
       if (!ch) return fail([`There is no change called ${op}.`]);
-      const r = await port.made.change(userId, bot, ch, o.tz ?? 330);
+      const r = await port.made.change(userId, bot, ch, tzOr(o.tz));
       return r.ok ? { content: r.said, ok: true } : fail(r.errors);
     },
   });

@@ -19,6 +19,7 @@
  * estimate of the sentences before it, at a speaking pace), so the pen draws as the voice gets there rather than all at
  * once. Only to a device that said it has a board (capability "UiBoard").
  */
+import { withNow } from "../clock/now.js";
 import type { AgentDraw, AgentSpot, AgentStepRequest } from "../../../shared/types/api.js";
 import type { EventSink } from "./protocol.js";
 import { parseDraw, plainMaths } from "./lines.js";
@@ -228,7 +229,7 @@ export async function teach(req: AgentStepRequest, topic: string, said: string, 
   };
   let buf = "";
   try {
-    for await (const chunk of deps.plan(stableBlock("ask_lesson"), user, deps.signal, undefined, effort, LESSON_MAX_TOKENS)) {
+    for await (const chunk of deps.plan(stableBlock("ask_lesson"), withNow(user), deps.signal, undefined, effort, LESSON_MAX_TOKENS)) {
       model = chunk.model || model;
       buf += chunk.delta;
       // The first word says it is no lesson: nothing more is waited for.

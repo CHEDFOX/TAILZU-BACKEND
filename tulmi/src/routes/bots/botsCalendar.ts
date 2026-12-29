@@ -24,6 +24,7 @@
  * due go through the push engine ("plan_reminder", push/defaults.ts), once.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { isBotError } from "../../bots/types.js";
 import { calendar as sharedCalendar, startReminders, type Calendar } from "../../calendar/index.js";
@@ -113,10 +114,9 @@ export function registerCalendarRoutes(app: FastifyInstance, deps: Pick<BotsArea
     // Someone else's ("Rahul sends the numbers by Thursday", its "who" a real name): a wait, checked back on by itself (Nudj step
     // 4, botsBots/planWaits.ts). "You", "Speaker 2" and "Others" are never someone to chase: those stay the person's own to-do.
     if (planOn("waits") && !todo.done && noteWho(todo.who, note.people) && !(await cal.fromNote(user.id, noteId))[todoId]) {
-      const t = Number(bodyOf(req.body).tz);
       const w = await planWaits().fromNote(user.id, {
         noteId, todoId, noteTitle: note.title, text: todo.text, ...(todo.who ? { who: todo.who } : {}), ...(todo.when ? { when: todo.when } : {}),
-        people: note.people, tz: Number.isFinite(t) ? Math.max(-720, Math.min(840, Math.round(t))) : await cal.tzOf(user.id),
+        people: note.people, tz: myTz(),
       });
       if (w) { reply.code(201); return { task: await cal.task(user.id, w.id) }; }
     }

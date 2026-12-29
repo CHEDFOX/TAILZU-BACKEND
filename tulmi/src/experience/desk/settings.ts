@@ -13,10 +13,11 @@ import { connectedApps } from "./connectedApps.js";
 import type { DeskContext } from "./context.js";
 import { link, text, stack, screen, page, defRow, n, row, keys, shownIf } from "./kit.js";
 import { planWords } from "./plan.js";
+import { local } from "./time.js";
 
 /**
  * A Razorpay subscription's end of the Plan row: it is cancelled here in the
- * app, and once it has been, the row says when Unlimited ends instead.
+ * app, and once it has been, the row says when the plan ends instead.
  * Undefined for any other store, which keeps its Manage link.
  */
 function razorpayPlan(ctx: DeskContext): Node | undefined {
@@ -24,7 +25,7 @@ function razorpayPlan(ctx: DeskContext): Node | undefined {
   if (ctx.entitlement?.renews !== false) return link("Cancel", { kind: "navigate", screenId: "cancel_subscription" });
   const end = ctx.entitlement?.expiresAt ? Date.parse(ctx.entitlement.expiresAt) : NaN;
   return text(Number.isFinite(end)
-    ? `Ends ${new Date(end).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`
+    ? `Ends ${local(ctx, end).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`
     : "Cancelled", "d-margin");
 }
 
@@ -69,7 +70,7 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
     part(say("you.h"), say("you.p"), [
       ctx.free && !q.paid
         ? defRow("Free", "Every word, on every device. Nothing to pay.", text("No limit", "d-margin"))
-        : defRow(q.paid ? "Unlimited" : "Free", q.paid ? "Every word, on every device" : `${n(q.used)} of ${n(q.of)} words this month`,
+        : defRow(q.name, q.paid ? "All of X0, on your phone and this computer" : `${n(q.used)} of ${n(q.of)} words this month`,
             q.paid
               ? razorpayPlan(ctx) ?? (ctx.manageUrl ? link("Manage", { kind: "openUrl", url: ctx.manageUrl }) : undefined)
               : link("See plans", { kind: "navigate", screenId: "desk_plan" })),

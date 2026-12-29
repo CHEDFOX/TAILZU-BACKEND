@@ -2,10 +2,11 @@
  * Dates and times as the desk writes them, in the person's own time zone.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import type { DeskContext } from "./context.js";
 
 // ---- time and numbers ------------------------------------------------------------
-const tzMs = (ctx: DeskContext) => Math.max(-840, Math.min(840, Math.round(ctx.tzOffsetMinutes ?? 0))) * 60_000;
+const tzMs = (ctx: DeskContext) => tzOr(ctx.tzOffsetMinutes) * 60_000;
 export const local = (ctx: DeskContext, ms: number) => new Date(ms + tzMs(ctx));
 export const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 export const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];

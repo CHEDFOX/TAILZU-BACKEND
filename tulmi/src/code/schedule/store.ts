@@ -4,6 +4,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tzOr } from "../../clock/clock.js";
 import { supabase } from "../../auth/supabase.js";
 import { cleanSchedule, type Schedule } from "../../routines/words.js";
 
@@ -147,7 +148,7 @@ function fromRow(r: Row): CodeSchedule | null {
   const schedule = cleanSchedule(r.schedule);
   if (!schedule) return null;
   return {
-    id: r.id, userId: r.user_id, projectId: r.project_id, task: r.task, schedule, tz: r.tz ?? 0, budgetPaise: r.budget_paise,
+    id: r.id, userId: r.user_id, projectId: r.project_id, task: r.task, schedule, tz: tzOr(r.tz), budgetPaise: r.budget_paise,
     status: r.status, pausedWhy: r.paused_why ?? "", nextAt: ms(r.next_at), lastAt: ms(r.last_at), lastJobId: r.last_job_id,
     lastStatus: r.last_status, lastText: r.last_text ?? "", runs: r.runs ?? 0, fails: r.fails ?? 0,
     createdAt: Date.parse(r.created_at), updatedAt: Date.parse(r.updated_at),

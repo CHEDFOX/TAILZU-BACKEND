@@ -2,6 +2,7 @@
  * Learning the person's style from ordinary use, once per session, off the request's path.
  */
 
+import { knownTz } from "../clock/clock.js";
 import type { Personality } from "../../../shared/types/api.js";
 import type { AuthedUser } from "../auth/supabase.js";
 import { getConfig } from "../config.js";
@@ -63,7 +64,7 @@ export function learnFromUsage(user: AuthedUser, personality: Personality): void
         entries.map((e) => ({
           input: e.input, output: e.output, targetApp: e.targetApp, createdAt: e.createdAt,
         })),
-        sp?.tzOffsetMinutes,
+        (await knownTz(user.id)) ?? undefined,
       );
       await updatePersonality(user, (existing) => ({
         ...existing,

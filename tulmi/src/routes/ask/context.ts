@@ -11,8 +11,8 @@
  * not here: it has its own routes (Settings › Privacy, routes/bots/botsYou.ts).
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { myTz } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
-import { tzOf } from "../../calendar/words.js";
 import type { PersonContext } from "../../context/index.js";
 import { talkSessions } from "../../talk/session.js";
 import { forgetRecent } from "../../agent/recent.js";
@@ -44,10 +44,9 @@ export function registerContextRoutes(app: FastifyInstance, deps: ContextRoutesD
     const w = await who(req, reply);
     if (!w) return reply;
     try {
-      const q = (req.query ?? {}) as Record<string, unknown>;
       const [kept, built] = await Promise.all([
         w.c.kept(w.user.id),
-        w.c.for(w.user, q.tz !== undefined ? { tz: tzOf(q.tz) } : {}),
+        w.c.for(w.user, { tz: myTz() }),
       ]);
       return reply.header("cache-control", "no-store").send({
         kept, you: built.parts.you, open: built.parts.open, results: built.parts.results, text: built.text, trimmed: built.trimmed,

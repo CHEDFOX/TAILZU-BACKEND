@@ -110,4 +110,5 @@ export interface CareRow {
 export const emptyState = (): CareState => ({ handled: [], jobs: [], notes: [] });
 
 /** The UTC day of a time, "2026-10-27". */
+// clock: a cap turns over at one moment for everybody, so nothing an app says about its clock moves it
 export const dayOf = (at: number): string => new Date(at).toISOString().slice(0, 10);

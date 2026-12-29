@@ -114,6 +114,7 @@ export function needsWriting(id: string, now: number, everyMs = 86_400_000): boo
 // ------------------------------------------------------------------ the collection
 
 /** A day key as the rows hold it. UTC, like the health days', so the sweeper and the counts measure the same thing. */
+// clock: a cap turns over at one moment for everybody, so nothing an app says about its clock moves it
 export const dayKeyOf = (now: number): string => new Date(now).toISOString().slice(0, 10);
 export const dayKeyBefore = (now: number, days: number): string => new Date(now - days * 86_400_000).toISOString().slice(0, 10);
 

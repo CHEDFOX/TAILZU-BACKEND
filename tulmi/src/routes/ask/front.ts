@@ -28,6 +28,7 @@
  * The bytes of an attachment come in the body (`data`, base64) the first time; after that its ref alone is enough, because what was read is
  * kept by its SHA-256. The route's body limit is FRONT_BODY_LIMIT, because a 4 MB picture is about 5.5 MB of base64.
  */
+import { offsetOf, tzOr } from "../../clock/clock.js";
 import { OUTLINE_MAX } from "../../bots/thread.js";
 import { roadNamed } from "../../bots/door.js";
 import { builtinBot, CODE_SLUG } from "../../bots/builtin.js";
@@ -178,7 +179,7 @@ export function readAsk(body: unknown): AskRead {
   }
 
   // Their clock. An installed app may send none, or something odd: it is then left out, never a refused ask.
-  const tz = typeof b.tz === "number" && Number.isFinite(b.tz) ? Math.max(-720, Math.min(840, Math.round(b.tz))) : undefined;
+  const tz = offsetOf(b.tz);
 
   return {
     ok: true,
@@ -325,7 +326,7 @@ export function registerFrontRoutes(app: FastifyInstance, deps: FrontRoutesDeps)
             const talk = builtinBot("talk");
             if (talk) {
               let made: MakeResult;
-              try { made = await bots.make(user.id, { sentence: input.message, tz: ctx.tz ?? 330 }, stop); } catch (err) {
+              try { made = await bots.make(user.id, { sentence: input.message, tz: tzOr(ctx.tz) }, stop); } catch (err) {
                 if (!(err instanceof BotError)) throw err;
                 const text = `I couldn't make that bot: ${err.message}`;
                 const env = frontEnvelope({ bot: { slug: "talk", name: talk.name, colour: talk.colour, builtin: true }, text, paise: target.paise, tools: [], approvals: [], artifacts: [], opens: [], notes: [], ms: 0 }, talk, { by: "model", confidence: target.confidence, reasons: target.reasons });

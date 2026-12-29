@@ -18,6 +18,8 @@
  * Rules and templates only, so it costs nothing to run every day: what needs thinking is the Nudj chat's, through its own route,
  * consent and budget.
  */
+import { portraitTz } from "../personality/store.js";
+import { keepClocks, theirTz, tzOr } from "../clock/clock.js";
 import { BotError } from "../bots/types.js";
 import { hasAiConsent } from "../privacy/aiConsent.js";
 import { youStore } from "../you/store.js";
@@ -261,15 +263,18 @@ export class PlanEase {
   }
 
   /**
-   * Its calendar asks here: before a reminder goes (the policy below), and for the person's offset, which is kept in their row
-   * (plan_prefs.tz_min) so a restart or a second server knows it.
+   * Its calendar asks here before a reminder goes (the policy below), and says who uses it: they get their row and their first note's
+   * time. A person's clock is kept in the same row (plan_prefs.tz_min) for the whole server (clock/clock.ts), whoever they are: somebody
+   * who never used their calendar has their clock there and nothing else, and no note is sent for it.
    */
   attach(): void {
     this.calendar.setReminderPolicy(this.policy);
-    this.calendar.keepTz({
-      // A new offset is kept, and someone the calendar hears from for the first time gets their row and their first note's time.
-      said: (userId, tz) => { this.ensured.delete(userId); void this.ensure(userId, tz).catch(() => undefined); },
-      load: async (userId) => (await this.prefs.get(userId))?.tz_min ?? null,
+    this.calendar.onUsed((userId, tz) => { void this.ensure(userId, tz).catch(() => undefined); });
+    keepClocks({
+      save: (userId, tz) => {
+        void this.prefs.get(userId).then((row) => (row?.tz_min === tz ? undefined : this.prefs.patch(userId, { tz_min: tz }))).catch(() => undefined);
+      },
+      load: async (userId) => (await this.prefs.get(userId))?.tz_min ?? await portraitTz(userId),
     });
   }
 
@@ -402,14 +407,14 @@ export class PlanEase {
    * The person's items, places and travel are not read for it.
    */
   async asks(userId: string, tzIn: number): Promise<NeedsCard[]> {
-    const tz = clampTz(tzIn), now = this.now(), today = dayOf(now, tz);
+    const tz = tzOr(tzIn), now = this.now(), today = dayOf(now, tz);
     const [more, skipped] = await Promise.all([sourceMore(userId, this.window(tz, today, now)), this.skipped(userId)]);
     const ctx = this.needsCtx({ tz, today, tomorrow: shiftDay(today, 1), items: [], skipped, leaves: new Map(), row: null, more });
     return needsYou(ctx, NEEDS_TYPES.filter((t) => ASKED_ANYWHERE.has(t.type)));
   }
 
   async read(userId: string, tzIn: number): Promise<PlanPage & { travel: { on: boolean } }> {
-    const tz = clampTz(tzIn);
+    const tz = tzOr(tzIn);
     await Promise.all([this.seen(userId, tz), sourceSeen(userId, tz, this.now())]);
     const l = await this.load(userId, tz);
     const { cards, ctx } = await this.cards(userId, l, tz);
@@ -424,7 +429,7 @@ export class PlanEase {
    * when travel knows it, the newest note someone left on it, and for the person's own movable event the 3 times we picked for Move.
    */
   async details(userId: string, kind: unknown, id: unknown, tzIn: number): Promise<ItemDetails> {
-    const tz = clampTz(tzIn);
+    const tz = tzOr(tzIn);
     if ((kind !== "event" && kind !== "task") || typeof id !== "string" || !id || id.length > 120) return { before: [], moves: [] };
     const l = await this.load(userId, tz, { travel: false });
     const it = l.items.find((x) => x.ref === kind && x.id === id) ?? null;
@@ -465,7 +470,7 @@ export class PlanEase {
 
   /** "See the week": seven days from today, each with its rows (done ones last). */
   async week(userId: string, tzIn: number): Promise<{ today: string; days: Array<{ key: string; date: string; rows: RowView[] }> }> {
-    const tz = clampTz(tzIn);
+    const tz = tzOr(tzIn);
     const l = await this.load(userId, tz, { travel: false });
     const ctx = { tz, now: this.now(), clock: (ms: number) => clockOf(ms, tz), leaves: l.leaves, clashes: new Map<string, string>(), notes: notesOf(l.more), me: userId };
     const days = Array.from({ length: 7 }, (_, n) => shiftDay(l.today, n)).map((key) => ({
@@ -482,7 +487,7 @@ export class PlanEase {
    * made in the last 10 minutes say "Added: …" and are outlined.
    */
   async day(userId: string, tzIn: number, dayIn?: unknown, o: { week?: unknown; made?: unknown; n?: unknown; weeks?: number } = {}): Promise<PlanDayData> {
-    const tz = clampTz(tzIn);
+    const tz = tzOr(tzIn);
     await Promise.all([this.seen(userId, tz), sourceSeen(userId, tz, this.now())]);
     const now = this.now();
     const today = dayOf(now, tz), tomorrow = shiftDay(today, 1);
@@ -645,7 +650,7 @@ export class PlanEase {
     const words = typeof wordsIn === "string" && wordsIn.trim() ? wordsIn : seen ? "add this" : wordsIn;
     if (typeof words !== "string" || !words.trim()) throw new BotError("bad_request", "Say what to add, like Dentist Fri 5 pm.");
     if (words.length > 2000) throw new BotError("too_large", "That's a lot of words. Try a shorter one.", 413);
-    const tz = clampTz(Number(tzIn));
+    const tz = tzOr(tzIn);
     const reply = await boxAnswer(words, this.boxCtx(userId, tz, seen));
     // Notes said back on (or off) in the box: the next one's time is worked out afresh.
     if (reply.slot === "notes") { this.ensured.delete(userId); await this.ensure(userId, tz, { reschedule: true }); }
@@ -673,7 +678,7 @@ export class PlanEase {
    * (planMakeService.ts) asks first, so an item is always a draft before Done and a bill or a wait is a preview.
    */
   slotOf(userId: string, words: string, tzIn: unknown): string {
-    return boxSlotFor(words, this.boxCtx(userId, clampTz(Number(tzIn))));
+    return boxSlotFor(words, this.boxCtx(userId, tzOr(tzIn)));
   }
 
   // ------------------------------------------------------------------ the act door
@@ -686,7 +691,7 @@ export class PlanEase {
     const a = PLAN_ACTS[item.kind]?.[action];
     if (!a) return no(400, "bad_request", "That button doesn't do anything here.");
     const row = await this.prefs.get(userId).catch(() => null);
-    const tz = row?.tz_min ?? (await this.calendar.tzOf(userId));
+    const tz = await theirTz(userId);
     const out = await a.run(this, userId, item, tz);
     if (out.status === 200) {
       await this.actedOn(userId, row).catch(() => undefined);
@@ -734,7 +739,7 @@ export class PlanEase {
    * asks (lock-safe: no amount, no health words, never a person's own words).
    */
   async line(userId: string, tzIn: number, o: { steps?: boolean } = {}): Promise<{ next: string; widget: WidgetLine | null; needs: NeedsCard | null; card: NeedsCard | null; steps?: Array<{ at: number; widget: WidgetLine | null }> }> {
-    const tz = clampTz(tzIn);
+    const tz = tzOr(tzIn);
     const l = await this.load(userId, tz, { travel: false });
     const { cards, ctx } = await this.cards(userId, l, tz);
     const now = this.now();
@@ -753,14 +758,13 @@ export class PlanEase {
 
   // ------------------------------------------------------------------ the person's row: offset, note times, what was opened
 
-  /** The person's row is there, with their offset and their next note's time. Once a process, unless asked again. */
+  /** The person's row is there, with their next note's time. Once a process, unless asked again. (Their clock is attach()'s to keep.) */
   async ensure(userId: string, tz: number, o: { reschedule?: boolean } = {}): Promise<void> {
     if (this.ensured.has(userId) && !o.reschedule) return;
     this.ensured.add(userId);
     if (this.ensured.size > 50_000) this.ensured.delete(this.ensured.values().next().value!);
     const row = await this.prefs.get(userId).catch(() => null);
     const patch: Partial<PlanPrefsRow> = {};
-    if (!row || row.tz_min !== tz) patch.tz_min = tz;
     const notes = row?.notes ?? "both";
     if (planOn("notes") && notes !== "off" && (o.reschedule || !row?.next_note_ms)) {
       const next = this.nextNote(row, tz, notes, this.now());
@@ -848,7 +852,7 @@ export class PlanEase {
     const row = await this.prefs.get(userId).catch(() => null);
     if (!row || row.notes === "off" || row.notes === "morning") return false;
     if (row.note?.summaryFor === day) return true;
-    const tz = row.tz_min ?? 330;
+    const tz = row.tz_min ?? await theirTz(row.user_id);
     const next = row.next_note_ms;
     return row.note?.next === "evening" && typeof next === "number" && next > this.now() && dayOf(next, tz) === day;
   }
@@ -868,7 +872,7 @@ export class PlanEase {
 
   private async noteFor(row: PlanPrefsRow, now: number): Promise<boolean> {
     const due = row.next_note_ms!;
-    const tz = row.tz_min ?? 330;
+    const tz = row.tz_min ?? await theirTz(row.user_id);
     const notes = row.notes ?? "both";
     const kind = row.note?.next ?? (Math.round(((due + tz * MIN) % DAY) / MIN) >= 12 * 60 ? "evening" : "morning");
     if (notes === "off") { await this.prefs.claim(row.user_id, "next_note_ms", due, null); return false; }
@@ -986,7 +990,7 @@ export class PlanEase {
       const due = leaves.filter((l) => !l.sent && l.leaveBy - 10 * MIN <= now);
       const rest = leaves.filter((l) => !l.sent && l.leaveBy - 10 * MIN > now).map((l) => l.leaveBy - 10 * MIN).sort((a, b) => a - b)[0] ?? null;
       if (!(await this.prefs.claim(row.user_id, "next_leave_ms", was, rest))) return 0;
-      const tz = row.tz_min ?? 330;
+      const tz = row.tz_min ?? await theirTz(row.user_id);
       for (const l of due) {
         if (l.leaveBy < now - 5 * MIN || !this.send) continue;
         const title = safeTitle(l.title);
@@ -1055,8 +1059,6 @@ function widgetCard(cards: NeedsCard[]): NeedsCard | null {
 
 /** "dentist", "PTM": a title in the middle of a sentence. */
 const inLine = (t: string): string => (/^[A-Z][a-z]/.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t);
-
-const clampTz = (v: number): number => (Number.isFinite(v) ? Math.max(-720, Math.min(840, Math.round(v))) : 330);
 
 // ------------------------------------------------------------------ the one the server uses
 

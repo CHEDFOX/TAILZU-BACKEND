@@ -50,6 +50,7 @@
  * the picture reader, five more for the connected apps and two for "This computer")
  * are gone from them: they were paid for on every step.
  */
+import { nowLine } from "../clock/now.js";
 import { VOICE_NOTE } from "./voiceTags.js";
 import { beganLately } from "./openers.js";
 import { languageNow } from "./theirLanguage.js";
@@ -495,6 +496,11 @@ export const placesNote = (order: SpotOrder): string => order === "yx"
   : "Places in the picture: a box [x,y,w,h] or a point (x,y), in numbers from 0 to 1000 across from its left edge and down from its top, whatever its shape. "
     + "So: DRAW BOX [x,y,w,h], DRAW CIRCLE [x,y,w,h], DRAW ARROW (x,y) -> (x,y), DRAW NUMBER (x,y) 2, DRAW PATH (x,y) (x,y) …, DRAW LABEL (x,y) \"…\".";
 
+/** A task or a question put to this computer from their phone (src/computer): the answer is a message in the chat they asked in. */
+const FROM_PHONE_NOTE = "They asked this from their PHONE and read your SAY lines there, as a message in the chat. They are not at this computer and can't see its screen: "
+  + "never point, draw or say \"here\", \"on the left\" or \"as you can see\". Do it, then say what came of it, or answer in full, in words that stand on their own. "
+  + "An ASK ends the job with your question in the chat: ask only when you can't go on without it.";
+
 /**
  * What every message that can speak carries about them and about how to say it: who Ask is, how its voice feels, how its last answers
  * began, and X0 Bot's own guide when the step is about it.
@@ -502,7 +508,7 @@ export const placesNote = (order: SpotOrder): string => order === "yx"
 function mannerNotes(req: AgentStepRequest, about: boolean): string[] {
   const began = beganLately((req.thread ?? []).map((t) => t.answered));
   return [
-    ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []),
+    ASK_PERSONALITY, ...(voiceTags(req) ? [VOICE_NOTE] : []), ...(req.fromPhone ? [FROM_PHONE_NOTE] : []),
     ...(began.length ? [`Your last answers began ${began.map((b) => quoted(b)).join(", ")}: begin this one some other way.`] : []),
     ...(about ? [X0_NOTE] : []),
   ];
@@ -602,24 +608,6 @@ export function jobLines(job: NonNullable<AgentStepRequest["job"]>): string[] {
     ...job.plan.map((step, i) => `${i + 1}. ${done.has(i) ? "[done] " : i === next ? "[now] " : ""}${fenced(step)}`),
     ...(job.notes.length ? ["Kept:", ...job.notes.map((n) => `- ${fenced(n)}`)] : []),
   ];
-}
-
-/** When the device sends no offset: India's, where most people using Tailzu are. */
-const DEFAULT_TZ_OFFSET_MINUTES = 330;
-
-/**
- * The person's date and time, so "tomorrow", "tonight" and "next Friday" mean
- * something: "Now: Thursday 22 October 2026, 19:45 (UTC+05:30)." To the minute.
- */
-export function nowLine(tzOffsetMinutes: number | undefined, nowMs = Date.now()): string {
-  const known = typeof tzOffsetMinutes === "number" && Number.isFinite(tzOffsetMinutes) && Math.abs(tzOffsetMinutes) <= 14 * 60;
-  const off = known ? Math.round(tzOffsetMinutes) : DEFAULT_TZ_OFFSET_MINUTES;
-  const d = new Date(nowMs + off * 60_000);
-  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(d).replace(",", "");
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const a = Math.abs(off);
-  // An assumed zone is said to be one, so a time is never stated as theirs when it may not be.
-  return `Now: ${day}, ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} (UTC${off < 0 ? "-" : "+"}${pad(Math.floor(a / 60))}:${pad(a % 60)}${known ? "" : ", assumed: their time zone was not sent"}).`;
 }
 
 /** The screen as the list both paths fence: the field, the elements, the

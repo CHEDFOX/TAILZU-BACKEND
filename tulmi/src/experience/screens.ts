@@ -37,7 +37,7 @@ export interface ScreenContext {
    * page: a screen that hid the plans because a lookup failed would be a
    * screen nobody could buy from.
    */
-  entitlement?: { store?: string; expiresAt?: string; renews?: boolean } | null;
+  entitlement?: { entitlement?: string; product?: string; store?: string; expiresAt?: string; renews?: boolean } | null;
   language: string;
   email?: string;
   /** Set instead of `email` for an SMS-only account. */

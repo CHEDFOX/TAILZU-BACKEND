@@ -15,6 +15,7 @@
  * ("draw a box around the Save button": the planner's own DRAW, which knows where things are), nor an idea to be taught
  * (lesson.ts). An app whose board surface is older than "glass" draws the same marks on its board.
  */
+import { withNow } from "../clock/now.js";
 import type { AgentStepRequest } from "../../../shared/types/api.js";
 import type { EventSink } from "./protocol.js";
 import { commandText } from "./grammar.js";
@@ -399,7 +400,7 @@ export async function sketch(req: AgentStepRequest, s: Sketch, user: string, dep
   };
   let buf = "";
   const ask = ["They asked you to draw on their screen.", lang, now, `Draw: ${s.what}`].filter(Boolean).join("\n");
-  for await (const chunk of deps.plan(stableBlock("ask_sketch"), ask, deps.signal, undefined, effort, SKETCH_MAX_TOKENS)) {
+  for await (const chunk of deps.plan(stableBlock("ask_sketch"), withNow(ask), deps.signal, undefined, effort, SKETCH_MAX_TOKENS)) {
     model = chunk.model || model;
     buf += chunk.delta;
     let nl: number;

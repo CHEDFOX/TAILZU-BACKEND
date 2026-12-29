@@ -37,7 +37,9 @@
  * the context read for it too, but nothing of it is kept.
  */
 
+import { tzOr } from "../../clock/clock.js";
 import { computerTasks } from "../../computer/index.js";
+import { quietly } from "../../computer/quiet.js";
 import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
@@ -59,6 +61,7 @@ import { sensitiveApp } from "../../pipeline/sensitive.js";
 import { estimateDurationSeconds, transcribe } from "../../pipeline/stt.js";
 import { nearWords } from "../../pipeline/stt/near.js";
 import { goesOn, keepGoing } from "../../agent/recent.js";
+import { endsTheRun } from "../../agent/system.js";
 import { noteDid } from "../../shell/events.js";
 import { effectiveLanguage } from "../../profile/language.js";
 import { getProfile } from "../../profile/store.js";
@@ -74,12 +77,14 @@ import { shownText } from "../../agent/voiceTags.js";
 import { fixedLine, readyLines, spokenCode } from "../../agent/theirLanguage.js";
 import { createHash } from "node:crypto";
 import { takeDecision, type Kept } from "../../askDecide/kept.js";
-import { countryFor, noteWhere } from "../../sites/whereabouts.js";
+import { countryFor } from "../../sites/whereabouts.js";
 import type { PageText } from "../../talk/page.js";
 import type { Intent } from "../../agent/intent.js";
 
 /** The context a run was given, for its later steps: in memory, minutes, never written down. */
 const RUN_CONTEXT_MS = 10 * 60_000;
+/** What only shows or sounds on the computer itself: never offered to a task from the phone. */
+const SHOWN_HERE = new Set(["UiBoard", "UiEvents", "UiLook", "CardOnDemand", "VoiceTags"]);
 const RUN_CONTEXT_MAX = 500;
 const runContext = new Map<string, { text: string; until: number }>();
 function keepRunContext(key: string, text: string): void {
@@ -226,8 +231,12 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // WHAT THIS COMPUTER CAN DO, ITS SURFACES INCLUDED (agent/relay.ts): an app built before a feature runs it through the
     // server's own pages on the screen, so the run treats those as the app's capabilities, and what only they can carry
     // (a lesson's board, a command for Ask's card, a sentence's feelings for Ask's voice) goes to them, not into the stream.
+    // A TASK FROM THE PHONE is done with nothing of Ask's on the screen (src/computer): what would only be drawn or said there is not
+    // offered, by the app or by its surfaces, nor sent, and the answer is words for the chat.
+    const phone = step.fromPhone = computerTasks().quiet(user.id, step.runId, step.step);
+    if (phone && step.capabilities) step.capabilities = step.capabilities.filter((c) => !SHOWN_HERE.has(c));
     const native = new Set(step.capabilities ?? []);
-    const bySurface = surfaceCaps(relay(), user.id).filter((c) => !native.has(c));
+    const bySurface = phone ? [] : surfaceCaps(relay(), user.id).filter((c) => !native.has(c));
     if (bySurface.length) step.capabilities = [...native, ...bySurface];
     if (audio && estimateDurationSeconds(audio, format) > AGENT_AUDIO_MAX_SECONDS) {
       return reply.code(413).send({ code: "audio_too_long", message: "That recording is too long for Ask." });
@@ -279,13 +288,15 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // The language they are speaking (agent/theirLanguage.ts), for the lines the server says itself.
     let theirs: string | null = null;
     const expressive = !!step.capabilities?.includes("VoiceTags");
-    /** The answer at the length a follow-up needs it (agent/recent.ts). */
+    /** The answer at the length a follow-up needs it (agent/recent.ts), and a task from the phone its message. */
     let answer = "";
+    /** A task from the phone that this step ends, though the run would go on: its question for the chat, or a computer going off. */
+    let endsHere: "asked" | "done" | undefined;
     const sink = new EventSink((line) => {
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
       beforeEnd: (terminal, code) => watch.sink.beforeEnd?.(terminal, code) ?? null,
-      divert: relayDivert(relay(), user.id, native),
+      ...(phone ? { sent: quietly } : { divert: relayDivert(relay(), user.id, native) }),
       ...(expressive ? { feelings: true } : {}),
       words: (text) => {
         const line = fixedLine(text, theirs);
@@ -303,6 +314,10 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           if (says.length < RESULT_CHARS) says = `${says} ${e.text}`.trim();
           if (answer.length < 1_500) answer = `${answer} ${e.text}`.trim();
         }
+        else if (phone && e.t === "ask") { answer = `${answer} ${e.text}`.trim(); endsHere = "asked"; }
+        else if (phone && e.t === "done" && e.text) answer = `${answer} ${e.text}`.trim();
+        else if (phone && e.t === "error") answer = answer || e.message;
+        else if (phone && e.t === "action" && e.act && e.risk === "free" && endsTheRun({ act: e.act, ...(e.inS ? { inS: e.inS } : {}) })) endsHere = "done";
       },
     });
     const offLimits = !!step.privateField || sensitiveApp(step.app);
@@ -332,7 +347,6 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       const before = await goesOn("desk", user.id, { id: step.runId, step: step.step });
       if (before.length) { step.thread = before; step.threadKept = true; }
     }
-    noteWhere(user.id, { ...(step.tzOffsetMinutes !== undefined ? { tz: step.tzOffsetMinutes } : {}) });
 
     const t0 = Date.now();
     let result: StepResult | undefined;
@@ -418,7 +432,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
           // goes to a food site and not to Amazon. Not for a static bearer.
           ...(!user.id.startsWith("static-") ? {
             sites: sitesDoor({
-              userId: user.id, run: contextKey, tz: step.tzOffsetMinutes ?? 330,
+              userId: user.id, run: contextKey, tz: tzOr(step.tzOffsetMinutes),
               logins: () => deps.sites?.()?.logins(user.id) ?? null, planner: () => deps.orders?.() ?? null,
               ...((cc) => (cc ? { country: cc } : {}))(countryFor(user.id, step.tzOffsetMinutes)),
             }),
@@ -448,7 +462,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // slow metering or ledger write must not hold it open.
     void watch.end(result, { hungUp });
     // A task the phone asked this computer to do (src/computer): this run is it, or it has ended, and the phone is told how it went.
-    void computerTasks().onStep(user.id, step.runId, step.step, sink.ending, says).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
+    void computerTasks().onStep(user.id, step.runId, step.step, endsHere ?? sink.ending, answer).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
     // What was answered about a picture or a clip of their screen is not kept (a question that went looking is one too); what a task came to is, though its last step saw one.
     // Something was done, now or on an earlier step: a question that went looking and a run that only answered did nothing, whatever words

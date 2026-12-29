@@ -24,6 +24,7 @@
  * THE WORDS: nothing a person said or the bot answered is logged here. The answer is checked once more on the way out: a string that looks like a
  * secret, or one of our API keys, is taken out, whatever the model was told.
  */
+import { knownTz, tzOr } from "../clock/clock.js";
 import { needButton, needOf } from "../botsBots/needs.js";
 import { blueprintWords } from "./blueprint/tools.js";
 import { randomUUID } from "node:crypto";
@@ -52,7 +53,7 @@ import { abilitiesText } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
 import { builtinBots, CINEMA_SLUG, KEYBOT_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn, PLAN_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { builtinBrief } from "./door.js";
-import { clockOf, computerLinked, momentOf, type MomentDeps } from "./moment.js";
+import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
 import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
@@ -225,10 +226,10 @@ export function runBot(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
 }
 
 async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> {
-  // ONE CLOCK FOR THE WHOLE RUN: the ask's own, else the one their apps told the calendar (the computer's one key sends none), in their
-  // own chat only. Read here once, so the day the bot is told, its tools' times and the moment's lines never disagree.
-  const kept = asked.tzOffsetMinutes === undefined && (asked.surface === "chat" || asked.surface === "command") ? await clockOf(asked.userId, d.moment) : undefined;
-  const r: RunRequest = typeof kept === "number" ? { ...asked, tzOffsetMinutes: kept } : asked;
+  // ONE CLOCK FOR THE WHOLE RUN: the ask's own, else the person's (clock/clock.ts; the computer's one key sends none), in their own chat
+  // only. Read here once, so the day the bot is told, its tools' times and the moment's lines never disagree.
+  const clock = asked.tzOffsetMinutes ?? (asked.surface === "chat" || asked.surface === "command" ? await knownTz(asked.userId) : null);
+  const r: RunRequest = clock !== null ? { ...asked, tzOffsetMinutes: clock } : asked;
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);
   const t0 = (d.now ?? Date.now)();
@@ -270,7 +271,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const linkedRead = talkOwn && !r.work && (r.surface === "chat" || r.surface === "command") ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
   // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card and the schedule for whichever bot answers, the
   // rest for Talk's own. A file sent along stays here, so a job about it is not the computer's.
-  const tz = r.tzOffsetMinutes ?? 330;
+  const tz = tzOr(r.tzOffsetMinutes);
   const saidBefore = [...ctx.recent].reverse().slice(0, 2);
   const cardsOf = async (): Promise<TalkCards | null> => {
     const said = { phone: ctx.device !== "desktop", tz, now: t0, words: [r.message, ...saidBefore.flatMap((t) => [t.said, t.answer ?? ""])], own: [r.message, ...saidBefore.map((t) => t.said)] };
@@ -346,7 +347,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     ? momentOf(r.userId, {
       now: t0, ...(r.tzOffsetMinutes !== undefined ? { tz: r.tzOffsetMinutes } : {}), ...(ctx.device ? { device: ctx.device, mode: ctx.mode } : {}),
       // A bot they made sees their days only through the apps it was given. And with their clock unread, a time said would be on another one.
-      ...(bot.ownerId !== null || kept === null ? { deviceOnly: true } : {}),
+      ...(bot.ownerId !== null ? { deviceOnly: true } : {}),
     }, { ...(d.shared ? { shared: d.shared } : {}), ...d.moment })
     : Promise.resolve([] as string[]);
   // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in every chat of theirs.

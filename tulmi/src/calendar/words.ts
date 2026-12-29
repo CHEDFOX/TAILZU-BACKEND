@@ -20,12 +20,6 @@ const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
-/** An offset that can be true: -12 h to +14 h, whole minutes (India's 330 when it can't be read). */
-export const tzOf = (v: unknown, fallback = 330): number => {
-  const n = typeof v === "string" && v.trim() ? Number(v) : typeof v === "number" ? v : NaN;
-  return Number.isFinite(n) ? Math.max(-720, Math.min(840, Math.round(n))) : fallback;
-};
-
 export const dayOf = (ms: number, tz: number): string => new Date(ms + tz * MIN).toISOString().slice(0, 10);
 export const startOfDay = (key: string, tz: number): number => Date.parse(`${key}T00:00:00Z`) - tz * MIN;
 export const shiftDay = (key: string, n: number): string => new Date(Date.parse(`${key}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);

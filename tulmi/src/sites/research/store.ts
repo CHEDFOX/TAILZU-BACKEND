@@ -10,6 +10,7 @@
  * are cleaned to shape, and a missing table or column reads as nothing rather than as an error.
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { tzOr } from "../../clock/clock.js";
 import { supabase } from "../../auth/supabase.js";
 import { KINDS, type SiteKind } from "../history/kinds.js";
 import { safeImage } from "../history/pictures.js";
@@ -64,7 +65,7 @@ function rowToResearch(r: Record<string, unknown>): Research {
   const options = Array.isArray(r.options) ? readOrderToken(JSON.stringify({ v: 1, options: r.options }), 3, OPTIONS_CHARS) : [];
   const candidates = Array.isArray(r.candidates) ? candidatesOf(r.candidates, site) : undefined;
   const looked = text(r.looked, 80), doneAt = ms(r.done_at);
-  const tz = typeof r.tz === "number" && Number.isFinite(r.tz) && Math.abs(r.tz) <= 840 ? Math.round(r.tz) : 330;
+  const tz = tzOr(r.tz);
   return {
     id: String(r.id), ownerId: String(r.owner_id), site, words: text(r.words, 300), tz, state,
     ...(r.need === "location" ? { need: "location" as const } : {}),

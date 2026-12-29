@@ -5,7 +5,7 @@
  *   loadDossiers / loadDossier / loadTrace   the three reads (GET /dossiers, /dossier/:site, /trace)
  *   cleanDossier, cleanReaders               what came back, capped and typed; a wrong shape is dropped
  *   traceReaders(ctx, readers, o)            one unseen SiteView for each page of a site that is due a read
- *   onCard(view, learning)                   "On Swiggy": the facts, and only the facts
+ *   onCard(ctx, view, learning)              "On Swiggy": the facts, and only the facts
  *
  * EVERYTHING HERE WAS WRITTEN BY A SITE (the names of saved things, the places a menu links to), so it is cleaned as every
  * payload is (data.ts): strings capped, addresses https and on the site, numbers finite.
@@ -24,7 +24,7 @@ import { SITE_KINDS } from "../../../../sites/history/kinds.js";
 import { FIND_LOGIN, PAGE_SHAPE } from "../../../../sites/phone.js";
 import { type BotsCtx, C, canSiteView, card, col, meta, row, siteView, text } from "../../kit.js";
 import type { BotsDeps } from "../../live.js";
-import { refresh } from "../bots/parts.js";
+import { agoWords, refresh } from "../bots/parts.js";
 import { SITES_API, sitesOn } from "../../sites.js";
 
 export const DOSSIERS_PATH = `${SITES_API}/dossiers`;
@@ -155,15 +155,6 @@ const PAY_WORDS: Readonly<Record<PayWay, string>> = {
 /** "Cash on delivery, UPI, card". */
 export const payWords = (pays: readonly PayWay[]): string => pays.map((p) => PAY_WORDS[p]).join(", ");
 
-/** "Checked today", "Checked yesterday", "Checked 3 days ago", then the date. */
-export function checkedWords(at: number, now: number): string {
-  const days = Math.floor(now / 86_400_000) - Math.floor(at / 86_400_000);
-  if (days <= 0) return "Checked today";
-  if (days === 1) return "Checked yesterday";
-  if (days < 7) return `Checked ${days} days ago`;
-  return `Checked ${new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`;
-}
-
 /** What is mapped, in the words a person says it: "orders, cart and help". */
 const MAPPED: ReadonlyArray<[string, string]> = [["orders", "orders"], ["cart", "cart"], ["addresses", "addresses"], ["returns", "returns"], ["help", "help"]];
 
@@ -190,7 +181,7 @@ function fact(label: string, value: string): Node {
  * "ON {SITE}": what is known of it for them. Nothing known yet and pages still to be read: one grey line. Nothing known and
  * nothing to read: no card at all.
  */
-export function onCard(d: DossierView | undefined, learning: boolean, now = Date.now()): Node[] {
+export function onCard(ctx: BotsCtx, d: DossierView | undefined, learning: boolean, now = Date.now()): Node[] {
   const name = d?.name ?? "";
   const rows: Node[] = [];
   if (d?.deliversTo) rows.push(fact("Delivers to", d.deliversTo));
@@ -199,7 +190,7 @@ export function onCard(d: DossierView | undefined, learning: boolean, now = Date
   if (d?.cart?.length) rows.push(fact("In your cart", listWords(d.cart)));
   const mapped = mappedWords(d?.places);
   if (mapped) rows.push(fact("Mapped", mapped));
-  const checked = d?.readAt ? checkedWords(d.readAt, now) : "";
+  const checked = d?.readAt ? `Checked ${agoWords(ctx, d.readAt, now)}` : "";
   if (!rows.length) return learning && d ? [card([text(`On ${name}`, { size: 17, weight: 600, lineHeight: 22 }), meta("Learning this site…", { size: 13 })], { gap: 8 })] : [];
   return [card([
     text(`On ${name}`, { size: 17, weight: 600, lineHeight: 22 }),

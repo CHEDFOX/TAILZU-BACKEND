@@ -16,8 +16,8 @@ export interface ComputerRow { deviceId: string; name: string; os: string; first
 export interface YouStore {
   getSettings(userId: string): Promise<YouSettings>;
   putSettings(userId: string, s: YouSettings, now: number): Promise<YouSettings>;
-  /** People who turned the daily summary on (for the summary's clock), at most `limit`. */
-  summaryPeople(limit: number): Promise<Array<{ userId: string; settings: YouSettings }>>;
+  /** People who turned the daily summary, or the update mail, on (for its clock), at most `limit`. */
+  peopleWith(what: "summary" | "mail", limit: number): Promise<Array<{ userId: string; settings: YouSettings }>>;
   /** `by` names the person on `userId`'s shared plan whose use this was; left out, it was the account's own. */
   addSpend(userId: string, bot: string, paise: number, at: number, by?: string): Promise<void>;
   spendSince(userId: string, since: number): Promise<SpendRow[]>;
@@ -38,8 +38,8 @@ export class MemoryYouStore implements YouStore {
 
   async getSettings(userId: string) { return structuredClone(this.settings.get(userId) ?? DEFAULT_SETTINGS); }
   async putSettings(userId: string, s: YouSettings) { this.settings.set(userId, structuredClone(s)); return structuredClone(s); }
-  async summaryPeople(limit: number) {
-    return [...this.settings].filter(([, s]) => s.notify.summary).slice(0, limit).map(([userId, settings]) => ({ userId, settings: structuredClone(settings) }));
+  async peopleWith(what: "summary" | "mail", limit: number) {
+    return [...this.settings].filter(([, s]) => s.notify[what]).slice(0, limit).map(([userId, settings]) => ({ userId, settings: structuredClone(settings) }));
   }
   async addSpend(userId: string, bot: string, paise: number, at: number, by?: string) {
     const list = this.spend.get(userId) ?? [];
@@ -81,8 +81,8 @@ class SupabaseYouStore implements YouStore {
     return structuredClone(s);
   }
 
-  async summaryPeople(limit: number) {
-    const { data, error } = await this.sb.from("you_settings").select("*").eq("notify->>summary", "true").limit(limit);
+  async peopleWith(what: "summary" | "mail", limit: number) {
+    const { data, error } = await this.sb.from("you_settings").select("*").eq(`notify->>${what}`, "true").limit(limit);
     if (error) throw new Error(`you store: ${error.message}`);
     return ((data ?? []) as Array<Record<string, unknown>>).map((r) => ({ userId: String(r.user_id), settings: this.settingsOf(r) }));
   }

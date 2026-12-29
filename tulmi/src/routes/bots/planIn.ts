@@ -22,6 +22,7 @@
  * bot picker is as it was.
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { tzOr } from "../../clock/clock.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { BotError, isBotError } from "../../bots/index.js";
 import type { PlanEase } from "../../botsBots/planEase.js";
@@ -38,7 +39,6 @@ const AREA = "/v1/botsapp/bots/plan";
 type Body = Record<string, unknown>;
 const bodyOf = (b: unknown): Body => (b && typeof b === "object" && !Array.isArray(b) ? (b as Body) : {});
 const param = (req: FastifyRequest, k: string): string => String((req.params as Record<string, unknown>)[k] ?? "");
-const tzOf = (v: unknown): number => { const t = Number(v); return Number.isFinite(t) ? Math.max(-720, Math.min(840, Math.round(t))) : 330; };
 
 export function registerPlanInRoutes(app: FastifyInstance, deps: BotsAreaDeps, o: { ease: PlanEase; spaces?: SpaceParts | null }): void {
   const RL = { config: deps.rateLimit };
@@ -93,14 +93,14 @@ export function registerPlanInRoutes(app: FastifyInstance, deps: BotsAreaDeps, o
     const b = bodyOf(req.body);
     const said = typeof b.code === "string" ? b.code : typeof b.url === "string" ? b.url : "";
     // Six numbers are x0bot.com/cal's code; anything else is the link itself.
-    const r = /^\s*\d{3}\s?\d{3}\s*$/.test(said) ? await links.claim(user.id, said, tzOf(b.tz), req.ip || null) : await links.add(user.id, said, tzOf(b.tz));
+    const r = /^\s*\d{3}\s?\d{3}\s*$/.test(said) ? await links.claim(user.id, said, tzOr(b.tz), req.ip || null) : await links.add(user.id, said, tzOr(b.tz));
     return { link: r.link, line: "Linked. Your meetings show here now." };
   }));
 
   app.delete(`${AREA}/links/:id`, RL, run("links", async (user, req) => { await links.remove(user.id, param(req, "id")); return { ok: true }; }));
 
   app.get(`${AREA}/linked/:ref`, RL, run("links", async (user, req) => {
-    const m = await links.meeting(user.id, param(req, "ref"), tzOf((req.query as Body | undefined)?.tz));
+    const m = await links.meeting(user.id, param(req, "ref"), tzOr((req.query as Body | undefined)?.tz));
     if (!m) throw new BotError("not_found", "That meeting isn't on your work calendar any more.", 404);
     return { meeting: { title: m.title, day: m.day, start: m.start, end: m.end, allDay: m.allDay, where: m.where, place: m.place, people: m.people, provider: m.provider } };
   }));
@@ -115,7 +115,7 @@ export function registerPlanInRoutes(app: FastifyInstance, deps: BotsAreaDeps, o
     const b = bodyOf(req.body);
     try {
       const files = Array.isArray(b.files) ? b.files.filter((x): x is string => typeof x === "string").slice(0, 4) : [];
-      return reply.send(await capture.look(user.id, { files, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.from === "plan" ? { from: "plan" } : {}), tz: tzOf(b.tz) }));
+      return reply.send(await capture.look(user.id, { files, ...(typeof b.text === "string" ? { text: b.text } : {}), ...(b.from === "plan" ? { from: "plan" } : {}), tz: tzOr(b.tz) }));
     } catch (err) { return fail(req, reply, err); }
   });
 

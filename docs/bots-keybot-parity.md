@@ -33,8 +33,7 @@ Now: `GET /v1/keybot/stats`.
 ### The page
 
 - [x] **The month's name, large** ("October") → Keybot, "October so far" on the month card.
-- [x] **Words this month, paid or free for everyone**: "N. No limit on your plan." → Keybot month card, "Words this month · N" and
-  "No limit on your plan.". *The thin bar under it was drawn against a fixed 120,000-word span that is no limit at all; it
+- [x] **Words this month, paid or free for everyone**: "N so far." → Keybot month card, "Words this month · N". *The thin bar under it was drawn against a fixed 120,000-word span that is no limit at all; it
   is not drawn, since it showed a number that does not exist.*
 - [x] **Words left, free plan**: "X of Y, back on the 1st.", its bar, "N of these you earned by turning up" (or "the most there
   is") → Keybot month card: a clay meter "Words left · X of Y" and the same line.
@@ -102,7 +101,7 @@ Now: `GET /v1/keybot/stats`.
 - [x] **Spoken** — tiles Said / Typed it takes / Words a minute; minutes said a day (curve); said against typing (bars); when
   you write (pie); rate (spoken in 30 days, words out, words a minute, all time) → `bots.keybot.month` ("Spoken" tiles,
   "Minutes said, a day", rows; "Said against typing") and `bots.keybot.days` ("Time of day").
-- [x] **Words this month / Words left** — paid: Plan (no limit), Used, Day streak; free: Plan's words, Earned by turning up,
+- [x] **Words this month / Words left** — paid: Used, Day streak; free: Plan's words, Earned by turning up,
   Used, Left, Day streak, earned each visit (bars, the last eight), "You have earned the most you can this month." →
   `bots.keybot.month`, "Words this month" or "Words left".
 - [x] **History** (opened from "Full history", screen `history`) → `bots.keybot.history` (copy, forget, clear, search). *Its

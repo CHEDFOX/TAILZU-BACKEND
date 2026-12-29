@@ -12,6 +12,7 @@
  * THE SCREEN UPDATES UNDER THE CALL. A guide shown, or a wish to see, is the server's: it tells Talk's topic, this screen reloads quietly
  * (its Store is kept, so the call goes on: talkVoice.ts), and draws what the view now says. Everything the call writes is under `c`.
  */
+import { tzOr } from "../../../../clock/clock.js";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
 import { CAMERA_EVERY_CAPABILITY, SEND_FILE_CAPABILITY } from "../../../../../../shared/types/sdui.js";
 import {
@@ -61,7 +62,7 @@ const hold = (to: "held" | "then", from: "pic" | "next" | "then"): ActionSpec =>
   setState(P(to), Object.fromEntries((["who", "back", "rest", ...CALL_LOOPS] as const).map((k) => [k, `$state.${P(from)}.${k}`])));
 
 function actions(ctx: BotsCtx): Record<string, ActionSpec> {
-  const path = `${VIDEO}/${Math.round(Number.isFinite(ctx.tzOffsetMinutes) ? ctx.tzOffsetMinutes : 330)}`;
+  const path = `${VIDEO}/${tzOr(ctx.tzOffsetMinutes)}`;
   const stopIt: ActionSpec = { kind: "callEndpoint", method: "POST", path: `${path}/stop`, body: {}, stay: true } as ActionSpec;
   const ended = setState(PHASE, "ended");
   return {

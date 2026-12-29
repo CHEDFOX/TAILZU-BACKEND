@@ -348,5 +348,6 @@ export function followLine(o: { state: FollowState; holder: string; holderIsAske
 /** The day a follow's caps count on (the follow's offset). */
 export const capDay = (now: number, tz: number): string => dayOf(now, tz);
 /** The whole server's caps count on the UTC day. */
+// clock: a cap turns over at one moment for everybody, so nothing an app says about its clock moves it
 export const utcDay = (now: number): string => new Date(now).toISOString().slice(0, 10);
 export { MIN };

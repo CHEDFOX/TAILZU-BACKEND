@@ -7,6 +7,7 @@
  * rupees have two. A day is "YYYY-MM-DD", or "--MM-DD" when it comes round every year and has no year. Everything that says a
  * day or a sum back to the person is here too, so the screens and the bots say them the same way.
  */
+import { myTz } from "../clock/clock.js";
 import { scanForSecrets } from "../code/policy.js";
 import { LIMITS, type BookClock } from "./types.js";
 
@@ -147,12 +148,11 @@ export function money(minor: number, currency: string): string {
 // ---------------------------------------------------------------- days
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DEFAULT_TZ = 330;
 
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 /** Today's date in the person's own time: "YYYY-MM-DD". */
-export function dayOf(ms: number, tz: number = DEFAULT_TZ): string {
+export function dayOf(ms: number, tz = myTz()): string {
   const d = new Date(ms + tz * 60_000);
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 }

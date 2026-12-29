@@ -16,6 +16,7 @@
  */
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { myTz } from "../../clock/clock.js";
 import { askJson } from "../../code/work/model.js";
 import { fenced } from "../../agent/prompt.js";
 import { catalogFor } from "../catalog.js";
@@ -159,11 +160,11 @@ export function mergeOrders(had: readonly SiteOrder[], fresh: readonly SiteOrder
 }
 
 /** What the model is told: the page, fenced, and the year, so "Sun, Nov 23" becomes a date and not a guess. */
-export function ordersUser(page: { title: string; text: string; finalUrl: string }, now: number): string {
+export function ordersUser(page: { title: string; text: string; finalUrl: string }, now: number, tz = myTz()): string {
   let host = "";
   try { host = new URL(page.finalUrl).host; } catch { /* no host is still a page */ }
   return [
-    `Today is ${new Date(now).toISOString().slice(0, 10)}.`,
+    `Today is ${new Date(now + tz * 60_000).toISOString().slice(0, 10)}.`,
     `The page: ${fenced(page.title)} (${fenced(host)})`,
     "<page>",
     fenced(page.text.slice(0, PAGE_CHARS)),
@@ -179,7 +180,7 @@ export interface OrdersDeps {
 
 /** The orders on a page. Never throws: a read that gives nothing leaves the history as it was. */
 export async function readOrders(
-  userId: string, site: string, page: { title: string; text: string; finalUrl: string }, d: OrdersDeps, now = Date.now(),
+  userId: string, site: string, page: { title: string; text: string; finalUrl: string }, d: OrdersDeps, now = Date.now(), tz = myTz(),
 ): Promise<SiteOrder[] | null> {
   const { text: words, links } = splitLinks(page.text);
   const { text, images } = splitImages(words, site);
@@ -190,7 +191,7 @@ export async function readOrders(
       userId, budget: { maxPaise: d.maxPaise },
     }, {
       tier: "tiny", purpose: "site.orders", role: "site_orders",
-      user: ordersUser({ ...page, text }, now), schema: OrdersReply, maxTokens: 1800,
+      user: ordersUser({ ...page, text }, now, tz), schema: OrdersReply, maxTokens: 1800,
     });
     return r.ok ? ordersOf(r.value, site, links, now, images) : null;
   } catch {
