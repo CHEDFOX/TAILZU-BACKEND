@@ -22,6 +22,8 @@ import { wordCount } from "./output.js";
  *
  *   alphabet    no language was asked for, and letters other than English
  *               ones came back
+ *   letters     they chose each language's own letters, and Hindi came back
+ *               in English ones
  *   translated  no language was asked for, they spoke Hindi or Hinglish (or
  *               in another script), and what came back has none of it and
  *               reads as English
@@ -50,7 +52,7 @@ import { wordCount } from "./output.js";
  * The last two only where the field is for sentences (fieldShapesIt): in a
  * search box or a number field, both are the right answer.
  */
-export type Slip = "alphabet" | "translated" | "added" | "correction" | "filler" | "restart" | "long" | "pause" | "cut" | "empty" | "carried" | "undone" | "question" | "dropped";
+export type Slip = "alphabet" | "letters" | "translated" | "added" | "correction" | "filler" | "restart" | "long" | "pause" | "cut" | "empty" | "carried" | "undone" | "question" | "dropped";
 
 /**
  * A request to an AI, by its verb: "write …", "can you make …", "please
@@ -79,7 +81,7 @@ const NAMES_A_LANGUAGE = /\b(?:hindi|english|angrezi|urdu|marathi|tamil|telugu|b
 export function slipIn(
   message: string,
   out: string,
-  o: { language?: boolean; instructed?: boolean; piece?: boolean; toAnAi?: boolean; field?: boolean } = {},
+  o: { language?: boolean; instructed?: boolean; piece?: boolean; toAnAi?: boolean; field?: boolean; letters?: "latin" | "own" } = {},
 ): Slip | null {
   const said = message.trim();
   const wrote = out.trim();
@@ -94,8 +96,10 @@ export function slipIn(
     const at = wrote.toLowerCase().indexOf(said.toLowerCase().replace(/[\s\p{P}]+$/u, ""));
     if (at >= 0 && /\p{L}/u.test(wrote.slice(at + said.length))) return "undone";
   }
-  if (!o.language && !NAMES_A_LANGUAGE.test(said)) {
-    if (OTHER_LETTERS.test(wrote)) return "alphabet";
+  // Their words in another alphabet than they came in: rightly so when they chose each language's own (letters "own").
+  const crossed = o.letters === "own" && OTHER_LETTERS.test(wrote);
+  if (!o.language && !crossed && !NAMES_A_LANGUAGE.test(said)) {
+    if (o.letters !== "own" && OTHER_LETTERS.test(wrote)) return "alphabet";
     // A PIECE THEY ASKED FOR IS NOT THEIR WORDS, so it cannot have translated
     // them: an email asked for in Hinglish is rightly written in English.
     // The alphabet still holds: a shayari asked for in English letters comes
@@ -109,6 +113,8 @@ export function slipIn(
     // English grammar ("Naan konjam late-aa varuven"); a translation does.
     if (INDIC_SCRIPTS.has(saidScript) && wordCount(said) >= 4
       && romanHindiHits(wrote) === 0 && englishShare(wrote) >= 0.1) return "translated";
+    // Theirs are each language's own letters, and Hindi came back in English ones.
+    if (o.letters === "own" && (INDIC_SCRIPTS.has(saidScript) || romanHindiHits(said) >= 2)) return "letters";
   }
   // The piece they asked for is MEANT to be longer than the asking. This line
   // read a finished poem as words nobody said, asked for it again, and kept
@@ -134,7 +140,7 @@ export function slipIn(
   // Every word that carried a stretch a pause cut short, gone from the
   // answer. A stem is enough to count as kept: "go" for "going" is the
   // writer's grammar, not a lost thought.
-  if (!o.field) {
+  if (!o.field && !crossed) {
     const kept = (w: string) => new RegExp(`(?<![\\p{L}])${w.slice(0, 4)}`, "iu").test(wrote);
     if (pauseCutClauses(said).some((c) => { const ws = contentWords(c); return ws.length > 0 && !ws.some(kept); })) return "cut";
   }
@@ -149,6 +155,7 @@ export const MAYBE_A_PIECE: ReadonlySet<Slip> = new Set(["added", "question", "d
 
 /** What the second ask says. Ours, so it is a plain turn, not fenced. */
 export const REDO: Record<Slip, string> = {
+  letters: "That is in English letters. Write the same words with each language in its own alphabet (Hindi in हिंदी), English words in English letters: never translate one.",
   alphabet: "That is in another alphabet. Write their same words in English letters, the way they would type them: spell each word, never translate it.",
   translated: "That translated their words into English. Write their own words, in the language they spoke, only cleaned up, in English letters.",
   added: "That added words they did not say. Write only what they said.",

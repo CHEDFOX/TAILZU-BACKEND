@@ -23,7 +23,7 @@
  *   GET  /v1/keybot/settings        the phone keyboard's choices, the languages
  *   POST /v1/keybot/language        { value, on }: one language in or out of personality.languages
  *   GET  /v1/keybot/prefs           the whole Keylessbord document (prefs.ts), for a client to follow
- *   PUT  /v1/keybot/prefs           any part of it; keyboard.haptics also switches personality.hapticsAll
+ *   PUT  /v1/keybot/prefs           any part of it; keyboard.haptics also switches personality.hapticsAll, letters personality.letters
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -299,7 +299,11 @@ export function registerBotsKeybotRoutes(app: FastifyInstance, deps: BotsAreaDep
       const prefs: KeybotPrefs = await updatePrefs(user, (cur) => mergePrefs(cur, parsed.data));
       // The keyboard buzzes by personality.hapticsAll: Off turns it off, Light or Strong on.
       const haptics = parsed.data.keyboard?.haptics;
-      if (haptics) await updatePersonality(user, (p) => ({ ...p, hapticsAll: haptics !== "off" }));
+      // The writer reads the letters there (keybot/tones.ts lettersFor).
+      const { letters } = parsed.data;
+      if (haptics || letters) {
+        await updatePersonality(user, (p) => ({ ...p, ...(haptics ? { hapticsAll: haptics !== "off" } : {}), ...(letters ? { letters } : {}) }));
+      }
       return reply.send({ prefs });
     } catch (err) { return failed(req, reply, err, "Couldn't save that"); }
   });

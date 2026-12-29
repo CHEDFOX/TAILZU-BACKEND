@@ -4,7 +4,10 @@
  * Three kinds of app (Chats, Mail, Work chat), four presets, and three little things per kind. A choice is kept in
  * the Keylessbord prefs (prefs.ts) and compiled into personality.appStyles for every app of that kind, which is what the
  * writer reads (prompts.ts resolveAppStyle: matched by the app's name, case-insensitively). Nothing is written for a
- * kind until the person picks a preset for it: until then Keylessbord writes it as they said it.
+ * kind until the person picks something for it: until then Keylessbord writes it as they said it.
+ *
+ * LETTERS: Hindi and every other language in English letters, or each in its own (personality.letters). A kind of app
+ * can keep English letters whatever that says.
  */
 import type { AppStyle, Personality } from "../../../shared/types/api.js";
 import type { KeybotPrefs, ToneGroup } from "./prefs.js";
@@ -71,14 +74,24 @@ export function groupOfApp(app: string | undefined): ToneGroupDef | undefined {
 /** The style one kind's choice writes for each of its apps: the preset's, with the little things in its note. */
 export function compileStyle(t: NonNullable<KeybotPrefs["tones"]>[ToneGroup]): AppStyle | undefined {
   const p = presetById(t?.preset);
-  if (!p) return undefined;
-  const extra = [
+  const note = [
+    p?.style.note,
     t?.noStop ? "Skip the full stop at the end of a message." : "",
-    t?.latin ? "Write Hindi words in English letters." : "",
     t?.signOff ? "End with their sign-off." : "",
-  ].filter(Boolean);
-  return { ...p.style, note: [p.style.note, ...extra].filter(Boolean).join(" ") };
+  ].filter(Boolean).join(" ");
+  if (!p && !note && !t?.latin) return undefined;
+  return { ...p?.style, ...(note ? { note } : {}), ...(t?.latin ? { letters: "latin" as const } : {}) };
 }
+
+/** "One line, each tone"'s line in either letters, under the choice. */
+export const LETTERS = [
+  { id: "latin", label: "English letters", sample: "kal milte hain, 5 baje" },
+  { id: "own", label: "Its own letters", sample: "कल मिलते हैं, 5 बजे" },
+] as const;
+
+/** The letters a message to this app is written in. */
+export const lettersFor = (p: Personality | undefined, style: AppStyle | undefined): "latin" | "own" =>
+  p?.letters === "own" && style?.letters !== "latin" ? "own" : "latin";
 
 /** personality.appStyles with one kind's apps rewritten (or cleared, with no preset). Other apps are kept as they were. */
 export function withGroupStyles(personality: Personality, group: ToneGroup, t: NonNullable<KeybotPrefs["tones"]>[ToneGroup]): Personality {

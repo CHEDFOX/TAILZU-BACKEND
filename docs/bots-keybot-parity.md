@@ -144,7 +144,7 @@ assistant's tasks (`youCard`, while CONNECTORS is on), `ctx.stats` for the wavef
 - [x] **You · Change or cancel** (App Store, Google Play, the web) and **Cancel subscription** (Razorpay) → `bots.billing`.
 - [x] **You · Sign out** → "Settings and sign out" → `bots.settings`.
 - [x] **Writing · Languages** → "Languages".
-- [x] **Writing · Voice and tone** → "Voice" (`bots.keybot.style`) and "Tone per app" (`bots.keybot.tone`).
+- [x] **Writing · Voice and tone** → "Voice" (`bots.keybot.style`) and "Tone per app" (`bots.keybot.tone`), with the letters Hindi and other languages are written in.
 - [x] **Writing · Keyboard haptics** → "Haptics" (`bots.keybot.haptics`).
 - [x] **Writing · The voice I read in** → "Read aloud" (`bots.keybot.voices`).
 - [x] **Writing · What you call me** → "What you call it" (`bots.keybot.name`): a name of its own, or Tailzu only.

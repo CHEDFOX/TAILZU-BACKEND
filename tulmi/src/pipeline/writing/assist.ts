@@ -119,7 +119,7 @@ export async function assist(
   opts: CleanupOptions & WriterExtras = {},
 ): Promise<string> {
   if (!input.trim()) return "";
-  const { said, context, toAnAi, field, told, userContent } = writerRequest(input, opts);
+  const { said, context, toAnAi, letters, field, told, userContent } = writerRequest(input, opts);
   /** One answer: the text, and what of theirs it answers. `before` is what the first answer said of that, for a second that says nothing. */
   const write = async (after: Array<{ role: "assistant" | "user"; content: string }> = [], before = { asked: "", piece: false }) => {
     const res = await complete({
@@ -138,7 +138,7 @@ export async function assist(
     return { text: piece ? answer.text : withoutEcho(answer.text, heard.asked), heard: { ...heard, piece }, answer };
   };
   const slipOf = (w: Awaited<ReturnType<typeof write>>): Slip | null =>
-    slipIn(w.heard.message, w.text, { language: w.heard.language, instructed: !!w.heard.asked, piece: w.heard.piece, toAnAi, field });
+    slipIn(w.heard.message, w.text, { language: w.heard.language, instructed: !!w.heard.asked, piece: w.heard.piece, toAnAi, field, letters });
   let wrote = await write();
   // CHECKED, AND ASKED ONCE MORE WHEN IT BROKE A RULE (see slipIn). Once: a
   // rule the model breaks twice in a row is not won by a third ask, and every
@@ -224,7 +224,8 @@ export async function assist(
   // Checked here for the same reason the prompt leak is: an instruction the
   // model keeps losing is not an instruction, it is a hope.
   // Not when they asked for a language: then another script is the request.
-  if (!language && transliterated(message, out)) return joined(theirs);
+  // Nor when each language's own letters are what they chose.
+  if (!language && letters !== "own" && transliterated(message, out)) return joined(theirs);
   // Their own prior text stays in the field either way, so an echo of it here
   // is a second copy on screen.
   // A closing line is theirs to have in a piece they asked for ("Thanks!" at
@@ -241,5 +242,6 @@ export async function assist(
   // piece: then the shape and the tone are the request's.
   if (asked || piece) return joined(final);
   const finished = field || writesLowercase(opts) ? final : finishUnwritten(final, continuesSentence(context));
-  return joined(keepPlease(finished, message));
+  // In another alphabet the please is there, spelled in it (प्लीज़).
+  return joined(letters === "own" && detectScript(finished) !== "latin" ? finished : keepPlease(finished, message));
 }

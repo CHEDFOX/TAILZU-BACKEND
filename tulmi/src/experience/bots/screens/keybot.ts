@@ -28,7 +28,7 @@
 import type { Node, ActionSpec, ActionRef } from "../../../../../shared/types/sdui.js";
 import { KEY_SKIN_1 } from "../../../../../shared/types/keyboardFace.js";
 import type { KeybotStatsView } from "../../../keybot/stats.js";
-import { TONE_PRESETS, TONE_GROUP_DEFS, TONE_SAID } from "../../../keybot/tones.js";
+import { LETTERS, TONE_PRESETS, TONE_GROUP_DEFS, TONE_SAID } from "../../../keybot/tones.js";
 import type {
   KeybotHomeView, KeybotToneView, KeybotVoicesView, KeybotTrainView, KeybotSettingsView, KeybotWordsView, KeybotHistoryView,
 } from "../../../keybot/views.js";
@@ -70,7 +70,15 @@ function toneState(d: KeybotToneView): Record<string, unknown> {
     toneName[g.id] = presetName(g.preset) ?? "As you say it";
     little[g.id] = { noStop: g.noStop, latin: g.latin, signOff: g.signOff };
   }
-  return { group: d.focus, tone, toneName, little };
+  return { group: d.focus, tone, toneName, little, letters: d.letters ?? "latin" };
+}
+
+/** Which letters Hindi and the rest are written in, with a line in the ones chosen. */
+function lettersCard(): Node[] {
+  return [
+    segmented(LETTERS.map((l) => ({ label: l.label, value: l.id })), "letters", { onChange: save("PUT", "/v1/keybot/prefs", { letters: "$state.letters" }, "Couldn't change the letters. Try again.") }),
+    ...LETTERS.map((l) => when({ eq: ["letters", l.id] }, meta(l.sample, { size: 13 }))),
+  ];
 }
 
 /** A kind of app in the list: picked shows on the surface grey. */
@@ -122,6 +130,7 @@ function tonePhone(ctx: BotsCtx, d: KeybotToneView | undefined) {
       text("Keylessbord writes like you, a bit different per app.", { size: 14, color: C.grey70, lineHeight: 19 }),
       box(d.groups.flatMap((g, i) => [...(i ? [divider()] : []), groupRow(g, false)]), { borderRadius: 18, borderWidth: 1, borderColor: C.line, overflow: "hidden" }),
       ...TONE_GROUP_DEFS.map((g) => when({ eq: ["group", g.id] }, col([sectionLabel(`Presets for ${g.label}`), presetGrid(g.id)], { gap: 10 }))),
+      col([sectionLabel("Hindi and other languages"), ...lettersCard()], { gap: 8 }),
       col([sectionLabel("One line, each tone"), box([
         row([glyph("chats", { size: 16, color: C.meta }), meta(`You said: “${TONE_SAID}”`, { size: 13, style: { flexShrink: 1 } })], { gap: 8, paddingVertical: 12, paddingHorizontal: 16 }),
         ...TONE_GROUP_DEFS.flatMap((g) => [divider(), col(sampleFor(g.id, false), { paddingVertical: 10, paddingHorizontal: 16 })]),
@@ -138,7 +147,7 @@ function toneDesk(ctx: BotsCtx, d: KeybotToneView | undefined) {
   if (!d) return page(ctx, { nav: "keybot", title: "Tone per app", gap: 18, maxWidth: DESK_WIDTH, body: [head, couldntLoad("your tones")] });
   const little = (g: (typeof TONE_GROUP_DEFS)[number]) => when({ eq: ["group", g.id] }, deskCard(`Little things in ${g.label}`, [
     toggleRow("Skip the full stop at the end", `little.${g.id}.noStop`, save("POST", "/v1/keybot/tone", { group: g.id, noStop: `$state.little.${g.id}.noStop` }), "No full stop to end a message"),
-    toggleRow("Write Hindi words in English letters", `little.${g.id}.latin`, save("POST", "/v1/keybot/tone", { group: g.id, latin: `$state.little.${g.id}.latin` }), "“haan”, “kal”, “7 baje”"),
+    toggleRow("Always English letters here", `little.${g.id}.latin`, save("POST", "/v1/keybot/tone", { group: g.id, latin: `$state.little.${g.id}.latin` }), "“haan”, “kal”, “7 baje”"),
     toggleRow("Add a sign-off", `little.${g.id}.signOff`, save("POST", "/v1/keybot/tone", { group: g.id, signOff: `$state.little.${g.id}.signOff` }), "Your name at the end, where it fits"),
   ], { gap: 0 }));
   return page(ctx, {
@@ -150,6 +159,7 @@ function toneDesk(ctx: BotsCtx, d: KeybotToneView | undefined) {
         ...TONE_GROUP_DEFS.map(little),
       ], [
         ...TONE_GROUP_DEFS.map((g) => when({ eq: ["group", g.id] }, col([sectionLabel(`Presets for ${g.label}`), presetGrid(g.id)], { gap: 8 }))),
+        col([sectionLabel("Hindi and other languages"), ...lettersCard()], { gap: 8 }),
         col([sectionLabel("One line, each tone"), card([
           row([text("You said:", { size: 13, color: C.meta, lineHeight: 17 }), text(`“${TONE_SAID}”`, { size: 13, lineHeight: 17, style: { flexShrink: 1 } })], { gap: 8 }),
           row(TONE_GROUP_DEFS.map((g) => col(sampleFor(g.id, true), {

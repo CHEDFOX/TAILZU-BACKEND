@@ -135,6 +135,8 @@ export interface AppStyle {
   emoji?: "none" | "minimal" | "expressive";
   /** Free-form addendum for this app, e.g. "always thread-friendly". */
   note?: string;
+  /** English letters here, whatever Personality.letters says. */
+  letters?: "latin";
 }
 
 /**
@@ -166,6 +168,11 @@ export interface Personality {
   emoji?: "none" | "minimal" | "expressive";
   /** Preferred languages/scripts, in priority order (e.g. ["hinglish", "en"]). */
   languages?: LanguageHint[];
+  /**
+   * The letters dictation is written in: "latin" (the default) spells every language in English letters ("kal milte hain"),
+   * "own" writes each language in its own ("कल मिलते हैं"). An app's style may keep English letters (AppStyle.letters).
+   */
+  letters?: "latin" | "own";
   /** Optional sign-off the user likes (only used where a sign-off fits). */
   signature?: string;
   /** Free-form extra instructions ("avoid exclamation marks", "use British spelling"). */

@@ -171,6 +171,8 @@ function toneNames(prefs: KeybotPrefs): Record<ToneGroup, string | null> {
 
 export interface KeybotToneView {
   groups: Array<{ id: ToneGroup; label: string; appsLine: string; preset: string | null; noStop: boolean; latin: boolean; signOff: boolean }>;
+  /** English letters, or each language's own. */
+  letters: "latin" | "own";
   /** The kind last changed: the page opens on it. */
   focus: ToneGroup;
   train: { done: number; total: number };
@@ -185,6 +187,7 @@ export function toneView(prefs: KeybotPrefs, focus?: ToneGroup): KeybotToneView 
         noStop: !!t.noStop, latin: !!t.latin, signOff: !!t.signOff,
       };
     }),
+    letters: prefs.letters ?? "latin",
     focus: focus ?? "chats",
     train: { done: Math.min(Object.keys(prefs.train?.said ?? {}).length, TRAIN_LINES.length), total: TRAIN_LINES.length },
   };

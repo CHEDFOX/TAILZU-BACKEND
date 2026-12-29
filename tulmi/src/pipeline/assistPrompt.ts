@@ -463,6 +463,8 @@ export interface WriterCall {
   /** Answer as <intent>…</intent><send>…</send> (readAnswer). Defaults to
    *  WRITER_INTENT_STEP, on unless set to "false". */
   intentStep?: boolean;
+  /** The letters they chose (keybot/tones.ts lettersFor): "own" writes each language in its own, unset or "latin" in English ones. */
+  letters?: "latin" | "own";
   /** Training: the direction of this one version (cleanup.VARIANT_ANGLES). */
   variant?: string;
   /** Its name as they said it, when the recognizer spelled X0 its own way ("Ex oh, make it formal"):
@@ -509,6 +511,9 @@ export function writerContext(opts: WriterCall): string {
     // is. What was said has to be READ before it can be written, and
     // romanized Hindi read as English is a different sentence.
     opts.script && opts.script !== "unknown" ? `What they said arrived in ${opts.script} script.` : null,
+    opts.letters === "own"
+      ? "They ask for their own alphabet back, always: each language in its own letters (kal milte hain: कल मिलते हैं), English words in English letters."
+      : null,
     // MEASURED, AND POINTING THE OTHER WAY. A sentence carrying English and
     // romanized Hindi at once used to come back half-repaired, because a model
     // reads the outnumbered language as the mistake. The same reflex now stops
@@ -564,10 +569,12 @@ export function writerContext(opts: WriterCall): string {
   ];
   const call = notes.filter((n): n is string => n !== null).join("\n");
   const t = toneParts(opts.tone, opts.personality, opts.tonePrompt);
+  // Tone per app: what they chose for this kind of app, last, so it stands over their voice everywhere else.
+  const here = stripFenceTags(renderAppStyle(resolveAppStyle(opts.personality?.appStyles, opts.targetApp)));
   return [
     fenceBlock("call", call),
     fenceBlock("tone", t.tone),
-    fenceBlock("voice", t.voice),
+    fenceBlock("voice", [t.voice, here].filter(Boolean).join("\n\n")),
     fenceBlock("portrait", t.portrait),
     fenceBlock("lexicon", lexiconBlock(opts.personality)),
   ].filter(Boolean).map((b) => b + "\n").join("");
