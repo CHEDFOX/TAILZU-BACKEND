@@ -34,6 +34,7 @@ import { LINGO_SCREENS } from "./screens/bots/lingoPage.js";
 import { spacesScreens } from "./screens/spaces.js";
 import { safetyScreens } from "./screens/safety.js";
 import { notesScreens } from "./screens/notes.js";
+import { noteSlackScreens } from "./screens/noteSlack.js";
 import { routinesScreens } from "./screens/routines.js";
 import { workScreens } from "./screens/work.js";
 import { joinTopics, topicsForScreen } from "../../live/topics.js";
@@ -45,7 +46,7 @@ export { isBotsScreen, type BotsScreen } from "./registry.js";
 export { botsDepsFor, emptyDeps } from "./deps.js";
 export { botsFonts } from "./kit.js";
 
-const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...journeyScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];
+const ALL: BotsScreen[] = [...shellScreens, ...youScreens, ...botsScreens, ...discoverScreens, ...journeyScreens, ...keybotScreens, ...codeScreens, ...codeWorkScreens, ...firstRunScreens, ...linkScreens, ...notesScreens, ...noteSlackScreens, ...routinesScreens, ...spacesScreens, ...safetyScreens, ...workScreens, ...LINGO_SCREENS];
 
 /** Every registered screen, by id. Two files claiming one id is a mistake caught when the server starts. */
 export const BOTS_SCREENS: ReadonlyMap<string, BotsScreen> = (() => {

@@ -87,10 +87,15 @@ export function botsDepsFor(svc: BotsServices, user: AuthedUser, authorization: 
         method, url: path, ...(body === undefined ? {} : { payload: body }),
         headers: { authorization, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       });
-      if (r.statusCode < 200 || r.statusCode >= 300) throw Object.assign(new Error(`api: ${method} ${path} → ${r.statusCode}`), { status: r.statusCode });
+      if (r.statusCode < 200 || r.statusCode >= 300) throw Object.assign(new Error(`api: ${method} ${path} → ${r.statusCode}`), { status: r.statusCode, ...(r.statusCode < 500 ? { said: saidIn(r.body) } : {}) });
       return (r.body ? JSON.parse(r.body) : null) as T;
     },
   };
+}
+
+/** What a door that refused said to the person, for a screen to show ("" when it said nothing). */
+function saidIn(body: string): string {
+  try { const m = (JSON.parse(body) as { message?: unknown } | null)?.message; return typeof m === "string" ? m.slice(0, 280) : ""; } catch { return ""; }
 }
 
 /** No one signed in: nothing to read. The screens draw the four built-ins and nothing waiting. */

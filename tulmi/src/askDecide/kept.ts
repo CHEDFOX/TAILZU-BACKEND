@@ -24,6 +24,8 @@ const PEOPLE_MAX = 2_000;
 export interface Kept { do: AskDo; screen: boolean; depth?: Depth; web?: boolean; other?: string; /** A routine as it was understood, for its card (POST /v1/routines/draft). */ repeat?: ReadRoutine }
 interface One extends Kept { at: number; keys: string[] }
 const people = new Map<string, One[]>();
+export function resetKeptDecisionsForTests(): void { people.clear(); }
+export const keptPeopleForTests = (): number => people.size;
 
 /** The words with nothing a hop can change: case, punctuation, spaces. Marks of every alphabet stay (Hindi's vowels are marks). */
 const plain = (s: string): string => s.normalize("NFKC").toLowerCase().replace(/['’‘`]/g, "").replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();

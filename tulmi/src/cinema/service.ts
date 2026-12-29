@@ -47,7 +47,7 @@ import { boardQuote, candidatesFor, filmQuote } from "./quote.js";
 import { editUsd, editable, pickJob, route, runFrom, showsPeople, wantsLipSync, whyNone } from "./route.js";
 import { CRAFT, upscaleUsd } from "./models.js";
 import { filmKeys, type Picture, type CinemaStore } from "./store.js";
-import { ASPECTS, filmShape, TIERS, type Aspect, type Character, type Film, type FilmRow, type ShotCard, type Take, type Tier, type Verdict } from "./types.js";
+import { ASPECTS, filmShape, TIERS, type Aspect, type Character, type Film, type FilmLike, type FilmRow, type ShotCard, type Take, type Tier, type Verdict } from "./types.js";
 
 export const TICK_MS = 5_000;
 /** How much longer than it runs a shot is filmed, for the editor's in and out (`withHandle`). */
@@ -247,6 +247,8 @@ export function imageType(b: Buffer): string {
 
 /** A picture of ours as a data URL, typed by what it really is. */
 const imageUrl = (bytes: Buffer): string => dataUrl(bytes, imageType(bytes));
+/** What a picture made like an earlier one takes from it. */
+const LIKE_ROLE = "the look only: its style, colours, light, lettering and layout; nothing and nobody that is in it";
 /** How long the book is trusted before it is read again. */
 const BOOK_MS = 10 * 60_000;
 /** Understudy to lead, from our judgment (models.ts CRAFT.under, imageModels.ts IMAGE_CRAFT.under): what the record is asked about. */
@@ -330,7 +332,7 @@ export class CinemaService {
   }
 
   /** A new film from an idea. `language` is the one the person writes in: the director writes in it unless the idea says otherwise. */
-  async create(userId: string, o: { idea: string; length?: number; aspect?: string; tier?: string; voice?: string; cast?: string[]; language?: string; session?: string | null; lane?: string; review?: boolean }): Promise<FilmView> {
+  async create(userId: string, o: { idea: string; length?: number; aspect?: string; tier?: string; voice?: string; cast?: string[]; language?: string; session?: string | null; lane?: string; review?: boolean; /** The film it belongs with (cinema/recipes). */ like?: FilmLike | null }): Promise<FilmView> {
     const idea = o.idea.trim();
     if (idea.length < 3) throw new CinemaError(400, "Say what the film is about.", "bad_request");
     if (idea.length > 4000) throw new CinemaError(400, "That is too long for one film. Keep it under 4,000 characters.", "bad_request");
@@ -348,15 +350,18 @@ export class CinemaService {
     };
     await this.d.store.createFilm(film);
     const all = await this.d.store.cast(userId);
-    const cast = all.filter((c) => o.cast?.includes(c.key));
+    const chosen = all.filter((c) => o.cast?.includes(c.key));
     // Places are kept by themselves rather than chosen: a world should hold together from one film to the next without being asked to.
-    const places = await this.d.store.places(userId).catch(() => []);
+    const known = await this.d.store.places(userId).catch(() => []);
     const language = o.language && o.language !== "auto" ? o.language : "en";
     this.writing.add(film.id);
     this.track(film.id, async () => {
       try {
+        const like = o.like ? await this.ownCopy(userId, film.id, o.like) : null;
+        const first = <T extends { key: string }>(theirs: readonly T[], mine: readonly T[]): T[] => [...theirs, ...mine.filter((x) => !theirs.some((t) => t.key === x.key))];
+        const cast = first(like?.bible.characters ?? [], chosen), places = first(like?.bible.places ?? [], known);
         const treatment = await this.read(userId, film.id, { idea, length, aspect, language, lane, tier, cast, places });
-        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places, lane, ...(treatment ? { treatment } : {}) }));
+        const r = await asPerson(userId, () => direct(this.d.think(userId), { idea, length, aspect, language, cast, places, lane, ...(treatment ? { treatment } : {}), ...(like ? { like } : {}) }));
         await this.update(userId, film.id, (f) => {
           f.script = r.script;
           f.shots = r.script.shots.map((s) => blankShot(s.n));
@@ -374,6 +379,21 @@ export class CinemaService {
       }
     });
     return this.view(film);
+  }
+
+  /** What a film is like, with every sheet of it copied into the new film's own folder: either may be deleted without the other. */
+  private async ownCopy(userId: string, id: string, like: FilmLike): Promise<FilmLike> {
+    const copy = async (ref: string | null, name: string): Promise<string | null> => {
+      const bytes = ref ? await this.d.blobs.get(ref).catch(() => null) : null;
+      if (!bytes) return null;
+      const type = imageType(bytes), key = filmKey(userId, id, name, type);
+      await this.d.blobs.put(key, bytes, type);
+      return key;
+    };
+    const { bible } = like;
+    const sheets = <T extends { key: string; ref: string | null }>(of: string, list: readonly T[]): Promise<T[]> => Promise.all(list.map(async (x) => ({ ...x, ref: await copy(x.ref, `${of}-${x.key}-kept`) })));
+    const [characters, places, lookRef] = await Promise.all([sheets("character", bible.characters), sheets("place", bible.places), copy(bible.lookRef, "look-kept")]);
+    return { rhythm: like.rhythm, bible: { ...bible, characters, places, lookRef } };
   }
 
   /**
@@ -588,7 +608,9 @@ export class CinemaService {
   async remove(userId: string, id: string): Promise<void> {
     const f = await this.mine(userId, id);
     await this.d.store.deleteFilm(userId, id);
-    for (const key of filmKeys(f)) await this.d.blobs.delete(key).catch(() => undefined);
+    // Only what is in its own folder: a sheet from their cast or a place kept across films is used by the others too.
+    const own = filmKey(userId, id, "x", "").replace(/[^/]*$/, "");
+    for (const key of filmKeys(f)) if (key.startsWith(own)) await this.d.blobs.delete(key).catch(() => undefined);
     this.d.live(userId);
   }
 
@@ -646,7 +668,7 @@ export class CinemaService {
     return f ? filmMade(f) : null;
   }
 
-  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean }): Promise<PictureView> {
+  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean; /** One of their files whose look this picture has (cinema/recipes). */ like?: string }): Promise<PictureView> {
     const words = o.words.trim();
     // Sessions are ours (uuids); anything that is not even shaped like an id is dropped, and the picture is made without one.
     const session = /^[A-Za-z0-9_-]{1,64}$/.test(o.session ?? "") ? o.session : null;
@@ -672,12 +694,14 @@ export class CinemaService {
       const read = await readAsk(counted, words, { photos: photos.length, cast, ...(treatment ? { treatment } : {}) });
       // The shape they chose on the card is the shape made; only when none was chosen (or we do not make it) is the model's reading used.
       const ask = o.aspect && PICTURE_SHAPES.has(o.aspect) ? { ...read, aspect: o.aspect } : read;
-      const refs = photos.map((p, i) => ({ url: p.url, role: `photo ${i + 1} they sent: ${ask.kind === "edit" ? "change it as asked, keep everything else" : "use it as asked"}` }));
+      const refs: Parameters<typeof makePicture>[1]["refs"] = photos.map((p, i) => ({ url: p.url, role: `photo ${i + 1} they sent: ${ask.kind === "edit" ? "change it as asked, keep everything else" : "use it as asked"}` }));
       for (const key of ask.cast) {
         const c = cast.find((x) => x.key === key);
         const bytes = c?.ref ? await this.d.blobs.get(c.ref) : null;
         if (c && bytes) refs.push({ url: imageUrl(bytes), role: `the face, hair, build and clothes of ${c.name}` });
       }
+      const like = o.like ? await this.d.blobs.get(o.like).catch(() => null) : null;
+      if (like) refs.push({ url: imageUrl(like), role: LIKE_ROLE, look: true });
       const models = await this.d.models();
       await this.readBook();
       const made = await makePicture({ think: counted, make: this.d.media.image, models: models.image, dataUrl, ...this.bookFor("picture") }, { words, tier, refs, ask, treatment });

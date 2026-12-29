@@ -180,7 +180,8 @@ export function quotesPrompt(out: string, system: string): boolean {
   const o = norm(out);
   if (o.length < 40) return false;
   for (const line of system.split("\n")) {
-    const l = norm(line);
+    // A rule stands in a list; quoted on its own it comes back without the dash or the number in front.
+    const l = norm(line).replace(/^(?:[-*•]|\d{1,2}[.)])\s+/, "");
     if (l.length >= 40 && o.includes(l)) return true;
   }
   return false;

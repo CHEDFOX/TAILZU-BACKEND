@@ -1,11 +1,11 @@
 /**
  * The native connectors, by catalog id: Google's here (Calendar, Docs, Tasks,
- * Sheets, Forms, Classroom, each signed in as the person), YouTube's search
+ * Sheets, Forms, Classroom, and Gmail where GMAIL_READ is on, each signed in as the person), YouTube's search
  * (Tailzu's own key, no sign-in: youtube.ts), the person's own servers
  * (../../servers), and the hand-offs from ../handoffs. Each is built only when its catalog entry is in the hub's
  * catalog, so a connector that is not switched on has no code listening for it.
  */
-import { CATALOG, type ConnectorDef } from "../catalog.js";
+import { CATALOG, GMAIL_DEF, type ConnectorDef } from "../catalog.js";
 import { handoffConnector } from "../handoffs/index.js";
 import type { NativeConnector, NativeSet } from "../native.js";
 import type { ConnectorStore } from "../store.js";
@@ -15,6 +15,7 @@ import { googleCalendar } from "./calendar.js";
 import { googleClassroom } from "./classroom.js";
 import { googleDocs, type NotesSource } from "./docs.js";
 import { googleForms } from "./forms.js";
+import { gmail } from "./gmail.js";
 import { GoogleSession, type GoogleOAuth } from "./oauth.js";
 import { googleSheets } from "./sheets.js";
 import { googleTasks } from "./tasks.js";
@@ -43,6 +44,7 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
     "google-sheets": () => googleSheets({ session }),
     "google-forms": () => googleForms({ session, zone, now: o.now }),
     "google-classroom": () => googleClassroom({ session, zone, now: o.now }),
+    gmail: () => gmail({ session, zone, now: o.now }),
     // Not Google's: the person's own servers (src/servers).
     "my-servers": () => serversConnector(servers),
     // Not a Google app people connect: no session, our own key (youtube.ts).
@@ -68,7 +70,7 @@ export function buildNatives(catalog: readonly ConnectorDef[], o: NativeOptions)
  * does not keep the grant alive, and the revoke ends it with the rest.
  */
 export function otherGoogleApps(def: ConnectorDef, enabled: readonly ConnectorDef[]): string[] {
-  const ids = [...CATALOG, ...enabled].filter((d) => d.provider === "google" && d.id !== def.id).map((d) => d.id);
+  const ids = [...CATALOG, GMAIL_DEF, ...enabled].filter((d) => d.provider === "google" && d.id !== def.id).map((d) => d.id);
   return [...new Set(ids)];
 }
 

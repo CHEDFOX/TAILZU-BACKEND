@@ -5,7 +5,7 @@
  *   there      the thing itself: a picture (a tap opens it to change), a video that plays where it is, a song with its play button
  *   missing    the one question worth asking first, as shapes to tap; typing or saying the answer does the same
  *
- * Only the newest turn of a thing carries buttons, Edit and Save, and a longer video's one yes before it is filmed. An older turn shows the version it
+ * Only the newest turn of a thing carries buttons, Edit, Save and Reuse, and a longer video's one yes before it is filmed. An older turn shows the version it
  * made, so scrolling back is the history.
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
@@ -21,6 +21,7 @@ import { abs, type EditView, editThis, mediaOf, openEdit, plain, saveIt, working
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
 import { statusLine } from "./cinemaScreens.js";
 import { isDesk, refresh } from "./parts.js";
+import { reuse } from "./reuse.js";
 
 export type MakeShown = MakeView<EditView>;
 /** How tall a picture or a video stands in the talk. */
@@ -52,14 +53,14 @@ export function makeCard(ctx: BotsCtx, ref: string, view: MakeShown | undefined,
     nodes: [
       ...(latest && e.state === "ready" && e.reply ? [text(plain(e.reply), { size: 15, lineHeight: 21 })] : []),
       see.node,
-      ...(latest && e.state === "ready" ? [under(openEdit(e.id), saveIt(e, v))] : []),
+      ...(latest && e.state === "ready" ? [under(openEdit(e.id), saveIt(e, v), reuse("edit", e.id))] : []),
     ],
   };
 }
 
-/** The two things to press under the newest one. */
-export const under = (edit: ActionSpec | null, save: ActionSpec): Node => row([
-  ...(edit ? [button("Edit", edit, { kind: "secondary", size: "md" })] : []), quietButton("Save", save, { size: "md" }),
+/** What there is to press under the newest one. */
+export const under = (edit: ActionSpec | null, save: ActionSpec, again: Node[] = []): Node => row([
+  ...(edit ? [button("Edit", edit, { kind: "secondary", size: "md" })] : []), quietButton("Save", save, { size: "md" }), ...again,
 ], { gap: 8, alignItems: "center" });
 
 /** The shapes of a video, each drawn as itself. */
@@ -90,7 +91,7 @@ function filmCard(ctx: BotsCtx, m: FilmMade, o: { newest: boolean; color: string
       nodes: [
         ...(o.newest ? [text("Here it is. Tell me what to change.", { size: 15, lineHeight: 21 })] : []),
         plays ? { ...video({ source: url, controls: true, contentFit: "contain", autoplay: false }, { style: { width: w, height: h, backgroundColor: "#0a0a0a", borderRadius: 18 } }), fallback: still } : still,
-        ...(o.newest ? [under(editOn() ? editThis("film", m.id) : null, file)] : []),
+        ...(o.newest ? [under(editOn() ? editThis("film", m.id) : null, file, reuse("film", m.id))] : []),
       ],
     };
   }

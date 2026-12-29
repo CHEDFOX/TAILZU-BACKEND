@@ -10,6 +10,11 @@
  *
  * Per OS, because the three are built and published separately: a Windows
  * release must not tell a Mac there is an update it cannot download yet.
+ *
+ * AND PER macOS. The Mac's main build says which macOS it needs (Tailzu.dmg.needs), and the same release for older Macs
+ * is beside it (older/Tailzu.dmg). An installed copy swaps in whatever it is given, so a build its Mac cannot open would
+ * be the end of the app there: a Mac is given the main build only when it says it can open it. One that says nothing is
+ * a copy from before it was asked, on any Mac at all: it gets the build for older ones, which opens everywhere and says.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -59,31 +64,59 @@ function compareVersions(a: string, b: string): number {
 
 const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,6}$/;
 const SHA512 = /^[a-f0-9]{128}$/;
-const cache = new Map<DesktopOs, { at: number; version: string; sha512: string }>();
+const MACOS = /^\d{1,2}(\.\d{1,2}){0,2}$/;
+/** The Mac's build for systems the main one no longer opens on (deploy/receive-download.sh). */
+const OLDER_MAC = "older/Tailzu.dmg";
+/** …and where it is fetched from: the website passes on Tailzu.dmg and no folder (routes/app/staticFiles.ts). */
+const OLDER_MAC_AT = "Tailzu.dmg?older=1";
+
+export interface Published {
+  version: string;
+  sha512: string;
+  /** The macOS the build needs; "" when it opens on any the app has supported. */
+  needs: string;
+  /** Its address under /downloads/. */
+  at: string;
+}
+const cache = new Map<string, { at: number; rel: Published }>();
 const TTL_MS = 60_000;
 
 function downloadsDir(): string {
   return process.env.DOWNLOADS_DIR || "/data/downloads";
 }
 
-/**
- * What was published for this OS: its version, and the installer's SHA-512
- * (receive-download.sh writes both beside it). Either is "" when not recorded.
- */
-export function publishedRelease(os: DesktopOs, now = Date.now()): { version: string; sha512: string } {
-  const hit = cache.get(os);
-  if (hit && now - hit.at < TTL_MS) return { version: hit.version, sha512: hit.sha512 };
+/** What is beside one installer: its version, its SHA-512 and the macOS it needs (receive-download.sh writes them). */
+function readPublished(file: string, now: number): Published {
+  const hit = cache.get(file);
+  if (hit && now - hit.at < TTL_MS) return hit.rel;
   const read = (ext: string, ok: RegExp) => {
     try {
-      const v = fs.readFileSync(path.join(downloadsDir(), `${FILES[os]}.${ext}`), "utf8").trim().toLowerCase();
+      const v = fs.readFileSync(path.join(downloadsDir(), `${file}.${ext}`), "utf8").trim().toLowerCase();
       return ok.test(v) ? v : "";
     } catch { return ""; }
   };
-  const version = read("version", VERSION), sha512 = read("sha512", SHA512);
-  cache.set(os, { at: now, version, sha512 });
-  return { version, sha512 };
+  const at = file === OLDER_MAC ? OLDER_MAC_AT : file;
+  const rel = { version: read("version", VERSION), sha512: read("sha512", SHA512), needs: read("needs", MACOS), at };
+  cache.set(file, { at: now, rel });
+  return rel;
 }
 
+/**
+ * What was published for this OS, `osVersion` being the macOS asking ("" or missing when it did not say): the build that
+ * Mac can open. "" for a version or a checksum that was not recorded, and for both when nothing out opens there.
+ */
+export function publishedRelease(os: DesktopOs, osVersion?: unknown, now = Date.now()): Published {
+  const main = readPublished(FILES[os], now);
+  if (os !== "mac" || !main.needs) return main;
+  const has = String(osVersion ?? "").trim();
+  if (MACOS.test(has) && compareVersions(has, main.needs) >= 0) return main;
+  return readPublished(OLDER_MAC, now);
+}
+
+/** Forget what was read, so a test (or a publish) is seen at once. */
+export function resetPublishedVersions(): void {
+  cache.clear();
+}
 
 export interface DesktopUpdate {
   version: string;
@@ -103,18 +136,18 @@ export interface DesktopUpdate {
  * Needs both halves: a build that says which version it is, and a published
  * version for its OS. A build that says nothing is not guessed at.
  */
-export function updateFor(appVersion: unknown, os: unknown, fallbackLatest = ""): DesktopUpdate | null {
+export function updateFor(appVersion: unknown, os: unknown, fallbackLatest = "", osVersion?: unknown): DesktopUpdate | null {
   const o = desktopOs(os);
   const current = String(appVersion ?? "").trim();
   if (!o || !VERSION.test(current)) return null;
-  const rel = publishedRelease(o);
+  const rel = publishedRelease(o, osVersion);
   const latest = rel.version || (VERSION.test(fallbackLatest) ? fallbackLatest : "");
   if (!latest || compareVersions(current, latest) >= 0) return null;
   // The checksum belongs to the published file, so it only stands for the
   // version that was published with it — never for the fallback number.
   const sha512 = rel.version === latest && rel.sha512 ? rel.sha512 : undefined;
   const origin = compareVersions(current, LAST_TAILZU_ONLY_BUILD) <= 0 ? LEGACY_SITE_ORIGIN : SITE_ORIGIN;
-  return { version: latest, url: `${origin}/downloads/${FILES[o]}`, ...(sha512 ? { sha512 } : {}) };
+  return { version: latest, url: `${origin}/downloads/${rel.at}`, ...(sha512 ? { sha512 } : {}) };
 }
 
 /** X0 Bot's page in the Microsoft Store app, where its own Update button is. */
@@ -142,7 +175,7 @@ export function storeUpdateFor(appVersion: unknown, ready: unknown, can: Readonl
 }
 
 /** The direct installer link for this OS, for the tray's notification. */
-export function installerUrl(os: unknown): string | null {
+export function installerUrl(os: unknown, osVersion?: unknown): string | null {
   const o = desktopOs(os);
-  return o ? `${SITE_ORIGIN}/downloads/${FILES[o]}` : null;
+  return o ? `${SITE_ORIGIN}/downloads/${publishedRelease(o, osVersion).at}` : null;
 }

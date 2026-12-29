@@ -32,7 +32,8 @@
  *
  * Every route is the signed-in person's own (401 without a session). A part that is off reads as empty.
  */
-import { myTz, tzOr } from "../../clock/clock.js";
+import { clockSure, myTz, offsetOf, tzOr } from "../../clock/clock.js";
+import { RECENT_EXCHANGES } from "../../bots/thread.js";
 import { MESSAGE_MAX } from "../ask/front.js";
 import { greetingName } from "./botsFirstRun.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -264,13 +265,16 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(deps.routines ? { routine: true } : {}),
       ...(typeof b.area === "string" && b.area ? { area: b.area } : {}),
       // What they said just before in the thread (Talk): a follow-up is read with it (POST /v1/ask checks it).
-      ...(Array.isArray(b.recent) && b.recent.length ? { recent: b.recent.slice(-3) } : {}),
+      ...(Array.isArray(b.recent) && b.recent.length ? { recent: b.recent.slice(-RECENT_EXCHANGES) } : {}),
       // The thread before those, outlined (Talk; bots/thread.ts): the bot that answers is shown it, read in layers when long.
       ...(Array.isArray(b.earlier) && b.earlier.length ? { earlier: b.earlier } : {}),
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
-      // Their clock, when the device said it: "tomorrow at 9" is theirs, not India's. An app that sends none gets the default there.
-      tz: tzOr(b.tz),
+      // And the ones the bot is to look at again (Talk; front/open.ts filesMeant).
+      ...(Array.isArray(b.look) && b.look.length ? { look: b.look } : {}),
+      // Their clock, as this device or an app of theirs said it: "tomorrow at 9" is theirs. One nobody has said is not made up here, or the
+      // answer would be told it is sure of it.
+      ...(offsetOf(b.tz) !== undefined || clockSure() ? { tz: tzOr(b.tz) } : {}),
     };
     const key = req.headers["idempotency-key"] ? String(req.headers["idempotency-key"]) : clientId ? `ask:${clientId}` : "";
     let r: Awaited<ReturnType<typeof app.inject>>;

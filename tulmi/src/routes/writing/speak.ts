@@ -50,8 +50,8 @@ export function registerSpeakRoutes(app: FastifyInstance, deps: SpeakRouteDeps):
   });
 }
 
-/** What reading aloud gave: the audio and what it cost, or why not (429 over the quota, 500 the voice service failed). */
-export type SpokenAudio = { audio: Buffer; contentType: string; usd: number } | { status: 429 | 500; code: string; message: string };
+/** What reading aloud gave: the audio and what it cost (`charged`: that is on their meter already), or why not (429 over the quota, 500 the voice service failed). */
+export type SpokenAudio = { audio: Buffer; contentType: string; usd: number; charged: boolean } | { status: 429 | 500; code: string; message: string };
 
 /**
  * Words read aloud for this person: their quota first, at the speed they chose on Keylessbord's Read aloud page, in `o.voice` when it
@@ -110,7 +110,7 @@ export async function speakFor(
         model: cfg.OPENAI_TTS_MODEL,
       });
     }
-    return { audio: out.audio, contentType: out.contentType, usd };
+    return { audio: out.audio, contentType: out.contentType, usd, charged: !o.call };
   } catch (err) {
     o.onError?.(err);
     return { status: 500, code: "internal", message: "TTS failed" };

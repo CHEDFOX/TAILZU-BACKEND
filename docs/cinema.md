@@ -718,7 +718,12 @@ never which models there are; a provider's own error text is never shown. The bo
 prompts are our craft, and the models are ours to change from one day to the next.
 
 **Pushes** (`push/defaults.ts`): `cinema_board` (the storyboard is ready), `cinema_hold` (the film waits for you), `cinema_ready` (the film is
-ready), each opening the film's page; quiet in quiet hours, none with the bot turned off; never a word of the film but its title.
+ready), each opening the film's page, and `cinema_recipe_ready` (docs/recipes.md); quiet in quiet hours, none with the bot turned off; never a word of the film but its title.
+
+**Made like one before it** (docs/recipes.md). `create` and `picture` take `like`. A film's is a bible and a rhythm: the director is told the people,
+the places and the pace, and after the draft the look, the style frame and the music are put back in code, so they cannot drift. The sheets are
+copied into the new film's folder first; a film deletes only what is in its own folder, so a kept person's sheet outlives every film they were in.
+A picture's is one reference image marked as the look only, which the eye is not shown as something to match.
 
 **The chat.** The bot's chat runs the usual loop with no tools and the person's films and pictures as its knowledge (`digest.ts`): it can say
 what is waiting and why, and points to the page to make or change anything.

@@ -32,6 +32,7 @@ import type { Shown } from "../show/types.js";
 import { table, type Table } from "./rows.js";
 import { botSaid } from "../bots/notifyReply.js";
 import { sessions as sessionStore, type Sessions } from "./sessions.js";
+import { freshLink } from "../media/link.js";
 import { ORDER_ASK_MAX, ORDER_TOKEN_MAX } from "../sites/history/token.js";
 
 export interface ChatTurnRow {
@@ -263,7 +264,7 @@ function turnOf(r: ChatTurnRow): ChatTurn {
   return {
     id: r.id, role: r.role, text: r.text, at: Number(r.at_ms) || 0,
     ...(r.session_id ? { session: r.session_id } : {}),
-    opens: r.extra?.opens ?? [], approvals: r.extra?.approvals ?? [], paise: r.extra?.paise ?? 0, ...(show ? { show } : {}),
+    opens: (r.extra?.opens ?? []).map((o) => ({ ...o, url: freshLink(r.user_id, o.url) })), approvals: r.extra?.approvals ?? [], paise: r.extra?.paise ?? 0, ...(show ? { show } : {}),
     ...(by ? { by } : {}), ...(did ? { did } : {}), ...(forName ? { forName } : {}), ...(files.length ? { files } : {}),
     ...(images.length ? { images } : {}),
   };
@@ -320,7 +321,7 @@ export class BotChat {
    */
   async send(userId: string, slug: string, message: unknown, signal?: AbortSignal, attached: Array<{ name: string; kind: string; text: string }> = [],
     live: Pick<AskInput, "onText" | "onReset" | "emit"> = {},
-    o: { call?: boolean; picks?: Picks; session?: string | null; shown?: string; forName?: string; files?: unknown } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
+    o: { call?: boolean; picks?: Picks; session?: string | null; shown?: string; forName?: string; files?: unknown; pictures?: AskInput["pictures"] } = {}): Promise<{ answer: BotAnswer; turns: ChatTurn[] }> {
     const check = (m: unknown): string => {
       if (typeof m !== "string" || !m.trim()) throw new BotError("bad_request", "Type what you want to ask first.");
       if (m.length > LIMITS.message) throw new BotError("too_large", `A message may be ${LIMITS.message} characters at most.`, 413);
@@ -337,7 +338,7 @@ export class BotChat {
     const before = all.slice(-LIMITS.history.turns);
     const earlier = outlineOfTurns(all, before.length);
     const history = before.map((t) => ({ role: t.role === "me" ? "user" as const : "assistant" as const, content: t.text.slice(0, LIMITS.history.chars) }));
-    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
+    const answer = await this.bots.ask(userId, found.def.slug, { message: said, history, ...(earlier.length ? { ctx: { attachments: [], recent: [], mode: "text" as const, earlier } } : {}), ...(signal ? { signal } : {}), ...(attached.length ? { attached } : {}), ...(o.pictures?.length ? { pictures: o.pictures } : {}), ...live, ...(o.call ? { call: true as const } : { draw: true as const }) });
     const at = this.now();
     const session = await this.sessionFor(userId, found.def.slug, said, o.session);
     // THE PERSON'S OWN TURN AS THEY SENT IT, when this came through Talk with the bot chosen (routes/bots/botsTalk.ts `in`): the

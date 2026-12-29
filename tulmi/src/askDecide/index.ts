@@ -205,6 +205,7 @@ export function decideUser(i: DecideInput): string {
 // ---- the cache -------------------------------------------------------------------------------------------------
 
 const kept = new Map<string, { at: number; d: AskDecision }>();
+export function resetAskDecideCacheForTests(): void { kept.clear(); }
 
 function keyOf(userId: string, i: DecideInput): string {
   const f = i.field === undefined ? "?" : i.field === null ? (i.boxUnsure ? "-?" : "-") : i.field.selection?.trim() ? `s:${i.field.selection.length}:${i.field.selection.slice(0, 80)}` : "f";

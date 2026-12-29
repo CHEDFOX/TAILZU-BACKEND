@@ -17,7 +17,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import OpenAI from "openai";
 import { getConfig } from "../config.js";
-import { CATALOG } from "../connectors/catalog.js";
+import { CATALOG, GMAIL_DEF } from "../connectors/catalog.js";
 import { hinglishSeeds } from "../connectors/words.js";
 import { onboardHinglishSeeds } from "./onboard/copy.js";
 import { contentIn, phrasesOf } from "./say.js";
@@ -563,7 +563,7 @@ async function ensureTranslations(
     // The design's own Hinglish for the assistant's words is used as written,
     // not guessed at by the model (connectors/words.ts).
     if (code === "hinglish") {
-      hinglishSeedsOnce ??= hinglishSeeds(CATALOG.map((c) => c.name), CATALOG);
+      hinglishSeedsOnce ??= hinglishSeeds([...CATALOG, GMAIL_DEF].map((c) => c.name), [...CATALOG, GMAIL_DEF]);
       for (const [from, to] of hinglishSeedsOnce) if (!cache.has(from)) cache.set(from, to);
     }
     const missing = strings.filter((s) => !cache!.has(s));

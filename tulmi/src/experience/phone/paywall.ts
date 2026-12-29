@@ -3,6 +3,8 @@
  */
 
 import { myTz } from "../../clock/clock.js";
+import { getConfig } from "../../config.js";
+import { timesFree } from "../../you/usage.js";
 import type { PaywallConfig, PaywallPlan } from "../../../../shared/types/api.js";
 import { type ActionSpec, type ScreenResponse, type ActionRef, type Node, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { POLICY, freeMonthlyWords } from "../policy.js";
@@ -141,15 +143,17 @@ export const PAYWALL_CONFIG: PaywallConfig = {
   heroFrameMs: 2200,
   heroLoops: 0,
   title: "Type once. Sound like you always.",
-  subtitle: "Far more of X0 every month, in every tone and every language.",
+  subtitle: "The same X0, with far more of it every month.",
+  // WHAT A PLAN REALLY ADDS, and nothing else. Free has every voice, tone and
+  // language; a plan is a bigger month, and a place ahead in the queue when
+  // the server is full (guard/limiter.ts). Dictation has no queue to skip.
   features: [
     "Far more of X0, every month",
-    "All 12 personality presets + tones",
-    "Priority speech recognition",
+    "Your chats go first when X0 is busy",
     "Cancel anytime",
   ],
-  // Two auto-renewing tiers, branded Lite (monthly) / Elite (annual). Both
-  // grant the same `pro` entitlement — they differ only by billing period.
+  // Two auto-renewing tiers, Lite and Elite, both monthly. Both grant the
+  // same entitlement; how much a month holds follows the product.
   // productId MUST match the App Store product exactly (see below); packageId is
   // RevenueCat's built-in duration slot ($rc_monthly / $rc_annual). Prices are
   // DISPLAY COPY — set the real prices in App Store Connect and keep in sync (or
@@ -196,6 +200,7 @@ export const PAYWALL_CONFIG: PaywallConfig = {
       period: "per month",
       // With no confirm button, the ROW is where the commitment gets disclosed, which is also what the stores require
       // before a purchase.
+      // How much bigger its month is goes in front, from the limits the server enforces (paidNote).
       note: "Billed monthly, cancel anytime",
     },
     {
@@ -235,6 +240,12 @@ export const PAYWALL_CONFIG: PaywallConfig = {
   // those still on it), so once a purchase completes the app unlocks.
   entitlement: "TAILZU AIR",
 };
+
+/** A paid row's line: how much a month holds beside Free's, as the meter has it, then the terms both stores ask for. */
+function paidNote(plan: PaywallPlan): string {
+  const times = timesFree(plan.id, getConfig());
+  return [times >= 2 ? `${times}× as much as Free` : "", plan.note ?? ""].filter(Boolean).join(". ");
+}
 
 /**
  * "paywall" SDUI screen. Renders a scrollable page:
@@ -571,7 +582,7 @@ export function paywallScreen(
               .map((plan) => planRow(
                 plan.free
                   ? { ...plan, note: plan.note || `${freeMonthlyWords().toLocaleString()} words a month` }
-                  : plan,
+                  : { ...plan, note: paidNote(plan) },
               )),
             // THE AUTO-RENEWAL DISCLOSURE, which was written and never drawn.
             //

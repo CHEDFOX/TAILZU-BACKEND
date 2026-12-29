@@ -165,6 +165,7 @@ export function routeStats(): RouteStatsStore {
   return current;
 }
 
+export function resetRouteStatsForTests(): void { current = null; }
 
 /**
  * Says how a step went. Never throws and never waits on anything the job needs:

@@ -69,7 +69,7 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
     // ---- You ---------------------------------------------------------------
     part(say("you.h"), say("you.p"), [
       ctx.free && !q.paid
-        ? defRow("Free", "Every word, on every device. Nothing to pay.", text("No limit", "d-margin"))
+        ? defRow("Free", "Every word, on every device. Nothing to pay.", text("$0 a month", "d-margin"))
         : defRow(q.name, q.paid ? "All of X0, on your phone and this computer" : `${n(q.used)} of ${n(q.of)} words this month`,
             q.paid
               ? razorpayPlan(ctx) ?? (ctx.manageUrl ? link("Manage", { kind: "openUrl", url: ctx.manageUrl }) : undefined)
@@ -117,6 +117,13 @@ export function deskSettings(ctx: DeskContext): ScreenResponse {
         // On and not hearing (getting ready, no microphone): why, in the app's own words (desktop.wakeSays, main.js wakeSays).
         { type: "Text", props: { cls: "d-margin", content: "" }, bind: { content: "desktop.wakeSays" }, visibleIf: { truthy: "desktop.wakeSays" } } as Node,
       ], { gap: 4 }), sw("wake", "Wake on your voice")), { truthy: "desktop.wakeReady" }),
+      // Dictation with no internet (the desktop's dictation/offline): off until they turn it on, as it downloads. Shown only
+      // where the app can do it (desktop.offlineReady: desktop.offline.allowed, in the app).
+      shownIf(defRow("Write without internet", stack([
+        text(say("d.offline"), "d-v"),
+        // On and not ready (downloading, or it could not): the app's own words.
+        { type: "Text", props: { cls: "d-margin", content: "" }, bind: { content: "desktop.offlineSays" }, visibleIf: { truthy: "desktop.offlineSays" } } as Node,
+      ], { gap: 4 }), sw("offline", "Write without internet")), { truthy: "desktop.offlineReady" }),
     ]),
 
     // ---- Privacy and data --------------------------------------------------

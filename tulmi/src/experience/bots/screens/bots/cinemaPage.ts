@@ -10,6 +10,7 @@
  *   waiting        first, the films that wait for the person (a script or a storyboard to say go to, a shot to look at, today's limit)
  *   making         one button to Xobe, where a video, a picture or a song is asked for in words and made with nothing to fill in
  *                  (docs/talk-door.md section 3c)
+ *   your recipes   what they kept to make again (reuse.ts)
  *   your films     the others, each with its first still, where it stands and what it cost; each opens its page (cinemaScreens.ts)
  *   your pictures  the latest, each opening full size
  *   your cast      the people kept from films, to use again
@@ -27,6 +28,7 @@ import type { FilmRow } from "../../../../cinema/types.js";
 import { type BotPageData, chatBar, isDesk, lookOf } from "./parts.js";
 import { editOn } from "../../../../cinema/switches.js";
 import { editThis } from "./cinemaEdit.js";
+import { recipeRows } from "./reuse.js";
 import { filmsOn } from "../../../../cinema/films.js";
 import { cinema3dPage } from "./cinema3d.js";
 
@@ -129,6 +131,8 @@ export function cinemaPage(ctx: BotsCtx, d: CinemaPageData) {
         text("Say what you want to see. A director writes the shots, you look over the storyboard, and each shot is filmed by the camera that suits it, checked, and cut together with voice-over and music.", { size: 14, color: C.ink, align: "center", lineHeight: 20 }),
       ], { dashed: true, gap: 10, padding: 22, style: { alignItems: "center" } }));
     }
+
+    body.push(...recipeRows(d.cinema?.recipes ?? []));
 
     const rest = o.films.filter((f) => !waitsForYou(f) && f.id !== hero?.film.id);
     if (rest.length) body.push(listCard(rest.map(filmRow), { title: "Your films" }));

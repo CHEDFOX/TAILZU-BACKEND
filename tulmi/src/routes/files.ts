@@ -11,6 +11,8 @@
  *                                 (the window) can still draw what was picked
  *   GET    /v1/files              -> { files }  the person's files, newest first
  *   GET    /v1/files/:id          -> { file }
+ *   GET    /v1/files/:user/:id/made?exp=&sig=      a file a bot made for them (src/office), by a signed link and no session: a download, and
+ *                                                  nothing they sent is ever served this way
  *   GET    /v1/files/:user/:id/picture?exp=&sig=   the picture itself, by a signed link and no session (media/link.ts): what the apps
  *                                 draw a person's own uploaded picture by, on the ask and in the chat. Pictures only; 403 a link that
  *                                 has expired or was not signed for this file
@@ -42,7 +44,7 @@ import { CAP_MAX, attachmentKindOf, isMediaError, viewOf, type MediaItem, type M
 import { failCode } from "./code/code.js";
 import { idempotencyHeader, planOf } from "../http/guarded.js";
 import { createHash } from "node:crypto";
-import { canLink, filePictureUrl, verifyFilePicture } from "../media/link.js";
+import { canLink, filePictureUrl, verifyFilePicture, verifyMadeFile } from "../media/link.js";
 
 export interface FilesRoutesDeps {
   rateLimit: { rateLimit: { max: number; timeWindow: number } };
@@ -158,6 +160,29 @@ export function registerFilesRoutes(app: FastifyInstance, deps: FilesRoutesDeps)
       if (!bytes) return reply.code(404).send({ code: "not_found", message: "That picture is gone." });
       return reply
         .header("content-type", item.mime)
+        .header("cache-control", "private, max-age=3600")
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "default-src 'none'")
+        .send(bytes);
+    } catch (err) { return fail(reply, err); }
+  });
+
+  // A file a bot made for them (src/office), by its signed link: a browser or another app opens it, with no session to send. Only what was
+  // made here is ever served this way, as a download, so nothing in it runs on this address.
+  app.get<{ Params: { user: string; id: string }; Querystring: { exp?: string; sig?: string } }>("/v1/files/:user/:id/made", RL, async (req, reply) => {
+    if (!media) return off(reply);
+    const { user, id } = req.params;
+    if (!verifyMadeFile({ userId: user, id, exp: req.query.exp, sig: req.query.sig })) {
+      return reply.code(403).send({ code: "bad_link", message: "This link has expired. Open the file again from the chat." });
+    }
+    try {
+      const item = await media.store.get(user, id, { light: true });
+      const bytes = item?.meta.made ? await media.bytesOf(item) : null;
+      if (!item || !bytes) return reply.code(404).send({ code: "not_found", message: "That file is gone. Ask for it again and it will be made again." });
+      const plain = item.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+      return reply
+        .header("content-type", item.mime)
+        .header("content-disposition", `attachment; filename="${plain}"; filename*=UTF-8''${encodeURIComponent(item.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`)
         .header("cache-control", "private, max-age=3600")
         .header("x-content-type-options", "nosniff")
         .header("content-security-policy", "default-src 'none'")

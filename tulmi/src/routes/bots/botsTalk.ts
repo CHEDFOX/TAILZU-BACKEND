@@ -34,7 +34,8 @@ import { isBotError, type Bots } from "../../bots/index.js";
 import type { BotChat, ChatTurn, TurnBy, TurnDid, TurnFile } from "../../botsBots/chat.js";
 import { CHAT_KEEP, filesOf, TURN_FILES_MAX } from "../../botsBots/chat.js";
 import type { PicturePort } from "../../bots/ports.js";
-import { outlineOf } from "../../bots/thread.js";
+import { outlineOf, RECENT_EXCHANGES } from "../../bots/thread.js";
+import { filesMeant } from "../../front/open.js";
 import { GAP_MS } from "../../botsBots/sessions.js";
 import type { Sessions } from "../../botsBots/sessions.js";
 import { needIn, needKey } from "../../botsBots/needs.js";
@@ -52,7 +53,7 @@ import { spacesOn } from "../../botsBots/spacesSwitch.js";
 import type { Threads } from "../../botsBots/threads.js";
 import { botLook } from "../../experience/bots/palette.js";
 import { orderToken, readOrderToken } from "../../sites/history/token.js";
-import { cardWords, type OrderPlanner } from "../../sites/history/orderTool.js";
+import { cardTold, type OrderPlanner } from "../../sites/history/orderTool.js";
 import { LAST_ANSWER_CHARS, MESSAGE_MAX } from "../ask/front.js";
 import { readRef, shapeTapped } from "../../botsBots/makeAsk.js";
 import type { TalkMakes } from "../../cinema/make.js";
@@ -122,7 +123,7 @@ export function exchanges(before: readonly ChatTurn[]): Array<{ said: string; di
  * and "how much is it" were about nothing it could see. Names a site wrote, as every card's are.
  */
 function drew(t: ChatTurn | undefined): string {
-  if (t?.did?.order) { const said = cardWords(readOrderToken(t.did.order)); return said ? ` (cards under it: ${said})` : ""; }
+  if (t?.did?.order) return cardTold(readOrderToken(t.did.order), t.did.orderAsk);
   if (t?.images?.length) return " (the picture is under it)";
   const made = readRef(t?.did?.make);
   if (made && !("ask" in made)) return ` (the ${"film" in made ? "video" : made.kind} is under it)`;
@@ -130,8 +131,8 @@ function drew(t: ChatTurn | undefined): string {
   return t?.did?.research && !t.text.includes("?") ? " (a card under it fills in with what the site shows)" : "";
 }
 
-/** How many exchanges go to the door and the bot whole; the ones before them go as an outline (bots/thread.ts). */
-export const RECENT_EXCHANGES = 3;
+/** The turns read for those exchanges: each is two, or three when a job said "On it" first and answered later. */
+const RECENT_TURNS = RECENT_EXCHANGES * 3;
 
 /**
  * Every exchange of the turns given, oldest first: what they said, who answered, and the answer cut short. The newest answer goes whole, its
@@ -351,7 +352,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // Only this sitting's turns are "just before": after a silence of hours (GAP_MS, the line the chat draws) a message is
       // read on its own — an old question does not take the answer, an old order does not take a short reply, and the picker
       // is not told an old bot answered last. What came before the silence still goes, as the outline (earlierLines).
-      const before = sinceGap(all, parts.sessions.clock()).slice(-6);
+      const before = sinceGap(all, parts.sessions.clock()).slice(-RECENT_TURNS);
       // AN ANSWER TO A BOT'S OWN QUESTION GOES BACK TO THAT BOT, unless they named another with "/" or the chip.
       const asker = read.by === "any" && !read.command ? askedBy(before, said, picksTurn, mine) : "";
 
@@ -391,6 +392,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A follow-up about the photo they just sent ("turn it into a cartoon") sends no photo of its own: the thread's last one is meant.
       const sentPhotos = files.filter((f) => f.mime.startsWith("image/")).map((f) => f.id);
       const photoIds = sentPhotos.length ? sentPhotos : threadPhotos(before);
+      const look = filesMeant(before, message);
       // What the newest answer's look at a site came to is on their screen, and not in the thread: read back, so it can be spoken of.
       const orders = parts.orders?.() ?? null;
       const lastRun = last?.role === "bot" ? last.did?.research : undefined;
@@ -410,6 +412,8 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
           ...(recent.length ? { recent } : {}),
           ...(earlier.length ? { earlier } : {}),
           ...(photoIds.length ? { photos: photoIds } : {}),
+          // A question about a photo or a file already sent, or made here: the bot opens it again (front/open.ts).
+          ...(!files.length && look.length ? { look } : {}),
           // A look at a site that asked which area it should come to: what they say next may be that.
           ...(lastRun && !found?.options.length && last?.text.includes("?") ? { area: lastRun } : {}),
           ...(typeof b.tz === "number" ? { tz: b.tz } : {}),

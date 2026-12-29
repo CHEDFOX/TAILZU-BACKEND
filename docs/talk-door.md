@@ -350,6 +350,9 @@ seconds", "undo". It all happens in the thread. No form, no settings, no other p
 4. **There**: the thing itself, with Edit and Save under the newest. An older turn keeps the version it made, so scrolling back is the
    history. A tap opens the edit screen (docs/edit.md): the thing, one box, three quick changes.
 
+5. **Again**: Reuse beside Save keeps it as a recipe (docs/recipes.md). "Make my festival poster again, for Holi" then makes it by its name: the
+   router (`make_recipe`, 0.75 sure too) and the tool of the same name are told the recipes there are, and only when there are any.
+
 Refusals (today's limit, still on the last change) are said as the answer. With the cinema bot or the edit desk off, the words go through the
 door as before.
 
@@ -513,8 +516,8 @@ own, with no card in it (docs/sites.md "In Ask on the computer").
 
 Xobe is one thread, but each message used to be routed and answered as if it were the first. Four things now ride with it:
 
-* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last three exchanges, each with the bot that answered
-  and what it answered: the newest one up to 2,000 characters, the two before it 500. "Tell me about the seventh" is about
+* **Who answered goes to the door** (`botsTalk.ts exchanges`): the last eight exchanges, each with the bot that answered
+  and what it answered: the newest one up to 2,000 characters, the ones before it 500. "Tell me about the seventh" is about
   the list just given, and used to be read with its second half cut off. What was drawn under it (the options on an order
   card) is said in a bracket after it. The picker reads "what they said -> who answered: how it began" (`bots/door.ts`), so
   a follow-up ("and Saturday?") goes where the last ask went.
@@ -530,7 +533,7 @@ Xobe is one thread, but each message used to be routed and answered as if it wer
 
 ### 6d. The whole talk, in the least room (6 Dec)
 
-Three exchanges are not a conversation. Everything before them is covered in two steps (`bots/thread.ts`):
+Eight exchanges are told as they were said (`bots/thread.ts` RECENT_EXCHANGES); a talk is longer than that. Everything before them is covered in two steps (`bots/thread.ts`):
 
 1. **The outline, for nothing.** Each earlier exchange is one numbered line: what they said, who answered, how the answer
    began (`botsTalk.ts earlierLines`, up to the newest 120). When the outline fits its room (2,400 characters, about ten
@@ -544,7 +547,7 @@ Three exchanges are not a conversation. Everything before them is covered in two
 It rides in `<earlier>`, and the bot's "where to look" lines name it. Tried on a made-up talk of 75 exchanges with the
 answer in the 12th: 11,168 characters became about 800, the right line was handed over, in 1.2 seconds, for well under
 a paisa. If the small model is down, the newest lines that fit are sent. Every bot's own chat is covered the same way
-(`botsBots/chat.ts send`, `outlineOfTurns`): its last ten turns whole, everything before them as the outline, beside the
+(`botsBots/chat.ts send`, `outlineOfTurns`): its last sixteen turns (the newest four whole, the others up to 500 characters: `bots/prompt.ts`), everything before them as the outline, beside the
 rolling summary it already keeps (`bots/memory.ts`).
 
 **What an answer leaves to do is drawn here too.** A change waiting for a yes, and a link to finish in another app, were
@@ -742,7 +745,9 @@ Xobe is the front; every bot works behind it. The aim is the least asked of the 
   answer cost ₹1.40 to ₹2.20, and the second call was refused at the ordinary ₹2). A bot of the person's own keeps the budget
   they gave it, and the day's cap holds everyone. If the money runs short after the looking, the answer is written from what
   was found on a tier that does not think. An ask that goes down the front door's own roads thinks there (`FrontCtx.think:
-  "deep"` → `front/decide.ts` `xobe:deep`). A lookup, a task and small talk stay cheap.
+  "deep"` → `front/decide.ts` `xobe:deep`). With `BOT_STRONG=paid` (or `all`; `off` by default) such an ask is written by the
+  strong tier for those people, held to ₹15 for one (`BOT_STRONG_PAISE`) and ₹60 a day for all of theirs
+  (`BOT_STRONG_DAILY_PAISE`), a day apart from the bot's own; when one cannot be paid for, the code tier writes it. A lookup, a task and small talk stay cheap.
 * **Nobody's ask goes to Talk's own bot, not to a word in it** (`bots/door.ts roadOf`). The front door's rules see a word
   ("screen", "card", "menu", "error"); the router read the message. "Which SIM card is best", "show me the menu of that place"
   and "my phone screen is cracked" were sent by a word to the page maker or to a code reply with no tools. Now the router can
@@ -839,7 +844,7 @@ person's AI assistant, called on video as one calls a friend who knows a lot, th
 It used to be Talk's rules with five more, and it spoke of the app, the chat and the bots, because those were all it had been told of.
 
 - It never brings up the app, its chat, bots or features by itself; asked, it answers in a sentence.
-- It starts on nothing of the chat. Called back within half an hour, it is told the last three exchanges of the call before
+- It starts on nothing of the chat. Called back within half an hour, it is told the last six exchanges of the call before
   (TalkLive `lastSaid`, read from what is kept of the call, so a deleted one is not remembered). `ask` still knows the whole thread.
 - `ask` is described by what it does, not as asking X0. An answer that left a card in the chat is mentioned only when the card
   waits for their yes or their choice.

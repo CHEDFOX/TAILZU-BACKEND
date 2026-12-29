@@ -8,9 +8,13 @@
  * lives → bump the effective date AND remember to update the App Privacy
  * questionnaire in App Store Connect.
  */
+import { getConfig } from "../../../config.js";
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
 export const PRIVACY_POLICY_EFFECTIVE = "November 14, 2026";
+
+/** Whether mail can be read here (GMAIL_READ): the page says what is so on this server, read once as it starts. */
+const mail = ((): boolean => { try { return getConfig().GMAIL_READ; } catch { return false; } })();
 
 const PRIVACY_POLICY_BODY = `
 <h1>Privacy Policy</h1>
@@ -36,6 +40,7 @@ const PRIVACY_POLICY_BODY = `
 <p>When you use voice input or the refinement feature, we transmit the audio or text you dictate to our servers and to the AI providers listed below in Section 3 for the purpose of transcription and refinement.</p>
 <ul>
   <li><strong>Voice recordings</strong> are processed transiently — sent to a speech-to-text provider, converted to text, and then discarded. We do not permanently store raw audio unless you specifically enable session history in Settings.</li>
+  <li><strong>With no internet</strong>, a dictation can be turned into text by your own device instead: on an iPhone by Apple's speech recognition running on the phone, only after you allow it under <em>Write without internet</em>; on Android by the voice typing your phone already has, asked to work without a connection; on a computer by a speech model the app downloads, only after you turn <em>Write without internet</em> on. That audio is not sent to us, and it is not kept.</li>
   <li><strong>Text you dictate or refine</strong> is used to produce refined output and is saved to your history so you can review it later. You can turn history off, or delete it, in Settings.</li>
   <li><strong>Personality preferences</strong> (tone, vocabulary, personal dictionary) are stored so refinement can match your voice.</li>
   <li><strong>What you ask X0 Bot to do on your phone</strong>: the first 80 characters are kept for 30 days, so the You tab can show your recent requests, and your words for a day when a request failed having changed nothing, so you can try it again with one tap (see 11.4). Of what you ask Ask on your computer, none of your words are kept, apart from your Tasks list (see 11.4).</li>
@@ -56,7 +61,7 @@ const PRIVACY_POLICY_BODY = `
   <li><strong>Device model, OS version, app version, language, timezone</strong></li>
   <li><strong>Push notification tokens</strong> (via Apple Push Notification service / Firebase Cloud Messaging) — used to deliver notifications you have opted into</li>
   <li><strong>Advertising identifier</strong> — on Android, the device's advertising ID is read by Meta's SDK to tell whether an install came from one of our ads (see 1.6). You can reset or delete it in Android's settings. On iPhone, X0 Bot never asks for or reads the advertising identifier (IDFA), and shows no tracking prompt.</li>
-  <li><strong>Crash reports and error logs</strong> (via Sentry, only if enabled) — used to diagnose and fix bugs</li>
+  <li><strong>Crash reports and error logs</strong> (on our own servers, and via Sentry only if enabled) — used to diagnose and fix bugs. When the desktop app breaks it sends the kind of error, where in the app it happened, and the app's version and system, without who you are or anything you typed or said</li>
   <li><strong>Usage events</strong> (via PostHog, only if enabled) — anonymous aggregate metrics about which features are used, to guide product improvements</li>
 </ul>
 
@@ -83,7 +88,7 @@ const PRIVACY_POLICY_BODY = `
   <li id="motion"><strong>Motion &amp; Fitness (iPhone) / Physical activity (Android)</strong> — two things, each off until you turn it on.
   <br><strong>Count my steps</strong>, on a fitness bot you made, when you do not use Apple Health or Health Connect. <strong>On iPhone</strong>: your phone's own step count for each day, and any walk, run or ride of ten minutes or more (what kind, and how long). <strong>On Android</strong>: your daily step count from the phone's own step counter, and <strong>nothing else — no workouts at all</strong>, because there is no reliable source for them there and X0 Bot will not guess one. <strong>No places, no routes, nothing finer than a day</strong> on either phone. Android's step counter has no history of its own, so a day you did not open X0 Bot simply has no count, and none is invented. Kept 31 days, for that one bot, deleted when you switch it off, and never sent to an AI service or used for ads — exactly as Apple Health's numbers are (see below).
   <br><strong>Wait while I'm driving</strong>: just before Nudj would call you, your phone checks whether it is in a car and answers <strong>"driving" or "not driving"</strong>, and nothing else. No place, no speed, no route. On Android the answer is sometimes neither, and then the call comes as it would have anyway. If you are driving, a leave-by call is skipped (you are already on your way) and anything else waits and comes as a notice. The answer is not kept past that call, and on Android switching the row off takes the car-detection off your phone with it.</li>
-  <li><strong>Not used:</strong> the app does not ask for Bluetooth, your music library, the system's speech recognition, or your address book. <strong>On iPhone X0 Bot never reads your location in the background</strong>: arrival reminders are watched by iOS itself (see above). On Android, background location is used for arrival reminders and for nothing else, only when you turn one on and grant "Allow all the time" — never for tracking, a route or a history, and nothing about where you are leaves your phone. The Android app asks for no <em>reminders</em> permission at all, and reads your Google Tasks through your account instead, if you connect it (Section 11). Your calendar and to-dos in the app are its own, kept with your account.</li>
+  <li><strong>Not used:</strong> the app does not ask for Bluetooth, your music library, or your address book. <strong>On iPhone X0 Bot never reads your location in the background</strong>: arrival reminders are watched by iOS itself (see above). On Android, background location is used for arrival reminders and for nothing else, only when you turn one on and grant "Allow all the time" — never for tracking, a route or a history, and nothing about where you are leaves your phone. The Android app asks for no <em>reminders</em> permission at all, and reads your Google Tasks through your account instead, if you connect it (Section 11). Your calendar and to-dos in the app are its own, kept with your account.</li>
 </ul>
 
 <h3 id="health">1.5.1 Apple Health and Health Connect</h3>
@@ -356,7 +361,7 @@ on this alone.</p>
 <hr>
 
 <h2 id="google-user-data">11. Google apps you connect</h2>
-<p>You can connect Google apps to X0 Bot: Google Calendar, Google Docs, Google Tasks, Google Sheets, Google Forms and Google Classroom. Then you can ask X0 Bot, on your phone or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
+<p>You can connect Google apps to X0 Bot: Google Calendar, Google Docs, Google Tasks, Google Sheets, Google Forms${mail ? ", Google Classroom and Gmail" : " and Google Classroom"}. Then you can ask X0 Bot, on your phone or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
 
 <h3>11.1 What X0 Bot does in each app</h3>
 <p>Google asks you for an app's permissions only when you tap Connect on it, and X0 Bot connects only if you allow all of them. Signing in to X0 Bot with Google never asks for them. Connecting does not give X0 Bot your Google account's name or email address.</p>
@@ -366,21 +371,22 @@ on this alone.</p>
   <li><strong>Google Tasks</strong> — reads your task lists and tasks. It adds a task, ticks one off or deletes one when you ask.</li>
   <li><strong>Google Sheets</strong> — makes a sheet, adds rows to one, or reads one back. Google lets it reach only the sheets X0 Bot made.</li>
   <li><strong>Google Forms</strong> — makes a form with your questions and publishes it, and reads the answers people send: the totals for each choice and the latest three answers. Google lets it reach only the forms X0 Bot made. Those answers are other people's, and everything in this section applies to them too.</li>
-  <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>
+  <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>${mail ? `
+  <li><strong>Gmail</strong> — only reads: when you ask about your email, it searches your mailbox and reads the messages that match (who sent them, when, the subject, the words, and the names of the files with them, never the files). It never sends, deletes, changes or marks an email. When you ask it to write one, it opens Gmail's own compose window with the email written, for you to check and send yourself. Those emails are other people's words too, and everything in this section applies to them.</li>` : ""}
 </ul>
-<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>
+${mail ? `<p><strong>Google Maps is not a connected app.</strong> When you ask for directions, it opens Google Maps. X0 Bot has no access to it.</p>` : `<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>`}
 <p><strong>YouTube is not a connected app either.</strong> When you ask X0 Bot to find a video, it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key (or, when it can't, opens YouTube's own search on your device). There is no sign-in, and nothing from your Google account is read or changed.</p>
 
 <h3>11.2 Only when you ask</h3>
 <ul>
   <li>X0 Bot reaches into a Google app only to do what you just asked for. It never looks around in your apps on its own, in the background or on a schedule.</li>
-  <li><strong>Looking something up</strong> (your calendar, your tasks, a sheet, a form's answers, your classes) happens right away.</li>
+  <li><strong>Looking something up</strong> (your calendar, your tasks, a sheet, a form's answers, your classes${mail ? ", your email" : ""}) happens right away.</li>
   <li><strong>Changes wait for your OK.</strong> The first time X0 Bot makes a kind of change in an app (adding an event, adding a task), it shows you a card with the exact change, and nothing happens until you tap Approve; tap Not now, and nothing is done. Once you approve, X0 Bot makes that kind of change in that app without asking again. Deleting always asks, every time. You choose how far X0 Bot can go in each app (Can look, Can draft or Can send): at Can draft every change asks, and at Can look X0 Bot changes nothing.</li>
 </ul>
 
 <h3>11.3 Where your Google data goes</h3>
 <ul>
-  <li><strong>To the AI model that works out the next step.</strong> What X0 Bot reads in a Google app, at most 1,500 characters at a time, goes from our server with your request to the AI model that answers you, from our AI service providers, with a second and a third model ready if the first fails (see Section 3). With Ask on your computer, the text list of your screen goes with it (see 10.2). On every one of these requests, X0 Bot asks only for providers that do not collect it to train models. The providers handle it under their own privacy policies, which may let them keep it for a short time after X0 Bot has dropped it.</li>
+  <li><strong>To the AI model that works out the next step.</strong> What X0 Bot reads in a Google app, at most 1,500 characters at a time${mail ? " (an email you ask it to read, at most 5,000)" : ""}, goes from our server with your request to the AI model that answers you, from our AI service providers, with a second and a third model ready if the first fails (see Section 3). With Ask on your computer, the text list of your screen goes with it (see 10.2). On every one of these requests, X0 Bot asks only for providers that do not collect it to train models. The providers handle it under their own privacy policies, which may let them keep it for a short time after X0 Bot has dropped it.</li>
   <li><strong>To you.</strong> X0 Bot's answer, and the card asking for your OK, are shown in X0 Bot on your phone or computer.</li>
   <li><strong>To Google.</strong> What you asked X0 Bot to write there: an event and its guests' email addresses, a Doc with your words or your meeting note, a task, rows in a sheet, a form's questions; and the words of a YouTube search (see 11.1). When you connect, X0 Bot also sends Google your X0 Bot account ID, which Google sends straight back so we know the sign-in is yours.</li>
   <li><strong>Nowhere else.</strong> When a change is waiting for your OK, the notification on your phone names only the app. Apart from Supabase, which stores what 11.4 lists, no one else receives your Google data.</li>

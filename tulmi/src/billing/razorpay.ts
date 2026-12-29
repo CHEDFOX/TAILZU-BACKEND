@@ -9,8 +9,9 @@
  *
  * EVERYTHING IS DRIVEN FROM HERE.
  *
- *   plans         created once by scripts/razorpay-plans.mjs, and listed in
- *                 RAZORPAY_PLANS tagged with their market (IN, world)
+ *   plans         created by scripts/razorpay-plans.mjs, and listed in
+ *                 RAZORPAY_PLANS tagged with their market (IN, world); a new
+ *                 price is a new plan, and the old one stays in the line
  *   subscription  created by this server for each purchase, never by hand,
  *                 with the account in its notes (user_id), and recorded at once
  *   checkout      the browser authorises that subscription; /verify checks
@@ -68,30 +69,44 @@ export function testMode(): boolean {
 }
 
 /**
- * The plans on sale, from RAZORPAY_PLANS ("IN:lite:plan_…,IN:elite:plan_…,world:lite:…,world:elite:…").
- * A malformed entry is left out, so a typo takes one plan off sale rather
- * than selling something nobody meant to.
+ * Every plan named in RAZORPAY_PLANS ("IN:lite:plan_…,IN:elite:plan_…,world:lite:…,world:elite:…"), on sale or kept for the people on it.
+ * Razorpay plans cannot be edited, so a new price is a new plan: it goes first, and the old one stays in the line after it.
+ * A malformed entry is left out, so a typo takes one plan off sale rather than selling something nobody meant to.
  */
-export function sellablePlans(): SellablePlan[] {
-  const out: SellablePlan[] = [];
+function listedPlans(): (SellablePlan & { retired?: true })[] {
+  const out: (SellablePlan & { retired?: true })[] = [];
   for (const part of getConfig().RAZORPAY_PLANS.split(",")) {
     const [m, p, id] = part.trim().split(":").map((x) => x.trim());
     const market = m === "IN" ? "IN" : m?.toLowerCase() === "world" ? "world" : null;
-    // "monthly" is how a line from before Elite went monthly named Lite; a yearly plan is no longer sold.
-    const tier = p === "lite" || p === "monthly" ? "lite" : p === "elite" ? "elite" : null;
-    if (market && tier && id && PLAN_ID.test(id) && !out.some((x) => x.market === market && x.tier === tier)) {
-      out.push({ market, tier, id });
-    }
+    // "monthly" is how a line from before Elite went monthly named Lite. A yearly plan is no longer sold, and its month is Lite's (usage.ts planOf).
+    const yearly = p === "annual" || p === "yearly";
+    const tier = p === "lite" || p === "monthly" || yearly ? "lite" : p === "elite" ? "elite" : null;
+    if (market && tier && id && PLAN_ID.test(id)) out.push({ market, tier, id, ...(yearly ? { retired: true as const } : {}) });
   }
   return out;
+}
+
+/** The plans on sale: the first one named for each market and tier. */
+export function sellablePlans(): SellablePlan[] {
+  const on = listedPlans().filter((p) => !p.retired);
+  return on.filter((p, i) => on.findIndex((x) => x.market === p.market && x.tier === p.tier) === i).map(({ market, tier, id }) => ({ market, tier, id }));
 }
 
 export function planFor(market: Market, tier: Tier): SellablePlan | undefined {
   return sellablePlans().find((p) => p.market === market && p.tier === tier);
 }
 
-function sellable(planId: string | undefined): SellablePlan | undefined {
-  return sellablePlans().find((p) => p.id === planId);
+/**
+ * Which of our plans this is, on sale or not, or null when it is none of ours. One that is no longer in the line is asked of Razorpay: the
+ * script that makes our plans (scripts/razorpay-plans.mjs) writes in each one's notes that it is ours, and which.
+ */
+async function ourPlan(planId: string | undefined): Promise<SellablePlan | null> {
+  if (!planId) return null;
+  const listed = listedPlans().find((p) => p.id === planId);
+  if (listed) return listed;
+  const notes = (await fetchPlan(planId))?.notes;
+  if (!notes || Array.isArray(notes) || notes.app !== "x0bot") return null;
+  return { id: planId, market: notes.market === "IN" ? "IN" : "world", tier: notes.plan === "elite" ? "elite" : "lite" };
 }
 
 /** Razorpay's own words when it refuses, so the log names the fix. */
@@ -127,6 +142,8 @@ export interface RzPlan {
   period: "daily" | "weekly" | "monthly" | "yearly" | string;
   interval: number;
   item: { name?: string; amount: number; currency: string };
+  /** What our script wrote when it made the plan. Razorpay sends an empty array when there are none. */
+  notes?: Record<string, string> | unknown[];
 }
 
 const planCache = new Map<string, { at: number; plan: RzPlan | null }>();
@@ -151,6 +168,9 @@ export async function fetchPlan(id: string): Promise<RzPlan | null> {
   return plan;
 }
 
+export function forgetPlans(): void {
+  planCache.clear();
+}
 
 /** "₹199", "$9.99": a plan's price as a buyer reads it. */
 export function formatPrice(plan: RzPlan): string {
@@ -300,9 +320,11 @@ export type Synced = { ok: boolean; reason: string; userId?: string; entitledUnt
 /**
  * Save a subscription's current state, as Razorpay reported it just now.
  *
- * Only for a plan on sale here, and only for the account in its notes. When
- * the row exists already, the account must match it as well: a subscription
- * never changes hands.
+ * Only for a plan of ours, and only for the account in its notes. A plan is
+ * ours for good: taking it off sale, or changing a price, must not stop the
+ * renewals of the people on it from being saved, or they would be charged and
+ * locked out. When the row exists already the subscription was sold here, and
+ * the account must match it: a subscription never changes hands.
  *
  * `cancel_at_period_end` only ever turns on. Razorpay keeps a subscription
  * "active" until the end of a cancelled period, and an "active" read after
@@ -311,8 +333,7 @@ export type Synced = { ok: boolean; reason: string; userId?: string; entitledUnt
 export async function syncSubscription(sub: RzSubscription, source: string): Promise<Synced> {
   const userId = ownerOf(sub);
   if (!userId) return { ok: false, reason: `subscription ${sub.id} carries no user_id` };
-  const plan = sellable(sub.plan_id);
-  if (!plan) return { ok: true, reason: `plan ${sub.plan_id} is not an X0 Bot plan`, userId };
+  const plan = await ourPlan(sub.plan_id);
   const sb = supabase();
   if (!sb) return { ok: false, reason: "no service client", userId };
 
@@ -321,13 +342,14 @@ export async function syncSubscription(sub: RzSubscription, source: string): Pro
   if (before && String(before.user_id) !== userId) {
     return { ok: false, reason: `subscription ${sub.id} belongs to ${before.user_id}, notes say ${userId}`, userId };
   }
+  if (!plan && !before) return { ok: true, reason: `plan ${sub.plan_id} is not an X0 Bot plan`, userId };
   const cancelAtPeriodEnd = before?.cancel_at_period_end === true;
   const { until, periodEnd } = entitlementWindow(sub, cancelAtPeriodEnd);
   const { error } = await sb.from(TABLE).upsert({
     subscription_id: sub.id,
     user_id: userId,
-    plan_id: plan.id,
-    market: plan.market,
+    plan_id: plan?.id ?? sub.plan_id ?? String(before!.plan_id),
+    market: plan?.market ?? before!.market,
     status: String(sub.status ?? "unknown"),
     period_end: periodEnd != null ? new Date(periodEnd).toISOString() : null,
     entitled_until: until != null ? new Date(until).toISOString() : null,
@@ -433,7 +455,7 @@ export async function razorpayEntitlement(userId: string): Promise<Entitlement |
   return {
     entitlement: primaryEntitlement(),
     // Which plan: Elite's own allowance follows it (you/usage.ts planOf).
-    product: sellable(String(live.plan_id ?? ""))?.tier === "elite" ? "elite" : "lite",
+    product: (await ourPlan(String(live.plan_id ?? "")))?.tier === "elite" ? "elite" : "lite",
     active: true,
     expiresAt: live.period_end ? String(live.period_end) : undefined,
     store: "razorpay",

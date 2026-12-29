@@ -119,6 +119,7 @@ export interface ScreenContext {
    *  newer build when one has been published for that OS. */
   appVersion?: string;
   os?: string;
+  osVersion?: string;
   /** A Microsoft Store install's word on the update the Store has waiting for it (capabilities.storeUpdate). */
   storeUpdate?: string;
   /**
@@ -166,7 +167,7 @@ export function buildScreen(screenId: string, ctx: ScreenContext): ScreenRespons
       // Dimmed to sit behind the Train page's words, as on the phone's card.
       // A Microsoft Store install (DeskStore) is updated by the Store; the
       // website's installer offered here would put a second copy beside it.
-      update: ctx.can?.has("DeskStore") ? undefined : updateFor(ctx.appVersion, ctx.os, DESKTOP_LATEST),
+      update: ctx.can?.has("DeskStore") ? undefined : updateFor(ctx.appVersion, ctx.os, DESKTOP_LATEST, ctx.osVersion),
       selfUpdate: ctx.can?.has("DeskSelfUpdate") === true,
       // Except the one the Store itself has waiting, when the Store will not put it in by itself: asked for from here.
       storeUpdate: storeUpdateFor(ctx.appVersion, ctx.storeUpdate, ctx.can, () => storeCatalog().version()),

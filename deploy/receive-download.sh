@@ -19,6 +19,13 @@
 # the version: a build that updates itself checks what it downloaded against
 # it, so an announced version always has a checksum to be held to.
 #
+# TWO BUILDS FOR THE MAC. A newer Electron drops the oldest macOS, and an app that updated itself to a build its Mac
+# cannot open would be gone for good. So the main build names the macOS it needs as a third word
+# ("Tailzu.dmg 0.4.1500 13.0", kept beside it as Tailzu.dmg.needs), and the same release for older Macs comes as
+# "older/Tailzu.dmg 0.4.1500" (downloads/older/). desktopRelease.ts gives each Mac the one it can open.
+#
+# THE LAST FEW BUILDS ARE KEPT (downloads/kept/<version>/), so a bad one is taken back with deploy/undo.sh desktop.
+#
 # THE DESKTOP'S UI BUNDLE comes the same way ("ui <v> <minApp>", the bundle on stdin; desktop
 # scripts/ui-bundle.js, .github/workflows/ui.yml): it lands as downloads/ui/<v>.json, and only then is
 # downloads/ui/latest.json written with the SHA-256 of the bytes received, which the bootstrap hands every
@@ -54,15 +61,21 @@ if [ "${name:-}" = "ui" ]; then
 fi
 [ -z "${more:-}" ] || { echo "refused: too many words" >&2; exit 2; }
 name="${name:-}"; version="${version:-}"
-[ -z "${extra:-}" ] || { echo "refused: too many words" >&2; exit 2; }
+needs="${extra:-}"
+if [ -n "$needs" ]; then
+  [ "$name" = "Tailzu.dmg" ] || { echo "refused: too many words" >&2; exit 2; }
+  [[ "$needs" =~ ^[0-9]{1,2}(\.[0-9]{1,2}){0,2}$ ]] || { echo "refused: '$needs' is not a macOS version" >&2; exit 2; }
+fi
 if [ -n "$version" ] && ! [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,6}$ ]]; then
   echo "refused: '$version' is not a version" >&2; exit 2
 fi
 case "$name" in
-  Tailzu-Setup.exe|Tailzu.dmg|Tailzu.AppImage) ;;
+  Tailzu-Setup.exe|Tailzu.dmg|Tailzu.AppImage|older/Tailzu.dmg) ;;
   *) echo "refused: '$name' is not an installer name" >&2; exit 2 ;;
 esac
-dir="$(dirname "$(readlink -f "$0")")/../downloads"
+top="$(dirname "$(readlink -f "$0")")/../downloads"
+dir="$top"; file="$name"
+if [ "$name" = "older/Tailzu.dmg" ]; then dir="$top/older"; file="Tailzu.dmg"; fi
 mkdir -p "$dir"
 tmp="$(mktemp "$dir/.incoming.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
@@ -79,18 +92,32 @@ chmod 644 "$tmp"
 # name at once could otherwise leave one build's checksum beside the other's
 # installer, and the updater would refuse it.
 sha="$(sha512sum "$tmp" | cut -d' ' -f1)"
-exec 9>"$dir/.publish.lock"
+exec 9>"$top/.publish.lock"
 flock 9
-mv -f "$tmp" "$dir/$name"
+# One small file beside the installer, whole or not at all.
+beside() { printf '%s\n' "$2" > "$dir/.$file.$1.tmp"; chmod 644 "$dir/.$file.$1.tmp"; mv -f "$dir/.$file.$1.tmp" "$dir/$file.$1"; }
+# What it needs goes first: a Mac that cannot open this build must never find it with nothing said.
+[ -z "$needs" ] || beside needs "$needs"
+mv -f "$tmp" "$dir/$file"
 trap - EXIT
-printf '%s\n' "$sha" > "$dir/.$name.sha512.tmp"
-chmod 644 "$dir/.$name.sha512.tmp"
-mv -f "$dir/.$name.sha512.tmp" "$dir/$name.sha512"
+beside sha512 "$sha"
 # After the installer and its checksum, never before: a version that names a
 # file not yet in place would send people to download the old one.
+[ -z "$version" ] || beside version "$version"
+[ -n "$needs" ] || rm -f "$dir/$file.needs"
+# Kept, for the undo: the same bytes under a second name (a hard link, so the newest costs nothing), and the oldest gone.
+# A disk with no room, or one without links, loses the undo and never the release.
 if [ -n "$version" ]; then
-  printf '%s\n' "$version" > "$dir/.$name.version.tmp"
-  chmod 644 "$dir/.$name.version.tmp"
-  mv -f "$dir/.$name.version.tmp" "$dir/$name.version"
+  sub="${name%"$file"}"; k="$top/kept/$version/$sub"; k="${k%/}"
+  if mkdir -p "$k" && { ln -f "$dir/$file" "$k/$file" 2>/dev/null || cp -f "$dir/$file" "$k/$file"; }; then
+    cp -f "$dir/$file.sha512" "$dir/$file.version" "$k/"
+    if [ -n "$needs" ]; then cp -f "$dir/$file.needs" "$k/"; else rm -f "$k/$file.needs"; fi
+  else
+    echo "note: this build was not kept for the undo" >&2; rm -rf "$k/$file"
+  fi
+  # Per installer: the three systems are released on their own, so one's builds never push out another's.
+  for f in "$top/kept"/*/"$sub$file"; do if [ -f "$f" ]; then v="${f#"$top/kept/"}"; printf '%s\n' "${v%%/*}"; fi; done \
+    | sort -t. -k1,1nr -k2,2nr -k3,3nr | tail -n +$(( ${KEEP_BUILDS:-3} + 1 )) \
+    | while read -r v; do rm -f "$top/kept/$v/$sub$file"*; find "$top/kept/$v" -depth -type d -empty -delete; done
 fi
-echo "published $name${version:+ $version} ($size bytes)"
+echo "published $name${version:+ $version}${needs:+ (macOS $needs and later)} ($size bytes)"

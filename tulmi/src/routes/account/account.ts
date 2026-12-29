@@ -22,6 +22,7 @@ import { cinemaService } from "../../cinema/service.js";
 import { watchCheck } from "../../cinema/watch/index.js";
 import { dubService } from "../../cinema/dub/index.js";
 import { editService } from "../../cinema/edit/index.js";
+import { recipeService } from "../../cinema/recipes/index.js";
 import { subtitleService } from "../../cinema/subs/index.js";
 import { sceneService } from "../../cinema/scene/service.js";
 import { unauthorized } from "../../http/helpers.js";
@@ -132,6 +133,7 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
     // Their films' and pictures' files are in a bucket (src/cinema): they go, with the films' rows; best effort, it never fails the delete.
     try { await watchCheck()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the watch checks' pictures could not be removed"); }
     try { await dubService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the dubs' files could not be removed"); }
+    try { await recipeService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the recipes' files could not be removed"); }
     try { await editService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the edits' files could not be removed"); }
     try { await subtitleService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the subtitles' files could not be removed"); }
     try { await cinemaService()?.forAccountDelete(user.id); } catch (err) { req.log.error({ err: (err as Error)?.message }, "account delete: the cinema bot's files could not be removed"); }

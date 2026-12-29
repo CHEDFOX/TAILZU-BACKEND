@@ -15,6 +15,8 @@
  *   sounds     three ways: not chosen sends nothing and each phone does what it did (iOS clicks as its own Keyboard
  *              Feedback → Sound says; Android is quiet). On: kb.key.sound true (iOS still needs its own setting;
  *              Android plays its keypress sounds, not in silent or vibrate). Off: kb.key.sound false, quiet on both.
+ *   emoji      a key beside space that opens the emoji page; hindi: the अ key and Hindi's InScript keys (experience/keyboard/layers.ts).
+ *   swipe      kb.swipe.enabled: slide over the letters to type a word, with more words to match it to (experience/keyboard/swipeWords.ts).
  *   holdSpace  kb.space.holdToSpeak: holding space still starts what a tap on the mic starts; sliding still moves the cursor.
  *
  * The three knobs are sent only for a person who chose (absent = as before), and a person with
@@ -22,6 +24,8 @@
  */
 import type { Personality } from "../../../shared/types/api.js";
 import type { KeyboardConfigResponse, KeyboardNode } from "../../../shared/types/sdui.js";
+import { withKeyboardLayers } from "../experience/keyboard/layers.js";
+import { SWIPE_MORE_WORDS } from "../experience/keyboard/swipeWords.js";
 import type { KeybotPrefs } from "./prefs.js";
 
 /** A key row's height as experience/keyboard/config.ts builds the tree, and what each Key height makes it. */
@@ -70,8 +74,10 @@ function micBesideSpace(root: KeyboardNode, side: "left" | "right"): KeyboardNod
   };
 }
 
-export function withKeybotKeyboard<T extends KeyboardConfigResponse>(cfg: T, choices: KeybotPrefs["keyboard"], personality?: Personality): T {
+export function withKeybotKeyboard<T extends KeyboardConfigResponse>(built: T, choices: KeybotPrefs["keyboard"], personality?: Personality): T {
   const k = choices ?? {};
+  // First, so every row they add gets the height and the mic key the rest do.
+  const cfg = withKeyboardLayers(built, { emoji: k.emoji, hindi: k.hindi });
   const flags: Record<string, unknown> = { ...(cfg.flags ?? {}) };
   let root = cfg.root;
   let changed = false;
@@ -102,6 +108,13 @@ export function withKeybotKeyboard<T extends KeyboardConfigResponse>(cfg: T, cho
   if (k.look === "light" || k.look === "dark") set("kb.look.force", k.look);
   if (typeof k.sounds === "boolean") set("kb.key.sound", k.sounds);
   if (k.holdSpace === true) set("kb.space.holdToSpeak", true);
+  if (k.swipe === true) {
+    set("kb.swipe.enabled", true);
+    const words = (key: string) => (Array.isArray(flags[key]) ? (flags[key] as string[]) : []);
+    // A word twice in the lists would be offered twice.
+    const core = new Set(words("kb.swipe.coreWords"));
+    set("kb.swipe.extraWords", [...new Set([...words("kb.swipe.extraWords"), ...SWIPE_MORE_WORDS])].filter((w) => !core.has(w)));
+  }
 
   return changed ? { ...cfg, flags, ...(root ? { root } : {}) } : cfg;
 }

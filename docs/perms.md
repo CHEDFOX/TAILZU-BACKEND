@@ -17,6 +17,7 @@ seven); this is the server's half, so the next person to touch one of these file
 | **Wait while I'm driving** (8.9.1) | turns on the row under Calls | the same Motion grant on either phone | **one word** before a call: driving, or not (on Android, sometimes neither). Not kept past that call. The switch also sends `motion.watch`, which is what registers and unregisters Android's car detection |
 | **Also count my sleep** (8.9.1) | turns on the sub-row, health already on | Apple Health sleep / Health Connect `READ_SLEEP` | `sleepMinutes` per night. No stages, no bed or wake times |
 | **Remind me when I get there** (8.9.1) | turns on the switch on a plan item with a place | location **while using**, Precise (iPhone); precise **and** "Allow all the time" (Android, where a geofence wakes the app — Play's background-location declaration) | **nothing comes back**. The place goes OUT; the phone watches it and shows the reminder itself |
+| **Write without internet** (iPhone only) | taps *Turn on* in Settings, under "On this phone" | speech recognition, **on the phone only**; asked by the phone's own card (`perm.speech.*`) | **nothing**: it is used for a dictation this server never answered (docs/offline.md) |
 
 ## The six rules this code keeps
 

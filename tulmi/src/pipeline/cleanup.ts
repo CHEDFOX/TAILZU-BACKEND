@@ -9,6 +9,7 @@
  * The model is CLEANUP_MODEL (config.ts). Each writer is a file of its own in
  * ./writing/; this module is their one way in.
  */
+export { stripFenceTags } from "./assistPrompt.js";
 export { LLM_TONES } from "./tonePrompts.js";
 export { type WriterExtras } from "./writing/writerRequest.js";
 export { assist } from "./writing/assist.js";

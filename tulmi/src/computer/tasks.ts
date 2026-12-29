@@ -151,3 +151,4 @@ export function computerTaskStore(): ComputerTaskStore {
   if (!current) { const sb = supabase(); current = sb ? new SupabaseComputerTaskStore(sb) : new MemoryComputerTaskStore(); }
   return current;
 }
+export function resetComputerTaskStoreForTests(store?: ComputerTaskStore): void { current = store ?? null; }

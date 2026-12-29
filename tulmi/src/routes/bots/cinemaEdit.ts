@@ -69,7 +69,7 @@ export const editView = (r: EditRow) => ({
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 /** An upload named by its id, or by the attachment the app kept of it. */
-const fileIds = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? x : str((x as { id?: unknown } | null)?.id))).filter(Boolean);
+export const fileIds = (v: unknown): string[] => (Array.isArray(v) ? v : []).map((x) => (typeof x === "string" ? x : str((x as { id?: unknown } | null)?.id))).filter(Boolean);
 const FROM = new Set<string>(["picture", "film", "upload"]);
 
 export function registerCinemaEditRoutes(app: FastifyInstance, deps: EditRouteDeps): void {

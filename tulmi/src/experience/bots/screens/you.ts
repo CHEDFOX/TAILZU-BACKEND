@@ -34,7 +34,7 @@ import type { Node, ActionRef, ActionSpec } from "../../../../../shared/types/sd
 import {
   type BotsCtx, type IconName, box, icon, C, row, FACE, text, whenEq, seq, botAvatar, percent, primaryButton, open, SCREENS, usageMeter,
   whenWords, card, divider, notice, page, title, col, meta, call, listCard, listRow, quietButton, secondaryButton, switchMark, when,
-  sectionLabel, switchRow, body, grow, table, button, back, emptyState, shapes, botLook, botRoute, hasSpaces,
+  sectionLabel, switchRow, body, grow, table, button, back, emptyState, shapes, botLook, botRoute, hasSpaces, canOfflineSpeech,
 } from "../kit.js";
 import { type BotsScreen, screen } from "../registry.js";
 import { type DeletionState, dayMonthOf, goneAt, daysStrip, GRACE_DAYS, keepAccount, scheduleDeletion, DELETION_PATH } from "./accountGrace.js";
@@ -749,6 +749,27 @@ function appConnect(ctx: BotsCtx, d: AppData | undefined) {
 
 // ===================================================================== bots.settings (the window's)
 
+/**
+ * WRITE WITHOUT INTERNET (iPhone). The yes IS the switch: once Apple's speech recognition is allowed, a dictation the server never
+ * answered is read by the phone itself, and taking it back is iOS Settings. Reading the answer never asks; the ask is the button.
+ */
+function offlineSpeechRow(): Node {
+  const ask = { kind: "requestPermission", permission: "speech", statusTo: "speech" } as ActionSpec;
+  const settings = { kind: "openSettings", target: "app" } as ActionSpec;
+  return {
+    ...row([
+      col([
+        text("Write without internet", { size: 15 }),
+        meta("With no connection, your iPhone writes what you say by itself. Plain words, no tone.", { size: 12, lineHeight: 17 }),
+      ], { flexGrow: 1, flexShrink: 1, gap: 3 }),
+      when({ eq: ["speech", "granted"] }, meta("On", { size: 13 })),
+      when({ eq: ["speech", "blocked"] }, button("Open Settings", settings, { kind: "secondary", size: "md" })),
+      when({ eq: ["speech", "denied"] }, button("Turn on", ask, { kind: "secondary", size: "md" })),
+    ], { gap: 12, alignItems: "center" }),
+    on: { onAppear: { kind: "checkPermission", permission: "speech", statusTo: "speech" } as ActionSpec },
+  };
+}
+
 /** The phone's Settings (the window's is a card of its own: you/settingsCard.ts). */
 function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
   const account = card([
@@ -776,9 +797,11 @@ function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
     sectionLabel("On this phone"),
     meta("Your keyboard: its keys, haptics and how Keylessbord types.", { size: 13, lineHeight: 18 }),
     button("Keyboard settings", botRoute("keybot"), { kind: "secondary", size: "md" }),
+    ...(canOfflineSpeech(ctx) ? [divider(), offlineSpeechRow()] : []),
   ], { padding: 18, gap: 10 });
   return page(ctx, {
     back: true, nav: "settings", title: "Settings", gap: 20,
+    ...(canOfflineSpeech(ctx) ? { state: { speech: "" } } : {}),
     body: [title("Settings"), account, col([sectionLabel("Your bots"), yours], { gap: 8 }), col([sectionLabel("Your data"), privacy], { gap: 8 }), local],
   });
 }

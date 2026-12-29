@@ -78,6 +78,8 @@ const SPACE_TABLES = [
   "cinema_subtitles",
   // migration 0146: the cinema bot's edit desk (src/cinema/edit)
   "cinema_edits",
+  // migration 0151: the cinema bot's recipes (src/cinema/recipes)
+  "cinema_recipes",
   // migration 0124: the engagement models the app trains from its own checks (src/cinema/watch/learn.ts)
   "watch_heads",
   // migration 0126: what a person chose to read things in (wall/translate.ts)
@@ -101,3 +103,5 @@ export function spaceTable<R extends Row>(name: SpaceTableName): PagedTable<R> {
   return t as unknown as PagedTable<R>;
 }
 
+/** Tests: forget every table. */
+export function resetSpaceTablesForTests(): void { made.clear(); }

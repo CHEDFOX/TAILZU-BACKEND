@@ -21,18 +21,26 @@ export async function registerStaticFileRoutes(app: FastifyInstance, deps: Stati
     // must not kill the server; /downloads just 404s until the dir exists.
     console.warn(`[downloads] could not create ${DOWNLOADS_DIR}:`, (err as Error).message);
   }
-  await app.register(fastifyStatic, {
-    root: DOWNLOADS_DIR,
-    prefix: "/downloads/",
-    decorateReply: false,
-    cacheControl: true,
-    maxAge: "1h",
-    // THE CLICK IS THE DOWNLOAD. An installer is never something to show in
-    // a tab, so it is named as an attachment: the site's Download button
-    // starts the file and the page stays where it was.
-    setHeaders(res, filePath) {
-      res.setHeader("Content-Disposition", `attachment; filename="${path.basename(filePath)}"`);
-    },
+  await app.register(async (files) => {
+    await files.register(fastifyStatic, {
+      root: DOWNLOADS_DIR,
+      prefix: "/downloads/",
+      cacheControl: true,
+      maxAge: "1h",
+      // THE CLICK IS THE DOWNLOAD. An installer is never something to show in
+      // a tab, so it is named as an attachment: the site's Download button
+      // starts the file and the page stays where it was.
+      setHeaders(res, filePath) {
+        res.setHeader("Content-Disposition", `attachment; filename="${path.basename(filePath)}"`);
+      },
+    });
+    // The Mac's build for older systems, under the one name the website passes on (its proxy knows three names and no
+    // folder) and installed copies accept: Tailzu.dmg?older=1 (experience/desktopRelease.ts).
+    // HEAD is named here: the one Fastify adds to a GET by itself says the file is 0 bytes long.
+    files.route({
+      method: ["GET", "HEAD"], url: "/downloads/Tailzu.dmg", config: { rateLimit: false },
+      handler: (req, reply) => reply.sendFile((req.query as { older?: unknown } | undefined)?.older === "1" ? "older/Tailzu.dmg" : "Tailzu.dmg"),
+    });
   });
 
   // --- Typefaces for the phone app ---------------------------------------------

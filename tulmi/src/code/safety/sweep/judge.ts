@@ -14,10 +14,13 @@ const STAND_IN_WHOLE = /^(?:my[-_]?(?:password|passwd|pass|secret)|key[-_]\d{1,4
 /** `${X}`, `{{ x }}`, `<your-key>`, `$VAR`, `%s`, `@x@`, and the name of another setting (`JWT_SECRET`): the value comes from somewhere else. */
 const FILLED_IN = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$|^SECRET$|\$\{|\$\(|\{\{|<%|#\{|%[sdv](?![a-z0-9])|%\(|%\{|^\$[A-Za-z_]|^<[^<>]*>$|^\{[^{}]*\}$|^\[[^\]]*\]$|^@[A-Z_]+@$|^%[A-Z_]+%$|^!(?:Ref|GetAtt|Sub|vault|reference)\b|^(?:vault|secret|op|ssm|sm|env|awssm|gcpsm|keyvault|file|arn|projects)[:/]{1,3}/;
 
+/** The characters a value may have, written as ranges ("a-z0-9-"): what a key looks like, not one. */
+const CHARACTERS = /^(?=.*(?:a-z|A-Z|0-9))(?:a-z|A-Z|0-9|a-f|A-F|[-_.+/])+$/;
+
 /** Whether the value is no secret at all, whoever holds it. */
 export const isStandIn = (v: string): boolean => {
   const t = v.trim();
-  return t.length < 3 || FILLED_IN.test(t) || STAND_IN.test(t) || STAND_IN_WHOLE.test(t) || new Set(t).size < 3 && !/^\d+$/.test(t);
+  return t.length < 3 || FILLED_IN.test(t) || STAND_IN.test(t) || STAND_IN_WHOLE.test(t) || CHARACTERS.test(t) || new Set(t).size < 3 && !/^\d+$/.test(t);
 };
 
 /** Passwords that say nothing about whose they are: worth a word on a machine others can reach, not in a local setup. */

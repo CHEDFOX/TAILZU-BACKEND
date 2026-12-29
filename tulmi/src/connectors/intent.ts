@@ -50,7 +50,7 @@ const OWN_NAME = namePattern();
 export type Job =
   | "calendar" | "booking-links" | "tasks" | "notes" | "wiki" | "docs" | "sheets" | "forms" | "classroom"
   | "issues" | "code" | "boards" | "meeting-notes"
-  | "message" | "sms" | "email" | "call" | "pay" | "directions" | "places" | "ride" | "hotels" | "shopping"
+  | "message" | "sms" | "email" | "mail-read" | "call" | "pay" | "directions" | "places" | "ride" | "hotels" | "shopping"
   | "play" | "video-search";
 
 export type Verb = "read" | "free" | "create" | "move" | "delete" | "complete" | "append" | "send";
@@ -182,6 +182,23 @@ interface Product {
 let serversNamed = false;
 export function nameServers(on: boolean): void { serversNamed = on; }
 
+/** Whether their mail can be read here at all (GMAIL_READ). Where it cannot, "check my email" names no app, as it never did. */
+let mailNamed = false;
+export function nameMail(on: boolean): void { mailNamed = on; }
+
+/** Asking about mail that came, in English and Hinglish: never writing one, nor the one on the screen ("this email"), nor their address. */
+const MAIL = "(?:e-?mails?|mails?|inbox|gmail)";
+const MAIL_ASKED = new RegExp([
+  `\\b(?:check|read|search|scan|go through|look (?:in|at|through)|summari[sz]e|show(?: me)?|find|get|open|dekho|dikhao|padho)\\b(?: me)?(?: (?:all|the|my|any|new|unread|latest|last|recent|today's|yesterday's|an?|few|\\d+))* ${MAIL}\\b`,
+  `\\b(?:any|new|unread|latest|recent|how many|what|which|kitne|koi|naye|naya|nayi)(?: (?:new|unread|important|other))* ${MAIL}\\b`,
+  `\\b(?:what's|whats|what is|anything|kya hai|kuch)\\b.{0,20}\\b(?:in|mein|me) (?:my |mere |meri )?(?:inbox|gmail|e-?mails?|mails?)\\b`,
+  `\\b(?:my|mere|meri|mera|the) (?:last |latest |unread |new )?(?:e-?mails?|mails?|inbox|gmail)\\b.{0,20}\\b(?:from|about|check|dekho|dikhao|padho|batao|say)\\b`,
+  `\\b(?:did|has|have) .{1,40}\\b(?:e-?mail(?:ed)?|mail(?:ed)?) (?:me|us|back)\\b`,
+  `\\b(?:e-?mail|mail) (?:aay[ai]|aaye|aayi|aai|aya)\\b`,
+].join("|"));
+const NOT_MAIL_ASKED = /\b(?:this|that|these|those) (?:e-?mails?|mails?)\b|\be-?mail (?:id|address|marketing|campaigns?|templates?|etiquette|signatures?|newsletters?|format|app|provider)\b/;
+export const asksMail = (said: string): boolean => { const t = normalize(said); return MAIL_ASKED.test(t) && !NOT_MAIL_ASKED.test(t); };
+
 const BEFORE = "(?:in|on|into|onto|to|from|via|using|use|through|with|my|our|mere|meri|mera)";
 const AFTER = "(?:pe|par|pr|mein|me|se)";
 /** A name that is also an everyday word: only when it is framed as an app. */
@@ -232,7 +249,7 @@ const PRODUCTS: readonly Product[] = [
   { label: "Make", re: /\bmake\.com\b|\bmake dot com\b|\bintegromat\b|\b(?:in|on|via|using|use|through|my) make\b|\bmake scenarios?\b/, ids: ["make"], hub: true },
   { label: "Composio", re: /\bcomposio\b/, ids: ["composio"], hub: true },
   { label: "Pipedream", re: /\bpipe ?dream\b/, ids: ["pipedream"], hub: true },
-  { label: "Gmail", re: /\bg ?mail\b/, ids: ["email-handoff"] },
+  { label: "Gmail", re: /\bg ?mail\b/, ids: ["email-handoff", "gmail"] },
   // Said as the way: "let the client know by email", "tell her over sms".
   { label: "Email", re: /\b(?:on|by|via|over|through) e-?mail\b/, ids: ["email-handoff"] },
   { label: "SMS", re: /\b(?:on|by|via|over|through) (?:sms|text message)\b/, ids: ["phone"], tool: "text" },
@@ -511,6 +528,7 @@ const plain = (t: string) => t.replace(/(^|[\s(])(['"])[^'"]{1,80}?\2(?=$|[\s,.!
 /** What the request is about, wherever the words are. In order: the narrower thing first. */
 function about(t: string): Read | null {
   const v = verbOf(plain(t));
+  if (mailNamed && asksMail(t)) return { job: "mail-read", verb: "read", tool: "search_mail" };
   // Booking links: before anything with "book" or "meeting" in it.
   if (/\b(?:booking|scheduling|calendly|meeting) links?\b|\blink to book\b|\bbook (?:a )?(?:time|slot|call|meeting) with me\b|\bbooked (?:time |a slot |a call |a meeting )?with me\b|\b(?:my|what|any|upcoming) bookings\b|\bbookings? (?:do i have|today|tomorrow|this week)\b/.test(t)) {
     return { job: "booking-links", verb: /\blinks?\b/.test(t) ? "create" : v };
@@ -691,6 +709,7 @@ export const JOB_APPS: Readonly<Record<Job, readonly string[]>> = {
   message: ["whatsapp", "telegram"],
   sms: ["phone"],
   email: ["email-handoff"],
+  "mail-read": ["gmail"],
   call: ["phone"],
   pay: ["upi"],
   directions: ["maps"],

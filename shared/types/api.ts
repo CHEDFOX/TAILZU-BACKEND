@@ -135,6 +135,8 @@ export interface AppStyle {
   emoji?: "none" | "minimal" | "expressive";
   /** Free-form addendum for this app, e.g. "always thread-friendly". */
   note?: string;
+  /** English letters here, whatever Personality.letters says. */
+  letters?: "latin";
 }
 
 /**
@@ -166,6 +168,11 @@ export interface Personality {
   emoji?: "none" | "minimal" | "expressive";
   /** Preferred languages/scripts, in priority order (e.g. ["hinglish", "en"]). */
   languages?: LanguageHint[];
+  /**
+   * The letters dictation is written in: "latin" (the default) spells every language in English letters ("kal milte hain"),
+   * "own" writes each language in its own ("कल मिलते हैं"). An app's style may keep English letters (AppStyle.letters).
+   */
+  letters?: "latin" | "own";
   /** Optional sign-off the user likes (only used where a sign-off fits). */
   signature?: string;
   /** Free-form extra instructions ("avoid exclamation marks", "use British spelling"). */
@@ -1697,6 +1704,22 @@ export interface NoteSegment {
    *  told apart), "Speaker 1"… after. A person the writer could name is in
    *  Note.people, keyed by this label. */
   speaker?: string;
+  /** The line in other languages, by code (tulmi/src/notes/translate.ts). `text` is always as it was said. */
+  tr?: Record<string, string>;
+}
+
+/** A note's own words in another language (tulmi/src/notes/translate.ts), kept beside the originals. */
+export interface NoteTranslation {
+  /** The originals it was made from: another hash, and the note is shown as it was said. */
+  hash: string;
+  at: string;
+  title: string;
+  summary: string;
+  /** In the order of the note's own highlights and decisions. */
+  highlights: string[];
+  decisions: string[];
+  /** By the to-do's id. */
+  todos: Record<string, { text: string; when?: string }>;
 }
 
 /**
@@ -1744,6 +1767,9 @@ export interface Note {
    * read twice. `ok` false: the look failed and may be tried again later.
    */
   found?: { hash: string; at: string; ok: boolean };
+  /** The note in other languages, by code; and the one it is shown in, absent for the language it was said in. */
+  translations?: Record<string, NoteTranslation>;
+  shown?: string;
 }
 
 /** One to-do from a meeting: what, who (a speaker label or a name), when if it was said, and whether it is done. */

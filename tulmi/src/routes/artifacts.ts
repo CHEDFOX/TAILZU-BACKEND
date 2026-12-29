@@ -456,6 +456,7 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
     if (typeof b.projectId !== "string" || !UUID.test(b.projectId)) return reply.code(400).send({ code: "bad_request", message: "projectId is the project to build it into." });
     if (b.version !== undefined && (typeof b.version !== "number" || !Number.isInteger(b.version))) return reply.code(400).send({ code: "bad_request", message: "version is the version they approved." });
     if (b.budgetPaise !== undefined && typeof b.budgetPaise !== "number") return reply.code(400).send({ code: "bad_request", message: "budgetPaise is a whole number of paise." });
+    if (b.from !== undefined && (typeof b.from !== "string" || !/^[0-9a-f]{40}$/i.test(b.from))) return reply.code(400).send({ code: "bad_request", message: "from is a full commit id." });
     const jobs = deps.jobs;
     const agent = deps.agent;
     try {
@@ -471,7 +472,7 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
             service: s.svc, projects: c.d, jobs, agent, kit: { store: s.svc.store, files: workspaceFiles(ws), brain }, brain,
             compareHook: deps.compareHook ?? noCompare, call: c.brain.runtime.call, gateway: c.brain.runtime.gateway,
           },
-          s.user.id, artifact.id, (b.version as number | undefined) ?? artifact.headVersion, project.id, { ...(typeof b.budgetPaise === "number" ? { budgetPaise: b.budgetPaise } : {}) },
+          s.user.id, artifact.id, (b.version as number | undefined) ?? artifact.headVersion, project.id, { ...(typeof b.budgetPaise === "number" ? { budgetPaise: b.budgetPaise } : {}), ...(typeof b.from === "string" ? { from: b.from } : {}) },
         );
         const { job, ...rest } = built;
         return { status: 201, body: { job: { id: job.id, state: job.state, branch: built.branch }, ...rest } };

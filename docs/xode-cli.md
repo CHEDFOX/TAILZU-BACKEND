@@ -120,15 +120,16 @@ the app's), `--project <id>`, `--no-runner` (do not offer this computer). Env: `
 1. **One command.** Not signed in (or the sign-in was switched off): the code and the link are shown, xode waits for the
    approval, then goes straight on; Ctrl+C cancels. The project comes from the folder without a word; xode only speaks when
    something is wrong. Then a small welcome box (Xode, owner/name, the folder) with one tip, and the `>` prompt.
-2. **The folder decides the project.** Outside a git repository xode says so and stops. It reads the remote (origin, else the
-   only one), matches owner/repo to the person's Xode projects (`GET /v1/code/projects`, `fullName`), and offers the GitHub
+2. **The folder decides the project.** It reads the remote (the one named `xode`, else origin, else the only one), matches owner/repo to the person's Xode projects (`GET /v1/code/projects`, `fullName`), and offers the GitHub
    connect link the app uses when the repo is not connected yet (`GET /v1/code/github`, `POST /v1/code/github/connect` or
-   `/signin`), adding the repo as a project once GitHub can see it (`POST /v1/code/projects`, asked first).
+   `/signin`), adding the repo as a project once GitHub can see it (`POST /v1/code/projects`, asked first). A folder that isn't on
+   GitHub (no git, no remote, or a remote elsewhere) can be put there: see "Any folder" below. `xode -p` refuses in a sentence instead.
 3. **The chat is the app's.** The same thread as the app's Xode chat for this person and project
    (`screens/codeWork/parts.ts threadFor`, from `user.id` in `GET /v1/auth/device`); `/clear` (or `--new`) starts a fresh one
    for the folder. A message goes to `POST /v1/bots/code/flow/:project/say` (Esc or Ctrl+C cancels it while Xode thinks). A new
    plan is shown as numbered steps and a picker, "Start this plan? 1. Yes 2. No, tell Xode what to change" (arrows and Enter,
-   or the number; Esc is No); yes is `/approve` by its version.
+   or the number; Esc is No); yes is `/approve` by its version. Where the folder holds something the default branch doesn't, xode asks
+   where to start: see "Starting from the folder" below.
 4. **The job, quietly.** Its live room (`POST /v1/code/jobs/:id/live`, the room's WebSocket), else polling `GET /v1/code/jobs/:id`
    and `/log`. One line per stage ("● Build", stages as the job screen derives them, `botsCodeWork/read.ts stageOf`), dim
    lines for what it does, and on a terminal one status line redrawn at the bottom: spinner, stage, time, "esc to stop". The
@@ -142,12 +143,51 @@ the app's), `--project <id>`, `--no-runner` (do not offer this computer). Env: `
    when a job starts here, or a problem (paused for the battery, taken over, signed out).
 6. **The changes come back.** When the job ends (done, or failed after pushing), its branch is fetched into the folder and
    switched to, then git's own `diff --stat` and the pull request link; `/diff` shows the whole diff later. With uncommitted
-   changes in the folder nothing is fetched or touched: xode prints the two git commands instead. Never a force, a reset of
-   the person's branch or a stash.
+   changes in the folder nothing is fetched or touched: xode prints the two git commands instead. A job that started from the folder
+   comes back on top of it instead (below). Never a force, a reset of the person's branch or a stash.
+
+### Starting from the folder
+
+Xode works on what GitHub has. As a plan gets its yes, xode looks at the folder (`work/copy.js whatsHere`): commits the default branch
+doesn't have, and changed or new files git doesn't ignore. With any, it asks: "Yes, from this folder as it is", "No, from main on
+GitHub" or "Don't start yet". Nobody there to answer means main on GitHub, said in a line.
+
+- **Yes** makes one commit of the folder as it is, on top of the nearest commit GitHub has, in an index of its own: no file, branch or
+  staged change is touched. Their own commits are not sent, since one with a key they took out again would carry it along.
+- **What stays on the computer**, each named with why: files named like keys (`.env`, `*.pem`, `credentials.json`…), a text with a key in it
+  that GitHub doesn't already have, files over 5 MB, a repository inside the repository. More than 2,000 changed files, or a merge
+  half done, and it says so and offers main instead.
+- The commit goes to a branch named `xode-copy-…` with the person's own git (their pre-push checks run), its id goes with the yes
+  (`POST …/approve { thread, v, from }`), and the branch is deleted once the job has its own.
+- A branch of theirs that is on GitHub already needs no copy: the job starts at its last commit.
+- On the server `from` is a full commit id and nothing else; it becomes `/v1/code/projects/:id/branches { from }` and the job is marked
+  (`AgentState.folder`): the checks run on that branch before anything is changed, and are not kept as the project's own; no pull
+  request is opened, since the branch holds work they have not shown anyone.
+- **The way back** (`work/bringOnTop.js`): what Xode changed since the copy is put on top of the folder's files as they are by then,
+  uncommitted, all of it or nothing. Where it no longer fits, the folder stays as it is and xode prints the one command that puts in
+  what does. A branch that did not grow out of the copy is never applied.
+
+A message (and `xode -p`) also tells Xode what is here and not on GitHub: the list of files and up to 7,000 characters of their changes,
+with the same files left out, after the person's own words, and again only when it has changed (`chat/folderNote.js`).
+
+### Any folder
+
+A folder with no git, no remote, or a remote that isn't GitHub: xode says how many files would go, names what stays, and asks "Put it on
+GitHub as a private repository called my-shop?" (or another name, or no). On a yes (`project/publish.js`):
+
+1. GitHub is connected first where it isn't.
+2. `POST /v1/code/repos/new { name, visibility: "private" }` gives GitHub's page, where the person says yes; xode waits for the project.
+3. In the folder: git, a `.gitignore` and a first commit where there are none (an empty folder gets a README), then a remote and a push
+   with the person's own git (https, else ssh). A remote elsewhere is kept; ours goes beside it, named `xode`.
+
+The home folder and the top of a disk are refused. Commits that hold a file named like a key are said before the question. A push that
+fails says how to sign git in; the next run finds the repository empty on GitHub and offers to send the folder there.
+
+`XODE_TYPED` is what an editor puts at the prompt, for the person to finish and send (the VS Code extension, TAILZU-DESKTOP `vscode/`).
 
 At the prompt: `/` lists the commands (`/help`, `/clear`, `/plan`, `/localize`, `/diff`, `/safety`, `/status`, `/stop`, `/login`, `/logout`, `/exit`);
 `!cmd` runs a shell command in the project's folder, shows its output dim and puts "I ran: cmd / exit code / its last lines"
-in front of the next message; `@` and Tab complete a file from `git ls-files`; Up and Down go through what was typed in this
+after the words of the next message; `@` and Tab complete a file from `git ls-files`; Up and Down go through what was typed in this
 folder; a line ending in `\` (or Ctrl+J) goes on to the next line, and a paste is one message. Without a terminal (a pipe)
 there is no redrawing: plain lines, and pickers become a numbered list answered with a number.
 
@@ -202,3 +242,14 @@ npm publish --access public --otp=<the 6-digit code from the authenticator app>
 
 `curl -fsSL https://x0bot.com/install.sh | bash` (macOS, Linux) or `irm https://x0bot.com/install.ps1 | iex` (Windows): they
 check for Node.js 20+, then run `npm install -g @xooteqlab/xode@latest` (TAILZU-WEB `install.sh`, `install.ps1`).
+
+### In VS Code
+
+`TAILZU-DESKTOP/vscode` is an extension for VS Code, and for the editors made from it (Cursor, Windsurf). It adds a button that opens xode
+in the project's folder, "Ask Xode About This" on a selection or a file, and "Fix With Xode" on a problem. It has no chat of its own:
+its terminal runs `xode` itself, not a shell, so words meant for Xode can never run as a command. Words are put at the prompt and wait
+for the person's Enter; a new terminal gets them as `XODE_TYPED`, an open one as a paste, which a question on the screen ignores.
+
+To try it: `cd vscode && npm run package`, then `code --install-extension xode.vsix`. To publish it (once): make the publisher `xooteqlab` at
+marketplace.visualstudio.com/manage and the namespace at open-vsx.org; then Actions → **xode-vscode** → Run workflow gives the file to
+upload, or uploads it itself with the secrets `VSCE_PAT` and `OVSX_PAT`. Publish the terminal tool first: the extension installs it.

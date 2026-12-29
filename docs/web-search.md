@@ -90,7 +90,7 @@ All keyless unless said. Every call goes through `connectors/egress.ts` (https, 
 
 * **SearXNG is the way to scale.** It is a metasearch engine we host: set `WEB_SEARXNG_URL`. Its `json` format must be on (`search.formats` in its `settings.yml`), and the address has to be **public https** (443 or 8443): the egress guard refuses private addresses, so an instance on the server's own docker network has to be put behind the reverse proxy. An address that is not https is ignored with a warning at startup.
 * **DuckDuckGo's HTML page is a guest, for low volume only.** It is a page for browsers, not an API; DuckDuckGo does not promise its markup and does not offer it to other products as a search service. It is the second source so the bot works with nothing set up, and it is held to **one request every two seconds per process** (a request that would wait over 8 s stands aside, so a burst falls through to the next source). A 202, a 403/429, or a page with no results that talks of an "anomaly" is read as a challenge: **the source rests for 10 minutes** and makes no call. Do not build on it. When volume matters, run SearXNG or buy Brave.
-* **Brave** is the paid fallback, tried only after the free ones failed or found nothing. The key goes in a header, never in an address.
+* **Brave** is the paid one: tried only after the free ones failed or found nothing, or, with `WEB_SEARCH_PAID=first`, before them, for every question about the world (the free ones then answer when it fails). Better answers, at its price for each search ($5 a thousand when this was written), counted on the plan of the person who asked. The key goes in a header, never in an address.
 
 A per-person daily cap (below) counts each query's turn at these engines.
 

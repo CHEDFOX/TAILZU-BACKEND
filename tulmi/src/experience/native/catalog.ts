@@ -81,6 +81,8 @@ let mark: number | undefined;
 let fileAs: { v: number; as: number } | null | undefined;
 /** The content of the catalog served at `mark`, by hash: how "the same file again" is told from "different content". */
 let markHash: string | undefined;
+/** setNativeLooksForTests: a catalog handed in by a test never writes its number to the control volume. */
+let ephemeral = false;
 
 /** The catalog in the repo. Null when it cannot be found or read. */
 export function fileCatalog(): NLookCatalog | null {
@@ -145,6 +147,7 @@ export function highWater(): number {
 }
 
 function writeMark(): void {
+  if (ephemeral) return;
   try {
     const p = markFile();
     mkdirSync(dirname(p), { recursive: true });
@@ -187,6 +190,26 @@ export function activeNativeLooks(): NLookCatalog | null {
   raiseHighWater(as, hash);
   if (fileAs) writeMark();
   return as === f.v ? f : { ...f, v: as };
+}
+
+/** Tests: forget what was read. */
+export function resetNativeLooksForTests(): void {
+  fileLooks = undefined;
+  pushed = undefined;
+  mark = undefined;
+  fileAs = undefined;
+  markHash = undefined;
+  ephemeral = false;
+}
+
+/** Tests: serve this catalog instead of the file's, without writing anything to the repo. Pass null to go back to the file. */
+export function setNativeLooksForTests(c: NLookCatalog | null): void {
+  fileLooks = c;
+  pushed = null;
+  mark = 0;
+  fileAs = null;
+  markHash = "";
+  ephemeral = true;
 }
 
 

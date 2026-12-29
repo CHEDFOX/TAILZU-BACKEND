@@ -2,6 +2,7 @@
  * The website's copy (x0bot.com), read by seo/ and the site routes.
  */
 
+import { offlineAnswer } from "../offlineWords.js";
 import { freeForAll } from "../policy.js";
 import { windowsStoreUrl, WINDOWS_STORE_ID, windowsInstallerUrl } from "./windowsStore.js";
 
@@ -418,8 +419,9 @@ export const SITE_UI = {
   faq: {
     title: "Asked, answered.",
     // Eight, each answered in a breath (a test holds both numbers). Every
-    // answer is something the product does: there is no offline mode, and
-    // audio is kept only with session history on (the privacy policy, 1.2).
+    // answer is something the product does: "Offline?" follows the apps
+    // people can get (offlineWords.ts, set in siteCopy), and audio is kept
+    // only with session history on (the privacy policy, 1.2).
     //
     // EACH ANSWER STANDS ALONE. Answer engines quote one answer, never the
     // one above it, and these are also the page's FAQPage data — so "Most of
@@ -431,7 +433,7 @@ export const SITE_UI = {
       { q: "Which languages?", a: "All 22 Indian languages, Hinglish, English and 50+ more." },
       { q: "Hinglish?", a: "Native. Two languages stay two." },
       { q: "Does it change what I said?", a: "It cleans. It never rewrites. Names and amounts stay." },
-      { q: "Is it free?", a: "{n} words a month, free. Then upgrade.", aFree: "Yes. Every word, free. No limit." },
+      { q: "Is it free?", a: "{n} words a month, free. Then upgrade.", aFree: "Yes. Every word, free." },
       { q: "Is my voice stored?", a: "Not by default. Audio is deleted once it's written." },
       { q: "Offline?", a: "No. It needs a connection to hear you." },
     ],
@@ -567,7 +569,7 @@ export function siteCopy(): Omit<typeof SITE_UI, "faq" | "download"> & {
 } {
   const free = freeForAll();
   const items = SITE_UI.faq.items.map((it) =>
-    (free && "aFree" in it && typeof it.aFree === "string" ? { q: it.q, a: it.aFree } : { q: it.q, a: it.a }));
+    it.q === "Offline?" ? { q: it.q, a: offlineAnswer().breath } : (free && "aFree" in it && typeof it.aFree === "string" ? { q: it.q, a: it.aFree } : { q: it.q, a: it.a }));
   const { freeCapped, ...download } = SITE_UI.download;
   return {
     ...SITE_UI,

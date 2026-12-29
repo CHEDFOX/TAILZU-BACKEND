@@ -20,7 +20,7 @@
 export interface LookInput {
   /** The names of the tools offered this turn (tools.ts). */
   tools: readonly string[];
-  has: { memory?: boolean; history?: boolean; earlier?: boolean; attached?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
+  has: { memory?: boolean; history?: boolean; earlier?: boolean; attached?: boolean; pictures?: boolean; files?: boolean; digest?: boolean; reach?: boolean };
   /** The connected apps whose tools are offered, by name. */
   apps?: readonly string[];
 }
@@ -33,6 +33,7 @@ export function lookLines(i: LookInput): string[] {
   const any = (...names: string[]) => names.filter((n) => t.has(n));
   const out: string[] = [];
   if (i.has.attached) out.push("what they just sent: the attachment block");
+  if (i.has.pictures) out.push("the pictures with this message: look at them again for each question, and say so when one does not show it");
   if (i.has.history) out.push("what this talk is about: the history block");
   if (i.has.earlier) out.push("what was said before that: the earlier block, numbered, oldest first");
   if (i.has.memory) out.push("who they are and what they like: the memory block");
@@ -49,8 +50,10 @@ export function lookLines(i: LookInput): string[] {
   if (t.has("book_find")) out.push("money between them and others, things lent, dates, promises, what they said of someone: their book (book_find), exact, never from memory");
   if (t.has("order_options")) out.push("food or a thing to buy, what they could get, what is open now: order_options, right away with what you know, and again with `avoid` for something else");
   if (t.has("site_connect")) out.push("anything to get done on a site they are not signed in to: site_connect at once, never asking which one they use");
+  if (t.has("make_file")) out.push("a document, a spreadsheet or slides to open, print or send: make_file");
   if (t.has("make_picture")) out.push("a picture they ask for: make_picture");
   if (t.has("make_media")) out.push("a video, a song, or a change to the picture, video or song in this talk: make_media");
+  if (t.has("make_recipe")) out.push("something they made before and kept as a recipe, made again: make_recipe");
   if (t.has("code_ask")) out.push("their project's code: code_ask");
   const web = any("web_search", "read_page", "research");
   if (web.length) {

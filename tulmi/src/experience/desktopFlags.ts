@@ -40,6 +40,10 @@ export const DESKTOP_FLAGS: Readonly<Record<string, boolean | number>> = {
   // "Interesting…", "Right…"), whatever had been asked and in whatever language: the answer is the first thing heard now. Blip is
   // still seen thinking.
   "desktop.agent.hmm": false,
+  // THE ONE KEY ASKS THE MODEL WHERE WORDS GO, at the first pause of a long dictation (docs/word-rules.md, "The switches"). Held here
+  // because the desktop build that reads them is not on its main yet, so a sync from there (appKnobsData.ts) leaves them out.
+  "desktop.route.decide": true,
+  "desktop.route.brainEarly": true,
 };
 
 /**

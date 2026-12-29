@@ -15,7 +15,7 @@ import { callModel } from "../code/brain/gateway.js";
 import { getConfig } from "../config.js";
 import { botTopic } from "../live/topics.js";
 import { livePublish } from "../live/writes.js";
-import { blobStoreFromConfig, MemoryBlobStore } from "../media/blob.js";
+import { blobStoreFromConfig, MemoryBlobStore, type BlobStore } from "../media/blob.js";
 import { synthesize } from "../pipeline/tts.js";
 import { aiAllowedFor } from "../privacy/aiGate.js";
 import { pushEngine } from "../push/index.js";
@@ -48,9 +48,10 @@ export const thinkAs = (userId: string): Think => async (o) => {
   return { json: r.json, text: r.text, usd: r.costUsd };
 };
 
-export function buildCinemaService(): CinemaService {
+/** `blobs`: where the files go instead of R2 (scripts/making-check.ts keeps its own in memory). */
+export function buildCinemaService(o: { blobs?: BlobStore } = {}): CinemaService {
   const cfg = getConfig();
-  const r2 = blobStoreFromConfig();
+  const r2 = o.blobs ?? blobStoreFromConfig();
   if (!r2) console.warn("[cinema] R2 is not set up: films and pictures are kept in memory and a restart forgets them");
   const blobs = r2 ?? new MemoryBlobStore();
   const notify: CinemaNotify = async (userId, msg) => { await pushEngine()?.notify(userId, msg as unknown as EngineMsg); };

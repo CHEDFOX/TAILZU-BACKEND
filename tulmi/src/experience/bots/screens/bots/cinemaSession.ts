@@ -33,6 +33,7 @@ import { abs, CINEMA, openFilm, statusLine } from "./cinemaScreens.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
 import { loadScenes, SCENES, type ScenesData } from "./cinema3dData.js";
 import { editThis } from "./cinemaEdit.js";
+import { reuse } from "./reuse.js";
 import { howIRead } from "./cinemaRead.js";
 import { bubble, dayKeyOf, daysAgo, isDesk, setState, shortDate } from "./parts.js";
 
@@ -198,7 +199,7 @@ export function sessionPage(ctx: BotsCtx, d: SessionData) {
         picture(abs(m.url), desk ? 320 : 358, desk ? 320 : 358, { radius: 14, fit: "cover", background: C.surface, label: plain(m.title) }),
         meta(plain(m.title), { size: 12 }),
         ...howIRead(m.id, m),
-        ...(editOn() ? [row([quietButton("Edit it", editThis("picture", m.id), { size: "md" })])] : []),
+        ...(editOn() ? [row([quietButton("Edit it", editThis("picture", m.id), { size: "md" }), ...reuse("picture", m.id)])] : []),
         ...build3d(m.id, d.scenes),
       ], { gap: 6, marginVertical: 4 }));
     }

@@ -24,6 +24,7 @@ import { mailField } from "./mailCards.js";
 import { canTouch, handsOn } from "./editByHand.js";
 import { EDITS, abs, plain, type EditView, type EditVersionView, type EditsData } from "./editView.js";
 import { isDesk, refresh, setState } from "./parts.js";
+import { reuse } from "./reuse.js";
 
 export { EDITS, abs, plain, type EditView, type EditVersionView, type EditsData };
 
@@ -134,7 +135,7 @@ function projectScreen(ctx: BotsCtx, e: EditView, desk: boolean): { body: Node[]
   out.push(row([
     ...(v.parent ? [button("Undo", use(v.parent), { kind: "secondary", size: "md" })] : []),
     ...(next ? [button("Redo", use(next.n), { kind: "secondary", size: "md" })] : []),
-    button("Save", saveIt(e, v), { kind: "secondary", size: "md" }), ...drop(e),
+    button("Save", saveIt(e, v), { kind: "secondary", size: "md" }), ...reuse("edit", e.id), ...drop(e),
   ], { gap: 8, flexWrap: "wrap", alignItems: "center" }));
   const go = (op: Op): ActionSpec => call("POST", `${EDITS}/${e.id}/change`, { ops: [op] }, { ok: refresh, fail: toast("$event") });
   out.push(row(TAPS[e.kind].map(([label, op]) => quietButton(label, go(op), { size: "md" })), { gap: 0, flexWrap: "wrap", marginLeft: -12 }));
@@ -146,8 +147,8 @@ function touchPage(ctx: BotsCtx, d: EditsData | undefined, e: EditView, desk: bo
   const v = e.versions.find((x) => x.n === e.head) ?? e.versions.at(-1)!;
   const title = row([
     col([head(ctx, plain(e.name), true)], { flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-    quietButton("Save", saveIt(e, v), { size: "md" }),
-  ], { gap: 8, alignItems: "center", flexShrink: 0 });
+    ...reuse("edit", e.id), quietButton("Save", saveIt(e, v), { size: "md" }),
+  ], { gap: 0, alignItems: "center", flexShrink: 0 });
   return page(ctx, {
     title: e.name, nav: "talk", ...(desk ? { maxWidth: 1080 } : {}), fixed: true, fills: true, gap: 12, live: [botTopic("cinema")],
     body: [title, handsOn(ctx, d?.studio === true, e)],

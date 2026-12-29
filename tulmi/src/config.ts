@@ -568,6 +568,12 @@ const EnvSchema = z.object({
    */
   SERVERS: bool(false),
   /**
+   * Gmail, read only (src/connectors/google/gmail.ts, docs/gmail.md): "any mail from the bank?". Needs CONNECTORS and the Google sign-in the
+   * other Google apps use. Google calls its permission restricted: until its review and a yearly security check are passed, at most 100
+   * people can connect it, each past a warning. So off, and while it is off it is in nobody's list and the privacy page does not name it.
+   */
+  GMAIL_READ: bool(false),
+  /**
    * Ask's "This computer" (connectors/device.ts): the person's own files on a desktop that offers them, found, opened and
    * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
    */
@@ -969,8 +975,19 @@ const EnvSchema = z.object({
   MEETING_BRIEF: bool(false),
   /** How often the document is written while the meeting goes on (the notes pass's own cadence by default). */
   MEETING_BRIEF_EVERY_S: z.coerce.number().int().min(30).max(900).default(180),
-  /** The language Recall's live transcript listens for (its recallai_streaming language_code). */
+  /**
+   * "Add to Slack" for meeting notes (notes/slack.ts): the client id and secret of our Slack app, with the incoming-webhook scope and the
+   * redirect address <PUBLIC_ORIGIN>/v1/notes/slack/callback. Without them a person pastes an address they made in Slack.
+   */
+  SLACK_CLIENT_ID: z.string().trim().optional(),
+  SLACK_CLIENT_SECRET: z.string().trim().optional(),
+  /** What the bot listens for in the calls of a person who hasn't said: "en" is English, anything else is any language (docs/meet.md, "How it hears"). */
   MEET_LANGUAGE: z.string().trim().default("en"),
+  /**
+   * Our Deepgram key is in Recall's dashboard (Transcription, Deepgram, in RECALL_REGION's account): any language is heard live. Off, it is still
+   * heard, by Recall's own accurate transcript, which comes minutes behind. On, it is also what a person who hasn't said gets.
+   */
+  MEET_DEEPGRAM: bool(false),
   /**
    * CALLS (src/rooms, docs/rooms.md): our own video and audio rooms. The mail bot's calls start here; a link (ROOM_LINK_ORIGIN/m/<code>)
    * lets anyone in after the host lets them in, and X0 Bot's own apps join from a call screen built as server data. The media goes through
@@ -1042,6 +1059,21 @@ const EnvSchema = z.object({
    * before that: while it has any name in it, only those accounts get drawings, even with BOT_SHOW on. Empty, the switch alone decides.
    */
   BOT_SHOW: bool(false),
+  /**
+   * THE BOT LOOKS AT THE PICTURE ITSELF (front/open.ts). On: the bot that answers is sent the photo, on the tier that sees, and again for the next
+   * question about it. BOT_LOOKS=false sends it what one model wrote of the photo for the first question, as before.
+   */
+  BOT_LOOKS: bool(true),
+  /**
+   * THE STRONG MODELS FOR A HARD QUESTION (bots/run.ts). Xobe's router marks the few asks that need careful thought; they are written on the
+   * `code` tier, which thinks and is cheap. BOT_STRONG names who gets the `strong` tier for them instead: "off" (nobody, the default),
+   * "paid" (the people on a paid plan) or "all". One such answer really costs a few rupees and is held to BOT_STRONG_PAISE, and one
+   * person's in a day to BOT_STRONG_DAILY_PAISE; past that the `code` tier writes them again. The cost is on the person's own month like
+   * any other answer's.
+   */
+  BOT_STRONG: z.enum(["off", "paid", "all"]).catch("off").default("off"),
+  BOT_STRONG_PAISE: z.coerce.number().int().min(100).max(10_000).default(1500),
+  BOT_STRONG_DAILY_PAISE: z.coerce.number().int().min(100).max(100_000).default(6000),
   BOT_SHOW_USERS: orDefault(""),
   /**
    * A SCREEN NOBODY BUILT, DRAWN BY A MODEL (src/drawn, docs/screen-draw.md): an id the Bots app does not have a builder for is
@@ -1145,6 +1177,9 @@ const EnvSchema = z.object({
    */
   CINEMA_EDIT: bool(true),
   CINEMA_EDIT_MAX_PAISE: z.coerce.number().int().min(100).max(10_000_000).default(30_000),
+  /** RECIPES (src/cinema/recipes, docs/recipes.md): something made, kept to be made again with a few things different. ON with the cinema bot;
+   *  false hides them and their routes answer 404 recipes_off. */
+  CINEMA_RECIPES: bool(true),
   SONG_MODEL: orDefault("google/lyria-4"),
   GEMINI_API_KEY: z.string().optional(),
   SONG_EDIT_OPENROUTER: bool(false),
@@ -1192,6 +1227,11 @@ const EnvSchema = z.object({
    */
   ERRANDS: bool(false),
   ERRAND_PAISE: z.coerce.number().int().min(200).max(20_000).default(2_000),
+  /**
+   * The website's "Does it work offline?" (experience/offlineWords.ts). Off, it says no. Turn it on once the apps that can write
+   * with no internet are the ones people get: the iPhone, Android and desktop releases that carry it.
+   */
+  OFFLINE_LIVE: bool(false),
   /**
    * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
    * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration
@@ -1722,6 +1762,8 @@ const EnvSchema = z.object({
    * DuckDuckGo's HTML page comes next with no setting: free and for low volume
    * only (one request every two seconds), and not something to build on.
    * BRAVE_SEARCH_KEY: the paid fallback. SECRET: .env only.
+   * WEB_SEARCH_PAID: "last" (the default: asked only when the free ones failed or found nothing) or "first" (asked for every question about
+   * the world, the free ones only when it fails): better answers, at Brave's price for each search, on the plan of the person who asked.
    * STACKEXCHANGE_KEY: an app key from stackapps.com, which raises Stack Overflow's
    * 300 calls a day per address to 10,000. SECRET: .env only.
    *
@@ -1741,6 +1783,7 @@ const EnvSchema = z.object({
     }
   }),
   BRAVE_SEARCH_KEY: z.string().trim().optional().transform((v) => v || undefined),
+  WEB_SEARCH_PAID: z.enum(["last", "first"]).catch("last").default("last"),
   STACKEXCHANGE_KEY: z.string().trim().optional().transform((v) => v || undefined),
   WEB_SEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(200)),
   WEB_RESEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(30)),
@@ -2149,7 +2192,11 @@ const EnvSchema = z.object({
    *                              IN:lite:plan_…,IN:elite:plan_…,
    *                              world:lite:plan_…,world:elite:plan_…
    *                            (both billed monthly; a line still naming
-   *                            "monthly" sells it as Lite, "annual" is dropped)
+   *                            "monthly" sells it as Lite, "annual" is only
+   *                            kept for the people on it). The first of a
+   *                            market and tier is on sale; one after it is an
+   *                            old price, kept so that the people paying it
+   *                            keep their plan and their renewals
    *                            IN is shown to a browser in India's time zone,
    *                            world to every other. Public ids.
    *

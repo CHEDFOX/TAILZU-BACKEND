@@ -16,6 +16,7 @@
 import { PRIVACY_POLICY_EFFECTIVE } from "../routes/site/policies/privacy.js";
 import { TERMS_EFFECTIVE } from "../routes/site/policies/terms.js";
 import { SUPPORT_UPDATED } from "../routes/site/policies/support.js";
+import { offlineAnswer } from "../experience/offlineWords.js";
 import { ORIGIN, abs, esc } from "./head.js";
 import { DEFINITION, INDIA, LANGS, PAGED, STORES, WORLD, examplesFor, faqGroups, plans, sampleFor, PLAN_USES, planRoom, TEAM_EMAIL } from "./facts.js";
 import { landings } from "./landing.js";
@@ -62,7 +63,7 @@ ${urls.join("\n")}
 
 function priceLines(): string[] {
   const p = plans();
-  if (p.free) return ["- Free: every word, every language, every app, with no word limit and nothing to pay."];
+  if (p.free) return ["- Free: every voice, every language, every app, with nothing to pay. Everyone has the same large monthly allowance, shared by everything X0 Bot does."];
   return [
     // The words earned by coming back stay a surprise (see routes/site/policies/pricing.ts).
     `- Free: limited access to everything, with ${p.freeWords.toLocaleString("en-US")} words a month.`,
@@ -139,7 +140,7 @@ ${landings().find((l) => l.path === "/ai-assistant")!.facts.map(([h, t]) => `- $
 - Writes the way the user types: native script or English letters. Saying "Hindi mein likho" writes Devanagari; saying "translate to English" translates.
 - 16 voices set the tone of every message: Zu, Professional, Friendly, Witty, Concise, Gentle, Playful, Romantic, Executive, Explainer, Hype, Poetic, Shakespeare, Pirate, Movie Trailer and Noir.
 - Turns a rough spoken request into a clean prompt for ChatGPT, Claude or Grok.
-- Needs an internet connection; there is no offline mode.
+- ${offlineAnswer().fact}
 
 ## Price
 

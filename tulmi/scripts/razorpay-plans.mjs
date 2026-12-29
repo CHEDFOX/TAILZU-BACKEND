@@ -17,8 +17,9 @@
  *
  * Test keys (rzp_test_) make test plans; live keys make live ones. Plans are
  * separate in each mode, so run it again after switching to live keys.
- * Running it twice makes a second set: Razorpay plans cannot be edited or
- * deleted, only left unused.
+ * A NEW PRICE is a new set of plans: Razorpay plans cannot be edited or deleted. Run it with the new prices; the line it prints has the new
+ * plans first (those are sold) and every plan there was after them. Keep them all: the people already paying stay on their old plan, at their
+ * old price, and the server knows them by it (docs/pricing.md).
  */
 const MARKETS = [
   { market: "IN", currency: "INR" },
@@ -86,7 +87,9 @@ async function main() {
     made.push(`${p.market}:${p.period}:${json.id}`);
     console.log(`  created ${json.id}`);
   }
-  console.log(`\nPut this line in tulmi/.env, then restart the backend:\n\nRAZORPAY_PLANS=${made.join(",")}\n`);
+  const old = String(process.env.RAZORPAY_PLANS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  console.log(`\nPut this line in tulmi/.env, then restart the backend:\n\nRAZORPAY_PLANS=${[...made, ...old].join(",")}\n`);
+  if (old.length) console.log("The new plans are first: those are sold. The ones after them stay for the people already on them, and for a market you gave no price for.\n");
 }
 
 main().catch((err) => { console.error(`\n${err.message}`); process.exit(1); });

@@ -120,6 +120,13 @@ export async function prepare(r: Run): Promise<void> {
 
 function checkOf(s: BaselineStep): CheckSpec { return { kind: s.kind, cmd: s.cmd, cwd: s.cwd }; }
 
+/** The commit the branch is at, while it is still as it was cut: the default branch's head, or, from the person's folder, the copy it was made from. Else null. */
+async function untouchedAt(r: Run, repo: ReturnType<typeof repoRef>, defaultHead: string): Promise<string | null> {
+  const head = await r.deps.projects.github.branchHead(repo, r.branch);
+  if (head === defaultHead) return head;
+  return r.state.folder && head === (await r.deps.projects.store.getBranch(r.projectId, r.branch))?.baseSha ? head : null;
+}
+
 export async function baseline(r: Run): Promise<void> {
   const s = r.state;
   const d = r.deps.projects;
@@ -127,17 +134,18 @@ export async function baseline(r: Run): Promise<void> {
   const view = await r.brain.status();
   const rec = view.baseline?.recorded ?? null;
   const defaultHead = await d.github.branchHead(repo, r.project.defaultBranch);
-  if (rec && rec.headSha === defaultHead && r.now() - rec.at < BASELINE_MAX_AGE_MS) {
+  if (rec && !s.folder && rec.headSha === defaultHead && r.now() - rec.at < BASELINE_MAX_AGE_MS) {
     s.baseline = { status: "recorded", headSha: rec.headSha, results: rec.results.map((x) => ({ ...x })) };
     await r.log.decision(`The project's checks were recorded at ${rec.headSha.slice(0, 7)}: ${rec.healthy ? "everything passed" : "not everything passed"}.`);
   } else {
     const plan = await r.brain.baselinePlan();
+    const at = plan.length ? await untouchedAt(r, repo, defaultHead) : null;
     const unknown = (note: string) => {
       s.baseline = { status: "unknown", note };
       r.note(note);
     };
     if (!plan.length) unknown("I found no checks (tests, lint, typecheck, build) to run in this project, so there was nothing to compare against.");
-    else if ((await d.github.branchHead(repo, r.branch)) !== defaultHead) {
+    else if (!at) {
       unknown("This branch already has commits, so the project's checks could not be measured on the code as it was. I cannot tell what was already broken from what my change breaks.");
     } else {
       await r.log.note("Running the project's own checks before touching anything.");
@@ -152,8 +160,9 @@ export async function baseline(r: Run): Promise<void> {
         if (!results.length) unknown("The project's checks ran, but their output could not be read, so I cannot tell what was already broken from what my change breaks.");
         else {
           const clean = results.map(({ output: _output, ...x }) => x);
-          await r.deps.brain.recordBaseline(r.projectId, defaultHead, clean).catch(() => undefined);
-          s.baseline = { status: "recorded", headSha: defaultHead, results: clean };
+          // The project's own is what its default branch says; a folder's is this job's alone.
+          if (at === defaultHead) await r.deps.brain.recordBaseline(r.projectId, defaultHead, clean).catch(() => undefined);
+          s.baseline = { status: "recorded", headSha: at, results: clean };
           const said = clean.filter((x) => x.kind !== "install").map((x) => `${x.kind} ${x.exitCode === 0 ? "passed" : `failed (${x.failing?.length ? `${x.failing.length} failing` : `exit ${x.exitCode}`})`}`);
           await r.log.decision(`Before any change, the project's checks said: ${said.join(", ") || "nothing to report"}.`);
         }
@@ -1386,6 +1395,13 @@ export async function prPhase(r: Run): Promise<void> {
   // A helper's work is merged into the lead's branch by the lead, and the lead opens the one pull request (code/team): a helper opens none.
   if (isHelperState(s)) {
     await r.log.step("Finished on its own branch; the lead merges it");
+    s.phase = "report";
+    await r.save();
+    return;
+  }
+  // The branch holds work from the person's own folder that they have not shown anyone: xode brings the changes back there, and the pull request is theirs to open.
+  if (s.folder) {
+    await r.log.step("Left on its branch: it starts from your own folder");
     s.phase = "report";
     await r.save();
     return;

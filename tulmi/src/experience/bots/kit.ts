@@ -27,14 +27,14 @@ import { talkRealtimeFor } from "../../botsBots/talkLiveSwitch.js";
 import {
   BOT_CROWD_COMPONENT, BOT_STAGE_COMPONENT, DESK_TALK_TO_CAPABILITY, DOUBLE_TAP_CAPABILITY, KIT_EXTRAS_CAPABILITY, LIVE_WORDS_COMPONENT,
   MENTION_FIELD_COMPONENT, VANISH_COMPONENT, VOICE_LIVE_CAPABILITY, type BotCrowdProps, type BotRoam, type BotStageProps, type LiveWordsProps,
-  type MentionFieldProps, type TalkTo,
+  type MentionFieldProps, type TalkTo, type VanishProps,
 } from "../../../../shared/types/sdui.js";
 import { FONT_BRICOLAGE_CAPABILITY, PERSON_BOT_COMPONENT, type PersonBotProps } from "../../../../shared/types/sdui.js";
 import { BOT_CALL_CAPABILITY, VOICE_REALTIME_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { BOT_PEEK_CAPABILITY, type BotPeekProps } from "../../../../shared/types/sdui.js";
 import { BOX_FILES_CAPABILITY, SCROLL_X_CAPABILITY, SEND_PLANE_CAPABILITY } from "../../../../shared/types/sdui.js";
 import {
-  ARRIVAL_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
+  ARRIVAL_CAPABILITY, OFFLINE_SPEECH_CAPABILITY, CALENDAR_ADD_CAPABILITY, CALENDAR_READ_CAPABILITY, CONTACT_PICK_CAPABILITY, FOCUS_CAPABILITY,
   HEALTH_CAPABILITY, HEALTH_SLEEP_CAPABILITY, LOCATION_CAPABILITY, MOTION_CAPABILITY, REMINDERS_CAPABILITY,
 } from "../../../../shared/types/sdui.js";
 import { getConfig } from "../../config.js";
@@ -689,6 +689,8 @@ export const canCalendarRead = (ctx: BotsCtx): boolean =>
   ctx.client === "phone" && ctx.can.has(CALENDAR_READ_CAPABILITY) && bothOn(ctx, "PERM_CALENDAR_READ", "PERM_CALENDAR_READ_ANDROID");
 /** "Sync with Reminders": the one X0 Bot list. */
 export const canReminders = (ctx: BotsCtx): boolean => iPhoneOnly(ctx) && ctx.can.has(REMINDERS_CAPABILITY) && permOn("PERM_REMINDERS");
+/** "Write without internet": an iPhone whose own recognizer can read a dictation the server never answered. */
+export const canOfflineSpeech = (ctx: BotsCtx): boolean => iPhoneOnly(ctx) && ctx.can.has(OFFLINE_SPEECH_CAPABILITY);
 /** "Hold calls during a Focus" (iPhone's Focus Filter) / "during Do Not Disturb" (Android). No permission either way. */
 export const canFocus = (ctx: BotsCtx): boolean => ctx.client === "phone" && ctx.can.has(FOCUS_CAPABILITY) && permOn("PERM_FOCUS");
 /** "Count my steps with Motion & Fitness" on a fitness bot, instead of Apple Health / Health Connect. Android: steps only. */
@@ -772,6 +774,10 @@ export function botCrowd(p: BotCrowdProps, children: Node[]): Node {
   return { type: "BotCrowd", props: { ...p }, children };
 }
 
+/** Its children vaporise when `goneWhen` turns true and come back when it turns false (Vanish); kept per `key`. */
+export function vanish(p: VanishProps, children: Node[]): Node {
+  return { type: "Vanish", props: { ...p }, children };
+}
 
 /** A build that keeps a type box's unsent words on the account (DraftKeep, docs/drafts.md). */
 export const canKeepDraft = (ctx: BotsCtx | undefined): boolean => !!ctx && ctx.can.has(DRAFT_KEEP_CAPABILITY);

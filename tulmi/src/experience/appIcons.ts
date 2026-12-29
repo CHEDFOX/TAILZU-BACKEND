@@ -34,6 +34,11 @@ import { APP_ICON_BUILD } from "./appIconData.js";
 /** Where the logos are served: the same origin as the typefaces and Blip. */
 const iconBase = (): string => `${process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"}/icons/`;
 
+/** The ids that have a logo: catalog ids, and the services a hand-off opens (spotify, youtube-music). */
+export const APP_ICON_IDS: readonly string[] = Object.keys(APP_ICON_BUILD.files);
+
+/** Two ways into one company's app wear one logo: reading Gmail, and writing in it. */
+const SAME_LOGO: Readonly<Record<string, string>> = { gmail: "email-handoff" };
 
 /**
  * An app's logo address, or undefined when it keeps the badge. `custom` is the
@@ -41,8 +46,9 @@ const iconBase = (): string => `${process.env.PUBLIC_ORIGIN || "https://api.x0bo
  * either one alone is enough to refuse.
  */
 export function appIconUrl(id: string, custom?: boolean): string | undefined {
-  if (custom === true || id.startsWith("c_") || !Object.hasOwn(APP_ICON_BUILD.files, id)) return undefined;
-  return `${iconBase()}${id}.png?v=${APP_ICON_BUILD.v}`;
+  const file = Object.hasOwn(SAME_LOGO, id) ? SAME_LOGO[id]! : id;
+  if (custom === true || id.startsWith("c_") || !Object.hasOwn(APP_ICON_BUILD.files, file)) return undefined;
+  return `${iconBase()}${file}.png?v=${APP_ICON_BUILD.v}`;
 }
 
 /**

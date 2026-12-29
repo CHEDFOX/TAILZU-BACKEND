@@ -175,7 +175,7 @@ export interface PersonFacts { name: string; language: string; localTime: string
 export interface Exchange { said: string; answer?: string }
 
 /** How much of one side of one exchange the model is told, and how many exchanges: the start is a few hundred tokens at most. */
-export const RECENT_EXCHANGES = 3;
+export const RECENT_EXCHANGES = 6;
 export const RECENT_CHARS = 220;
 
 const oneLine = (s: string, n: number): string => {

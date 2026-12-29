@@ -108,7 +108,7 @@ export function wirePlanIn(o: {
   });
   setPlanCapture(capture);
   // A meeting's notes ready: its named to-dos with a day as one card (no AI: the notes were already read).
-  onNoteReady((userId, note) => capture.fromNote(userId, { id: note.id, title: note.title ?? "", todos: note.todos ?? [], people: note.people ?? [] }));
+  const offNotes = onNoteReady((userId, note) => capture.fromNote(userId, { id: note.id, title: note.title ?? "", todos: note.todos ?? [], people: note.people ?? [] }));
   setAddDue((userId, d) => capture.addDue(userId, d));
   addPlanSource({
     name: "captures",
@@ -139,7 +139,7 @@ export function wirePlanIn(o: {
     links, capture,
     stop: () => {
       for (const t of timers) clearInterval(t);
-      removePlanSource("links"); removePlanSource("captures"); onNoteReady(null);
+      removePlanSource("links"); removePlanSource("captures"); offNotes();
       setPlanLinks(null); setPlanCapture(null); setAddDue(null);
     },
   };

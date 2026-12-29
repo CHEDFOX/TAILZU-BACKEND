@@ -67,6 +67,8 @@ export interface OrderAround {
   sites: Pick<BotSites, "snapshot" | "about"> | null;
   /** What they said themselves, now and just before: a part of the day counts only with words of theirs for it (`quote`). */
   own?: readonly string[];
+  /** What was turned down before the last card: asking for something else again does not bring it back. */
+  before?: string;
   /** Whether a dish is one they turned down. */
   avoid?: (name: string) => boolean;
 }
@@ -78,6 +80,12 @@ function avoiding(said: string): ((name: string) => boolean) | undefined {
   const ws = said.toLowerCase().replace(/[^\p{L}\p{M}\p{N} ]+/gu, " ").split(" ").filter((w) => w.length > 2 && !/^(?:and|the|any|all|more|food|dish|dishes|from|with|veg|non|fried|masala)$/.test(w)).map((w) => w.replace(/s$/, ""));
   return ws.length ? (name) => { const has = name.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).map((w) => w.replace(/s$/, "")); return ws.some((w) => has.includes(w)); } : undefined;
 }
+const AVOID_MAX = 300;
+/** Lists of dishes as one, each named once. */
+const together = (...lists: string[]): string => [...new Map(lists.join(",").replace(/[()]/g, " ").split(",").map((d) => d.replace(/\s+/g, " ").trim()).filter(Boolean).map((d) => [d.toLowerCase(), d])).values()].join(", ").slice(0, AVOID_MAX);
+const BEFORE = "turned down before: ";
+/** What was turned down before the last card, read back off what is told of it (cardTold). */
+export const turnedDownIn = (told: readonly string[]): string => told.map((w) => new RegExp(`${BEFORE}([^)]*)\\)`).exec(w)?.[1] ?? "").find(Boolean) ?? "";
 const turnedDown = (x: OrderOption, avoid?: (name: string) => boolean): boolean => !!avoid && (x.search ? avoid(x.place) : x.items.some((i) => avoid(i.name)));
 
 /**
@@ -143,7 +151,7 @@ export const ORDER_OPTIONS_TOOL: ToolDef = {
       what: { type: "string", maxLength: 80, description: "The one dish or product, as a menu or a shop in English names it (\"dessert\", \"masala dosa\"), or \"usual\" for what they always have. Leave out when they named none." },
       site: { type: "string", maxLength: 80, description: "Only a site they named, as in the list of sites they are signed in to." },
       veg: { type: "boolean", description: "true when they want veg, now or as you know them." },
-      avoid: { type: "string", maxLength: 80, description: "What they do not want or are tired of, and, when they ask for something else, what was on the last card." },
+      avoid: { type: "string", maxLength: 200, description: "What they do not want or are tired of, and, when they ask for something else, what was on the last card." },
       when: { type: "string", enum: [...SLOTS], description: "Only when they named a part of the day; otherwise it is the hour it is now." },
       best: { type: "boolean", description: "true when they want the best or a comparison." },
       open_now: { type: "boolean", description: "true when they ask what is open, or taking orders, now." },
@@ -167,8 +175,14 @@ function told(o: OrderOption): string {
   return `${itemWords(o.items)} from ${o.place} on ${name}${o.total ? `, about ₹${o.total}` : ""} (${o.why})`;
 }
 
-/** The cards of a plan in one line: for the model that opened them, and for the one asked next (routes/bots/botsTalk.ts exchanges). */
+/** The cards of a plan in one line. */
 export const cardWords = (options: readonly OrderOption[]): string => options.slice(0, 3).map((o, i) => `${i + 1}. ${told(o)}`).join("; ");
+
+/** What a card says to the bot asked next: its options, and what was turned down before it (`ask`: the words it was planned from, "order food, not idli"). */
+export function cardTold(options: readonly OrderOption[], ask?: string): string {
+  const said = cardWords(options), down = /, not (.+)$/.exec(ask ?? "")?.[1];
+  return said ? ` (cards under it: ${said}${down ? `; ${BEFORE}${down}` : ""})` : "";
+}
 
 export interface OrderOptionsResult {
   ok: boolean;
@@ -189,7 +203,8 @@ export async function runOrderOptions(planner: OrderPlanner, userId: string, a: 
   const flat = (v: string): string => v.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
   const quote = flat(str(a.quote)), theirs = !o.own || (quote.length > 1 && o.own.some((w) => ` ${flat(w)} `.includes(` ${quote} `)));
   const open = a.open_now === true && theirs;
-  const avoid = avoiding(str(a.avoid));
+  const down = typeof a.avoid === "string" && a.avoid.trim() ? together(a.avoid, o.before ?? "") : "";
+  const avoid = avoiding(down);
   const slot = open || !theirs ? undefined : SLOTS.find((s): s is Slot => s === a.when);
   const snap = o.sites ? await o.sites.snapshot(userId).catch(() => null) : null;
   // A read that failed says nothing of what they are signed in to: never told as "you are not".
@@ -209,7 +224,7 @@ export async function runOrderOptions(planner: OrderPlanner, userId: string, a: 
   if (plan?.research && plan.asking) plan = await planWish(planner, userId, wish, { ...around, phone: false });
   // A thing they never ordered: its search alone. Asked for something sweet, their usual idli and biryani under it answered nothing.
   if (what && what !== "usual" && plan?.options[0]?.search) plan = { ...plan, options: plan.options.filter((x) => x.search || x.fresh) };
-  if (plan?.options.length && avoid) plan = { ...plan, ...others(plan.options, avoid, logins, wish, around), ask: `${plan.ask}, not ${str(a.avoid)}` };
+  if (plan?.options.length && avoid) plan = { ...plan, ...others(plan.options, avoid, logins, wish, around), ask: `${plan.ask}, not ${down}` };
   if (!plan || (!plan.options.length && !plan.wait && !plan.research)) {
     return { ok: false, content: "No site they are signed in to can show this, so there is no card. Offer one with site_connect if you have it, or help another way. Never tell them to ask for it in other words." };
   }

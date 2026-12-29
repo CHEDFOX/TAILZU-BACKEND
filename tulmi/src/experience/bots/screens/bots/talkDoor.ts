@@ -70,6 +70,7 @@ import type { ErrandView } from "../../../../errands/service.js";
 import { errandCard } from "./errandCard.js";
 import { makeCard, type MakeShown, under } from "./makeCard.js";
 import { editThis } from "./cinemaEdit.js";
+import { reuse } from "./reuse.js";
 import { openMedia } from "../media.js";
 import { editOn } from "../../../../cinema/switches.js";
 import { readRef } from "../../../../botsBots/makeAsk.js";
@@ -1055,7 +1056,7 @@ const isPicture = (f: TurnFile): boolean => f.mime.startsWith("image/") && f.mim
 /**
  * A PICTURE THE BOT MADE (the cinema bot's picture engine, routes/bots/botsTalk.ts): drawn under its words by a signed link
  * made fresh each time the thread is drawn (cinema/media.ts). A tap opens it to be changed (cinemaEdit.ts), or whole where that is off;
- * the newest has Edit and Save under it.
+ * the newest has Edit, Save and Reuse under it.
  */
 function madePictures(ctx: BotsCtx, images: readonly TurnImage[], newest = false): Node {
   const userId = ctx.user?.id ?? "";
@@ -1068,7 +1069,7 @@ function madePictures(ctx: BotsCtx, images: readonly TurnImage[], newest = false
     return copyablePicture(ctx, labelledPress(picture(url, size, size, { radius: 18, fit: "cover", background: C.surface, label: "The picture" }), editOn() ? editThis("picture", im.id) : { kind: "openUrl", url }, "Open the picture"), url, "Picture");
   }), { gap: 8, flexWrap: "wrap" });
   const one = images.length === 1 && newest && editOn() ? images[0]! : null;
-  return one && urlOf(one) ? col([all, under(editThis("picture", one.id), openMedia({ url: urlOf(one), name: "Picture", mime: one.type }))], { gap: 10 }) : all;
+  return one && urlOf(one) ? col([all, under(editThis("picture", one.id), openMedia({ url: urlOf(one), name: "Picture", mime: one.type }), reuse("picture", one.id))], { gap: 10 }) : all;
 }
 
 /** A node that does something when pressed, with words for a screen reader. */

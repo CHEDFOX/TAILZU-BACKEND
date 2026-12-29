@@ -171,6 +171,8 @@ function toneNames(prefs: KeybotPrefs): Record<ToneGroup, string | null> {
 
 export interface KeybotToneView {
   groups: Array<{ id: ToneGroup; label: string; appsLine: string; preset: string | null; noStop: boolean; latin: boolean; signOff: boolean }>;
+  /** English letters, or each language's own. */
+  letters: "latin" | "own";
   /** The kind last changed: the page opens on it. */
   focus: ToneGroup;
   train: { done: number; total: number };
@@ -185,6 +187,7 @@ export function toneView(prefs: KeybotPrefs, focus?: ToneGroup): KeybotToneView 
         noStop: !!t.noStop, latin: !!t.latin, signOff: !!t.signOff,
       };
     }),
+    letters: prefs.letters ?? "latin",
     focus: focus ?? "chats",
     train: { done: Math.min(Object.keys(prefs.train?.said ?? {}).length, TRAIN_LINES.length), total: TRAIN_LINES.length },
   };
@@ -344,7 +347,7 @@ export function historyView(entries: HistoryEntry[], p: Personality, q?: string)
 
 export interface KeybotSettingsView {
   /** look "phone": nothing picked, so the keyboard follows the phone's light or dark. `skin` "": no skin, today's keys. */
-  keyboard: { look: "light" | "dark" | "phone"; haptics: "off" | "light" | "strong"; height: "short" | "normal" | "tall"; sounds: "on" | "off" | "phone"; holdSpace: boolean; keyAt: "left" | "right" | "top"; skin: string };
+  keyboard: { look: "light" | "dark" | "phone"; haptics: "off" | "light" | "strong"; height: "short" | "normal" | "tall"; sounds: "on" | "off" | "phone"; holdSpace: boolean; emoji: boolean; hindi: boolean; swipe: boolean; keyAt: "left" | "right" | "top"; skin: string };
   /** The languages they write in, in their order. */
   languages: Array<{ value: string; label: string }>;
   /**
@@ -364,6 +367,9 @@ function keyboardChoices(prefs: KeybotPrefs, p?: Personality): KeybotSettingsVie
     height: k.height ?? "normal",
     sounds: k.sounds === true ? "on" : k.sounds === false ? "off" : "phone",
     holdSpace: k.holdSpace ?? false,
+    emoji: k.emoji ?? false,
+    hindi: k.hindi ?? false,
+    swipe: k.swipe ?? false,
     keyAt: k.keyAt ?? "top",
     skin: k.skin ?? "",
   };

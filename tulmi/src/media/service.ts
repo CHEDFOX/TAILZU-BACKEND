@@ -382,6 +382,30 @@ export class MediaService {
     return this.store.setText(userId, id, joined, safe, meta);
   }
 
+  /**
+   * A file a bot made for them (src/office): its bytes kept, and the words it was made from, so it can be asked about and changed. Null when
+   * the bytes could not be kept: there is then nothing to open.
+   */
+  async keepMade(userId: string, f: { data: Buffer; name: string; kind: MediaItem["kind"]; format: string; mime: string; text: string }): Promise<MediaItem | null> {
+    if (!this.blobs) return null;
+    const sha = sha256Of(f.data);
+    const had = await this.store.find(userId, sha, { light: true });
+    if (had?.meta.made && had.blobKey) return (await this.store.update(userId, had.id, { expiresAt: this.expiry() })) ?? had;
+    const key = blobKey(userId, sha);
+    try { await this.blobs.put(key, f.data, f.mime); } catch (err) {
+      this.log?.warn({ error: (err as Error)?.name }, "media: a made file was not kept");
+      return null;
+    }
+    const { chunks } = this.withhold(chunkSections([{ text: f.text }]).chunks);
+    return this.store.put({
+      userId, sha256: sha, kind: f.kind, format: f.format, mime: f.mime, name: f.name, bytes: f.data.length, text: chunks.map((c) => c.text).join("\n\n").slice(0, TEXT_CHARS_MAX),
+      meta: { made: true, chunks: chunks.length }, blobKey: key, keep: false, expiresAt: this.expiry(),
+    }, chunks);
+  }
+
+  /** Whether a file made here can be kept, and so opened. */
+  get keepsBytes(): boolean { return this.blobs !== null; }
+
   /** A blob of an item, or null. */
   async bytesOf(item: MediaItem, suffix = ""): Promise<Buffer | null> {
     if (!this.blobs || !item.blobKey) return null;
@@ -393,7 +417,8 @@ export class MediaService {
   /**
    * The part of a file a question is about, wrapped as untrusted data. A file whose text fits is given whole. Otherwise: the first chunk (for
    * orientation), then the chunks the full-text search ranks highest for the words of the question, in the order they come in the file, up to
-   * `max` characters, with what was left out said. With no word in common, the start of the file.
+   * `max` characters, with what was left out said. With no word in common, the start of the file. Asked for more than usual (a bot that
+   * can pay for it), the room those leave is filled from the whole of it, evenly: "sum this up" is about every page.
    */
   async excerpt(userId: string, item: MediaItem, question: string, max = EXCERPT_CHARS): Promise<string> {
     if (item.chars === 0) return "";
@@ -404,7 +429,8 @@ export class MediaService {
       chosen = await this.store.chunks(userId, item.id, CHUNKS_MAX);
     } else {
       const terms = queryTerms(question);
-      const found = terms.length ? await this.store.search(userId, item.id, terms, 8) : [];
+      const wide = max > EXCERPT_CHARS;
+      const found = terms.length ? await this.store.search(userId, item.id, terms, wide ? 16 : 8) : [];
       const head = (await this.store.chunks(userId, item.id, 1))[0];
       chosen = [];
       let used = 0;
@@ -418,7 +444,13 @@ export class MediaService {
       for (const c of found) take(c);
       if (!found.length) {
         for (const c of await this.store.chunks(userId, item.id, 4)) take(c);
-        note = "[no part of the file shares words with the question: this is the start of it]";
+        note = `[no part of the file shares words with the question: this is ${wide ? "the start of it, and parts from all through it" : "the start of it"}]`;
+      }
+      if (wide && used < max) {
+        const all = await this.store.chunks(userId, item.id, CHUNKS_MAX);
+        const each = Math.max(1, item.chars / Math.max(1, all.length) + 60);
+        const fit = Math.max(1, Math.floor((max - used) / each));
+        for (let i = 0; i < fit; i += 1) { const c = all[Math.floor(((i + 0.5) * all.length) / fit)]; if (c) take(c); }
       }
       chosen.sort((a, b) => a.seq - b.seq);
     }

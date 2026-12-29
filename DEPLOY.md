@@ -1317,8 +1317,9 @@ into the call; there is no container to run. It needs `BOTS` on (above). Without
    ```
 
    Optional: `MEET_MODEL` (the model that answers and keeps the notes so far; Claude Haiku 5.5 by default), `MEET_SPEAKING_VARIANT` (`web_4_core`, or
-   `web` for the cheaper bot that speaks), `MEET_DAILY_MINUTES` (a person's bot minutes per 24 hours, 240 by default) and `MEET_LANGUAGE` (the
-   language it listens for, `en`). With `RECALL_API_KEY` and no `RECALL_WEBHOOK_SECRET` the server warns at start: bots can join, but Recall's
+   `web` for the cheaper bot that speaks), `MEET_DAILY_MINUTES` (a person's bot minutes per 24 hours, 240 by default) and `MEET_LANGUAGE` (what is
+   heard for someone who hasn't said: `en`, or `any`). For Hindi and Hinglish heard live, make a Deepgram key, put it in Recall's dashboard
+   (Transcription, Deepgram) and set `MEET_DEEPGRAM=true`; without it they are heard too, and the notes come a few minutes after the call. With `RECALL_API_KEY` and no `RECALL_WEBHOOK_SECRET` the server warns at start: bots can join, but Recall's
    status webhook is refused.
 3. **Tell Recall where to send the bot's status.** In Recall's dashboard, Webhooks, add the endpoint
 

@@ -738,3 +738,4 @@ export function codeStore(): CodeStore {
   return current;
 }
 
+export function resetCodeStoreForTests(): void { current = null; }
