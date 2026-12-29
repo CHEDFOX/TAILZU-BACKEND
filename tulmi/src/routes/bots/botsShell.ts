@@ -32,7 +32,7 @@
  *
  * Every route is the signed-in person's own (401 without a session). A part that is off reads as empty.
  */
-import { myTz, tzOr } from "../../clock/clock.js";
+import { clockSure, myTz, offsetOf, tzOr } from "../../clock/clock.js";
 import { MESSAGE_MAX } from "../ask/front.js";
 import { greetingName } from "./botsFirstRun.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -269,8 +269,9 @@ export function registerBotsShellRoutes(app: FastifyInstance, deps: BotsAreaDeps
       ...(Array.isArray(b.earlier) && b.earlier.length ? { earlier: b.earlier } : {}),
       // The photo the thread sent just before (Talk): what make_picture changes when this message sends none (POST /v1/ask checks it).
       ...(Array.isArray(b.photos) && b.photos.length ? { photos: b.photos } : {}),
-      // Their clock, when the device said it: "tomorrow at 9" is theirs, not India's. An app that sends none gets the default there.
-      tz: tzOr(b.tz),
+      // Their clock, as this device or an app of theirs said it: "tomorrow at 9" is theirs. One nobody has said is not made up here, or the
+      // answer would be told it is sure of it.
+      ...(offsetOf(b.tz) !== undefined || clockSure() ? { tz: tzOr(b.tz) } : {}),
     };
     const key = req.headers["idempotency-key"] ? String(req.headers["idempotency-key"]) : clientId ? `ask:${clientId}` : "";
     let r: Awaited<ReturnType<typeof app.inject>>;

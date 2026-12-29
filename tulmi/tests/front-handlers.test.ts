@@ -11,6 +11,7 @@
  *   - a component in a project that has not been read is a page, and the notes say so.
  */
 import { describe, expect, it } from "vitest";
+import { withoutNow } from "./support/now.js";
 
 process.env.OPENROUTER_API_KEY = "k";
 process.env.GROQ_API_KEY = "k";
@@ -326,7 +327,7 @@ describe("a plan", () => {
     expect(out.diagram).toBe('flowchart TD\n  S1["1. Book the train<br/>this week"]\n  S2["2. See the Amber Fort<br/>day 1"]\n  S3["3. Eat at the old city markets"]\n  S1 --> S2\n  S2 --> S3');
     expect(fake.sent).toHaveLength(1);
     expect(fake.sent[0]).toMatchObject({ purpose: "front.plan", tier: "cheap", system: stableBlock("front_plan") });
-    expect(fake.sent[0]!.user).toBe("Request:\n<<<\nplan a 3 day trip to Jaipur\n>>>");
+    expect(withoutNow(fake.sent[0]!.user)).toBe("Request:\n<<<\nplan a 3 day trip to Jaipur\n>>>");
   });
 
   it("is a Mermaid text a model could not have broken: quotes, brackets and long lines are made safe, and at most 12 steps are drawn", () => {

@@ -24,7 +24,7 @@
  * THE WORDS: nothing a person said or the bot answered is logged here. The answer is checked once more on the way out: a string that looks like a
  * secret, or one of our API keys, is taken out, whatever the model was told.
  */
-import { knownTz, tzOr } from "../clock/clock.js";
+import { knownTzSoon, tzOr } from "../clock/clock.js";
 import { needButton, needOf } from "../botsBots/needs.js";
 import { blueprintWords } from "./blueprint/tools.js";
 import { randomUUID } from "node:crypto";
@@ -228,7 +228,7 @@ export function runBot(d: RunDeps, r: RunRequest): Promise<BotAnswer> {
 async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> {
   // ONE CLOCK FOR THE WHOLE RUN: the ask's own, else the person's (clock/clock.ts; the computer's one key sends none), in their own chat
   // only. Read here once, so the day the bot is told, its tools' times and the moment's lines never disagree.
-  const clock = asked.tzOffsetMinutes ?? (asked.surface === "chat" || asked.surface === "command" ? await knownTz(asked.userId) : null);
+  const clock = asked.tzOffsetMinutes ?? (asked.surface === "chat" || asked.surface === "command" ? await knownTzSoon(asked.userId) : null);
   const r: RunRequest = clock !== null ? { ...asked, tzOffsetMinutes: clock } : asked;
   // Chamen's words are its own service's (src/oracle/run.ts): the sky, the turns, the route; no tool loop.
   if (r.bot.ownerId === null && r.bot.slug === ORACLE_SLUG) return runOracle(d, r);

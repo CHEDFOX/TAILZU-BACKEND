@@ -318,6 +318,6 @@ describe("the computer's card, and the phone's words", () => {
     relay().present("u-tool", "relay"); relay().present("u-tool", "tasks");
     const on = tool("laptop pe report bhej do");
     expect(await on.run("Report bhej do")).toMatchObject({ ok: true });
-    expect(on.record.line).toMatchObject({ state: true, text: expect.stringMatching(/starting “Report bhej do” there now/) });
+    expect(on.record.line).toMatchObject({ state: true, text: expect.stringMatching(/Starting “Report bhej do” on your computer now/) });
   });
 });

@@ -25,6 +25,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { noNetwork } from "./no-network.js";
+import { withoutNow } from "./support/now.js";
 
 process.env.OPENROUTER_API_KEY = "k";
 process.env.GROQ_API_KEY = "k";
@@ -209,7 +210,7 @@ describe("the model, by callModel", () => {
   it("gives the project's context to the planner", async () => {
     const r = rig({ ctx: { framework: "react", languages: ["typescript"] } }, (i) => (i.purpose === "web_plan_search" ? { json: { intent: "general", queries: ["q"], sources: ["stackoverflow"], freshness: "any", confidence: 0.9 } } : { text: "x" }));
     await r.tools.handlers.web_search({ query: "why is my app slow" });
-    expect(JSON.parse(r.fc.byPurpose("web_plan_search")[0]!.input.messages[1]!.content as string)).toMatchObject({ project: { languages: ["typescript"], framework: "react" } });
+    expect(JSON.parse(withoutNow(r.fc.byPurpose("web_plan_search")[0]!.input.messages[1]!.content as string))).toMatchObject({ project: { languages: ["typescript"], framework: "react" } });
   });
 
   it("hands the job's stop to every model call, and ends a research as a partial answer when it fires", async () => {

@@ -206,7 +206,7 @@ describe("Ask's rows", () => {
     // Dictation's seconds are not Ask's.
     expect(await enforceQuota(u, { agentAudio: true })).toBeNull();
     await ask(u, 800);
-    expect(await enforceQuota(u, { agentAudio: true })).toMatch(/^You've used this month's 30 minutes of questions to Ask\. Upgrade for unlimited, or wait until \d{4}-\d{2}-\d{2}\.$/);
+    expect(await enforceQuota(u, { agentAudio: true })).toMatch(/^You've used this month's 30 minutes of questions to Ask\. Upgrade for more, or wait until \d{4}-\d{2}-\d{2}\.$/);
     // Dictation and typed steps are not held to it.
     expect(await enforceQuota(u)).toBeNull();
     expect(await enforceQuota(u, { agentAudio: false })).toBeNull();
@@ -218,7 +218,7 @@ describe("Ask's rows", () => {
     for (let i = 0; i < 99; i++) recordPicture(u, now);
     expect(await enforceQuota(u, { picture: true })).toBeNull();
     recordPicture(u, now);
-    expect(await enforceQuota(u, { picture: true })).toBe("You've asked about 100 pictures today. Upgrade for unlimited, or ask again tomorrow.");
+    expect(await enforceQuota(u, { picture: true })).toBe("You've asked about 100 pictures today. Upgrade for more, or ask again tomorrow.");
     expect(await enforceQuota(u)).toBeNull();
     // Someone else's day is their own.
     expect(await enforceQuota(user("ask-pictures-2"), { picture: true })).toBeNull();

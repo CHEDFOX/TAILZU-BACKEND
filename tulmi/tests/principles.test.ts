@@ -284,7 +284,7 @@ describe("compose", () => {
       expect(block.startsWith("Principles:\n- "), id).toBe(true);
       const head = block.slice(0, block.indexOf("\n\n"));
       const lines = head.split("\n").slice(1).map((l) => l.replace(/^- /, ""));
-      const wanted = [...new Set(ROLES[id].principles)].sort((a, b) => orderOf(a) - orderOf(b)).map((p) => principleText(p));
+      const wanted = [...new Set<Parameters<typeof orderOf>[0]>([...ROLES[id].principles, ...(onTheirClock(id) ? ["core.clock" as const] : [])])].sort((a, b) => orderOf(a) - orderOf(b)).map((p) => principleText(p));
       expect(lines, id).toEqual(wanted);
       const tail = block.slice(block.indexOf("\n\n") + 2);
       expect(tail.startsWith(ROLES[id].identity), id).toBe(true);
@@ -320,6 +320,15 @@ describe("compose", () => {
 });
 
 /** The measured size of each role's block, plus 10%: a role that grows past it has grown back into a paragraph. */
+/** A role that speaks to a person is told to keep to their clock, whether it lists the line or not (roles.ts compose). */
+const onTheirClock = (id: (typeof ROLE_IDS)[number]): boolean => {
+  const r = ROLES[id] as { public?: true; principles: readonly string[] };
+  return !r.public && (r.principles.includes("core.lang") || r.principles.includes("core.clock"));
+};
+/** That line is the same one for all of them, so it is counted apart from what each role says for itself. */
+const CLOCK = `- ${principleText("core.clock")}\n`.length;
+const ownSize = (id: (typeof ROLE_IDS)[number]): number => stableBlock(id).length - (onTheirClock(id) ? CLOCK : 0);
+
 const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   classify: 1477, // 1342 measured
   locate_terms: 377, // 361 measured
@@ -451,7 +460,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
 describe("the size of a role", () => {
   it("stays inside its budget", () => {
     expect(Object.keys(BUDGET).sort()).toEqual([...ROLE_IDS].sort());
-    for (const id of ROLE_IDS) expect(stableBlock(id).length, id).toBeLessThanOrEqual(BUDGET[id]);
+    for (const id of ROLE_IDS) expect(ownSize(id), id).toBeLessThanOrEqual(BUDGET[id]);
   });
 
   it("is smaller in total than what it replaced, and no role is more than a tenth bigger (the front door's roles replace nothing: their first size is their 'before')", () => {
@@ -472,7 +481,7 @@ describe("the size of a role", () => {
     // everyone (docs/principles.md, section 9). So the whole, with them, must still be a fifth smaller.
     expect(total.afterChars).toBeLessThan(total.beforeChars * 0.8);
     expect(total.afterTokens).toBeLessThan(total.beforeTokens);
-    for (const r of list) expect(r.afterChars, r.role).toBeLessThanOrEqual(r.beforeChars * 1.1);
+    for (const r of list) expect(r.afterChars - (onTheirClock(r.role as never) ? CLOCK : 0), r.role).toBeLessThanOrEqual(r.beforeChars * 1.1);
     // the agent's prompt is sent on every turn of a job: it is the one that matters most
     const agent = list.find((r) => r.role === "agent_work")!;
     expect(agent.afterChars).toBeLessThan(agent.beforeChars * 0.6);

@@ -257,7 +257,7 @@ describe("the shell's routes", () => {
   it("ask: the person's clock goes on when the device said one, and none is made up for a device that did not", async () => {
     const { app, asked } = served({ bots: { target: async () => null } });
     for (const tz of [-300, undefined, "330", 9999]) await app.inject({ method: "POST", url: "/v1/shell/ask", headers: who("u1"), payload: { message: `hi ${tz}`, ...(tz !== undefined ? { tz } : {}) } });
-    expect(asked.map((b) => (b as { tz?: number }).tz)).toEqual([-300, undefined, undefined, 840]);
+    expect(asked.map((b) => (b as { tz?: number }).tz)).toEqual([-300, undefined, 330, undefined]);
   });
   it("ask: keep \"made\" puts an answer that is more than words in their chat, and says so only when it is there", async () => {
     const kept: string[] = [];

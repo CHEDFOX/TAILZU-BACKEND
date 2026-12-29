@@ -124,7 +124,7 @@ describe("Keylessbord's home", () => {
       const t = texts(s.root!);
       for (const w of [
         // the numbers
-        "October so far", "19,820 words", "Said", "Typed", "Words this month", "No limit on your plan.", "This week", "3,240 words",
+        "October so far", "19,820 words", "Said", "Typed", "Words this month", "This week", "3,240 words",
         "Today", "1,284 words, said in 9 min.", "Where the words went", "WhatsApp", "Chats · Casual Hinglish", "36%",
         "How you speak · 3 languages", "Hinglish", "How the words came", "Drafted", "Days you talked", "17",
         "24 of the last 30 days. The longest run was 10 days.", "The last 30 days",

@@ -999,8 +999,8 @@ describe("Talk's screen", () => {
     expect(s).toContain("As a task on her day");
     // "@Mom" said on the person's own turn.
     expect(s).toContain("for Mom");
-    // Report under an answer (App Review 1.2, 4.7.1).
-    expect(s).toContain("Report");
+    // Feedback under an answer, which reports it too (App Review 1.2, 4.7.1).
+    expect(s).toContain("Feedback");
   });
 
   it("the marks are read off their OWN paths, because the box is emptied before the call goes", async () => {

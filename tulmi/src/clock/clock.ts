@@ -93,6 +93,13 @@ export async function knownTz(userId: string): Promise<number | null> {
   }
   return read;
 }
+/** The same, for an answer somebody is waiting for: null when it is not read within READ_MS. */
+export async function knownTzSoon(userId: string): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([knownTz(userId), new Promise<null>((r) => { timer = setTimeout(r, READ_MS, null); })]);
+  } finally { clearTimeout(timer); }
+}
 /** The same without waiting: undefined when this server has not heard it since it started. */
 export const heardTz = (userId: string): number | undefined => people.get(userId)?.tz;
 /** Somebody's offset, whoever is asking. */
@@ -161,9 +168,7 @@ export async function clockSignedIn(userId: string): Promise<void> {
     void knownTz(userId).then((tz) => { if (tz === null && neverSaid.has(userId)) tzSaid(userId, said); });
     return;
   }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([knownTz(userId), new Promise((r) => { timer = setTimeout(r, READ_MS); })]);
-  clearTimeout(timer);
+  await knownTzSoon(userId);
 }
 
 /** `work` on `userId`'s clock, whoever's request or none this is. */

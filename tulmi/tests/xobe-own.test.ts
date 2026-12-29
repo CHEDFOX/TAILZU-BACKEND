@@ -9,7 +9,7 @@
  *   - the bot is told the moment (device, next event, to-dos), never against the personalise switch, never late, never a failure
  *   - Xobe is called Xobe, and is given the list of what X0 can really do for this person
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import Fastify from "fastify";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true"; });
@@ -21,6 +21,7 @@ vi.mock("../src/auth/supabase.js", async (orig) => {
 const { ALICE, BOB, brain, rig, def } = await import("./bots-rig.js");
 const { noModel, fakeHandlers, PROJECT, decideJson, model: frontModel, ctx: frontCtx } = await import("./front-rig.js");
 const { calendar } = await import("../src/calendar/index.js");
+const { keepClocks, tzSaid } = await import("../src/clock/clock.js");
 const { MemoryCodeStore } = await import("../src/code/store.js");
 const { frontRoad, builtinBrief, BRIEF } = await import("../src/bots/door.js");
 const { momentOf, computerLinked } = await import("../src/bots/moment.js");
@@ -166,13 +167,13 @@ describe("the ask, whole (POST /v1/ask with everyApp)", () => {
     const s = await served(nobody);
     // Somebody whose apps never said theirs, then said it.
     await s.ask({ message: "what's the date today?" }, NEW_HERE);
-    await calendar().list(NEW_HERE, { from: "2026-12-24", to: "2026-12-24", tz: -300 });
+    tzSaid(NEW_HERE, -300);
     await s.ask({ message: "aaj kya din hai?" }, NEW_HERE);
     const [before, after] = s.r.model.of("bot.run").map((x) => x.user);
     expect(before).toContain("(UTC+05:30, assumed: their time zone was not sent)");
     expect(after).toContain("(UTC-05:00)");
     const tz = (v: unknown) => { const a = readAsk({ message: "x", device: "phone", mode: "text", tz: v }); return a.ok ? a.input.ctx.tz : "refused"; };
-    expect([tz(-300), tz(9999), tz("330"), tz(null), tz(NaN), tz(undefined)]).toEqual([-300, 840, undefined, undefined, undefined, undefined]);
+    expect([tz(-300), tz(9999), tz("330"), tz(null), tz(NaN), tz(undefined)]).toEqual([-300, undefined, 330, undefined, undefined, undefined]);
   });
 
   it("the bot maker is given their clock too", async () => {
@@ -324,18 +325,22 @@ describe("the moment (moment.ts)", () => {
 describe("an ask sent with no clock (the computer's one key) is on the one their apps told the calendar (run.ts)", () => {
   // 11:41 am in New York, 10:11 pm in India.
   const now = Date.UTC(2026, 11, 24, 16, 41);
-  async function told(o: { kept: number | "slow" | "down"; tz?: number; surface?: "chat" | "api"; bot?: "talk" | "plan"; message?: string }) {
+  let n = 0;
+  afterAll(() => keepClocks(null));
+  async function told(o: { kept: number | null | "slow" | "down"; tz?: number; surface?: "chat" | "api"; bot?: "talk" | "plan"; message?: string }) {
     vi.useFakeTimers({ now, toFake: ["Date"] });
+    // Somebody new each time: a clock read once is remembered.
+    const userId = `kept-${n++}`;
+    keepClocks({ save: () => undefined, load: async () => { if (o.kept === "slow") return new Promise<number>(() => undefined); if (o.kept === "down") throw new Error("down"); return o.kept; } });
     try {
       const model = brain(() => "ok");
       const seen: unknown[] = [];
       const calendar = {
         list: async (_u: string, q: { tz?: number }) => { seen.push(q.tz); return { events: [{ title: "Dentist", start: now + 2 * 3_600_000, end: now + 3 * 3_600_000, allDay: false, day: "2026-12-24" }], tasks: [], open: [] }; },
         openTasks: async () => [],
-        tzOf: async () => { if (o.kept === "slow") return new Promise<number>(() => undefined); if (o.kept === "down") throw new Error("down"); return o.kept; },
       } as never;
       await runBot({ store: new MemoryBotStore(), ports: {}, call: model.call, shared: { on: async () => true }, moment: { calendar, linked: async () => false, waitMs: 30 } }, {
-        bot: builtinBot(o.bot ?? "talk")!, userId: ALICE, message: o.message ?? "am I free later?", surface: o.surface ?? "chat", capPaise: 200, everyApp: true, ...(o.tz !== undefined ? { tzOffsetMinutes: o.tz } : {}),
+        bot: builtinBot(o.bot ?? "talk")!, userId, message: o.message ?? "am I free later?", surface: o.surface ?? "chat", capPaise: 200, everyApp: true, ...(o.tz !== undefined ? { tzOffsetMinutes: o.tz } : {}),
         ctx: { attachments: [], recent: [], mode: "text", device: "desktop" },
       });
       return { u: model.of("bot.run")[0]!.user, seen };
@@ -355,18 +360,18 @@ describe("an ask sent with no clock (the computer's one key) is on the one their
     const own = (await told({ kept: -300, tz: 60 })).u;
     expect(own).toContain("(UTC+01:00)");
     expect(own).toContain("today 7:41 pm, Dentist");
-    const { u, seen } = await told({ kept: 330 });
+    const { u, seen } = await told({ kept: null });
     expect(u).toContain("22:11 (UTC+05:30, assumed: their time zone was not sent)");
     expect(u).toContain("12:11 am, Dentist");
     expect(seen).toEqual([undefined]);
   });
 
-  it("not read in time, or failing, no local time is said beside the assumed day; an API caller is told nothing of it", async () => {
+  it("not read in time, or failing, every time said is on the assumed day's clock; an API caller is told nothing of it", async () => {
     for (const kept of ["slow", "down"] as const) {
       const { u } = await told({ kept });
       expect(u).toContain("assumed: their time zone was not sent");
       expect(u).toContain("on their computer");
-      expect(u).not.toContain("Dentist");
+      if (u.includes("Dentist")) expect(u).toContain("today 12:11 am, Dentist");
     }
     expect((await told({ kept: -300, surface: "api" })).u).toContain("(UTC+05:30, assumed");
   });

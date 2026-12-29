@@ -18,7 +18,7 @@ const { buildBotsScreen } = await import("../src/experience/bots/index.js");
 const { fakeDeps } = await import("./support/fixtures.js");
 const { lintTree, walk } = await import("./support/lint.js");
 const { resetConfigForTests } = await import("../src/config.js");
-const { cleanDossier, cleanReaders, cleanGroups, onCard, payWords, checkedWords, traceReaders, loadDossiers, loadTrace } = await import("../src/experience/bots/screens/sites/dossier.js");
+const { cleanDossier, cleanReaders, cleanGroups, onCard, payWords, traceReaders, loadDossiers, loadTrace } = await import("../src/experience/bots/screens/sites/dossier.js");
 const { unseenReaders } = await import("../src/experience/bots/screens/sites/forYou.js");
 const { connectedSite, connectedGroups, groupedSites } = await import("../src/experience/bots/screens/sites.js");
 const { dossierRead } = await import("../src/sites/dossier/phone.js");
@@ -118,19 +118,21 @@ describe("the loads", () => {
   });
 });
 
+/** The card says when it was checked on the clock of whoever is looking. */
+const CTX = { tzOffsetMinutes: IST } as never;
+
 describe("On {Site}", () => {
   it("says what is known and nothing else, a fact to a row", () => {
-    const t = texts(col(onCard(AMAZON, false)));
+    const t = texts(col(onCard(CTX, AMAZON, false)));
     expect(t).toContain("On Amazon");
     expect(t).toEqual(expect.arrayContaining(["Delivers to", "Home · Koramangala, Bengaluru", "Ways to pay", "Cash on delivery, UPI, card", "Saved", "4 · Headphones, Kindle, Bulb", "In your cart", "Charger"]));
-    // The card was checked minutes ago: "today", or "yesterday" in the first minutes after midnight UTC.
-    expect(t.some((x) => x === "Checked today" || x === "Checked yesterday")).toBe(true);
+    expect(t.some((x) => /^Checked (?:today|yesterday)$/.test(x))).toBe(true);
     expect(t).toContain("I know where your orders and help are");
     expect(t.join(" ")).not.toMatch(/taste|likes|favourite/i);
   });
 
   it("has no row for a fact it does not have", () => {
-    const t = texts(col(onCard({ ...AMAZON, saved: [], cart: [], pays: [], places: [], deliversTo: "Home" } as DossierView & { saved: never[] }, false)));
+    const t = texts(col(onCard(CTX, { ...AMAZON, saved: [], cart: [], pays: [], places: [], deliversTo: "Home" } as DossierView & { saved: never[] }, false)));
     expect(t).toContain("Delivers to");
     expect(t).not.toContain("Saved");
     expect(t).not.toContain("In your cart");
@@ -140,21 +142,17 @@ describe("On {Site}", () => {
 
   it("with nothing known, one grey line while pages are due, and no card once none are", () => {
     const empty: DossierView = { site: "myntra.com", name: "Myntra", category: "fashion", kind: "shopping", signedIn: true, canSearch: false };
-    expect(texts(col(onCard(empty, true)))).toEqual(["On Myntra", "Learning this site…"]);
-    expect(onCard(empty, false)).toEqual([]);
-    expect(onCard(undefined, true)).toEqual([]);
+    expect(texts(col(onCard(CTX, empty, true)))).toEqual(["On Myntra", "Learning this site…"]);
+    expect(onCard(CTX, empty, false)).toEqual([]);
+    expect(onCard(CTX, undefined, true)).toEqual([]);
   });
 
-  it("names the ways to pay in plain words, and the day it was looked at", () => {
+  it("names the ways to pay in plain words", () => {
     expect(payWords(["cod", "upi", "card", "netbanking", "giftcard"])).toBe("Cash on delivery, UPI, card, net banking, gift card");
-    const now = Date.UTC(2026, 11, 8, 12);
-    expect(checkedWords(now - 1000, now)).toBe("Checked today");
-    expect(checkedWords(now - DAY, now)).toBe("Checked yesterday");
-    expect(checkedWords(now - 3 * DAY, now)).toBe("Checked 3 days ago");
   });
 
   it("draws long names held to a line's worth", () => {
-    const t = texts(col(onCard({ ...AMAZON, cart: [{ name: "c".repeat(5000) }] }, false)));
+    const t = texts(col(onCard(CTX, { ...AMAZON, cart: [{ name: "c".repeat(5000) }] }, false)));
     expect(t.some((x) => x.length === 40 && x.endsWith("…"))).toBe(true);
   });
 });

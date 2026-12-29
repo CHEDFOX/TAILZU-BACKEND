@@ -3,6 +3,7 @@
  * raise the risk, it never throws, and it asks for a permission only where the setup card has not given it.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HOME_TZ } from "../src/clock/clock.js";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true"; });
 
@@ -313,7 +314,7 @@ describe("the prompt and the body", () => {
   it("keeps the body to what it may hold", () => {
     expect(readDecideBody({})).toBeNull();
     const b = readDecideBody({ words: " hi ", field: null, grants: { see: "off", read: "bogus", x: "on" }, last: [{ said: "a", did: "send", to: "Riya" }, { said: "b", did: "fly" }], ours: "yes" });
-    expect(b).toEqual({ words: "hi", field: null, grants: { see: "off" }, last: [{ said: "a", did: "send", to: "Riya" }] });
+    expect(b).toEqual({ words: "hi", field: null, grants: { see: "off" }, last: [{ said: "a", did: "send", to: "Riya" }], tz: HOME_TZ });
     expect(readDecideBody({ words: "x", field: { private: true, selection: 5 } })!.field).toEqual({ private: true });
   });
 });

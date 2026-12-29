@@ -320,7 +320,7 @@ describe("the routes", () => {
     const c = await app.inject({ method: "POST", url: "/v1/billing/razorpay/cancel", headers: { authorization: "Bearer good" } });
     expect(c.statusCode).toBe(200);
     expect(c.json().ok).toBe(true);
-    expect(c.json().message).toMatch(/^Cancelled\. Unlimited stays on until /);
+    expect(c.json().message).toMatch(/^Cancelled\. Your plan stays on until /);
     expect(rz.cancelled).toEqual(["sub_A"]);
     expect(row().cancel_at_period_end).toBe(true);
     expect(await ent()).toMatchObject({ active: true, renews: false });

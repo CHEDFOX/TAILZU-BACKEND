@@ -784,13 +784,13 @@ describe("what a note was written in", () => {
 });
 
 describe("today, in the caller's day", () => {
-  it("is counted only when a clock was given", async () => {
+  it("is counted on the clock given, else on theirs", async () => {
     const user = { id: "static-desk-today" } as never;
     await recordUsage({ user, audioSeconds: 12, words: 30, model: "m", source: "test" } as never);
     const withClock = await usageSummary(user, 330);
     expect(withClock.today).toEqual({ words: 30, audioSeconds: 12, requests: 1 });
     const without = await usageSummary(user);
-    expect(without.today).toBeUndefined();
+    expect(without.today).toEqual(withClock.today);
     expect(without.month.words).toBe(30);
   });
 });

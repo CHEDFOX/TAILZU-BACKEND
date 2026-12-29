@@ -146,7 +146,13 @@ jobs:
         working-directory: jobs
 
       - name: Bundle (dry run)
-        run: npx wrangler deploy --dry-run --outdir dist
+        # It builds the container too, and the image registry sometimes answers "too many requests": that is asked again, not a failure.
+        run: |
+          for wait in 20 40 80 0; do
+            npx wrangler deploy --dry-run --outdir dist && exit 0
+            [ "$wait" = 0 ] || sleep "$wait"
+          done
+          exit 1
         working-directory: jobs
 
   # The artifact viewer Worker (viewer/). Its vendored libraries (~8 MB) are not committed: `npm run build` fetches the pinned packages from

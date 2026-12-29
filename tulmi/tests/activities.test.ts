@@ -33,6 +33,7 @@ import type { Task } from "../src/connectors/store.js";
 import { live } from "../src/live/bus.js";
 import { mailBusinesses } from "../src/mail/access.js";
 import { MemoryYouStore, setYouStoreForTests, youStore } from "../src/you/store.js";
+import { clockHook } from "../src/clock/clock.js";
 
 const IST = 330, H = 3_600_000, D = 24 * H;
 let U = "u-0", n = 0;
@@ -50,6 +51,7 @@ interface Rig { routines?: unknown[] | Error; tasks?: Task[]; jobs?: unknown[] |
 
 async function served(o: Rig = {}): Promise<{ app: FastifyInstance; chat: NonNullable<ReturnType<typeof botsAreaParts>["chat"]>; trips: ReturnType<typeof botsAreaParts>["trips"] }> {
   const app = Fastify();
+  app.addHook("preHandler", clockHook);
   app.get("/v1/code/schedules", async (_q, reply) => (Array.isArray(o.schedules) ? { schedules: o.schedules } : reply.code(o.schedules ?? 404).send({ code: "schedules_off" })));
   if (o.mail !== undefined) app.get("/v1/mail/overview", async (_q, reply) => (typeof o.mail === "number" ? reply.code(o.mail).send({}) : (o.mail as () => Promise<unknown>)()));
   const give = <T,>(x: T[] | Error | undefined) => async (): Promise<T[]> => { if (x instanceof Error) throw x; return x ?? []; };
@@ -109,7 +111,7 @@ describe("GET /v1/botsapp/activities", () => {
     }
   });
 
-  it("says the day in the person's own time zone, and takes a strange one for none", async () => {
+  it("says the day in the person's own time zone, and takes a strange one for theirs", async () => {
     const { app } = await served();
     // Half past midnight on the 29th in India, still the 28th in London.
     const at = Date.UTC(2026, 9, 28, 19, 0);
@@ -117,7 +119,7 @@ describe("GET /v1/botsapp/activities", () => {
     try {
       await calendar().addTask(U, { title: "Pay the rent", day: "2026-10-29", tz: IST });
       const day = async (tz: string) => (await get<ActivitiesAllAnswer>(app, `/v1/botsapp/activities/all?part=coming&tz=${tz}`)).coming![0]!.when;
-      expect([await day("330"), await day("0"), await day("banana"), await day("99999")]).toEqual([{ w: "Today" }, { w: "Tomorrow" }, { w: "Tomorrow" }, { w: "Tomorrow" }]);
+      expect([await day("330"), await day("0"), await day("banana"), await day("99999")]).toEqual([{ w: "Today" }, { w: "Tomorrow" }, { w: "Today" }, { w: "Today" }]);
     } finally { vi.useRealTimers(); }
   });
 

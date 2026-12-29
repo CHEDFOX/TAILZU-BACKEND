@@ -844,13 +844,13 @@ describe("the Now line", () => {
   // Thursday 22 October 2026, 16:44 UTC.
   const at = Date.UTC(2026, 9, 22, 16, 44, 30);
   it("is the person's own date and time, to the minute", async () => {
-    const { nowLine } = await import("../src/agent/prompt.js");
+    const { nowLine } = await import("../src/clock/now.js");
     expect(nowLine(330, at)).toBe("Now: Thursday 22 October 2026, 22:14 (UTC+05:30).");
     expect(nowLine(-420, at)).toBe("Now: Thursday 22 October 2026, 09:44 (UTC-07:00).");
     expect(nowLine(600, at)).toBe("Now: Friday 23 October 2026, 02:44 (UTC+10:00).");
   });
   it("falls back to India's time when the device sent none or nonsense", async () => {
-    const { nowLine } = await import("../src/agent/prompt.js");
+    const { nowLine } = await import("../src/clock/now.js");
     expect(nowLine(undefined, at)).toBe("Now: Thursday 22 October 2026, 22:14 (UTC+05:30, assumed: their time zone was not sent).");
     expect(nowLine(99999, at)).toBe("Now: Thursday 22 October 2026, 22:14 (UTC+05:30, assumed: their time zone was not sent).");
   });

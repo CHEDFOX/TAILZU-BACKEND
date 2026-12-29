@@ -157,7 +157,7 @@ describe("the routes", () => {
     await seed();
     const { registerBotsYouRoutes } = await import("../src/routes/bots/botsYou.js");
     const app = Fastify();
-    registerBotsYouRoutes(app, { rateLimit: { max: 1000, timeWindow: 60_000 }, bots: null, jobs: null, connectors: null } as never);
+    registerBotsYouRoutes(app, { rateLimit: { rateLimit: { max: 1000, timeWindow: 60_000 } }, bots: null, jobs: null, connectors: null } as never);
     const get = (url: string, auth = "Bearer good") => app.inject({ method: "GET", url, headers: { authorization: auth } });
     expect((await get("/v1/you/tokens?tz=330", "Bearer bad")).statusCode).toBe(401);
     const s = (await get("/v1/you/tokens?tz=330")).json();

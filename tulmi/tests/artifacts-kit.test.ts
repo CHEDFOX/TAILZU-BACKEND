@@ -4,6 +4,7 @@
  * from locate() and the kit, with a picture described by the vision tier first.
  */
 import { describe, expect, it, vi } from "vitest";
+import { withoutNow } from "./support/now.js";
 
 vi.hoisted(() => {
   process.env.OPENROUTER_API_KEY = "k";
@@ -512,7 +513,7 @@ describe("componentArtifact", () => {
     expect(made.user).toMatch(/<surroundings>\nsrc\/app\/checkout\/page\.tsx\n1: export default function Checkout/);
     expect(made.user).toContain("5:       <OrderSummary />");
     expect(made.user).toMatch(/It probably goes in src\/app\/checkout\/page\.tsx \(.*but that is not certain/);
-    expect(made.user.trimEnd().endsWith("in the style of the project.")).toBe(true);
+    expect(withoutNow(made.user).endsWith("in the style of the project.")).toBe(true);
     expect(made.system).toBe(stableBlock("artifact_make"));
     expect(made.system).toMatch(/recreate just enough of that screen around the new part/);
     // the artifact is kept, in the project, with the code unfenced, and its cost is the sum of its parts

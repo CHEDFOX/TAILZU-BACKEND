@@ -10,6 +10,7 @@
  *   - the media feature adds a kind by registering a handler.
  */
 import { describe, expect, it } from "vitest";
+import { withoutNow } from "./support/now.js";
 
 process.env.OPENROUTER_API_KEY = "k";
 process.env.GROQ_API_KEY = "k";
@@ -190,7 +191,7 @@ describe("an image", () => {
     expect(r.paise).toBe(4);
     const sent = m.sent[0]!;
     expect(sent).toMatchObject({ tier: "vision", purpose: "front.look", capPaise: 50 });
-    expect(sent.user).toBe("Question: how much was it?[image]");
+    expect(withoutNow(sent.user)).toBe("Question: how much was it?[image]");
     // the same bytes again, as a new upload or as a ref: read once
     await read(reg, [f], { call: m.call });
     await read(reg, [{ ref: f.ref }], { call: m.call });

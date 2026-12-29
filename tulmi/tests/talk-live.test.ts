@@ -1195,13 +1195,13 @@ describe("a live call that falls back says why, from the server alone", () => {
     expect(a).toContain('"path":"/v1/botsapp/talk/live"');
     expect(a).toContain("$state.c.lv.tried.why");
     expect(a).toContain("the connection from this phone couldn't be made");
-    expect(a).toContain("it never reached Xobe");
+    expect(a).toContain("it never reached X0");
     expect(a).toContain("$state.c.why");
     const s = await buildBotsScreen({
       screenId: SCREENS.videoCall, client: "phone", params: {}, tzOffsetMinutes: IST, user: { id: U, name: "Aanya" },
       can: { has: () => true } as unknown as Set<string>, desk: { pages: false, notes: true },
     }, fakeDeps({ api: { "GET /v1/botsapp/talk/live": { state: "none" } } }));
-    expect(JSON.stringify((s.actions as Record<string, unknown>).cGo)).toContain("it never reached Xobe");
+    expect(JSON.stringify((s.actions as Record<string, unknown>).cGo)).toContain("it never reached X0");
   });
 });
 

@@ -199,12 +199,12 @@ describe("the screens", () => {
       expect(spacesReads((await draw("bots.plan", client)).paths)).toEqual([]);
     });
 
-    it(`on the ${client}: a bot's answer has Share only while on, and Report always`, async () => {
+    it(`on the ${client}: a bot's answer has Share only while on, and Feedback always`, async () => {
       const on = await draw("bots.chat", client, { params: { slug: "gym-bot" } });
-      expect(on.texts).toEqual(expect.arrayContaining(["Share", "Report"]));
+      expect(on.texts).toEqual(expect.arrayContaining(["Share", "Feedback"]));
       switchOff();
       const off = await draw("bots.chat", client, { params: { slug: "gym-bot" } });
-      expect(off.texts).toContain("Report");
+      expect(off.texts).toContain("Feedback");
       expect(off.texts).not.toContain("Share");
     });
 

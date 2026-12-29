@@ -8,6 +8,7 @@
  *   - the test console talks to a draft that was never saved
  */
 import { describe, expect, it, vi } from "vitest";
+import { withoutNow } from "./support/now.js";
 
 vi.hoisted(() => { process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true"; });
 
@@ -57,7 +58,7 @@ describe("a draft", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ tier: "cheap", system: stableBlock("bot_builder") });
     expect(sent[0]!.capPaise).toBeLessThanOrEqual(60);
-    expect(sent[0]!.user).toBe(builderUser(SENTENCE, [
+    expect(withoutNow(sent[0]!.user)).toBe(builderUser(SENTENCE, [
       { id: "fake-cal", name: "Fake Calendar", oneLine: "Read and create calendar events." }, { id: "fake-maps", name: "Fake Maps", oneLine: "Directions." }, { id: "google-calendar", name: "Google Calendar", oneLine: "Read, create and move calendar events." },
     ]));
     expect(sent[0]!.user).toContain(`Sentence:\n<<<\n${SENTENCE}\n>>>`);

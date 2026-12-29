@@ -544,9 +544,9 @@ describe("Blip in the right places", () => {
     expect(at("2026-10-22T10:00:00Z", -240)).toBe("morning");   // 06:00 in New York
     expect(at("2026-10-22T02:00:00Z", -240)).toBe("evening");   // 22:00 the evening before: night is the small hours only
     expect(at("2026-10-22T03:30:00Z", -240)).toBe("night");     // 23:30
-    // Nothing known about the person: UTC, and never a throw.
-    expect(at("2026-10-22T08:00:00Z", undefined)).toBe("morning");
-    expect(at("2026-10-22T08:00:00Z", Number.NaN)).toBe("morning");
+    // Nothing known about the person: the clock everybody starts on (clock/clock.ts HOME_TZ), and never a throw.
+    expect(at("2026-10-22T08:00:00Z", undefined)).toBe("afternoon");
+    expect(at("2026-10-22T08:00:00Z", Number.NaN)).toBe("afternoon");
   });
 
   it("Home: a small Blip waves and the line follows the time of day, on the phone and on the desk", () => {
