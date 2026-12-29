@@ -33,8 +33,9 @@ export const PORTRAIT_V = 3;
 /** As they are kept: the whole bot, its head, and its loop. */
 export const FULL = { w: 720, h: 960 } as const;
 export const FACE = 240;
-export const MOVE = { w: 480, h: 640 } as const;
-export const CALL = { w: 432, h: 864 } as const;
+/** As many points as a phone draws it on: its page shows it 217 by 289, three to a point. */
+export const MOVE = { w: 648, h: 864 } as const;
+export const CALL = { w: 540, h: 1080 } as const;
 export const QUEUE_MAX = 80, VIEWER_MAX = 3;
 
 export interface Portrait { full: string; face: string; move?: string }
@@ -51,8 +52,9 @@ const madeUrl = (file: string): string => `${process.env.MEDIA_PUBLIC_URL || `${
 
 // ------------------------------------------------------------------ what there is
 type Url = (file: string) => string;
-/** Where its still pictures are, and its loop: a shipped bot's loop may be made here. */
-interface Have { still?: Url; move?: Url; call?: Url }
+/** Where its still pictures are, and its loop: a shipped bot's loop may be made here. `small`: a loop made before they were as large as a
+ *  phone draws them. It is shown until the bot is looked at and a new one is made. */
+interface Have { still?: Url; move?: Url; small?: Url; call?: Url }
 const have = new Map<string, Have>();
 interface Wanted { key: string; look: unknown; move: boolean; call: boolean; viewers: Set<string> }
 const queue = new Map<string, Wanted>();
@@ -60,19 +62,19 @@ let making = false;
 /** Looks that would not come out: not tried again until the next start. */
 const failed = new Set<string>();
 
-const NAME = /^([0-9a-f]{16})(-face|-move|-call-[a-z]+)?\.webp$/;
+const NAME = /^([0-9a-f]{16})(-face|-move|-loop|-call-[a-z]+)?\.webp$/;
 /** What a folder's names say is there. The still pictures count once both are. */
-export function readNames(names: readonly string[]): Map<string, { still: boolean; move: boolean; call?: true }> {
+export function readNames(names: readonly string[]): Map<string, { still: boolean; move: boolean; small?: true; call?: true }> {
   const parts = new Map<string, Set<string>>();
   for (const n of names) {
     const m = NAME.exec(n);
     if (m) (parts.get(m[1]!) ?? parts.set(m[1]!, new Set()).get(m[1]!)!).add(m[2] ?? "");
   }
-  return new Map([...parts].map(([k, p]) => [k, { still: p.has("") && p.has("-face"), move: p.has("-move"), ...(p.has("-call-rest") ? { call: true as const } : {}) }]));
+  return new Map([...parts].map(([k, p]) => [k, { still: p.has("") && p.has("-face"), move: p.has("-loop"), ...(p.has("-move") ? { small: true as const } : {}), ...(p.has("-call-rest") ? { call: true as const } : {}) }]));
 }
 async function load(dir: string, url: Url): Promise<void> {
   const names = await readdir(dir).catch(() => [] as string[]);
-  for (const [k, v] of readNames(names)) have.set(k, { ...have.get(k), ...(v.still ? { still: url } : {}), ...(v.move ? { move: url } : {}), ...(v.call ? { call: url } : {}) });
+  for (const [k, v] of readNames(names)) have.set(k, { ...have.get(k), ...(v.still ? { still: url } : {}), ...(v.move ? { move: url } : {}), ...(v.small ? { small: url } : {}), ...(v.call ? { call: url } : {}) });
 }
 
 export const portraitComing = (look: unknown): boolean => making && queue.has(portraitKey(look));
@@ -82,7 +84,7 @@ export function portraitOf(look: unknown, ask: { viewer?: string; move?: boolean
   const h = have.get(key);
   if (ask.viewer && making && (!h?.still || (ask.move && !h.move))) want(key, look, ask.viewer, { move: !!ask.move });
   if (!h?.still) return null;
-  return { full: h.still(`${key}.webp`), face: h.still(`${key}-face.webp`), ...(h.move ? { move: h.move(`${key}-move.webp`) } : {}) };
+  return { full: h.still(`${key}.webp`), face: h.still(`${key}-face.webp`), ...(h.move ? { move: h.move(`${key}-loop.webp`) } : h.small ? { move: h.small(`${key}-move.webp`) } : {}) };
 }
 
 /** Its pictures for a video call: one for each thing it does there (portraitMoves.ts CALL_STRIPS). The still one is made last, so one that is there says they all are. */
@@ -150,7 +152,7 @@ export async function makePortrait(s: Studio, raw: unknown, dir: string, o: { on
     await mkdir(dir, { recursive: true });
     if (o.only === "call") {
       const { poses, ticks } = callLoops();
-      const shots = await shoot(s, look, poses, { ...CALL, samples: 10, timeoutMs: 120 * 60_000, view: "call" });
+      const shots = await shoot(s, look, poses, { ...CALL, samples: 8, timeoutMs: 120 * 60_000, view: "call" });
       for (const [w, t] of Object.entries(ticks).sort(([a]) => (a === "rest" ? 1 : -1))) {
         await Promise.all(t.map((i, n) => writeFile(path.join(work, `${w}-${String(n).padStart(3, "0")}.png`), shots[i]!)));
         await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, `${w}-%03d.png`), "-vf", softEdge(5), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-call-${w}.webp`));
@@ -166,10 +168,10 @@ export async function makePortrait(s: Studio, raw: unknown, dir: string, o: { on
       o.on?.("still");
     }
     if (o.only !== "still") {
-      const shots = await shoot(s, look, loop.poses, { ...MOVE, samples: 10, timeoutMs: 60 * 60_000 });
+      const shots = await shoot(s, look, loop.poses, { ...MOVE, samples: 8, timeoutMs: 60 * 60_000 });
       // One file for every tick: the encoder keeps a picture that did not change once, for as long as it was held.
       await Promise.all(loop.ticks.map((i, n) => writeFile(path.join(work, `t-${String(n).padStart(3, "0")}.png`), shots[i]!)));
-      await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, "t-%03d.png"), "-vf", softEdge(15), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-move.webp`));
+      await webp(s, ["-framerate", String(TICKS), "-i", path.join(work, "t-%03d.png"), "-vf", softEdge(15), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "72", "-compression_level", "6"], path.join(dir, `${key}-loop.webp`));
       o.on?.("move");
     }
     return key;

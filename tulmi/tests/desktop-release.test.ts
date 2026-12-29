@@ -76,7 +76,11 @@ describe("one release, two Macs", () => {
       expect(await get("/downloads/Tailzu.dmg")).toEqual([200, "n", 'attachment; filename="Tailzu.dmg"']);
       expect(await get("/downloads/Tailzu.dmg?older=1")).toEqual([200, "o", 'attachment; filename="Tailzu.dmg"']);
       expect((await app.inject({ url: "/downloads/Tailzu.dmg?older=1", headers: { range: "bytes=0-9" } })).statusCode).toBe(206);
-      expect((await app.inject({ method: "HEAD", url: "/downloads/Tailzu.dmg" })).statusCode).toBe(200);
+      // Asked only how big it is, each says its real size.
+      for (const url of ["/downloads/Tailzu.dmg", "/downloads/Tailzu.dmg?older=1"]) {
+        const [head, whole] = [await app.inject({ method: "HEAD", url }), await app.inject({ url })];
+        expect([head.statusCode, head.headers["content-length"]]).toEqual([200, String(whole.rawPayload.length)]);
+      }
       expect((await app.inject({ url: "/downloads/Tailzu-Setup.exe" })).statusCode).toBe(404);
       expect((await app.inject({ url: "/downloads/../deploy/undo.sh" })).statusCode).not.toBe(200);
     } finally { await app.close(); }

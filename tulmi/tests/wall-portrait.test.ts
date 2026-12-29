@@ -36,8 +36,8 @@ describe("a Wall bot photographed (docs/wall3d.md)", () => {
     expect(k).toMatch(/^[0-9a-f]{16}$/);
     expect(portraitKey({ ...look })).toBe(k);
     expect(portraitKey({ ...look, hat: look.hat === "cap" ? "crown" : "cap" })).not.toBe(k);
-    const got = readNames([`${k}.webp`, `${k}-face.webp`, `${"a".repeat(16)}.webp`, `${"b".repeat(16)}-move.webp`, "set-blue.webp", "x.part.webp"]);
-    expect([...got]).toEqual([[k, { still: true, move: false }], ["a".repeat(16), { still: false, move: false }], ["b".repeat(16), { still: false, move: true }]]);
+    const got = readNames([`${k}.webp`, `${k}-face.webp`, `${"a".repeat(16)}.webp`, `${"b".repeat(16)}-move.webp`, `${"c".repeat(16)}-loop.webp`, "set-blue.webp", "x.part.webp"]);
+    expect([...got]).toEqual([[k, { still: true, move: false }], ["a".repeat(16), { still: false, move: false }], ["b".repeat(16), { still: false, move: false, small: true }], ["c".repeat(16), { still: false, move: true }]]);
   });
 
   it("with nothing to make them on, shows what is shipped and asks for nothing", async () => {
@@ -61,7 +61,7 @@ describe("a Wall bot photographed (docs/wall3d.md)", () => {
     await until(() => !!portraitOf(look)?.move);
     expect(told).toEqual([["ann"], ["bo"]]);
     const k = portraitKey(look);
-    expect((await readdir(made)).sort()).toEqual([`${k}-face.webp`, `${k}-move.webp`, `${k}.webp`].sort());
+    expect((await readdir(made)).sort()).toEqual([`${k}-face.webp`, `${k}-loop.webp`, `${k}.webp`].sort());
     expect(jobOf(s.jobs[0]!)).toMatchObject({ nice: 19, face: true, bots: [{ look }] });
     stop();
     expect(portraitOf(houseLooks()[2], { viewer: "ann" })).toBeNull();

@@ -1333,7 +1333,7 @@ describe("Xobe on the video call, a real toy in a new colour each call (docs/wal
       }
       // Start copies who is on the page, key by key; a second call on the same page takes the next pair.
       const [settle, then] = s.actions.cGo.actions;
-      const copy = (to: string, from: string) => ({ kind: "setState", path: `c.${to}`, value: Object.fromEntries(names.map((x) => [x, `$state.c.${from}.${x}`])) });
+      const copy = (to: string, from: string) => ({ kind: "setState", path: `c.${to}`, value: Object.fromEntries([...names, "who"].map((x) => [x, `$state.c.${from}.${x}`])) });
       expect(settle).toEqual({ kind: "condition", if: { eq: ["c.phase", "ended"] }, then: copy("held", "then"), else: copy("held", "pic") });
       expect(then).toEqual(copy("then", "next"));
       if (blocks.length) { expect(big).toHaveLength(2); expect(lintScreen(s).errors).toEqual([]); } else expect(lintTree(s.root)).toEqual([]);

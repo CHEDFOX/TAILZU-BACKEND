@@ -18,8 +18,9 @@ for part_ in ("bot.py", "alive.py"):
     exec(open(os.path.join(HERE, part_)).read())
 
 W_, H_ = JOB_X.get("width", 720), JOB_X.get("height", 1440)
-PART = .88                     # he is photographed in this much of the frame, from its foot: over him there is only wall
-TALLX = 8.2                    # the whole frame's height, in heads' radii
+PART = JOB_X.get("part", .88)  # he is photographed in this much of the frame, from its foot: over him there is only wall
+TALLX = JOB_X.get("tall", 8.2)  # the whole frame's height, in heads' radii
+FOOT = JOB_X.get("foot", 3.55)  # how far under his neck the frame's foot is
 SX, SY, SZ = 1.32, 1.16, 1.14  # his head
 C = JOB_X["colours"]             # and "kind": which creature he is in this colour (alive.py KINDS)
 ONE = JOB_X.get("eyes", 1) == 1  # one eye in the middle, as every Wall bot has; two is Xobe while you wait (waiting.py)
@@ -61,8 +62,9 @@ class Xobe:
         s.head()
 
     def torso(s):
-        P = [(0, -4.8), (1.50, -4.7), (1.60, -3.6), (1.57, -2.6), (1.50, -1.9), (1.42, -1.15), (1.18, -.50), (.90, -.10), (.52, .10), (.0, .14)]
-        t = np.linspace(0, 1, 60)
+        # Long enough that the frame's foot never comes to the end of him: he goes on under it.
+        P = [(0, -6.2), (1.58, -6.1), (1.62, -4.8), (1.60, -3.6), (1.57, -2.6), (1.50, -1.9), (1.42, -1.15), (1.18, -.50), (.90, -.10), (.52, .10), (.0, .14)]
+        t = np.linspace(0, 1, 66)
         xs = np.interp(t, np.linspace(0, 1, len(P)), [p[0] for p in P])
         ys = np.interp(t, np.linspace(0, 1, len(P)), [p[1] for p in P])
         k = np.ones(9) / 9
@@ -313,7 +315,7 @@ def frame_camera(part=1):
     """The camera over the whole tall frame, or over the lower part of it that he is in. (backdrops.py looks from the same place.)"""
     S = bpy.context.scene
     cam = S.camera
-    mid = Vector((0, 0, TALLX / 2 - 3.55))
+    mid = Vector((0, 0, TALLX / 2 - FOOT))
     dist = TALLX / 2 / math.tan(math.atan(12 / 85))
     cam.location = mid + Vector((0, -math.cos(.05), math.sin(.05))) * dist
     cam.rotation_euler = (mid - cam.location).to_track_quat("-Z", "Y").to_euler()
@@ -331,6 +333,22 @@ def pixels(path):
     im.pixels.foreach_get(px)
     bpy.data.images.remove(im)
     return px.reshape(h, w, 4)
+
+
+def soft_edge(px):
+    """A coat's edge is half-seen hairs, and at so few samples each point of it is there or not: evened out with the points beside it, and what
+    is laid round it takes the colour of the coat, not the black of nothing."""
+    def even(x):
+        for ax in (0, 1):
+            p = np.pad(x, [(1, 1) if i == ax else (0, 0) for i in range(3)], "edge")
+            cut = lambda a, b: tuple(slice(a, b) if i == ax else slice(None) for i in range(3))
+            x = .25 * p[cut(0, -2)] + .5 * p[cut(1, -1)] + .25 * p[cut(2, None)]
+        return x
+    a = px[..., 3:]
+    near, there = even(px[..., :3] * a), even(a)
+    far, thin = even(near), even(there)
+    c = np.where(a > .02, px[..., :3], np.where(there > 1e-3, near / np.maximum(there, 1e-3), far / np.maximum(thin, 1e-3)))
+    return np.concatenate([np.clip(c, 0, 1), there], -1).astype(np.float32)
 
 
 def main_xobe():
@@ -358,6 +376,8 @@ def main_xobe():
         a = pixels(p)
         grey = a[..., :3] @ np.array([.3, .55, .15], np.float32)
         a[..., :3] = np.clip(grey[..., None] + (a[..., :3] - grey[..., None]) * 1.06, 0, 1)
+        if JOB_X.get("soft"):
+            a = soft_edge(a)
         h, w = a.shape[:2]
         im = bpy.data.images.new("o", w, h, alpha=True)
         im.alpha_mode = "STRAIGHT"

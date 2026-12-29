@@ -16,7 +16,7 @@ export type WaitLoop = (typeof WAIT_LOOPS)[number];
 export const WAIT_PICTURES = [...WAIT_LOOPS, "stop"] as const;
 export type WaitPicture = (typeof WAIT_PICTURES)[number];
 /** Part of every address, which is kept for good: put it up when the pictures are made again. */
-const WAIT_V = 1;
+const WAIT_V = 2;
 /** The pictures' own shape: as wide as they are tall by this. */
 export const WAIT_SHAPE = 176 / 236;
 export const waitPictureName = (colour: CallColourName, loop: WaitPicture): string => `${colour}-${loop}.webp`;

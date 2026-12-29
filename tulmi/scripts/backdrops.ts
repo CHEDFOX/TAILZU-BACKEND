@@ -24,7 +24,7 @@ for (const shape of ["tall", "square"] as BackdropShape[]) {
   const todo = names.filter((n) => !existsSync(path.join(dir, backdropFile(n, shape))));
   for (const name of todo) {
     const t = Date.now(), work = await mkdtemp(path.join(tmpdir(), "backdrop-"));
-    const size = (shape === "tall" ? 1280 : 1080) * (small ? 0.4 : 1);
+    const size = (shape === "tall" ? 2360 : 1080) * (small ? 0.4 : 1);
     await writeFile(path.join(work, "job.json"), JSON.stringify({
       here: scene, out: work, shape, size, samples: small ? 10 : 32, threads: Number(process.env.THREADS) || 4, shots: [{ name, ...BACKDROPS[name] }],
     }));
