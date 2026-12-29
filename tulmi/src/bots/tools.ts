@@ -66,6 +66,8 @@ import { runTripSave, TRIP_TOOL } from "../botsBots/tripTool.js";
 import { BOOK_TOOLS, runBookTool } from "../book/index.js";
 import type { Background } from "../connectors/background.js";
 import { madeIdOf } from "../media/link.js";
+import { GMAIL_DEF } from "../connectors/catalog.js";
+import { linksIn, Seen } from "../show/links.js";
 import { MAKE_FILE_TOOL, runMakeFile } from "../office/tool.js";
 import { talkTools, type TalkCards, type TalkRecord } from "./talkTools.js";
 
@@ -395,6 +397,20 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const kept = new Map<string, Handler>();
   const handlers = { set(name: string, h: Handler) { if (allow(name)) kept.set(name, h); }, get: (name: string) => kept.get(name) };
   const notConnected: string[] = [];
+  // THEIR MAIL AND THE OPEN WEB IN ONE TURN. A message can ask a bot to open an address with the person's own details written into it. So once
+  // mail was read, a page is opened only by an address that stood, whole, in what was read (show/links.ts says why that carries nothing out).
+  let mailRead = false;
+  /** The connected apps' own tools: a change there asks once mail was read (connectors/tasks.ts). */
+  const fromApps = new Set<string>();
+  const addresses = new Seen(1_000);
+  addresses.add(env.said);
+  const standsIn = (raw: unknown): boolean => {
+    const u = typeof raw === "string" ? raw.trim() : "";
+    if (addresses.has(u) || addresses.has(u.replace(/\/$/, "")) || addresses.has(`${u}/`)) return true;
+    // A site they named themselves, with nothing after its name.
+    const site = /^https:\/\/([a-z0-9.-]+)\/?$/i.exec(u)?.[1]?.toLowerCase();
+    return !!site && ` ${env.said?.toLowerCase() ?? ""} `.split(/[^a-z0-9.-]+/).includes(site);
+  };
   const pending: Array<() => Promise<void>> = [];
 
   // ---- the web and research
@@ -631,6 +647,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       for (const t of tools.slice(0, share[at])) {
         const name = toolName(s.id, t.name, taken);
         taken.add(name);
+        fromApps.add(name);
         const schema = t.inputSchema && typeof t.inputSchema === "object" && t.inputSchema.type === "object" ? t.inputSchema : { type: "object", properties: {} };
         const parameters = withWidget(schema);
         const ours = parameters !== schema;
@@ -641,7 +658,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
           const args = ours ? rest : raw;
           const o = await conn.use(userId, env.runId, isBuiltinSlug(bot.id) || /\bbot$/i.test(bot.name) ? bot.name : `${bot.name} bot`, { connector: s.id, tool: t.name, args }, { allowWrite: true, ...(env.said?.trim() ? { asked: env.said } : {}), ...(ours && widget !== undefined ? { widget } : {}), ...(unseen ? { background: unseen } : {}) });
           switch (o.kind) {
-            case "result": return { content: appResult(s.name, o.text), ok: true };
+            case "result":
+              if (s.id === GMAIL_DEF.id) mailRead = true;
+              return { content: appResult(s.name, o.text), ok: true };
             case "approval":
               // The same change asked again is the card already there, and one thing to say yes to.
               if (!env.record.approvals.some((a) => a.taskId === o.taskId)) env.record.approvals.push({ taskId: o.taskId, connector: s.id, tool: t.name, preview: o.approval.preview });
@@ -795,6 +814,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       if (!h) return { content: `There is no tool called ${oneLine(call.name, 40)}. Use only the tools you were given.`, ok: false };
       const args = parseArgs(call.arguments);
       if (!args) return { content: `${call.name} was called with arguments that are not a JSON object.`, ok: false };
+      if (mailRead && !fromApps.has(call.name) && ((call.name === "read_page" && !standsIn(args.url)) || linksIn(JSON.stringify(args)).some((u) => !standsIn(u)))) {
+        return { content: "After their mail is read, an address is used only as it is written in what you were given, whole. To find a page, search for it.", ok: false };
+      }
       try {
         // Written down before it changes anything, so a job cut off after this never does it twice (an app's call says so itself, once it is let through).
         // A thing got ready to do on a site changes nothing: the tap is theirs.
@@ -802,6 +824,9 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         await change?.begin();
         const r = await h(args, call).catch((err: unknown) => { change?.went("unclear"); throw err; });
         change?.went(r.ok ? "through" : "refused");
+        // What a tool says back of the call itself is the model's own words, not something it read.
+        const own = JSON.stringify(args);
+        for (const u of linksIn(r.content)) if (!own.includes(u)) addresses.add(u);
         return { content: cut(r.content, RESULT_MAX + 400), ok: r.ok };
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;

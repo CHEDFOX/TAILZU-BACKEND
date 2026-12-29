@@ -245,9 +245,9 @@ describe("signing in to each Google app", () => {
 
   it("revokes the one Google grant only with the last Google app, counting apps switched off since", async () => {
     const cal = CATALOG.find((c) => c.id === "google-calendar")!;
-    expect(otherGoogleApps(cal, [cal])).toEqual(["google-docs", ...NEW_APPS]);
+    expect(otherGoogleApps(cal, [cal])).toEqual(["google-docs", ...NEW_APPS, "gmail"]);
     // YouTube's search holds no grant, and google-youtube is gone: neither is waited for.
-    expect(otherGoogleApps(cal, [cal, ...ALWAYS_ON])).toEqual(["google-docs", ...NEW_APPS]);
+    expect(otherGoogleApps(cal, [cal, ...ALWAYS_ON])).toEqual(["google-docs", ...NEW_APPS, "gmail"]);
     expect(otherGoogleApps(cal, [cal, ...ALWAYS_ON])).not.toContain("youtube");
 
     const g = fakeGoogle();

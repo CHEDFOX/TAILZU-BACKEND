@@ -8,9 +8,13 @@
  * lives → bump the effective date AND remember to update the App Privacy
  * questionnaire in App Store Connect.
  */
+import { getConfig } from "../../../config.js";
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
 export const PRIVACY_POLICY_EFFECTIVE = "November 14, 2026";
+
+/** Whether mail can be read here (GMAIL_READ): the page says what is so on this server, read once as it starts. */
+const mail = ((): boolean => { try { return getConfig().GMAIL_READ; } catch { return false; } })();
 
 const PRIVACY_POLICY_BODY = `
 <h1>Privacy Policy</h1>
@@ -356,7 +360,7 @@ on this alone.</p>
 <hr>
 
 <h2 id="google-user-data">11. Google apps you connect</h2>
-<p>You can connect Google apps to X0 Bot: Google Calendar, Google Docs, Google Tasks, Google Sheets, Google Forms and Google Classroom. Then you can ask X0 Bot, on your phone or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
+<p>You can connect Google apps to X0 Bot: Google Calendar, Google Docs, Google Tasks, Google Sheets, Google Forms${mail ? ", Google Classroom and Gmail" : " and Google Classroom"}. Then you can ask X0 Bot, on your phone or with Ask on your computer, to do things in them for you. You connect each app yourself, in Connected apps in X0 Bot: tap Connect, and Google asks whether to allow it. This section says what X0 Bot reads and changes in those apps, where that goes, what we keep, and how to end it.</p>
 
 <h3>11.1 What X0 Bot does in each app</h3>
 <p>Google asks you for an app's permissions only when you tap Connect on it, and X0 Bot connects only if you allow all of them. Signing in to X0 Bot with Google never asks for them. Connecting does not give X0 Bot your Google account's name or email address.</p>
@@ -366,21 +370,22 @@ on this alone.</p>
   <li><strong>Google Tasks</strong> — reads your task lists and tasks. It adds a task, ticks one off or deletes one when you ask.</li>
   <li><strong>Google Sheets</strong> — makes a sheet, adds rows to one, or reads one back. Google lets it reach only the sheets X0 Bot made.</li>
   <li><strong>Google Forms</strong> — makes a form with your questions and publishes it, and reads the answers people send: the totals for each choice and the latest three answers. Google lets it reach only the forms X0 Bot made. Those answers are other people's, and everything in this section applies to them too.</li>
-  <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>
+  <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>${mail ? `
+  <li><strong>Gmail</strong> — only reads: when you ask about your email, it searches your mailbox and reads the messages that match (who sent them, when, the subject, the words, and the names of the files with them, never the files). It never sends, deletes, changes or marks an email. When you ask it to write one, it opens Gmail's own compose window with the email written, for you to check and send yourself. Those emails are other people's words too, and everything in this section applies to them.</li>` : ""}
 </ul>
-<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>
+${mail ? `<p><strong>Google Maps is not a connected app.</strong> When you ask for directions, it opens Google Maps. X0 Bot has no access to it.</p>` : `<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>`}
 <p><strong>YouTube is not a connected app either.</strong> When you ask X0 Bot to find a video, it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key (or, when it can't, opens YouTube's own search on your device). There is no sign-in, and nothing from your Google account is read or changed.</p>
 
 <h3>11.2 Only when you ask</h3>
 <ul>
   <li>X0 Bot reaches into a Google app only to do what you just asked for. It never looks around in your apps on its own, in the background or on a schedule.</li>
-  <li><strong>Looking something up</strong> (your calendar, your tasks, a sheet, a form's answers, your classes) happens right away.</li>
+  <li><strong>Looking something up</strong> (your calendar, your tasks, a sheet, a form's answers, your classes${mail ? ", your email" : ""}) happens right away.</li>
   <li><strong>Changes wait for your OK.</strong> The first time X0 Bot makes a kind of change in an app (adding an event, adding a task), it shows you a card with the exact change, and nothing happens until you tap Approve; tap Not now, and nothing is done. Once you approve, X0 Bot makes that kind of change in that app without asking again. Deleting always asks, every time. You choose how far X0 Bot can go in each app (Can look, Can draft or Can send): at Can draft every change asks, and at Can look X0 Bot changes nothing.</li>
 </ul>
 
 <h3>11.3 Where your Google data goes</h3>
 <ul>
-  <li><strong>To the AI model that works out the next step.</strong> What X0 Bot reads in a Google app, at most 1,500 characters at a time, goes from our server with your request to the AI model that answers you, from our AI service providers, with a second and a third model ready if the first fails (see Section 3). With Ask on your computer, the text list of your screen goes with it (see 10.2). On every one of these requests, X0 Bot asks only for providers that do not collect it to train models. The providers handle it under their own privacy policies, which may let them keep it for a short time after X0 Bot has dropped it.</li>
+  <li><strong>To the AI model that works out the next step.</strong> What X0 Bot reads in a Google app, at most 1,500 characters at a time${mail ? " (an email you ask it to read, at most 5,000)" : ""}, goes from our server with your request to the AI model that answers you, from our AI service providers, with a second and a third model ready if the first fails (see Section 3). With Ask on your computer, the text list of your screen goes with it (see 10.2). On every one of these requests, X0 Bot asks only for providers that do not collect it to train models. The providers handle it under their own privacy policies, which may let them keep it for a short time after X0 Bot has dropped it.</li>
   <li><strong>To you.</strong> X0 Bot's answer, and the card asking for your OK, are shown in X0 Bot on your phone or computer.</li>
   <li><strong>To Google.</strong> What you asked X0 Bot to write there: an event and its guests' email addresses, a Doc with your words or your meeting note, a task, rows in a sheet, a form's questions; and the words of a YouTube search (see 11.1). When you connect, X0 Bot also sends Google your X0 Bot account ID, which Google sends straight back so we know the sign-in is yours.</li>
   <li><strong>Nowhere else.</strong> When a change is waiting for your OK, the notification on your phone names only the app. Apart from Supabase, which stores what 11.4 lists, no one else receives your Google data.</li>

@@ -150,6 +150,8 @@ function pickFor(c: Intent, have: Candidate[], now: number, front = " "): { pick
     const take = hub ?? (unresolved.length ? undefined : resolved[0]);
     if (!take && unresolved.length) return { missing: unresolved.map((n) => ({ label: n.label, ids: n.ids })) };
     if (!take) return c.job ? jobPick(c, have, now, base) : {};
+    // Their mail asked about, and only the way to write one is here: reading it is the app they are missing.
+    if (c.job === "mail-read" && !take.apps.some((h) => JOB_APPS["mail-read"].includes(h.def.id))) return { missing: [{ label: "Gmail inbox", ids: JOB_APPS["mail-read"] }] };
     // A name with two apps behind it (YouTube: play it, or search it): the job says which.
     const app = (c.job && take.apps.find((h) => JOB_APPS[c.job!].includes(h.def.id))) || take.apps[0]!;
     return { pick: { id: app.def.id, score: 10, by: "name", ...base, ...(take.n.tool ? { tool: take.n.tool } : {}) } };

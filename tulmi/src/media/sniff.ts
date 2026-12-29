@@ -58,7 +58,7 @@ export function decodeText(data: Buffer): string {
     return swapped.toString("utf16le");
   }
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(data);
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(data);
   } catch {
     return new TextDecoder("windows-1252").decode(data);
   }

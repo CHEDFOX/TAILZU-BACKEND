@@ -568,6 +568,12 @@ const EnvSchema = z.object({
    */
   SERVERS: bool(false),
   /**
+   * Gmail, read only (src/connectors/google/gmail.ts, docs/gmail.md): "any mail from the bank?". Needs CONNECTORS and the Google sign-in the
+   * other Google apps use. Google calls its permission restricted: until its review and a yearly security check are passed, at most 100
+   * people can connect it, each past a warning. So off, and while it is off it is in nobody's list and the privacy page does not name it.
+   */
+  GMAIL_READ: bool(false),
+  /**
    * Ask's "This computer" (connectors/device.ts): the person's own files on a desktop that offers them, found, opened and
    * tidied there. Needs no account, key or migration, so it is on whether CONNECTORS is or not; false turns it off.
    */

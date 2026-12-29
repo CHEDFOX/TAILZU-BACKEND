@@ -56,6 +56,8 @@ import { builtinBrief } from "./door.js";
 import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
+import { GMAIL_DEF } from "../connectors/catalog.js";
+import { asksMail } from "../connectors/intent.js";
 import { FILE_TOKENS, MAKE_FILE_TOOL, wantsFile } from "../office/tool.js";
 import { mailDigest, NO_BUSINESS, SETUP_UNFINISHED } from "../mail/digest.js";
 import { lingoDigest } from "../lingo/digest.js";
@@ -257,7 +259,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // An app the words name that is not connected (Talk): the answer ends with its Connect, and Talk picks the ask up once it is
   // (botsBots/needs.ts). Named by its own name, as a word ("check my Gmail"), never guessed from what the ask is about.
   const needs = r.apps;
-  const unconnected = every.find((a) => !a.connected && (Array.isArray(needs) ? needs.includes(a.id) : a.name.trim().length >= 3 && appMeant(r.message, a.name)));
+  const unconnected = every.find((a) => !a.connected && (Array.isArray(needs) ? needs.includes(a.id) : a.id === GMAIL_DEF.id ? r.bot.slug !== MAIL_SLUG && asksMail(r.message) : a.name.trim().length >= 3 && appMeant(r.message, a.name)));
   // The apps the router named. With no router (a bot they chose, or the model down): the ones the words are about, else every one for the bot
   // whose job is their apps (Talk's own) and none for any other.
   const talkOwn = r.bot.ownerId === null && r.bot.slug === TALK_BOT;

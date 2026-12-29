@@ -385,6 +385,17 @@ export const SERVERS_DEF: ConnectorDef = {
   notes: "Ours: xode on the server dials in to /v1/servers/connect, or X0 connects over SSH (docs/servers.md).",
 };
 
+/** Gmail, read only: in the list only where GMAIL_READ is on (connectors/index.ts), because Google holds its permission to a stricter review. */
+export const GMAIL_DEF: ConnectorDef = {
+  id: "gmail", name: "Gmail inbox", category: "Email", kind: "native", provider: "google",
+  oneLine: "Find and read your email: what came, from whom, and what it says.",
+  aliases: ["gmail", "inbox", "emails", "my mail", "unread", "mail check karo", "koi mail aaya"],
+  scopes: ["https://www.googleapis.com/auth/gmail.readonly"],
+  url: "https://gmail.googleapis.com/gmail/v1", auth: "oauth", verified: true,
+  docs: "https://developers.google.com/workspace/gmail/api/reference/rest",
+  notes: "Our own code against Gmail API v1, users.messages.list and .get only, both of which accept gmail.readonly (read 2026-12-29). gmail.metadata is no way round it: the list's search words (q) are refused under it, and it is restricted too. A restricted scope whose data passes through a server needs Google's verification and a security assessment every 12 months; until then an app has at most 100 people, each past the unverified-app warning. Reads 5 quota units a list and 20 a message (60 whole), of 6,000 a person a minute.",
+};
+
 export const ALWAYS_ON: readonly ConnectorDef[] = [
   handoff({
     id: "email-handoff", name: "Gmail", category: "Email",
