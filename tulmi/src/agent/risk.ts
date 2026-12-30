@@ -45,7 +45,9 @@
  */
 import type { AgentElement, AgentEvent, AgentRisk, AgentStepRequest } from "../../../shared/types/api.js";
 import { getConfig } from "../config.js";
+import type { AgentSystemAct } from "../../../shared/types/api.js";
 import { NOT_THAT, systemRisk } from "./system.js";
+import { tvRisk } from "./tv.js";
 
 /** Whether opening another app asks first (AGENT_CONFIRM_OPEN); off when the settings cannot be read. */
 function confirmOpen(): boolean {
@@ -413,7 +415,8 @@ export function riskOf(action: PlannedAction, scene: Scene, rewrite = false): Ag
     const sends = action.kind === "key" && action.keys === "enter" && message && !LOOKS_UP.test(label);
     return sends && !asksToSend(ordered) ? higher(risk, "confirm") : risk;
   }
-  if (action.kind === "system") return systemRisk(action.act ?? "cancel", scene.said);
+  if (action.kind === "system") return systemRisk((action.act ?? "cancel") as AgentSystemAct, scene.said);
+  if (action.kind === "tv") return tvRisk(scene.said);
   if (scene.trusted === true) return trustedRisk(action, scene, rewrite);
   const target = byId(req, action.id);
   const focused = scene.focus ?? focusedOf(req);
@@ -568,6 +571,8 @@ function confirmText(action: PlannedAction, scene: Scene): string {
       return `Scroll ${action.dir}?`;
     case "system":
       return ({ shutdown: "Shut the computer down?", restart: "Restart the computer?", sleep: "Put the computer to sleep?", hibernate: "Hibernate the computer?", signout: "Sign you out of the computer?", emptytrash: "Empty the trash? What is in it is gone for good." } as Record<string, string>)[action.act ?? ""] ?? "Do this?";
+    case "tv":
+      return action.act === "open" ? `Open ${short(action.text ?? "", 40)} on the TV?` : action.act === "type" ? `Type “${short(action.text ?? "", 80)}” on the TV?` : action.act === "off" ? "Turn the TV off?" : action.act === "on" ? "Turn the TV on?" : "Do this on the TV?";
     case "focus":
       return label ? `Go to “${short(label)}”?` : "Go there?";
     default:

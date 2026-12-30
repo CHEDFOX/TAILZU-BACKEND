@@ -1115,12 +1115,16 @@ export interface AgentVideo {
 }
 
 /** "click" and "drag" act at places in the step's picture: sent only to a device that said "PictureHands", on a step that carried one. */
-export type AgentActionKind = "press" | "set" | "type" | "key" | "scroll" | "focus" | "open" | "click" | "drag" | "system";
+export type AgentActionKind = "press" | "set" | "type" | "key" | "scroll" | "focus" | "open" | "click" | "drag" | "system" | "tv";
 /** One act of the computer itself ("system"), to a device that said "System" (tulmi/src/agent/system.ts). */
 export type AgentSystemAct =
   | "shutdown" | "restart" | "sleep" | "hibernate" | "signout" | "lock" | "screenoff" | "cancel"
   | "volume" | "volumeup" | "volumedown" | "mute" | "unmute" | "brightness" | "brightnessup" | "brightnessdown"
   | "playpause" | "next" | "previous" | "screenshot" | "showdesktop" | "darkmode" | "lightmode" | "emptytrash";
+/** One thing asked of the TV at home ("tv"), to a device that said "Tv": a TV has let it in (tulmi/src/agent/tv.ts). */
+export type AgentTvAct =
+  | "on" | "off" | "volume" | "volumeup" | "volumedown" | "mute" | "unmute" | "playpause" | "play" | "pause" | "stop" | "next" | "previous" | "rewind" | "forward"
+  | "up" | "down" | "left" | "right" | "ok" | "back" | "home" | "open" | "type";
 export type AgentRisk = "free" | "confirm" | "always";
 
 /** What a mark is: box, circle, underline and highlight go around or under
@@ -1305,7 +1309,7 @@ export interface AgentChainedAction {
   kind: AgentActionKind;
   /** `url` on an "open": a web page by its address, sent only to a device that said "OpenUrl"; `app` is the site's name. */
   id?: string; text?: string; keys?: string; dir?: string; app?: string; url?: string;
-  act?: AgentSystemAct; value?: number; inS?: number;
+  act?: AgentSystemAct | AgentTvAct; value?: number; inS?: number;
   risk: AgentRisk; confirm?: string;
 }
 
@@ -1351,8 +1355,9 @@ export type AgentEvent =
       /** A "click" or "drag": where, as 0–1000 across and down the picture this step was sent with (`at` is a drag's start, `to`
        *  its end); `button` "right" and `count` 2 for a right or double click; `label` what it acts on, in the app's words. */
       at?: [number, number]; to?: [number, number]; button?: "left" | "right"; count?: 1 | 2; label?: string;
-      /** A "system": the act, its level (0 to 100, for volume and brightness), and how many seconds from now. */
-      act?: AgentSystemAct; value?: number; inS?: number;
+      /** A "system": the act, its level (0 to 100, for volume and brightness), and how many seconds from now. A "tv": the act, its level for
+       *  volume, and `text`: the app to open or the words to type there. */
+      act?: AgentSystemAct | AgentTvAct; value?: number; inS?: number;
       risk: AgentRisk; confirm?: string;
       /** The actions after this one, in order, to a device that asked for them (capability "ActionBatch"): each named by
        *  an id from the SAME screen this step was sent with, each with its own risk. The device runs them one after the

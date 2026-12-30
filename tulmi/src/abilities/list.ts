@@ -17,6 +17,8 @@ export interface AbilitiesOn {
   draws?: boolean;
   /** Ask: the computer's own acts (capability System, or a Windows app's Run box). */
   system?: boolean;
+  /** Ask: the TV at home, which let this computer in (capability Tv). */
+  tv?: boolean;
   /** Ask: their files and folders (capability DeviceFiles). */
   files?: boolean;
   /** Ask: screenshots, and clips when `clips`. */
@@ -51,6 +53,7 @@ export function abilitiesText(on: AbilitiesOn): string {
     if (on.looks) lines.push(`See the screen itself: a screenshot${on.clips ? ", or a few seconds of recording for what moves or plays" : ""}.`);
     if (on.draws) lines.push("Draw or write anything right on the screen (a star, a diagram, a word), change it or clear it, and teach an idea step by step on a board.");
     if (on.system) lines.push("The computer itself: shut down, restart, sleep, lock, sign out, volume, brightness, dark mode, play and pause, a screenshot, show the desktop, empty the bin; now or in some minutes.");
+    if (on.tv) lines.push("Their TV: on and off, volume, play and pause, open an app on it, type on it.");
     if (on.files) lines.push("Their files and folders: find, open, move, copy, rename, tidy, bin, with undo.");
     lines.push("Write at the cursor, and rewrite, translate or shorten the text they selected.");
   } else {
@@ -75,7 +78,7 @@ export function askAbilities(req: Pick<AgentStepRequest, "platform" | "capabilit
   const has = (c: string) => req.capabilities?.includes(c) === true;
   const can = req.flow?.can ?? [];
   return {
-    at: "ask", draws: has("UiBoard"), system: has("System") || req.platform === "win", files: has("DeviceFiles"),
+    at: "ask", draws: has("UiBoard"), system: has("System") || req.platform === "win", tv: has("Tv"), files: has("DeviceFiles"),
     looks: has("PictureHands") || can.includes("picture"), clips: can.includes("clip"), ...more,
   };
 }

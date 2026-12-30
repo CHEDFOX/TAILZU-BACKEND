@@ -38,9 +38,10 @@
  * Either way the event is the same [x, y, w, h] and [x, y], so the device
  * never knows which model drew.
  */
-import type { AgentDraw, AgentDrawKind, AgentEvent, AgentField, AgentFieldKind, AgentHandoverCard, AgentHandoverWhy, AgentSpot, AgentSystemAct, AgentWayIn } from "../../../shared/types/api.js";
+import type { AgentDraw, AgentDrawKind, AgentEvent, AgentField, AgentFieldKind, AgentHandoverCard, AgentHandoverWhy, AgentSpot, AgentSystemAct, AgentTvAct, AgentWayIn } from "../../../shared/types/api.js";
 import type { Platform } from "./grammar.js";
 import { parseComputerAct } from "./system.js";
+import { parseTvAct } from "./tv.js";
 import { readWish, type AskWish } from "./sites.js";
 
 const SAY_MAX = 240;
@@ -109,7 +110,9 @@ export type ActionLine =
   /** A drag from one place in the picture to another. */
   | { verb: "DRAG"; from: [number, number]; to: [number, number]; label: string }
   /** SYSTEM shutdown, SYSTEM volume 40: the computer itself (agent/system.ts), on a device that said "System". */
-  | { verb: "SYSTEM"; act: AgentSystemAct; value?: number; inS?: number };
+  | { verb: "SYSTEM"; act: AgentSystemAct; value?: number; inS?: number }
+  /** TV off, TV volume 20, TV open Netflix: the TV at home (agent/tv.ts), on a device that said "Tv". */
+  | { verb: "TV"; act: AgentTvAct; value?: number; text?: string };
 
 /** How a model writes a place in the picture: x first, as [x,y,w,h] and
  *  (x,y), or y first, as Gemini's [ymin,xmin,ymax,xmax] and [y,x]. */
@@ -293,7 +296,9 @@ export function siteName(url: string): string {
  * no device opens, an id that is not on the screen) is dropped: it is a command that failed, never words to say out loud.
  */
 export const isCommandLine = (raw: string): boolean =>
-  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|ORDER|GUIDE|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim());
+  /^(?:PRESS|SET|TYPE|WRITE|REWRITE|KEY|SCROLL|FOCUS|OPEN|POINT|STEPS|LOOK|DRAW|HANDOVER|FIELD|ALSO|USE|BOT|SEARCH|ORDER|GUIDE|CARD|PROGRESS|SKETCH|SYSTEM)\b(?:\s|:|$)/.test(raw.trim())
+  // ("TV" opens sentences too: only one that is an order to it is a command.)
+  || (/^TV\s/.test(raw.trim()) && parseTvAct(raw.trim().slice(3)) !== null);
 
 export function parseLine(raw: string, platform: Platform, opts: ParseOptions = {}): Line | null {
   let s = raw.trim();
@@ -415,6 +420,10 @@ export function parseLine(raw: string, platform: Platform, opts: ParseOptions = 
     }
     case "SYSTEM": {
       const c = parseComputerAct(arg);
+      return c ? { verb, ...c } : null;
+    }
+    case "TV": {
+      const c = parseTvAct(arg);
       return c ? { verb, ...c } : null;
     }
     case "LOOK": {
@@ -818,6 +827,8 @@ export interface ReaderRules {
   sketch?: boolean;
   /** SYSTEM lines honoured: the device does them (capability System). */
   system?: boolean;
+  /** TV lines honoured: a TV has let the device in (capability Tv). */
+  tv?: boolean;
   /**
    * The planner settles its own questions this time: an ASK, or an offer to do what it was told to do ("Want me to open it?")
    * before anything was done, goes back to it instead of to the person (run.ts DECIDE_NOTE). Once a step: a second ASK is one
@@ -1048,6 +1059,7 @@ export class LineReader {
     this.flow = rules.flow === true;
     this.sketch = rules.sketch === true && !this.answers;
     this.system = rules.system === true;
+    this.tv = rules.tv === true;
     this.decide = rules.decide === true && !this.answers;
     this.dig = rules.dig === true && this.search;
     this.back = rules.back === true;
@@ -1064,6 +1076,7 @@ export class LineReader {
 
   private readonly sketch: boolean;
   private readonly system: boolean;
+  private readonly tv: boolean;
   private readonly decide: boolean;
 
   private readonly batch: number;
@@ -1287,7 +1300,7 @@ export class LineReader {
     if (line.verb === "OPEN" && this.finds && !this.acts && RESULTS_PAGE.test(line.url ?? "")) { this.done = true; return [{ shut: line.url! }]; }
     if (this.mode === "show" && line.verb === "OPEN" && this.back) { this.done = true; return [{ shut: line.url ?? line.app }]; }
     if (this.mode === "show") return id !== undefined ? this.point(id) : [];
-    if (line.verb === "SYSTEM" && !this.system) return [];
+    if ((line.verb === "SYSTEM" && !this.system) || (line.verb === "TV" && !this.tv)) return [];
     const chained = this.acts > 0;
     if (line.verb !== "SCROLL" && id && isOcrLine(id) && this.ids.has(id)) {
       // Mid-batch, a line of text is no next action: the batch ends with what it has.

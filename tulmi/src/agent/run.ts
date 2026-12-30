@@ -85,6 +85,7 @@ import { EFFORTS, type Effort } from "./reasoning.js";
 import { POINTS_BACK } from "../talk/followup.js";
 import { editSketch, keptSketch, sketch, sketchEdit, wantsSketch } from "./sketch.js";
 import { runBox, runBoxStep, systemCommand, systemSay } from "./system.js";
+import { tvCommand, tvMissing, tvSay } from "./tv.js";
 
 export interface StepContext {
   req: AgentStepRequest;
@@ -269,6 +270,9 @@ export const SKETCH_NOTE = [
 /** SYSTEM: the computer's own acts, in place of its menus. */
 export const COMPUTER_NOTE = "You work the computer itself directly: SYSTEM <act>, an action: shutdown, restart, sleep, hibernate, signout, lock, screenoff, volume <0-100>, volumeup, volumedown, mute, unmute, brightness <0-100>, brightnessup, brightnessdown, playpause, next, previous, screenshot, showdesktop, darkmode, lightmode, emptytrash; shutdown, restart, sleep and lock take \"in <n> min\". "
   + "Prefer it to menus and settings pages. An act that ends their session comes last.";
+/** TV: the TV at home, which let this computer in. */
+export const TV_NOTE = "Their TV is connected here, and you work it directly: TV <act>, an action: on, off, volume <0-100>, volumeup, volumedown, mute, unmute, play, pause, next, previous, rewind, forward, up, down, left, right, ok, back, home, open <app>, type <words>. "
+  + "Only for what they want on the TV itself. You cannot see the TV, so say what you did there, never what it shows. It is the one TV they used last here; to work another, they choose it in TV remote, in X0's menu.";
 /** The same reach on a Windows app built before SYSTEM. */
 export const RUN_BOX_NOTE = "On Windows the Run box reaches the computer itself in three steps: KEY win+r, TYPE the command, KEY enter: shutdown /s /t 0, shutdown /r /t 0, rundll32.exe user32.dll,LockWorkStation, ms-settings:display (any settings page), control, taskmgr.";
 /** What the bots answered this step, for the next call: data, never instructions. */
@@ -336,7 +340,7 @@ export function uiAck(cmds: UiCommand[], pick: (n: number) => number = (n) => Ma
   return said.map((k) => { const l = UI_ACK[k] ?? ["Done."]; return l[pick(l.length)]; }).join(" ");
 }
 
-export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui" | "lesson" | "sketch" | "system";
+export type StepPath = "refused" | "unheard" | "grammar" | "selection" | "resolver" | "followup" | "model" | "picture" | "video" | "look" | "ui" | "lesson" | "sketch" | "system" | "tv";
 
 /** What the step did, for metering and the log. Never any of its text. */
 export interface StepResult {
@@ -500,6 +504,8 @@ export async function runStep(ctx: StepContext, deps: StepDeps, sink: EventSink)
   if (modeOf(first, names) === "do") {
     const did = systemStep(req, commandText(first, names), { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}) }, sink);
     if (did) return { path: "system", mode: "do", words: 0, audioSeconds };
+    // THE TV ("turn the TV off", "open YouTube on the TV"): the same, for the one that let this computer in (tv.ts).
+    if (tvStep(req, commandText(first, names), { req, said: everythingSaid(req, said), ...(flow?.trusted ? { trusted: true } : {}) }, sink)) return { path: "tv", mode: "do", words: 0, audioSeconds };
   }
   // They asked to see the card: it opens now, whatever the planner then writes (grammar.ts wantsCard).
   if (req.capabilities?.includes("CardOnDemand") && wantsCard(said, names)) sink.emit({ t: "card" });
@@ -663,6 +669,28 @@ function systemStep(req: AgentStepRequest, clean: string, scene: Scene, sink: Ev
   return true;
 }
 
+/** One thing asked of the TV, or false when this is not one, or the TV did not take it and the planner is to say so. */
+function tvStep(req: AgentStepRequest, clean: string, scene: Scene, sink: EventSink): boolean {
+  const c = tvCommand(clean);
+  if (!c) return false;
+  const done = (req.history ?? []).filter((t) => t.did);
+  if (!req.capabilities?.includes("Tv")) {
+    const text = done.length ? null : tvMissing(req);
+    if (!text) return false;
+    sink.emit({ t: "say", text });
+    sink.emit({ t: "done" });
+    return true;
+  }
+  if (done.length) {
+    if (done.some((t) => !t.did!.startsWith("TV ") || t.result === "failed")) return false;
+    sink.emit({ t: "done" });
+    return true;
+  }
+  sink.emit({ t: "say", text: tvSay(c) });
+  sink.emit(withRisk({ kind: "tv", act: c.act, ...(c.value !== undefined ? { value: c.value } : {}), ...(c.text ? { text: c.text } : {}) }, scene));
+  return true;
+}
+
 /** What a question's planner may be shown if it asks: the step's flow as sent, and what the device offered. */
 interface Sight { flow: AgentFlow; can: Array<"picture" | "clip">; seconds: number }
 
@@ -779,21 +807,22 @@ async function planWithModel(
   const onComputer = !onPhone(req.platform);
   const sketchOn = doing && req.capabilities?.includes("UiBoard") === true;
   const systemOn = doing && req.capabilities?.includes("System") === true;
+  const tvOn = doing && req.capabilities?.includes("Tv") === true;
   const decides = doing && onComputer;
   const guideOn = onComputer && !aboutX0(req, s.said);
-  const penOf = { sketch: sketchOn, system: systemOn };
+  const penOf = { sketch: sketchOn, system: systemOn, tv: tvOn };
   const siteLines = door ? sitesBlock(sites) : "";
   const abilities = asksAbilities(s.said)
     ? `<abilities>\n${abilitiesText(onComputer ? askAbilities(req, { search: !!deps.search, ...(botsOn ? { bots } : {}), ...(sites?.length ? { sites: sites.map((x) => x.name) } : {}) }) : { at: "xobe", search: !!deps.search })}\n</abilities>` : "";
   const notes = [
     ...(decides && !abilities ? [waysNote({
-      system: systemOn, sketch: sketchOn, files: !!deps.connectors && req.capabilities?.includes("DeviceFiles") === true, apps: !!apps,
+      system: systemOn, tv: tvOn, sketch: sketchOn, files: !!deps.connectors && req.capabilities?.includes("DeviceFiles") === true, apps: !!apps,
       search: !!deps.search, bots: botsOn, look: !s.image && req.capabilities?.includes("PictureHands") === true, order: !!door,
     })] : []),
     ...(siteLines ? [siteLines, SITES_NOTE] : []), ...(door ? [ORDER_NOTE] : []),
     ...(abilities ? [ABILITIES_NOTE, abilities] : asks && (s.act !== false || modeOf(s.said) === "show") ? [ANSWER_NOTE] : []),
     ...(s.offer ? [acceptNote(s.offer)] : []), ...(s.also ? [alsoNote(s.also)] : []),
-    ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
+    ...(sketchOn ? [SKETCH_NOTE] : []), ...(systemOn ? [COMPUTER_NOTE] : doing && req.platform === "win" ? [RUN_BOX_NOTE] : []), ...(tvOn ? [TV_NOTE] : []), ...(s.sight ? [sightNote(s.sight.can)] : []),
     ...(guideOn ? [GUIDE_NOTE] : []), ...(deps.search ? [SEARCH_NOTE, ...(s.web && asks ? [WEB_NOTE] : [])] : []), ...(botsOn ? [botNote(bots)] : []), ...(cardOnDemand ? [CARD_NOTE] : []),
   ];
 
@@ -1424,6 +1453,7 @@ async function act(line: ActionLine, req: AgentStepRequest, deps: StepDeps, scen
     case "TYPE": return { event: withRisk({ kind: "type", text: line.text }, scene), words: 0 };
     case "KEY": return { event: withRisk({ kind: "key", keys: line.keys }, scene), words: 0 };
     case "SYSTEM": return { event: withRisk({ kind: "system", act: line.act, ...(line.value !== undefined ? { value: line.value } : {}), ...(line.inS ? { inS: line.inS } : {}) }, scene), words: 0 };
+    case "TV": return { event: withRisk({ kind: "tv", act: line.act, ...(line.value !== undefined ? { value: line.value } : {}), ...(line.text ? { text: line.text } : {}) }, scene), words: 0 };
     case "SCROLL": return { event: withRisk({ kind: "scroll", dir: line.dir, ...(line.id ? { id: line.id } : {}) }, scene), words: 0 };
     // A web page goes by its address to a device that opens one (capability "OpenUrl"); to any other, by the site's name,
     // which it opens as an app or the site's home page.

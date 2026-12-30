@@ -5,7 +5,7 @@
  * tasks page says so as it starts one (`quiet`), and the next Ask run there is it. Only in memory, for as long as a run can last: a
  * server that restarts in the middle of one sends the rest as it does any run's, and Ask's page there keeps it off the screen by itself.
  */
-import type { AgentEvent } from "../../../shared/types/api.js";
+import type { AgentEvent, AgentSystemAct } from "../../../shared/types/api.js";
 import { endsTheRun } from "../agent/system.js";
 import { RUN_MS, START_MS } from "./tasks.js";
 
@@ -45,7 +45,7 @@ export function quietly(e: AgentEvent): AgentEvent | null {
   switch (e.t) {
     case "say": case "point": case "draw": case "card": case "ui": return null;
     case "ask": case "done": return { t: "done" };
-    case "action": return e.act && e.risk === "free" && endsTheRun({ act: e.act }) && !e.inS ? { ...e, inS: 1 } : e;
+    case "action": return e.kind === "system" && e.act && e.risk === "free" && endsTheRun({ act: e.act as AgentSystemAct }) && !e.inS ? { ...e, inS: 1 } : e;
     default: return e;
   }
 }
