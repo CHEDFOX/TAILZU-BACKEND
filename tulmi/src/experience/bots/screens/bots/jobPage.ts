@@ -5,6 +5,7 @@
  *   what it looks at      its connections and theirs, each ticked or not, and one more typed in ("mysite.com", its pages found for them); none: it just does it
  *   when                  in words, as they would say it ("every 2 hours from 9 am to 6 pm on weekdays"), with ready ones to tap
  *   when it tells them    each time, only something new, or never by itself: it waits for the bot's next update
+ *   how it does it        worked out by X0 (blueprint/think.ts), to read: nothing here is asked of them
  *
  * Saved in one go (PUT /v1/bots/:slug/jobs/:key, blueprint/edit.ts reads it). What it found last, Run now and Delete are under it. A routine
  * that is such a job opens here too (screens/routines.ts), so it is one thing with one page.
@@ -64,6 +65,10 @@ export function jobPage(ctx: BotsCtx, bot: { slug: string; name: string }, v: Ma
       part("When it tells you", chips(TELL.map(({ label, value }) => ({ label, value })), "tell"), ...TELL.map((t) => when({ eq: ["tell", t.value] }, meta(t.says, { size: 12 }))),
         // Nothing picked on a new one: what fits the job (types.ts tellOf), said before it is saved.
         ...(fresh ? [when({ falsy: "tell" }, meta(`Pick none, and ${b.jobs.some((x) => x.on && x.trigger.kind === "schedule") ? "what it finds goes into the bot's next update" : "a look tells you only what is new"}. A job that looks at nothing tells you every time.`, { size: 12 }))] : [])),
+      ...(seen?.how?.length ? [part("How it does it",
+        box(seen.how.map((x, i) => row([box([meta(`${i + 1}`, { size: 13, color: C.idle, lineHeight: 20 })], { width: 16, flexShrink: 0 }), text(x, { size: 14, lineHeight: 20, color: C.grey70, style: { flexGrow: 1, flexShrink: 1, minWidth: 0 } })], { gap: 10, alignItems: "flex-start" })), { gap: 8, padding: 12, borderRadius: RADIUS.card, backgroundColor: C.surface }),
+        meta("X0 worked this out for you. Change what it does above, and it is worked out again.", { size: 12 }))]
+        : !fresh && v!.thinking ? [meta("X0 is working out the best way to do this. It runs as it is meanwhile.", { size: 12 })] : []),
       ...(seen?.last?.text ? [part("Last time", box([meta(seen.last.words, { size: 12 }), text(seen.last.text, { size: 14, lineHeight: 20, color: C.grey70 })], { gap: 4, padding: 12, borderRadius: RADIUS.card, backgroundColor: C.surface }))] : []),
       primaryButton("Save", save, { wide: true }),
       ...(fresh ? [] : [

@@ -37,7 +37,7 @@ export function createBots(o: BotsOptions & { force?: boolean } = {}): Bots | nu
   if (!getConfig().BOTS && !o.force) return null;
   const { force: _force, ...rest } = o;
   void _force;
-  const bots = new Bots(rest);
+  const bots = new Bots({ thinks: true, ...rest });
   // The days a fitness bot counted are handed to `Bots` as two closures and never as an import (docs: perms §4.6): it runs
   // models, so it must not be able to READ one, but switching the row off has to delete them in the same request.
   attachHealth(bots);

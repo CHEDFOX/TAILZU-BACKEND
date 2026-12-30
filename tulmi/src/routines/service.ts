@@ -485,7 +485,8 @@ export class Routines {
     }).catch(() => undefined);
   }
 
-  private tell(userId: string): void { try { this.o.publish?.(userId, ROUTINE_TOPICS); } catch { /* a screen refreshed later */ } }
+  /** What shows their routines is drawn again: one changed, or how a made bot does one of its jobs (bots/blueprint/thinker.ts). */
+  tell(userId: string): void { try { this.o.publish?.(userId, ROUTINE_TOPICS); } catch { /* a screen refreshed later */ } }
 
   view(r: Routine, job?: JobRef): RoutineView {
     const now = this.now();

@@ -76,7 +76,8 @@ function tablePart(bot: MadePageBot, t: Table, rows: MadeView["rows"][string], d
   return col([sectionLabel(`${t.name} · ${rows.length}`), addForm(bot, t, desk), list], { gap: 8 });
 }
 
-function jobsPart(ctx: BotsCtx, bot: MadePageBot, jobs: MadeView["jobs"]): Node {
+function jobsPart(ctx: BotsCtx, bot: MadePageBot, v: MadeView): Node {
+  const jobs = v.jobs;
   return col([
     sectionLabel("What it does by itself"),
     ...(jobs.length ? [listCard(jobs.map((j) => {
@@ -91,7 +92,22 @@ function jobsPart(ctx: BotsCtx, bot: MadePageBot, jobs: MadeView["jobs"]): Node 
         labelled({ ...switchMark(path), on: { onPress: seq({ kind: "toggleState", path }, call("PUT", `/v1/bots/${enc(bot.slug)}/jobs/${enc(j.key)}`, { on: `$state.${path}`, tz: ctx.tzOffsetMinutes }, { ok: refresh, fail: seq({ kind: "toggleState", path }, toast("Couldn't change that.", true)) })) } } as Node, `${j.name}, on or off`),
       ], { gap: 12, minHeight: 48, paddingHorizontal: 16 });
     }))] : []),
+    ...(v.thinking ? [meta("X0 is working out the best way to do these. They run as they are meanwhile.", { size: 12 })] : []),
     row([button("Add a job", open(SCREENS.job, { slug: bot.slug, job: "new" }), { kind: "secondary", size: "md", icon: "plus" })]),
+  ], { gap: 8 });
+}
+
+/** What X0 took them to want and what it took for granted instead of asking: read, never filled in. */
+function knownPart(bot: MadePageBot, v: MadeView): Node | null {
+  const s = v.blueprint?.study;
+  if (!s?.understood) return null;
+  return col([
+    sectionLabel("What it goes by"),
+    card([
+      text(s.understood, { size: 14, lineHeight: 20 }),
+      ...s.assumed.map((x) => meta(`• ${x}`, { size: 13, lines: 3 })),
+      meta(`Not what you meant? Say so to ${bot.name}.`, { size: 12, color: C.idle }),
+    ], { gap: 6, padding: 14 }),
   ], { gap: 8 });
 }
 
@@ -164,11 +180,13 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
     ], { gap: 8 })] : []),
     ...(numbers ? [numbers] : []),
     ...b.tables.map((t) => tablePart(bot, t, v.rows[t.key] ?? [], desk)),
-    jobsPart(ctx, bot, v.jobs),
+    jobsPart(ctx, bot, v),
+    ...(knownPart(bot, v) ? [knownPart(bot, v)!] : []),
     ...(foundPart(v) ? [foundPart(v)!] : []),
     wherePart(ctx, bot, v, linked),
     button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true }),
     row([button("Rules and settings", open(SCREENS.edit, { slug: bot.slug }), { kind: "quiet", size: "md" })], { justifyContent: "center" }),
   ];
-  return page(ctx, { back: true, title: bot.name, nav: bot.slug, state, gap: 18, ...(desk ? { maxWidth: 980 } : {}), body });
+  // Drawn again once its jobs are worked out.
+  return page(ctx, { back: true, title: bot.name, nav: bot.slug, state, gap: 18, ...(v.thinking ? { live: ["routines"] } : {}), ...(desk ? { maxWidth: 980 } : {}), body });
 }

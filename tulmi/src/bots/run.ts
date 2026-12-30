@@ -155,9 +155,9 @@ export interface RunRequest {
   /**
    * A MADE BOT DOING ONE OF ITS JOBS BY ITSELF (blueprint/jobRun.ts). Nobody asked, so it may not change itself, and a check, which is
    * handed pages, deletes no rows either. What it finds is written down by the job, not remembered as something said in its chat.
-   * `private`: some of what it was handed stood behind a sign-in.
+   * `private`: some of what it was handed stood behind a sign-in. `key`: which job, so it is told how that one is done (blueprint/flow.ts).
    */
-  job?: { does: "check" | "update"; private: boolean };
+  job?: { does: "check" | "update"; private: boolean; key?: string };
   /** Needs careful thought (Xobe's router said so): the code tier, which thinks before it writes and is given room to. */
   deep?: boolean;
 }
@@ -329,7 +329,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
       ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
       ...(r.fresh ? { freshPages: true } : {}),
-      ...(bot.blueprint ? { handed: [blueprintWords(bot.blueprint), ...(r.attached ?? []).map((a) => a.text)].join("\n") } : {}),
+      ...(bot.blueprint ? { handed: [blueprintWords(bot.blueprint, r.job?.key), ...(r.attached ?? []).map((a) => a.text)].join("\n") } : {}),
       ...(r.job ? { allow: (name: string) => !(r.job!.does === "check" ? HELD_IN_CHECK : HELD_IN_JOB).has(name), behindSignIn: r.job.private } : {}),
       ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
       ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
@@ -451,7 +451,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const reachWords = `${r.message} ${[...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? ""}`;
   const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn, order: inTalk && !!d.orders }).catch(() => null) : null;
   // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
-  const made = bot.blueprint ? [blueprintWords(bot.blueprint), r.surface === "chat" && !r.job ? await d.ports.made?.made.found(r.userId, { id: bot.id, blueprint: bot.blueprint }, tz).catch(() => "") : ""].filter(Boolean).join("\n") : "";
+  const made = bot.blueprint ? [blueprintWords(bot.blueprint, r.job?.key), r.surface === "chat" && !r.job ? await d.ports.made?.made.found(r.userId, { id: bot.id, blueprint: bot.blueprint }, tz).catch(() => "") : ""].filter(Boolean).join("\n") : "";
   const knowledge = [made, voice, know?.text, ...work, trip, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
   // The addresses this turn reads: the only ones a drawing may link to or show (show/links.ts). Every tool's result joins them below.
   // `found`: what this turn itself turned up (the message, its files, every tool's result): whether a drawing is worth asking for,

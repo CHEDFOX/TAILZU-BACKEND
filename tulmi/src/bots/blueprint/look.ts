@@ -63,6 +63,12 @@ const ORDERS_READ = 15;
 /** Pages of one site read at once. */
 const TOGETHER = 3;
 
+/** A page as it is this moment, from the site itself. */
+export async function readNow(url: string): Promise<{ title: string; text: string; menu?: Array<{ text: string; url: string }> }> {
+  const render = getRenderer();
+  return readPage(url, { cache: null, menu: true, maxChars: TEXT_CHARS, ...(render ? { render } : {}) });
+}
+
 const digest = (s: string): string => createHash("sha256").update(s).digest("hex").slice(0, 12);
 
 /** A line without what changes by itself: the time it is, how long ago something was. */
@@ -90,7 +96,7 @@ type Read = { parts: Part[]; ways: Way[] } | { down: string } | { waits: string 
 export interface LookJob { name: string; task: string }
 
 async function readPublic(d: LookDeps, url: string): Promise<{ parts: Part[]; ways: Way[] } | { down: string }> {
-  const read = d.read ?? (async (u: string) => { const render = getRenderer(); return readPage(u, { cache: null, menu: true, maxChars: TEXT_CHARS, ...(render ? { render } : {}) }); });
+  const read = d.read ?? readNow;
   const sleep = d.sleep ?? ((ms: number) => new Promise<void>((r) => { setTimeout(r, ms).unref?.(); }));
   let why = "";
   for (let i = 0; i < 2; i++) {

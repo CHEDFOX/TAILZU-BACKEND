@@ -6,6 +6,7 @@
  *   blueprintWords(b)      all of it, as the bot is told it (run.ts)
  */
 import { scheduleWords, type Schedule } from "../../routines/words.js";
+import { flowForBot, flowOf } from "./flow.js";
 import { wholeSite } from "./pages.js";
 import { sourceWords, tellOf, type Blueprint, type Job, type Tell } from "./types.js";
 
@@ -37,9 +38,10 @@ export function pagesWords(site: string, urls: readonly string[]): string {
   return some.length > 1 ? `${some.slice(0, -1).join(", ")} and ${some.at(-1)}` : some[0]!;
 }
 
-/** The blueprint in the bot's own instructions: its tables and fields, its jobs and what they say, where it works. */
-export function blueprintWords(b: Blueprint): string {
+/** The blueprint in the bot's own instructions: its tables and fields, its jobs and what they say, where it works. `doing`: the job it does now, with how it is done (flow.ts). */
+export function blueprintWords(b: Blueprint, doing?: string): string {
   const lines: string[] = [];
+  if (b.study?.understood) lines.push(`What your owner wants from you: ${b.study.understood}${b.study.assumed.length ? ` Taken for granted: ${b.study.assumed.join(" ")}` : ""}`);
   for (const t of b.tables) lines.push(`Table ${t.key} ("${t.name}"): ${t.fields.map((f) => `${f.key} (${f.type}${f.options?.length ? `: ${f.options.join("/")}` : ""}${f.required ? ", needed" : ""})`).join(", ")}. Rows are called by ${t.title}.`);
   for (const c of b.connections) {
     lines.push(c.kind === "app" ? `App ${c.id}: you may ${c.may === "change" ? "read and change things (each change asks the owner first)" : "read"}.`
@@ -47,5 +49,7 @@ export function blueprintWords(b: Blueprint): string {
       : `Site ${c.site}, which your owner is signed in to: you may read it as them with site_open${c.may === "act" ? ", and do things there with site_act" : ""}.`);
   }
   for (const j of b.jobs) lines.push(`Job ${j.key} ("${j.name}", ${j.on ? triggerWords(j) : "paused"}${j.trigger.kind === "ask" ? "" : `, tells: ${tellOf(b, j)}`}): ${j.task}`);
+  // The job it does now; in its chat, the ones done only when they are asked for there.
+  for (const j of b.jobs.filter((x) => (doing ? x.key === doing : x.trigger.kind === "ask"))) { const f = flowOf(b, j); if (f) lines.push(`How to do job ${j.key}:\n${flowForBot(b, f)}`); }
   return lines.length ? `What you are built from (your blueprint):\n${lines.join("\n")}` : "";
 }

@@ -8,6 +8,7 @@
  *                times it is given), and when its owner is told; each job is a routine underneath (service.ts syncJobs), so it runs,
  *                logs and pauses the way every routine does
  *   metrics      the numbers its screen leads with: a count, or a sum of a money or number field, optionally of some rows only
+ *   flow, study  how each job is done and what X0 took the owner to want, worked out by itself after the bot is made (think.ts, flow.ts)
  *
  * The maker writes it (maker.ts), the checks hold it (check below), the run gives the bot tools for it (tools.ts), and the screen
  * is drawn from it (screens/bots/blueprintPage.ts). Nothing here is free text that reaches a model as instructions except the
@@ -17,6 +18,7 @@ import { z } from "zod";
 import { readSchedule, type Schedule } from "../../routines/words.js";
 import { publicHost } from "../../sites/gate.js";
 import { myTz } from "../../clock/clock.js";
+import { FlowSchema } from "./flow.js";
 
 export const FIELD_TYPES = ["text", "number", "money", "date", "choice", "yesno"] as const;
 
@@ -37,6 +39,8 @@ export const TableSchema = z.object({
   fields: z.array(FieldSchema).min(1).max(BLUEPRINT_LIMITS.fields),
   /** The field a row is called by on the screen. */
   title: key,
+  /** The fields that, taken together, say two rows are the same thing: a job never writes one down twice (tools.ts rows_add). */
+  same: z.array(key).min(1).max(4).optional(),
 }).strict();
 export type Table = z.infer<typeof TableSchema>;
 
@@ -118,6 +122,8 @@ export const JobSchema = z.object({
   tell: z.enum(TELLS).optional(),
   /** The routine that runs it (jobs.ts), once made. */
   routine: z.string().max(80).optional(),
+  /** How it is done (flow.ts): worked out by X0, never asked of anybody. One that no longer reads is dropped and worked out again. */
+  flow: FlowSchema.optional().catch(undefined),
 }).strict();
 export type Job = Omit<z.infer<typeof JobSchema>, "trigger"> & { trigger: Trigger };
 
@@ -156,6 +162,14 @@ export const LookSchema = z.object({ avatar: z.string().max(40).optional(), mome
   }));
 export interface Look { avatar: string; moment: string; work: string }
 
+/** What X0 took its owner to want: their own words, what they really want of it, and what was taken for granted instead of asked. */
+export const StudySchema = z.object({
+  asked: z.string().max(600).default(""),
+  understood: z.string().max(300).default(""),
+  assumed: z.array(z.string().max(200)).max(6).default([]),
+}).strict();
+export type Study = z.infer<typeof StudySchema>;
+
 export const BlueprintSchema = z.object({
   v: z.literal(1).default(1),
   tables: z.array(TableSchema).max(BLUEPRINT_LIMITS.tables).default([]),
@@ -163,8 +177,9 @@ export const BlueprintSchema = z.object({
   jobs: z.array(JobSchema).max(BLUEPRINT_LIMITS.jobs).default([]),
   metrics: z.array(MetricSchema).max(BLUEPRINT_LIMITS.metrics).default([]),
   look: LookSchema.default({}),
+  study: StudySchema.optional().catch(undefined),
 }).strict();
-export interface Blueprint { v: 1; tables: Table[]; connections: Connection[]; jobs: Job[]; metrics: Metric[]; look: Look }
+export interface Blueprint { v: 1; tables: Table[]; connections: Connection[]; jobs: Job[]; metrics: Metric[]; look: Look; study?: Study }
 
 export const EMPTY_BLUEPRINT: Blueprint = { v: 1, tables: [], connections: [], jobs: [], metrics: [], look: { avatar: "blip", moment: "juggle", work: "sweat" } };
 
@@ -187,6 +202,7 @@ export function checkBlueprint(b: Blueprint): string[] {
   for (const t of b.tables) {
     dup(t.fields.map((f) => f.key), `fields in ${t.key}`);
     if (!t.fields.some((f) => f.key === t.title)) out.push(`table ${t.key}: its title "${t.title}" is not one of its fields`);
+    for (const k of t.same ?? []) if (!t.fields.some((f) => f.key === k)) out.push(`table ${t.key}: same names ${k}, which is not one of its fields`);
     for (const f of t.fields) if (f.type === "choice" && !(f.options?.length)) out.push(`table ${t.key}: ${f.key} is a choice with no options`);
   }
   for (const m of b.metrics) {

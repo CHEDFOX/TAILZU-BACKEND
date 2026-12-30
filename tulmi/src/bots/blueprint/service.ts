@@ -17,6 +17,8 @@ import { foundWords } from "./jobRun.js";
 import type { LookStore } from "./looks.js";
 import type { Reach } from "./maker.js";
 import { BLUEPRINT_LIMITS, checkBlueprint, EMPTY_BLUEPRINT, readBlueprint, type Blueprint, type Job, type Table } from "./types.js";
+import { ask, checkQuery, foundText, type Found, type Query } from "./query.js";
+import { unplanned } from "./flow.js";
 import { scheduleOf } from "./words.js";
 import { cleanRecord, roomFor, summarise, type BotRecord, type RecordStore } from "./records.js";
 import { sealTask } from "../../sites/act/token.js";
@@ -33,8 +35,12 @@ export interface MadeDeps {
   /** The apps there are and the sites they are signed in to: what a change may give it to work with. */
   reach?: (userId: string) => Promise<Reach>;
   now?: () => number;
+  /** It was changed: what no longer holds of its ways of working is worked out again (thinker.ts). */
+  onChange?: (userId: string, bot: StoredBot) => void;
 }
 
+/** The changes every job's way of working rests on (flow.ts), whichever job they were said about. */
+const MOVES_ALL: ReadonlySet<string> = new Set(["add_rule", "remove_rule", "connect", "disconnect"]);
 /** The changes that may name an app, a site or a page. */
 const NAMES_THINGS: ReadonlySet<string> = new Set(["add_job", "change_job", "connect", "disconnect"]);
 const NO_REACH: Reach = { apps: [], sites: [] };
@@ -55,6 +61,26 @@ export class MadeBots {
 
   async rows(userId: string, bot: StoredBot, table?: string, limit = 50): Promise<BotRecord[]> {
     return this.d.records.list(userId, bot.id, table, limit);
+  }
+
+  /** Every row of one table, newest first. */
+  every(userId: string, bot: Pick<StoredBot, "id">, table: string): Promise<BotRecord[]> { return this.d.records.all(userId, bot.id, table); }
+
+  /** A question about its rows, answered by code over every one of them (query.ts). */
+  async find(userId: string, bot: Pick<StoredBot, "id" | "blueprint">, q: Query, tz = myTz()): Promise<Done<Found>> {
+    const t = bot.blueprint?.tables.find((x) => x.key === q.table);
+    const errors = checkQuery(bot.blueprint ?? EMPTY_BLUEPRINT, q);
+    if (!t || errors.length) return { ok: false, errors: t ? errors : [noTable(bot.blueprint, q.table)] };
+    const f = ask(t, await this.d.records.all(userId, bot.id, t.key), q, { now: this.now(), tz });
+    return { ok: true, value: f, said: foundText(t, q, f) };
+  }
+
+  /** The row that is the same thing as this one already (types.ts Table.same), or null. */
+  async twin(userId: string, bot: Pick<StoredBot, "id" | "blueprint">, table: string, data: unknown): Promise<BotRecord | null> {
+    const t = bot.blueprint?.tables.find((x) => x.key === table), c = t?.same ? cleanRecord(t, data, { partial: true }) : null;
+    if (!t?.same || !c?.ok || t.same.some((k) => c.data[k] === undefined || c.data[k] === null)) return null;
+    const as = (v: unknown): string => String(v ?? "").trim().toLowerCase();
+    return (await this.d.records.all(userId, bot.id, table)).find((r) => t.same!.every((k) => as(r.data[k]) === as(c.data[k]))) ?? null;
   }
 
   async add(userId: string, bot: StoredBot, table: string, data: unknown): Promise<Done<BotRecord>> {
@@ -90,7 +116,7 @@ export class MadeBots {
   async numbers(userId: string, bot: StoredBot): Promise<Array<{ label: string; value: number; money: boolean }>> {
     const b = bot.blueprint;
     if (!b?.metrics.length) return [];
-    const rows = await this.d.records.list(userId, bot.id, undefined, 500);
+    const rows = (await Promise.all([...new Set(b.metrics.map((m) => m.table))].map((t) => this.d.records.all(userId, bot.id, t)))).flat();
     return b.metrics.map((m) => {
       const t = b.tables.find((x) => x.key === m.table);
       const money = m.op === "sum" && t?.fields.find((f) => f.key === m.field)?.type === "money";
@@ -107,6 +133,7 @@ export class MadeBots {
     if (!shaped) return { ok: false, errors: [tooMany(c.blueprint) ?? "That change doesn't fit what a bot can be made of."] };
     const problems = checkBlueprint(shaped);
     if (problems.length) return { ok: false, errors: problems };
+    if (MOVES_ALL.has(ch.op) || c.about.purpose) unplanned(shaped);
     const synced = await this.syncJobs(userId, bot, shaped, tz, ch.op === "set_job" || ch.op === "change_job" ? ch.key : "");
     const next = await this.d.store.updateBot(userId, bot.id, {
       blueprint: synced.blueprint,
@@ -122,6 +149,7 @@ export class MadeBots {
       if (!j) await this.d.looks?.forget(userId, bot.id, old.key).catch(() => undefined);
       else for (const src of was) if (j.trigger.kind !== "watch" || !j.trigger.sources.includes(src)) await this.d.looks?.forget(userId, bot.id, old.key, src).catch(() => undefined);
     }
+    this.d.onChange?.(userId, next);
     return { ok: true, value: next, said: [c.said, ...synced.notes].join(" ") };
   }
 

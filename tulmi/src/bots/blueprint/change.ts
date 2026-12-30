@@ -88,6 +88,8 @@ export function changed(bot: Pick<StoredBot, "blueprint" | "principles" | "skill
       if (!f) return no(`${t.name} has no field ${ch.key}.`);
       if (t.title === ch.key) return no(`${f.label} is what each row of ${t.name} is called by; it stays.`);
       t.fields = t.fields.filter((x) => x.key !== ch.key);
+      // Without one of them, two rows are no longer known to be the same thing.
+      if (t.same?.includes(ch.key)) delete t.same;
       b.metrics = b.metrics.filter((m) => !(m.table === t.key && (m.field === ch.key || m.where?.field === ch.key)));
       return done(`${t.name} no longer keeps ${f.label}. What was written in it stays on the old rows.`);
     }
@@ -108,6 +110,8 @@ export function changed(bot: Pick<StoredBot, "blueprint" | "principles" | "skill
       const j = JobSchema.safeParse(ch.job);
       if (!j.success) return no(`That is not a job it can have: ${j.error.issues.slice(0, 2).map((i) => i.message).join("; ")}.`);
       const job = j.data as Job;
+      // How it is done is worked out by X0 and held to its checks (think.ts), never handed in.
+      delete job.flow;
       const p = job.trigger.kind === "watch" ? placed(b, job.trigger.sources, reach) : null;
       if (p && !p.ok) return p;
       if (p && job.trigger.kind === "watch") job.trigger.sources = p.sources;

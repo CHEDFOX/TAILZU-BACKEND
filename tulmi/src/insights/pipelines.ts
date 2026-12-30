@@ -191,9 +191,11 @@ export const AREAS: readonly MapArea[] = [
       {
         id: "bots.make", name: "Making a bot", what: "One sentence about what is wanted becomes a working bot.",
         steps: [
-          { id: "draft", name: "Draft the bot", what: "The sentence becomes a name, a job, rules and what the bot keeps.", kind: "text", slots: ["tier:cheap", "tier:strong"], purposes: ["bot.build", "bot.blueprint"] },
+          { id: "draft", name: "Draft the bot", what: "The sentence becomes a name, a job, rules and what the bot keeps.", kind: "text", slots: ["tier:code", "tier:cheap", "tier:strong"], purposes: ["bot.build", "bot.blueprint"] },
           { id: "try", name: "Try it once", what: "The draft is given a test task to see that it works.", kind: "text", slots: BOT, purposes: ["bot.run"], optional: true, when: "Made from Talk" },
           { id: "brief", name: "Write its brief", what: "A short line on what the bot is for, and not for, is written for the front door.", kind: "text", slots: ["tier:tiny"], purposes: ["bot.brief"] },
+          { id: "think", name: "Think its jobs through", what: "With nobody waiting: its sites, apps and rows are looked at, and how each job is best done is worked out.", kind: "text", slots: ["tier:strong", "tier:code"], purposes: ["bot.flow"], optional: true, when: "It has jobs; again when one is changed" },
+          { id: "judge", name: "Judge it", what: "Each job is tried in a sandbox, and its answer held to what was asked for.", kind: "text", slots: ["tier:review"], purposes: ["bot.judge"], optional: true, when: "The job can be tried" },
         ],
       },
       {

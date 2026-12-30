@@ -28,10 +28,13 @@ import type { Blueprint } from "./blueprint/types.js";
 import { design, openMakeToken, sealMakeToken, settle, type Design, type Question, type Reach } from "./blueprint/maker.js";
 import { tellWords, triggerWords } from "./blueprint/words.js";
 import { runJob } from "./blueprint/jobRun.js";
-import { lookStore, MemoryLookStore, type LookStore } from "./blueprint/looks.js";
-import type { LookDeps } from "./blueprint/look.js";
+import { lookStore, type LookStore } from "./blueprint/looks.js";
+import { readNow, type LookDeps } from "./blueprint/look.js";
+import { draftOf, rehearse, sandbox } from "./blueprint/sandbox.js";
+import { Thinker } from "./blueprint/thinker.js";
+import { flowLines, flowOf, unplanned } from "./blueprint/flow.js";
+import type { ThinkDeps } from "./blueprint/think.js";
 import { pickPages } from "./blueprint/pages.js";
-import { MemoryRecordStore } from "./blueprint/records.js";
 import { MadeBots, routineTask } from "./blueprint/service.js";
 import { recordStore, type RecordStore } from "./blueprint/records.js";
 import { RoutineError, type JobRef, type JobRun, type Routines } from "../routines/service.js";
@@ -67,7 +70,7 @@ import { runBot, type RunDeps, type RunRequest } from "./run.js";
 import type { BotPorts } from "./ports.js";
 import { botUserMessage, MEMORY_SHOWN, neutral, type Attached, type Turn } from "./prompt.js";
 import { buildTools, newRecord, type ToolKit } from "./tools.js";
-import { botStore, MemoryBotStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
+import { botStore, SlugTaken, type BotStore, type Command, type Fact, type KeyRow } from "./store.js";
 import { forgetSharedTexts, sharedFacts, usableForBots, SHARED_ID } from "./shared.js";
 import { BotError, LIMITS, type BotAnswer, type BotDef, type BotEvent, type BotView, type StoredBot } from "./types.js";
 import { parseBotInput, slugOf, type CleanInput, type Limits } from "./validate.js";
@@ -114,6 +117,8 @@ export interface BotsOptions {
   /** What a made bot's checks saw and found (bots/blueprint/looks.ts): memory or Supabase by default; and how a page is read, for a test. */
   looks?: LookStore;
   look?: Pick<LookDeps, "read" | "sleep" | "pick">;
+  /** Whether X0 thinks a made bot's jobs through by itself (bots/blueprint/thinker.ts). The server does (bots/index.ts). */
+  thinks?: boolean;
   /** Where the moment a bot is told of is read from (moment.ts); the server's own by default. */
   moment?: MomentDeps;
 }
@@ -127,7 +132,11 @@ export interface MadeView {
     key: string; name: string; task: string; on: boolean; when: string; next: string | null; last: { words: string; status: string; text: string } | null; paused: string;
     /** When its owner is told, whether they chose that or it follows from the bot's other jobs. */
     tell: Tell;
+    /** How it does it, a line for each thing (blueprint/flow.ts); none while X0 has not worked it out. */
+    how: string[];
   }>;
+  /** X0 is working out how its jobs are best done, now. */
+  thinking: boolean;
   /** What its jobs found lately, newest first (bots/blueprint/looks.ts). */
   finds: Array<{ job: string; text: string; words: string }>;
   /** What it could be given to work with besides: the sites they are signed in to, and their connected apps. */
@@ -137,6 +146,9 @@ export interface MadeView {
   /** The pages X0 found on each site it looks at, by the site (bots/blueprint/pages.ts). */
   pages: Record<string, string[]>;
 }
+
+/** Someone is waiting while a bot is made: past this it is no longer tried first. */
+const MAKE_WAIT_MS = 25_000;
 
 /** What making a bot answers: questions to tap first, or the bot made and what it said about itself. */
 export type MakeResult =
@@ -332,12 +344,15 @@ export class Bots {
     // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
     this.looks = o.looks ?? lookStore();
     this.look = { pick: (u, a) => pickPages({ ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}) }, u, a), ...o.look };
-    this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), looks: this.looks, reach: (userId) => this.reach(userId), routines: () => this.routines, now: this.now });
+    this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), looks: this.looks, reach: (userId) => this.reach(userId), routines: () => this.routines, now: this.now, onChange: (userId, bot) => this.thinker?.soon(userId, bot.id) });
+    this.thinker = o.thinks ? new Thinker({ store: this.store, now: this.now, deps: (userId) => this.thinkWith(userId), changed: (userId) => this.routines?.tell(userId) }) : null;
     if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
   }
 
   /** A made bot's blueprint at work (bots/blueprint/service.ts): for its routes and its screen. */
   readonly made: MadeBots;
+  /** How a made bot's jobs are best done, worked out by X0 with nobody waiting. Null: not here. */
+  readonly thinker: Thinker | null;
   private readonly looks: LookStore;
   private readonly look: Pick<LookDeps, "read" | "sleep" | "pick">;
 
@@ -350,16 +365,37 @@ export class Bots {
     return { apps, sites: (sites?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site) };
   }
 
+  /** What thinking a bot through reads and tries it with (blueprint/think.ts). A page is read once for all of it. */
+  private async thinkWith(userId: string): Promise<ThinkDeps> {
+    const tz = await theirTz(userId), pages = new Map<string, ReturnType<typeof readNow>>(), fresh = this.look.read ?? readNow;
+    const read: typeof readNow = (url) => { const had = pages.get(url) ?? fresh(url); pages.set(url, had); return had; };
+    const look: LookDeps = { ...this.look, read, sites: () => this.ports.sites?.() ?? null, now: this.now };
+    return {
+      ...look, clock: { now: this.now(), tz }, ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}),
+      tools: async (u, app) => {
+        const on = await this.ports.connectors?.status(u, [app]);
+        return on?.[0]?.status === "connected" ? this.ports.connectors!.tools(u, app) : null;
+      },
+      rows: (u, b, table) => this.made.every(u, b, table),
+      rehearse: rehearse({
+        run: this.runDeps(), reach: (u) => this.reach(u), now: this.now, userId, tz, look,
+        ports: { ...(this.ports.web ? { web: this.ports.web } : {}), ...(this.ports.sites ? { sites: this.ports.sites } : {}), ...(this.ports.everyday ? { everyday: this.ports.everyday } : {}) },
+      }),
+    };
+  }
+
   /** A routine that is one of a made bot's jobs, done its own way (blueprint/jobRun.ts). Null when it is not one. */
   async job(userId: string, ref: string, run: { routine: string; last: number | null; tz: number }): Promise<JobRun | null> {
     const bot = await this.store.getBot(userId, ref);
     const job = bot?.blueprint?.jobs.find((j) => j.routine === run.routine);
     if (!bot || !job) return null;
     await this.notStopped(userId);
+    // Never thought through (made before X0 did that, or cut short): this run goes by its words, and the next by a plan.
+    if (!flowOf(bot.blueprint!, job)) this.thinker?.ranWithout(userId, bot.id);
     return runJob({
       ...this.look, looks: this.looks, sites: () => this.ports.sites?.() ?? null, now: this.now,
       ask: (u, slug, i) => this.ask(u, slug, { ...i, fresh: true }),
-      left: (u, b) => this.dailyLeft(u, b),
+      left: (u, b) => this.dailyLeft(u, b), find: (u, b, q, tz) => this.made.find(u, b, q, tz),
     }, { userId, bot, job, last: run.last, tz: run.tz });
   }
   private routines: Routines | null = null;
@@ -525,6 +561,8 @@ export class Bots {
     if (cur.skills.health && !value.skills.health) await this.healthOff?.(userId, cur.id);
     // Sleep off, steps still on: the nights are nulled and nothing else changes. Health off takes the whole days anyway.
     if (cur.skills.healthSleep && !value.skills.healthSleep && value.skills.health) await this.sleepOff?.(userId, cur.id);
+    // What it is for or a rule of its owner's changed: how its jobs are done rested on the old ones (blueprint/flow.ts).
+    const moved = !!cur.blueprint && (cur.purpose !== value.purpose || cur.principles.join("\n") !== value.principles.join("\n"));
     let next: StoredBot | null;
     try {
       next = await this.store.updateBot(userId, cur.id, {
@@ -532,12 +570,14 @@ export class Bots {
         knowledge: value.knowledge, tone: value.tone, budgets: value.budgets, publicCard: value.publicCard ?? cur.publicCard,
         // Its job changed: what it is for is written again; else the one it has stays.
         ...(jobChanged(cur, value) ? { brief: (await writeBrief(this.briefDeps(), userId, value)) ?? null } : {}),
+        ...(moved ? { blueprint: unplanned(structuredClone(cur.blueprint!)) } : {}),
       }, this.now());
     } catch (err) {
       if (err instanceof SlugTaken) throw new BotError("slug_taken", "That address is taken. Pick another.", 409);
       throw err;
     }
     if (!next) throw notFound();
+    if (moved) this.thinker?.soon(userId, cur.id);
     return { bot: viewOf(defOf(next), next), warnings: [...warnings, ...more] };
   }
 
@@ -617,6 +657,7 @@ export class Bots {
    * ONE SENTENCE TO A WORKING BOT. Designed (at most two questions, each with options to tap; answering sends them back with
    * the token), held to what is real, tried in a sandbox on its own sample tasks, repaired once if anything failed, and then
    * made: the bot, its brief, its tables, its jobs as routines. What it needs from the person (an app to connect) is said.
+   * How each of its jobs is best done is thought through right after, with nobody waiting (blueprint/think.ts).
    */
   async make(userId: string, body: unknown, signal?: AbortSignal): Promise<MakeResult> {
     await this.notStopped(userId);
@@ -637,14 +678,16 @@ export class Bots {
       return r.design;
     };
 
+    const began = Date.now();
     let dz = await designed();
     if (dz.questions.length && !answers) return { kind: "questions", questions: dz.questions, token: sealMakeToken(sentence, dz.questions) };
     let s = settle(dz, reach);
     if (s.problems.length) { dz = await designed(s.problems); s = settle(dz, reach); }
     if (s.problems.length) throw new BotError("cant_make", `Couldn't make that work: ${s.problems.slice(0, 3).join("; ")}.`, 422);
     // Tried on its own sample tasks before anything is made; whatever failed is repaired once.
-    const failed = await this.selfTest(userId, s.design, s.connectors, signal);
-    if (failed.length) {
+    // Not once they have waited a while already: it is tried again anyway when it is thought through.
+    const failed = Date.now() - began > MAKE_WAIT_MS ? [] : await this.selfTest(userId, s.design, signal);
+    if (failed.length && Date.now() - began <= MAKE_WAIT_MS) {
       const again = settle(await designed(failed), reach);
       if (!again.problems.length) s = again;
     }
@@ -657,8 +700,11 @@ export class Bots {
     });
     const stored = await this.store.getBot(userId, bot.slug);
     if (!stored) throw notFound();
-    const synced = await this.made.syncJobs(userId, stored, d.blueprint, tz);
+    // Their own words stay with it: everything X0 works out about it later starts from them.
+    const words = [sentence, ...Object.values(answers ?? {})].join(" · ").slice(0, 600);
+    const synced = await this.made.syncJobs(userId, stored, { ...unplanned(d.blueprint), study: { asked: words, understood: "", assumed: [] } }, tz);
     const done = await this.store.updateBot(userId, stored.id, { blueprint: synced.blueprint }, this.now());
+    this.thinker?.soon(userId, stored.id, { tier: "strong", ...(failed.length ? { faults: failed } : {}) });
     const said = [
       `Made ${d.name}.`,
       ...synced.blueprint.jobs.map((j) => `${j.name}: ${triggerWords(j)}.${j.trigger.kind === "watch" ? ` ${tellWords(tellOf(synced.blueprint, j))}` : ""}`),
@@ -674,7 +720,7 @@ export class Bots {
   async madeView(userId: string, ref: string): Promise<MadeView> {
     const bot = await this.mine(userId, ref);
     const b = bot.blueprint;
-    if (!b) return { blueprint: null, numbers: [], rows: {}, jobs: [], finds: [], offers: [], names: {}, pages: {} };
+    if (!b) return { blueprint: null, numbers: [], rows: {}, jobs: [], finds: [], offers: [], names: {}, pages: {}, thinking: false };
     const now = this.now(), tz = await theirTz(userId);
     const [numbers, routines, found, reach, seen] = await Promise.all([
       this.made.numbers(userId, bot), this.routines ? this.routines.list(userId).catch(() => []) : Promise.resolve([]),
@@ -684,12 +730,12 @@ export class Bots {
     const rows: MadeView["rows"] = {};
     for (const t of b.tables) rows[t.key] = (await this.made.rows(userId, bot, t.key, 40)).map((r) => ({ id: r.id, data: r.data, at: r.createdAt }));
     const jobs = b.jobs.map((j) => {
-      const r = j.routine ? routines.find((x) => x.id === j.routine) : undefined;
-      return { key: j.key, name: j.name, task: j.task, on: r ? r.status === "on" : j.on, when: triggerWords(j), tell: tellOf(b, j), next: r?.next?.words ?? null, last: r?.last ? { words: r.last.words, status: r.last.status, text: r.last.text.slice(0, 240) } : null, paused: r?.pausedWhy ?? "" };
+      const r = j.routine ? routines.find((x) => x.id === j.routine) : undefined, flow = flowOf(b, j);
+      return { key: j.key, name: j.name, task: j.task, on: r ? r.status === "on" : j.on, when: triggerWords(j), tell: tellOf(b, j), next: r?.next?.words ?? null, last: r?.last ? { words: r.last.words, status: r.last.status, text: r.last.text.slice(0, 240) } : null, paused: r?.pausedWhy ?? "", how: flow ? flowLines(b, flow) : [] };
     });
     const has = new Set(b.connections.map(sourceOf));
     return {
-      blueprint: b, numbers, rows, jobs,
+      blueprint: b, numbers, rows, jobs, thinking: this.thinker?.busy(bot.id) ?? false,
       finds: found.map((f) => ({ job: b.jobs.find((j) => j.key === f.job)?.name ?? "", text: f.text, words: nextWords(f.at, tz, now) })),
       offers: [...reach.sites.map((s) => ({ source: s, name: s })), ...reach.apps.filter((a) => a.connected).map((a) => ({ source: a.id, name: a.name }))].filter((o) => !has.has(o.source)),
       pages: Object.fromEntries(b.connections.map(sourceOf).flatMap((src) => {
@@ -777,38 +823,24 @@ export class Bots {
    * THE SANDBOX TRY: each sample task asked of the design with its rows in memory, no routine made, no app reached and no site
    * touched. What a tool refused (a field that isn't there, a job that can't run) is written down for the repair pass.
    */
-  private async selfTest(userId: string, d: Design, connectors: string[], signal?: AbortSignal): Promise<string[]> {
+  private async selfTest(userId: string, d: Design, signal?: AbortSignal): Promise<string[]> {
     if (!d.tests.length) return [];
-    const box = new MemoryBotStore();
     const now = this.now();
-    const draft: StoredBot = {
+    const draft = draftOf({
       id: randomUUID(), ownerId: userId, slug: "draft", name: d.name, colour: d.colour, purpose: d.purpose, principles: d.rules,
       skills: { web: false, files: false, artifacts: false, code: false, research: false, health: false, healthSleep: false, healthSource: "health", connectors: [] },
       knowledge: [], tone: d.tone, visibility: "private", budgets: { perRequestPaise: 40, dailyPaise: 80 }, publicCard: false, createdAt: now, updatedAt: now,
       blueprint: d.blueprint,
-    };
-    void connectors;
-    await box.putBot(draft);
-    const failed: string[] = [];
-    const sandbox = new MadeBots({ store: box, records: new MemoryRecordStore(), looks: new MemoryLookStore(), reach: (u) => this.reach(u), now: this.now });
-    const watch = <T>(r: { ok: true; value: T; said: string } | { ok: false; errors: string[] }) => { if (!r.ok) failed.push(...r.errors); return r; };
-    const port = {
-      made: Object.assign(Object.create(sandbox) as MadeBots, {
-        add: async (...a: Parameters<MadeBots["add"]>) => watch(await sandbox.add(...a)),
-        update: async (...a: Parameters<MadeBots["update"]>) => watch(await sandbox.update(...a)),
-        change: async (...a: Parameters<MadeBots["change"]>) => watch(await sandbox.change(...a)),
-        siteAct: (...a: Parameters<MadeBots["siteAct"]>) => watch(sandbox.siteAct(...a)),
-      }),
-      bot: (u: string, id: string) => box.getBot(u, id),
-    };
+    });
+    const box = await sandbox({ run: this.runDeps(), reach: (u) => this.reach(u), now: this.now }, draft);
     for (const t of d.tests.slice(0, 2)) {
       try {
-        await runBot({ ...this.runDeps(), store: box, ports: { made: port } }, { bot: draft, userId, message: t, surface: "test", capPaise: 30, fresh: true, ...(signal ? { signal } : {}) });
+        await box.ask({ userId, message: t, capPaise: 30, ...(signal ? { signal } : {}) });
       } catch (err) {
         if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
       }
     }
-    return [...new Set(failed)].slice(0, 6);
+    return box.refused();
   }
 
   /** A draft from one sentence. Nothing is written. */
@@ -851,7 +883,7 @@ export class Bots {
       ...(i.onText ? { onText: i.onText } : {}), ...(i.onReset ? { onReset: i.onReset } : {}),
       ...(i.fresh ? { fresh: true } : {}), ...(i.draw ? { draw: true } : {}), ...(i.everyApp ? { everyApp: true } : {}), ...(i.cards ? { cards: i.cards } : {}), ...(i.act ? { act: i.act } : {}), ...(i.apps ? { apps: i.apps } : {}), ...(i.area ? { area: i.area } : {}),
       ...(i.deep ? { deep: true } : {}), ...(i.tz !== undefined ? { tzOffsetMinutes: i.tz } : {}),
-      ...(i.job ? { job: { does: i.job.does, private: i.job.private } } : {}),
+      ...(i.job ? { job: { does: i.job.does, private: i.job.private, ...(i.job.key ? { key: i.job.key } : {}) } } : {}),
       ...(i.work ? { work: { runId: i.work.runId, background: i.work.background } } : {}),
     };
   }

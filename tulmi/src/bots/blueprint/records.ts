@@ -72,6 +72,8 @@ export function summarise(rows: readonly BotRecord[], m: Metric): number {
 
 export interface RecordStore {
   list(userId: string, botId: string, table?: string, limit?: number): Promise<BotRecord[]>;
+  /** Every row of one table, newest first: what is counted, added up or gone through (query.ts). */
+  all(userId: string, botId: string, table: string): Promise<BotRecord[]>;
   get(userId: string, botId: string, id: string): Promise<BotRecord | null>;
   count(userId: string, botId: string, table: string): Promise<number>;
   add(userId: string, botId: string, table: string, data: Record<string, unknown>, now: number): Promise<BotRecord>;
@@ -80,6 +82,7 @@ export interface RecordStore {
 }
 
 const LIST_MAX = 500;
+const PAGE = 500;
 
 export class MemoryRecordStore implements RecordStore {
   private readonly rows = new Map<string, BotRecord & { userId: string; botId: string }>();
@@ -87,11 +90,14 @@ export class MemoryRecordStore implements RecordStore {
     return [...this.rows.values()].filter((r) => r.userId === userId && r.botId === botId && (!table || r.table === table))
       .sort((a, b) => b.createdAt - a.createdAt).slice(0, Math.min(limit, LIST_MAX)).map(copyOf);
   }
+  async all(userId: string, botId: string, table: string) {
+    return [...this.rows.values()].filter((r) => r.userId === userId && r.botId === botId && r.table === table).sort((a, b) => b.createdAt - a.createdAt).map(copyOf);
+  }
   async get(userId: string, botId: string, id: string) {
     const r = this.rows.get(id);
     return r && r.userId === userId && r.botId === botId ? copyOf(r) : null;
   }
-  async count(userId: string, botId: string, table: string) { return (await this.list(userId, botId, table, LIST_MAX)).length; }
+  async count(userId: string, botId: string, table: string) { return (await this.all(userId, botId, table)).length; }
   async add(userId: string, botId: string, table: string, data: Record<string, unknown>, now: number) {
     const r = { id: randomUUID(), userId, botId, table, data: { ...data }, createdAt: now, updatedAt: now };
     this.rows.set(r.id, r);
@@ -130,6 +136,19 @@ export class SupabaseRecordStore implements RecordStore {
     const { data, error } = await q.order("created_at", { ascending: false }).limit(Math.min(limit, LIST_MAX)).returns<Row[]>();
     if (error) throw new Error(`bot records: ${error.message}`);
     return (data ?? []).map(fromRow);
+  }
+  async all(userId: string, botId: string, table: string): Promise<BotRecord[]> {
+    const out: BotRecord[] = [];
+    if (!UUID.test(botId)) return out;
+    // The database hands over so many rows at a time, whatever is asked for.
+    for (let at = 0; at < BLUEPRINT_LIMITS.records; at += PAGE) {
+      const { data, error } = await this.sb.from("bot_records").select(COLS).eq("user_id", userId).eq("bot_id", botId).eq("table_key", table)
+        .order("created_at", { ascending: false }).order("id").range(at, at + PAGE - 1).returns<Row[]>();
+      if (error) throw new Error(`bot records: ${error.message}`);
+      out.push(...(data ?? []).map(fromRow));
+      if ((data?.length ?? 0) < PAGE) break;
+    }
+    return out;
   }
   async get(userId: string, botId: string, id: string) {
     if (!UUID.test(id) || !UUID.test(botId)) return null;

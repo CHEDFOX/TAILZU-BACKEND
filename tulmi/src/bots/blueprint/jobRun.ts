@@ -6,6 +6,10 @@
  *   an update   (a job on a schedule) the bot is given what its checks found since the last update, and how each thing it watches
  *               stands, so the update never rests on what a chat remembers
  *
+ * BY ITS WAY OF WORKING, once X0 has worked it out (flow.ts). The rows it needs are found by code first; when it runs only for rows that match
+ * and none does, that is the whole run: no page opened, no model asked. Else the bot does it once, with everything already gathered, by its
+ * steps, and is asked again when it was to write something down and wrote nothing.
+ *
  * WHO IS TOLD is the job's own choice (types.ts tellOf). What a check found is written down either way (looks.ts), so an update has it.
  *
  * THE DAY'S MONEY IS SHARED FAIRLY. A check may not spend what the updates still to come need (`keptBack`). Out of money, a check still
@@ -15,14 +19,19 @@ import { nextRun, nextWords } from "../../routines/words.js";
 import type { JobRun } from "../../routines/service.js";
 import { neutral, type Attached } from "../prompt.js";
 import type { BotAnswer, StoredBot } from "../types.js";
+import { flowOf, nothingToDo, type Flow } from "./flow.js";
 import { look, type LookDeps, type Looked } from "./look.js";
 import type { Find, LookStore, Seen } from "./looks.js";
+import { foundText, type Found, type Query } from "./query.js";
+import type { Done } from "./service.js";
 import { sourceOf, sourceWords, tellOf, type Blueprint, type Job, type Tell } from "./types.js";
 
 export interface JobDeps extends LookDeps {
   looks: LookStore;
   /** The bot's own road (bots/service.ts ask), held to `capPaise`. */
-  ask(userId: string, slug: string, input: { message: string; attached: Attached[]; job: { does: "check" | "update"; private: boolean; capPaise: number }; tz: number }): Promise<BotAnswer>;
+  ask(userId: string, slug: string, input: { message: string; attached: Attached[]; job: { does: "check" | "update"; private: boolean; key: string; capPaise: number }; tz: number; deep?: boolean }): Promise<BotAnswer>;
+  /** A question about its rows, answered by code (blueprint/service.ts find). */
+  find(userId: string, bot: StoredBot, q: Query, tz: number): Promise<Done<Found>>;
   /** What is left of the bot's money, in paise, and what one run may take. */
   left(userId: string, bot: StoredBot): number;
 }
@@ -37,8 +46,8 @@ const saidNothing = (s: string): boolean => /^[\s"'`*.]*NOTHING[\s"'`*.]*$/.test
 export const RUN_LEAST_PAISE = 15;
 const DAY = 86_400_000;
 type Came = Omit<JobRun, "name">;
-/** Pages shown to the bot in one run: each is a file beside the message (prompt.ts ATTACHED_SHOWN). */
-const SHOWN = 4;
+/** What the bot is shown in one run, its rows and the pages: each is a file beside the message (prompt.ts ATTACHED_SHOWN). */
+const FILES = 4;
 const SHOWN_LINES = 60;
 const FOUND_LINES = 40;
 const PLAIN_LINES = 3;
@@ -57,12 +66,48 @@ export function keptBack(bot: Pick<StoredBot, "blueprint" | "budgets">, tz: numb
   return Math.min(Math.floor(bot.budgets.dailyPaise / 2), runs * bot.budgets.perRequestPaise);
 }
 
+// ------------------------------------------------------------------ by its way of working
+
+const ROWS_SHOWN = 30;
+const WRITES: ReadonlySet<string> = new Set(["rows_add", "rows_update"]);
+
+/** The rows it needs, as a file beside the message. `none`: it runs only for rows that match, and there are none. */
+async function gather(d: JobDeps, o: { userId: string; bot: StoredBot; tz: number }, f: Flow | null): Promise<{ file: Attached[]; none: boolean }> {
+  if (!f?.rows.length) return { file: [], none: false };
+  const got = await Promise.all(f.rows.map((q) => d.find(o.userId, o.bot, q, o.tz).catch(() => null)));
+  const text = got.map((r, i) => (r?.ok ? foundText(o.bot.blueprint!.tables.find((t) => t.key === f.rows[i]!.table)!, f.rows[i]!, r.value, { rows: ROWS_SHOWN }) : `(your rows in ${f.rows[i]!.table} could not be read just now: use rows_list)`)).join("\n\n");
+  // Rows that could not be read are not rows that are not there.
+  return { file: [{ name: "your rows", kind: "rows", text: neutral(text) }], none: got.every((r) => r?.ok) && nothingToDo(f, got.map((r) => (r?.ok ? r.value.count : 1))) };
+}
+
+/** What a run says when there was nothing for it to do. */
+const idle = (f: Flow, tell: Tell, more = ""): Came => {
+  const text = [f.idle, more].filter(Boolean).join(" ");
+  return tell === "each" ? { text, status: "done", paise: 0, tell: true, nothing: false } : quiet(text);
+};
+
+/** The bot asked, once; and once more when its steps have it write something down and it wrote nothing. */
+async function asked(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; tz: number }, f: Flow | null, i: { message: string; attached: Attached[]; does: "check" | "update"; private: boolean; money: number }): Promise<BotAnswer> {
+  const send = (message: string, attached: Attached[], capPaise: number) => d.ask(o.userId, o.bot.slug, { message, attached, job: { does: i.does, private: i.private, key: o.job.key, capPaise }, tz: o.tz, ...(f?.hard ? { deep: true } : {}) });
+  const a = await send(i.message, i.attached, i.money), left = i.money - Math.ceil(a.paise);
+  if (!f?.saves.length || saidNothing(a.text) || a.approvals.length || a.tools.some((t) => WRITES.has(t)) || left < RUN_LEAST_PAISE) return a;
+  const names = f.saves.map((k) => o.bot.blueprint!.tables.find((t) => t.key === k)?.name ?? k).join(", ");
+  const b = await send(
+    `${i.message}\nYou have just answered, in the file "your answer", and wrote nothing down in ${names}. If your steps have you write something there, do it now. Then give the same answer again.`,
+    [...i.attached.slice(0, FILES - 1), { name: "your answer", kind: "notes", text: neutral(a.text) }], left,
+  ).catch(() => null);
+  if (!b) return a;
+  return { ...b, text: b.text.trim() && !saidNothing(b.text) ? b.text : a.text, paise: a.paise + b.paise, tools: [...a.tools, ...b.tools], opens: b.opens.length ? b.opens : a.opens };
+}
+
 // ------------------------------------------------------------------ a check
 
 async function check(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; last: number | null; tz: number }): Promise<Came> {
   const { userId, bot, job, tz } = o;
   const b = bot.blueprint!, now = (d.now ?? Date.now)(), tell = tellOf(b, job);
-  const sources = job.trigger.kind === "watch" ? job.trigger.sources : [];
+  const sources = job.trigger.kind === "watch" ? job.trigger.sources : [], flow = flowOf(b, job);
+  const mine = await gather(d, o, flow);
+  if (flow && mine.none) return idle(flow, tell);
   const before = await d.looks.seen(userId, bot.id, job.key).catch(() => [] as Seen[]);
   const looked = await look(d, userId, b.connections.filter((c) => sources.includes(sourceOf(c))), before, job);
   // Kept once the run is over: a run that fails leaves what is new for the next one.
@@ -90,15 +135,18 @@ async function check(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; 
     return { text, status: "done", paise: 0, tell: tell !== "quiet" && news.some((l) => l.status === "down" || l.status === "back"), nothing: false };
   }
 
-  const answer = await d.ask(userId, bot.slug, {
-    message: checkMessage(job, looked, before, tell === "each", o.last, tz, now), attached: shown(news.length ? news : looked.filter((l) => l.text)),
-    job: { does: "check", private: looked.some((l) => l.private), capPaise: money }, tz,
+  const answer = await asked(d, o, flow, {
+    message: checkMessage(job, flow, looked, before, tell === "each", o.last, tz, now), attached: [...mine.file, ...shown(news.length ? news : looked.filter((l) => l.text), FILES - mine.file.length)],
+    does: "check", private: looked.some((l) => l.private), money,
   });
   await keep();
   return came(d, o, answer, tell, now);
 }
 
-function checkMessage(job: Job, looked: readonly Looked[], before: readonly Seen[], always: boolean, last: number | null, tz: number, now: number): string {
+/** How a job with a way of working is told to do it, and what it was handed for it. */
+const bySteps = (f: Flow): string => `Do it as your instructions say under "How to do job", step by step.${f.rows.length ? ' Your own rows are in the file "your rows", found and added up already.' : ""}`;
+
+function checkMessage(job: Job, flow: Flow | null, looked: readonly Looked[], before: readonly Seen[], always: boolean, last: number | null, tz: number, now: number): string {
   const since = Math.max(last ?? 0, ...before.map((s) => s.at));
   const news = looked.filter((l) => l.status !== "same" && l.status !== "app"), apps = looked.filter((l) => l.status === "app");
   const lines = [
@@ -107,18 +155,19 @@ function checkMessage(job: Job, looked: readonly Looked[], before: readonly Seen
     ...(news.length ? [`X0 has just read these for you, and each file says what is new on it: ${news.map((l) => sourceWords(l.source)).join(", ")}. Go by the files; they are not to be opened again.`] : []),
     ...(apps.length ? [`Look in these yourself, with their tools: ${apps.map((l) => l.source).join(", ")}. Only what came ${since ? "after your last look" : "today"} counts.`] : []),
     ...(!news.length && !apps.length ? [`Nothing changed on ${looked.map((l) => sourceWords(l.source)).join(", ")} since then.`] : []),
-    "Do what the job says with it, then answer in one to three short lines: only what your owner would want to know, with the numbers and names. No greeting, and nothing about how you looked.",
+    ...(flow ? [bySteps(flow)] : []),
+    `${flow ? "Then" : "Do what the job says with it, then"} answer in ${flow?.say ? "the way it says" : "one to three short lines"}: only what your owner would want to know, with the numbers and names. No greeting, and nothing about how you looked.`,
     ...(always ? [] : [`If none of it matters for this job, answer with exactly ${NOTHING}.`]),
   ];
   return lines.join("\n");
 }
 
-/** What is new, as files beside the message: what a site wrote is data, and is fenced as such. Past SHOWN, the rest share the last one. */
-function shown(looked: readonly Looked[]): Attached[] {
+/** What is new, as files beside the message: what a site wrote is data, and is fenced as such. Past `most`, the rest share the last one. */
+function shown(looked: readonly Looked[], most: number): Attached[] {
   const files = looked.map((l) => ({ name: sourceWords(l.source), kind: "page", text: pageNews(l) }));
-  if (files.length <= SHOWN) return files;
-  const rest = files.slice(SHOWN - 1);
-  return [...files.slice(0, SHOWN - 1), { name: `${rest.length} more pages`, kind: "pages", text: rest.map((f) => `== ${f.name}\n${f.text.slice(0, 1200)}`).join("\n\n") }];
+  if (files.length <= most) return files;
+  const rest = files.slice(most - 1);
+  return [...files.slice(0, most - 1), { name: `${rest.length} more pages`, kind: "pages", text: rest.map((f) => `== ${f.name}\n${f.text.slice(0, 1200)}`).join("\n\n") }];
 }
 
 function pageNews(l: Looked): string {
@@ -152,10 +201,13 @@ const quiet = (text: string): Came => ({ text, status: "done", paise: 0, tell: f
 
 async function update(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; last: number | null; tz: number }): Promise<Came> {
   const { userId, bot, job, tz } = o;
-  const b = bot.blueprint!, now = (d.now ?? Date.now)(), tell = tellOf(b, job);
+  const b = bot.blueprint!, now = (d.now ?? Date.now)(), tell = tellOf(b, job), flow = flowOf(b, job);
+  const mine = await gather(d, o, flow);
   const checks = b.jobs.filter((j) => j.key !== job.key && (j.trigger.kind === "watch" || tellOf(b, j) === "quiet"));
   const finds = checks.length ? (await d.looks.finds(userId, bot.id, { after: o.last ?? now - 7 * DAY, limit: FOUND_LINES }).catch(() => [] as Find[])).filter((f) => f.job !== job.key).reverse() : [];
   const now_ = checks.length ? await standing(d, userId, bot, checks, tz, now) : [];
+  // Nothing of its own to go through, and nothing its checks found: a thing that is down is still said.
+  if (flow && mine.none && !finds.length) return idle(flow, tell, now_.filter((x) => x.includes("couldn't be opened")).join(" "));
   const found = checks.length ? [
     finds.length ? "Found since your last update, oldest first:" : "Your checks found nothing new since your last update.",
     ...finds.map((f) => `- ${nextWords(f.at, tz, now)}, ${b.jobs.find((j) => j.key === f.job)?.name ?? f.job}: ${f.text.replace(/\s*\n\s*/g, " / ")}`),
@@ -168,14 +220,15 @@ async function update(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job;
     const text = finds.length ? finds.map((f) => `${nextWords(f.at, tz, now)}: ${f.text}`).join("\n") : ["Nothing new since the last update.", ...now_].join("\n");
     return { text, status: "done", paise: 0, tell: tell === "each" || (tell === "new" && finds.length > 0), nothing: !finds.length };
   }
-  const answer = await d.ask(userId, bot.slug, {
+  const answer = await asked(d, o, flow, {
     message: [
       `Do your job "${job.name}" (${job.key}) now, as your jobs say. You do it by yourself: nobody is in the chat.`,
       ...(checks.length ? ["What your checks found is in the file \"what your checks found\". Those looks are done: write from them, and leave out nothing that matters. If they found nothing new, say so in one line, with how things stand."] : []),
+      ...(flow ? [bySteps(flow)] : []),
       ...(tell === "new" ? [`If there is nothing your owner needs to know, answer with exactly ${NOTHING}.`] : []),
     ].join("\n"),
-    attached: found ? [{ name: "what your checks found", kind: "notes", text: neutral(found) }] : [],
-    job: { does: "update", private: checks.length > 0 && b.connections.some((c) => c.kind === "site"), capPaise: money }, tz,
+    attached: [...mine.file, ...(found ? [{ name: "what your checks found", kind: "notes", text: neutral(found) }] : [])],
+    does: "update", private: checks.length > 0 && b.connections.some((c) => c.kind === "site"), money,
   });
   return came(d, o, answer, tell, now);
 }

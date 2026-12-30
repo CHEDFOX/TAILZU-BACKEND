@@ -16,6 +16,7 @@ import { asUntrusted } from "../../web/reader.js";
 import type { BotSites } from "../ports.js";
 import type { BlueprintChange } from "./change.js";
 import { FIELD_TYPES, TELLS, type Blueprint, type Connection } from "./types.js";
+import { foundText, OPS, QuerySchema } from "./query.js";
 import type { MadeBots } from "./service.js";
 import type { StoredBot } from "../types.js";
 import { SITE_ACT_SCHEME } from "../../sites/act/token.js";
@@ -41,6 +42,8 @@ const SITE_OPEN_SAYS: Readonly<Record<"phone" | "signed_out" | "not_there" | "fa
   failed: "That page couldn't be opened just now.",
 };
 const OPEN_CHARS = 12_000;
+const WHERE_SAID = "What must hold of a row: { field, op, value }, or than: another field in place of value, with else for a row where that one is empty. "
+  + "past, this_month, in_days (today and value days on) and since_days (the last value days) are for dates; the field added is the day a row was written down.";
 
 const tableKeys = (b: Blueprint) => b.tables.map((t) => t.key);
 
@@ -80,16 +83,26 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
     out.push({
       def: {
         name: "rows_list",
-        description: "Read rows of one of your tables, newest first. Use it before answering about what you keep, and to find a row's id to change or remove.",
+        description: "Read your own rows: the ones that match where, newest first, counted and added up exactly over all of them. Before answering about what you keep, and to find a row's id. "
+          + "Never count or add up yourself: ask with sum and by.",
         parameters: { type: "object", additionalProperties: false, required: ["table"], properties: {
-          table: { type: "string", enum: tables }, limit: { type: "integer", minimum: 1, maximum: 100 },
+          table: { type: "string", enum: tables }, limit: { type: "integer", minimum: 1, maximum: 100, description: "The most rows shown. The numbers are of all that match." },
+          where: { type: "array", maxItems: 6, description: WHERE_SAID, items: { type: "object", additionalProperties: false, required: ["field", "op"], properties: {
+            field: { type: "string" }, op: { type: "string", enum: [...OPS] }, value: { type: ["string", "number", "boolean"] }, than: { type: "string" }, else: { type: "number" },
+          } } },
+          any: { type: "boolean", description: "true: rows that meet any of where, not all." },
+          sum: { type: "string", description: "A number or money field to add up." }, by: { type: "string", description: "A field to count and add up by." },
+          sort: { type: "string" }, down: { type: "boolean" },
         } },
       },
       async run(a) {
         const bot = await now(); if (!bot) return fail(["The bot is gone."]);
-        const rows = await port.made.rows(userId, bot, String(a.table), Number(a.limit) || 30);
-        if (!rows.length) return { content: `No rows in ${a.table} yet.`, ok: true };
-        return { content: rows.map((r) => `${r.id}\t${JSON.stringify(r.data)}`).join("\n"), ok: true };
+        const { limit, ...asked } = a, q = QuerySchema.safeParse(asked);
+        if (!q.success) return fail([`That is not a way to ask: ${q.error.issues[0]?.path.join(".") ?? ""} ${q.error.issues[0]?.message ?? ""}. ${WHERE_SAID}`]);
+        const r = await port.made.find(userId, bot, q.data, tzOr(o.tz));
+        if (!r.ok) return fail(r.errors);
+        const t = bot.blueprint!.tables.find((x) => x.key === q.data.table)!;
+        return { content: foundText(t, q.data, r.value, { rows: Math.min(100, Math.max(1, Number(limit) || 30)) }), ok: true };
       },
     });
     out.push({
@@ -102,6 +115,8 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
       },
       async run(a) {
         const bot = await now(); if (!bot) return fail(["The bot is gone."]);
+        const twin = await port.made.twin(userId, bot, String(a.table), a.row).catch(() => null);
+        if (twin) return { content: `Already there, so nothing was added: ${JSON.stringify(twin.data)} (id ${twin.id}). Change it with rows_update if something about it is new.`, ok: true };
         const r = await port.made.add(userId, bot, String(a.table), a.row);
         return r.ok ? { content: `${r.said} (id ${r.value.id})`, ok: true } : fail(r.errors);
       },
