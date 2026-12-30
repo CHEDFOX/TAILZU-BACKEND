@@ -5,7 +5,7 @@ A **made bot** comes from one sentence ("a bot that watches my sites from 9 to 6
 it shows. Its chat, its page and its jobs are all drawn from it.
 
 Code: `tulmi/src/bots/blueprint/` (`types.ts` first), `tulmi/src/sites/open.ts`, the routes in `routes/bots/bots.ts`, the screens
-`experience/bots/screens/bots/{makeAny,madePage,jobPage}.ts`. Migrations 0121 (the blueprint and its rows), 0152 (what checks saw and found), 0153 (a site that lets no server in).
+`experience/bots/screens/bots/{makeAny,madePage,jobPage}.ts`. Migrations 0121 (the blueprint and its rows), 0153 (a site that lets no server in), 0154 (what checks saw and found).
 
 ## 1. What it is made of
 
