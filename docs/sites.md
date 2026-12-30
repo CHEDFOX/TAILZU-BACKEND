@@ -129,18 +129,19 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-**What a person calls it: their App-environment** (11 Dec 2026). The way in, under Connect more in Connected apps and on
-the window's settings card, is the one word **App-environment**; the page's only words of its own are its heading, **Create
-your app environment**, and the search's "Search, or type an address". A row's button is **Add** (and "Added" once it is
-theirs); a sign-in that lands says "Swiggy added". The explanation that used to sit under the search is gone. The names are
-`ENV_NAME` and `ENV_HEAD` in `experience/bots/sites.ts`; the code, the routes and these docs still say "sites".
+**What a person calls it: Your sites** (30 Dec 2026). From 11 Dec it was called "App-environment", one row under Connect more in
+Connected apps, and nobody looking for their sites found it. It is now a row of its own in the phone's **Settings** and **You**,
+a part of its own on the window's settings card, and a row in Connected apps on both, **Add any site** ("Search by name, or type
+its address"). A row's button is **Add** (and "Added" once it is theirs); a sign-in that lands says "Swiggy added". The words are
+`ENV_NAME`, `ENV_HEAD` and `ENV_SAYS` in `experience/bots/sites.ts`. Whoever sites are off for sees none of these.
 
-**The page is the search, and the sites people use under it** (`bots.sites`; the list since 10 Dec 2026, "The directory"
-below). No cards, no checking, no list of what is signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
-settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
-(`screens/sites.ts` `connectedSite`). "App-environment" under Connect more is the way in to the search.
+**The page is the search, the sites they added, and the sites people use under them** (`bots.sites`; the suggested list since
+10 Dec 2026, "The directory" below). No cards and no checking. Each site they added has its name, how it is held, and Disconnect
+— or Sign in, when its slip stopped working (`screens/sites.ts` `connectedSite`); it is listed the same way with their connected
+apps (`bots.apps`) and on the window's settings card.
 
-The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
+The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`; in the window on Enter or Find, whose box
+runs nothing as it is typed in):
 
 1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
    of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
@@ -162,7 +163,7 @@ there to read. The screen says nothing else about a site: no warning line under 
 
 Before anybody types, the page offers the sites people actually use, the way a phone's settings offer the apps to connect:
 a **Suggested** list, each row the site's logo on a tile, its name, what it is for and its address ("Food · swiggy.com"),
-and Connect, which opens that site's own sign-in. A site they have shows "Connected". Typing hides the list and searches;
+and Connect, which opens that site's own sign-in. A site they have is in their own list above, not here. Typing hides both lists and searches;
 emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
 deploys, with no app release.
 

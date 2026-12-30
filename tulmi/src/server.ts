@@ -884,7 +884,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),
-      // A site's name we do not know, looked up on Find (the App-environment's search, sites/find.ts webSites).
+      // A site's name we do not know, looked up on Find (the search in Your sites, sites/find.ts webSites).
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
       forget: forgetLearned,
     });

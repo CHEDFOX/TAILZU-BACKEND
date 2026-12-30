@@ -325,7 +325,7 @@ no message text.
 ### A browser that belongs to the person (sites)
 
 Off by default (`CLOUD_BROWSER=false`), and off means no screen, no row and
-nothing kept. When on, somebody searches for a site by name in Connected apps,
+nothing kept. When on, somebody searches for any site in Settings, Your sites,
 signs in to it themselves in a browser this server holds for them, and the bot
 reads what is behind that login — where the parcel is, what the bill is. The
 reading is **read only**: nothing in `src/sites/` types, and nothing pays online.
@@ -359,7 +359,7 @@ so and carries on with sites off:
 CLOUD_BROWSER is on but there is no local browser (WEB_BROWSER must be "local" with Chrome): sites stay off.
 ```
 
-Every sites route then answers 404 and Connected apps shows no row, which looks
+Every sites route then answers 404 and Settings shows no Your sites, which looks
 exactly like the feature not existing. If you see that line, it is step 3.
 
 Which sites are reachable is **the vetted catalog in `src/sites/catalog.ts`**

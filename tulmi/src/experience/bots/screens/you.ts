@@ -21,7 +21,7 @@ import { loadDossiers, type DossierGroup } from "./sites/dossier.js";
 import type { DossierView } from "../../../sites/dossier/types.js";
 import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
 import { appIconNode } from "../../appIcons.js";
-import { ENV_NAME, loadSites, type SiteLoginView } from "../sites.js";
+import { ENV_HEAD, ENV_NAME, ENV_SAYS, loadSites, type SiteLoginView } from "../sites.js";
 import { forYouScreens } from "./sites/forYou.js";
 import { orderScreens } from "./sites/order.js";
 import { siteActScreens } from "./sites/act.js";
@@ -567,11 +567,11 @@ function siteRow(ctx: BotsCtx, l: SiteLoginView, view?: DossierView): Node {
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 });
 }
 
-/** The way in to their app environment (bots.sites): its name and nothing more. The only way in to it from the app. */
+/** The way in to their sites (bots.sites) from Connected apps. Settings and You have a row of their own for it. */
 function anySiteRow(): Node {
   return row([
     appIcon("Site"),
-    col([text(ENV_NAME, { size: 15 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+    col([text(ENV_HEAD, { size: 15 }), meta(ENV_SAYS, { size: 12, lines: 1 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
     text("Open", { size: 14, weight: 600 }),
   ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16 }, open(SCREENS.sites));
 }
@@ -630,7 +630,11 @@ function appsDesk(ctx: BotsCtx, d: AppsData | undefined) {
         ]), { onRow: (i) => list[i]!.go })
         : emptyState({ pose: "hello", title: "No apps yet", body: "Connect one and your bots can work in it for you." }),
       // The sites they connected, under the apps: a table's columns (used by, last used) are an app's, not a site's.
-      ...(d.sites?.length ? [col([sectionLabel(`Sites · ${d.sites.length}`), ...connectedGroups(d.sites, d.groups, (l, v) => siteRow(ctx, l, v))], { gap: 8 })] : []),
+      ...(d.sites?.length || browserFor(ctx) ? [col([
+        sectionLabel(d.sites?.length ? `${ENV_NAME} · ${d.sites.length}` : ENV_NAME),
+        ...connectedGroups(d.sites ?? [], d.groups, (l, v) => siteRow(ctx, l, v)),
+        ...(browserFor(ctx) ? [listCard([anySiteRow()])] : []),
+      ], { gap: 8 })] : []),
       ...(d.more.length ? [col([sectionLabel("Connect more"), row(d.more.slice(0, 3).map((a) => card([
         row([appIcon(a.category, 18, appIconNode(a.id, 22)), col([text(a.name, { size: 14, weight: 500 }), meta(a.oneLine, { size: 12, lines: 2 })], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 })], { gap: 10, alignItems: "flex-start" }),
         button("Connect", open(SCREENS.appConnect, { id: a.id }), { kind: "secondary", size: "md" }),
@@ -784,6 +788,7 @@ function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
     listRow({ label: "Usage", value: usedLine(meterOf(ctx, d?.usage)), onPress: open(SCREENS.usage) }),
     listRow({ label: "What pings you", value: d?.settings.notify.quiet ? "Quiet hours on" : "", onPress: open(SCREENS.notify) }),
     listRow({ label: "Connected apps", value: appsLine(d), onPress: open(SCREENS.apps) }),
+    ...(browserFor(ctx) ? [listRow({ label: ENV_NAME, value: ENV_HEAD, onPress: open(SCREENS.sites) })] : []),
     ...(serversOn() ? [listRow({ label: "My servers", onPress: open(SCREENS.appConnect, { id: SERVERS_ID }) })] : []),
   ]);
   const privacy = listCard([

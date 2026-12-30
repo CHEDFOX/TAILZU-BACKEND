@@ -15,11 +15,12 @@ import type { BotsDeps } from "./live.js";
 
 /** One stage as the SITE names it ("Food ready", "Shipped"), never in our words. */
 /**
- * WHAT THE PERSON CALLS IT. The sites a person signs in to, for the app to work in for them, are their app environment: the
- * way in is named that, and the page says what it is for and nothing more (no explanation under the search).
+ * WHAT THE PERSON CALLS IT: their sites. The way in says so wherever it is (Settings, You, Connected apps), and what can be
+ * done there: any site at all, by its name or its address.
  */
-export const ENV_NAME = "App-environment";
-export const ENV_HEAD = "Create your app environment";
+export const ENV_NAME = "Your sites";
+export const ENV_HEAD = "Add any site";
+export const ENV_SAYS = "Search by name, or type its address";
 
 export interface SiteStage { name: string; when?: string; done: boolean }
 

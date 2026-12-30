@@ -839,7 +839,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
             out.push(`${s}: no orders read yet. ${READ_NOW_WORDS[now]}`);
           }
           if (itsSites && out.length) mailRead = true;
-          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add one in their App-environment, under Connected apps.", ok: true };
+          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add any site in Settings, Your sites.", ok: true };
         } catch {
           return { content: "Couldn't read their orders just now.", ok: false };
         }
