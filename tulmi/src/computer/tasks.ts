@@ -1,5 +1,5 @@
 /**
- * WHAT THE PHONE ASKED THE COMPUTER TO DO (migrations 0143 and 0148, computer_tasks), with a memory twin for tests and a server with no
+ * WHAT THE PHONE ASKED THE COMPUTER TO DO (migrations 0143, 0148 and 0152, computer_tasks), with a memory twin for tests and a server with no
  * Supabase. The service around it is service.ts; the phone's words become one here in intent.ts.
  *
  * NOTHING STAYS OPEN FOR EVER (overOf). A computer that is never turned on again never says so, and neither does a run that nobody answered: a task that has stood
@@ -9,8 +9,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 
-export type ComputerTaskState = "waiting" | "starting" | "running" | "done" | "needs" | "failed" | "cancelled";
-export const OPEN_STATES: readonly ComputerTaskState[] = ["waiting", "starting", "running"];
+/** "which": several computers are theirs, and they have not said which one it is for. */
+export type ComputerTaskState = "which" | "waiting" | "starting" | "running" | "done" | "needs" | "failed" | "cancelled";
+export const OPEN_STATES: readonly ComputerTaskState[] = ["which", "waiting", "starting", "running"];
 
 export interface ComputerTask {
   id: string;
@@ -19,6 +20,9 @@ export interface ComputerTask {
   source: "phone" | "desktop" | "web";
   /** They asked for Blip himself there (migration 0148): he comes out for it. Otherwise it is done quietly. */
   blip?: boolean;
+  /** The computer it is for, by its id (computers.ts); null: whichever of theirs takes it first. `computerName`: how it is spoken of, while they have several. */
+  computer?: string | null;
+  computerName?: string;
   state: ComputerTaskState;
   runId: string | null;
   result: string;
@@ -28,7 +32,7 @@ export interface ComputerTask {
   endedAt: number | null;
   updatedAt: number;
 }
-export type ComputerTaskPatch = Partial<Pick<ComputerTask, "state" | "runId" | "result" | "why" | "startedAt" | "endedAt">>;
+export type ComputerTaskPatch = Partial<Pick<ComputerTask, "state" | "runId" | "result" | "why" | "startedAt" | "endedAt" | "createdAt" | "computer" | "computerName">>;
 
 const HOUR = 3_600_000;
 /** A Go is bound to the next Ask run within this long; after it, the task goes back to waiting. */
@@ -37,10 +41,16 @@ export const START_MS = 2 * 60_000;
 export const WAIT_MS = 7 * 24 * HOUR;
 /** No run on a computer goes on for this long: its end was never told (it asked something there that nobody answered, or the machine was shut). */
 export const RUN_MS = 3 * HOUR;
+/** Nobody said which computer in this long: it was let go. */
+export const WHICH_MS = 24 * HOUR;
+
+/** Why it was called off by itself: asked again in other words, or never answered. Nothing was ever begun, so nothing is said of it. */
+export const NOT_CHOSEN = "no computer chosen";
 
 /** What a task that has stood still really is by now; null: as it says. Pure. */
 export function overOf(t: Pick<ComputerTask, "state" | "createdAt" | "updatedAt"> & { startedAt?: number | null }, now: number): ComputerTaskPatch | null {
   if (t.state === "running") return now - t.updatedAt >= RUN_MS ? { state: "failed", why: "lost", endedAt: t.updatedAt } : null;
+  if (t.state === "which") return now - t.createdAt >= WHICH_MS ? { state: "cancelled", why: NOT_CHOSEN, endedAt: t.createdAt + WHICH_MS } : null;
   // A Go that no Ask run took up in time (the window was private, the machine locked) is waiting again.
   const back = t.state === "starting" && now - (t.startedAt ?? t.updatedAt) > START_MS;
   if (t.state !== "waiting" && !back) return null;
@@ -91,13 +101,13 @@ export class MemoryComputerTaskStore implements ComputerTaskStore {
 
 const TABLE = "computer_tasks";
 interface Row {
-  id: string; user_id: string; goal: string; source: ComputerTask["source"]; blip?: boolean; state: ComputerTaskState; run_id: string | null;
+  id: string; user_id: string; goal: string; source: ComputerTask["source"]; blip?: boolean; computer?: string | null; computer_name?: string; state: ComputerTaskState; run_id: string | null;
   result: string; why: string; created_at: string; started_at: string | null; ended_at: string | null; updated_at: string;
 }
 const ms = (s: string | null) => (s ? Date.parse(s) : null);
 const iso = (n: number | null | undefined) => (n === null || n === undefined ? null : new Date(n).toISOString());
 const fromRow = (r: Row): ComputerTask => ({
-  id: r.id, userId: r.user_id, goal: r.goal, source: r.source, ...(r.blip ? { blip: true } : {}), state: r.state, runId: r.run_id, result: r.result ?? "", why: r.why ?? "",
+  id: r.id, userId: r.user_id, goal: r.goal, source: r.source, ...(r.blip ? { blip: true } : {}), ...(r.computer ? { computer: r.computer } : {}), ...(r.computer_name ? { computerName: r.computer_name } : {}), state: r.state, runId: r.run_id, result: r.result ?? "", why: r.why ?? "",
   createdAt: Date.parse(r.created_at), startedAt: ms(r.started_at), endedAt: ms(r.ended_at), updatedAt: Date.parse(r.updated_at),
 });
 function toRow(p: ComputerTaskPatch): Record<string, unknown> {
@@ -108,16 +118,23 @@ function toRow(p: ComputerTaskPatch): Record<string, unknown> {
   if (p.why !== undefined) o.why = p.why.slice(0, 300);
   if (p.startedAt !== undefined) o.started_at = iso(p.startedAt);
   if (p.endedAt !== undefined) o.ended_at = iso(p.endedAt);
+  if (p.createdAt !== undefined) o.created_at = iso(p.createdAt);
+  if (p.computer !== undefined) o.computer = p.computer;
+  if (p.computerName !== undefined) o.computer_name = p.computerName.slice(0, 80);
   return o;
 }
+
+/** A column the database does not have yet. */
+const noColumn = (e: { code?: string }): boolean => e.code === "42703" || e.code === "PGRST204";
 
 export class SupabaseComputerTaskStore implements ComputerTaskStore {
   constructor(private readonly sb: SupabaseClient) {}
   async add(t: ComputerTask) {
-    const row = { id: t.id, user_id: t.userId, goal: t.goal, source: t.source, ...toRow(t), created_at: iso(t.createdAt), updated_at: iso(t.updatedAt) };
-    let { error } = await this.sb.from(TABLE).insert({ ...row, ...(t.blip ? { blip: true } : {}) });
-    // 0148 not run yet: the task matters more than Blip coming out for it.
-    if (error && t.blip && (error.code === "42703" || error.code === "PGRST204")) ({ error } = await this.sb.from(TABLE).insert(row));
+    const { computer: _c, computer_name: _n, ...row }: Record<string, unknown> = { id: t.id, user_id: t.userId, goal: t.goal, source: t.source, ...toRow(t), updated_at: iso(t.updatedAt) };
+    const more = { ...(t.blip ? { blip: true } : {}), ...(t.computer ? { computer: t.computer } : {}), ...(t.computerName ? { computer_name: t.computerName } : {}) };
+    let { error } = await this.sb.from(TABLE).insert({ ...row, ...more });
+    // 0148 or 0152 not run yet: the task matters more than what it could not keep.
+    if (error && Object.keys(more).length && noColumn(error)) ({ error } = await this.sb.from(TABLE).insert(row));
     if (error) throw new Error(`${TABLE}: add failed: ${error.message}`);
   }
   async get(userId: string, id: string) {
@@ -138,8 +155,10 @@ export class SupabaseComputerTaskStore implements ComputerTaskStore {
     return ((data ?? []) as Row[]).map(fromRow);
   }
   async move(userId: string, id: string, from: readonly ComputerTaskState[], patch: ComputerTaskPatch, now: number) {
-    const { data, error } = await this.sb.from(TABLE).update({ ...toRow(patch), updated_at: iso(now) })
+    const write = (p: ComputerTaskPatch) => this.sb.from(TABLE).update({ ...toRow(p), updated_at: iso(now) })
       .eq("user_id", userId).eq("id", id).in("state", [...from]).select("*").maybeSingle<Row>();
+    let { data, error } = await write(patch);
+    if (error && patch.computer !== undefined && noColumn(error)) { const { computer: _c, computerName: _n, ...rest } = patch; ({ data, error } = await write(rest)); }
     if (error) throw new Error(`${TABLE}: update failed: ${error.message}`);
     return data ? fromRow(data) : null;
   }

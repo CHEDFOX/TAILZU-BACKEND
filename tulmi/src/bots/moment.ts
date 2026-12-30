@@ -16,6 +16,7 @@ import { theirTz } from "../clock/clock.js";
 import { calendar, type Calendar } from "../calendar/index.js";
 import { clockAt, dayName, dayOf, shiftDay } from "../calendar/words.js";
 import { relay } from "../agent/relay.js";
+import { computers, computerTasks, type ComputersAbout } from "../computer/index.js";
 import { computerTaskStore } from "../computer/tasks.js";
 import type { Device, Mode } from "../front/types.js";
 import { withTimeout } from "../guard/timing.js";
@@ -69,13 +70,19 @@ export async function momentOf(userId: string, at: { now: number; tz?: number; d
   return lines;
 }
 
-/** A computer of theirs with Blip on it: heard from lately, or one that has done a job sent from the phone before. */
+/** What to tell the model of their computers, when several could be meant; null with one, or when that cannot be told in time. */
+export async function computersAbout(userId: string, d: MomentDeps = {}): Promise<ComputersAbout | null> {
+  try { return await withTimeout(computerTasks().about(userId), d.waitMs ?? MOMENT_WAIT_MS, { what: "computers" }); } catch { return null; }
+}
+
+/** A computer of theirs with Blip on it: heard from lately, known to be theirs (computer/computers.ts), or one that has done a job sent from the phone before. */
 export async function computerLinked(userId: string, d: MomentDeps = {}): Promise<boolean> {
   const look = async (): Promise<boolean> => {
     if (d.linked) return d.linked(userId);
     const r = relay();
     if (r.has(userId, "tasks") || r.has(userId, "relay")) return true;
-    return (await computerTaskStore().recent(userId, 10)).some((t) => t.startedAt !== null);
+    const [known, sent] = await Promise.all([computers().list(userId).catch(() => []), computerTaskStore().recent(userId, 10)]);
+    return known.length > 0 || sent.some((t) => t.startedAt !== null);
   };
   try { return await withTimeout(look(), d.waitMs ?? MOMENT_WAIT_MS, { what: "computer" }); } catch { return false; }
 }

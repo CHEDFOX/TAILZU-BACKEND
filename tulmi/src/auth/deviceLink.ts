@@ -422,6 +422,21 @@ export async function blankOldDeviceLinks(before: number, store?: LinkStore): Pr
   return s ? s.blankOld(before) : 0;
 }
 
+/** The sign-in is made by the window a moment after its request is spent: this long at most, with both clocks' slack. */
+const REDEEM_MS = 2 * 60_000;
+
+/** What the computer signed in at `at` was called, when a phone signed it in; null when it signed in some other way. */
+export async function linkedName(userId: string, at: number): Promise<{ name: string; os: LinkPlatform } | null> {
+  const sb = supabase();
+  if (!sb) return null;
+  const { data, error } = await sb.from("device_links").select("device_name, platform").eq("user_id", userId).eq("status", "used")
+    .gte("used_at", iso(at - REDEEM_MS)).lte("used_at", iso(at + 5_000)).order("used_at", { ascending: false }).limit(1).maybeSingle<{ device_name: string; platform: string }>();
+  if (error || !data) return null;
+  const os = cleanPlatform(data.platform);
+  // One that gave no name was called by its system then (cleanDeviceName), which is not a name.
+  return { name: data.device_name === cleanDeviceName("", os) ? "" : data.device_name, os };
+}
+
 /**
  * A one-time sign-in for the account: Supabase's admin API makes a magic link for its address without sending it, and
  * only the link's hashed token comes back (the window redeems it at /auth/v1/verify with its own anon key). An account

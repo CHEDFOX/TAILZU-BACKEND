@@ -45,11 +45,11 @@ import type { FrontCtx } from "../front/types.js";
 import { builtinBot, builtinBots, CODE_SLUG, colourFor, isBuiltinSlug, lingoOn, meetOn } from "./builtin.js";
 import { draftBot, type Draft } from "./builder.js";
 import { checkCommand, expand } from "./commands.js";
-import { OWNED, type Act, type Can } from "./act.js";
+import { OWNED, WHICH_COMPUTER, type Act, type Can } from "./act.js";
 import { idsOf } from "./apps.js";
 import { pickBot, roadOf } from "./door.js";
 import type { OrderPlanner } from "../sites/history/orderTool.js";
-import { computerLinked, type MomentDeps } from "./moment.js";
+import { computerLinked, computersAbout, type MomentDeps } from "./moment.js";
 import type { TalkCards } from "./talkTools.js";
 import type { HealthBotRef } from "./healthService.js";
 import { bearerKey, hashKey, maskKey, newKey, prefixOf } from "./keys.js";
@@ -951,14 +951,17 @@ export class Bots {
     // Without Talk's own bot (its day is spent) there is nobody to do them.
     if (!own) return null;
     const phone = !!t.device && t.device !== "desktop";
-    const recipes = await this.ports.recipes?.()?.names(userId).catch(() => []) ?? [];
+    const [names, linked, about] = await Promise.all([
+      this.ports.recipes?.()?.names(userId).catch(() => []), phone && !files ? computerLinked(userId, this.moment).catch(() => false) : false, phone && !files ? computersAbout(userId, this.moment) : null,
+    ]);
+    const recipes = names ?? [];
     return {
       make_picture: !!this.ports.pictures?.(), make_media: !!makes && (makes.can("film") || makes.can("edit")),
       ...(recipes.length ? { make_recipe: `Theirs: ${recipes.map((n) => neutral(n)).join("; ")}` } : {}),
       ...(files ? {} : {
         order_options: !!orders, order_area: !!orders?.answer && !!t.area, routine_draft: !!this.routines, join_call: !!this.join && meetOn(), errand: !!this.errands, plan_box: !!this.ports.plan,
         book_keep: !!this.ports.book, book_find: !!this.ports.book, lingo_lesson: !!this.ports.lingo && lingoOn(), lingo_say: !!this.ports.lingo?.say && lingoOn(),
-        computer_task: phone && await computerLinked(userId, this.moment).catch(() => false),
+        computer_task: linked && about ? `${WHICH_COMPUTER} ${about.note}` : linked,
       }),
     };
   }
