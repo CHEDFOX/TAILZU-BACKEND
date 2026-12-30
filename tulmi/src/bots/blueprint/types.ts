@@ -3,7 +3,7 @@
  *
  *   tables       its own data: an inventory, expenses, a reading list — each a few typed fields (records.ts keeps the rows)
  *   connections  the apps and signed-in sites it works in, and what it may do there (read, or change/act — always asking first),
- *                and the public web pages it looks at (its owner's own site, a shop's page), which need no sign-in
+ *                and the public sites and pages it looks at (its owner's own site, a shop's page), which need no sign-in
  *   jobs         what it does by itself: a task, what starts it (a schedule, or keeping an eye on some of its connections at the
  *                times it is given), and when its owner is told; each job is a routine underneath (service.ts syncJobs), so it runs,
  *                logs and pauses the way every routine does
@@ -44,7 +44,7 @@ export const ConnectionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("app"), id: z.string().min(1).max(80), may: z.enum(["read", "change"]) }).strict(),
   z.object({
     kind: z.literal("site"), site: z.string().min(3).max(80), may: z.enum(["read", "act"]),
-    /** The pages behind the sign-in it looks at (look.ts). A page it opens in a check joins them by itself. */
+    /** Pages it was told to look at too (tools.ts site_open). None: the ones its jobs need are found for each (pages.ts). */
     pages: z.array(z.string().max(500)).max(BLUEPRINT_LIMITS.pages).optional(),
   }).strict(),
   z.object({ kind: z.literal("page"), url: z.string().min(4).max(500).transform((v, ctx) => {

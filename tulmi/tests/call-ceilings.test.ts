@@ -25,6 +25,7 @@ const { PLAN_CAP_PAISE: EDIT_PLAN_CAP_PAISE, REWORD_CAP_PAISE } = await import("
 const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/cinema/recipes/ask.js");
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
+const { PICK_CAP_PAISE, PICK_MAX_TOKENS } = await import("../src/bots/blueprint/pages.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
 const { WIDGET_DEFAULTS } = await import("../src/widgets/defaults.js") as never as { WIDGET_DEFAULTS?: Record<string, unknown> };
 const defaults = await import("../src/widgets/defaults.js");
@@ -63,6 +64,7 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a picture's words checked", "cinema_picture_check", "vision", 500, PICTURE_CHECK_CAP_PAISE, PICTURE + 1500],
   ["a bot's answer drawn", "bot_show", "tiny", 600, SHOW_CAP_PAISE, 4000],
   ["a bot's brief", "bot_brief", "tiny", 200, 30, 2500],
+  ["the pages of a site a job looks at", "site_pages", "tiny", PICK_MAX_TOKENS, PICK_CAP_PAISE, 10000],
   ["a job's plan", "errand_plan", "cheap", PLAN_MAX_TOKENS, PLAN_CAP_PAISE, 10000],
   ["the glance's digest line", "widget_digest", "tiny", 60, digestDefault(), 900],
 ];

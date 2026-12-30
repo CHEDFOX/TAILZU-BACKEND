@@ -15,6 +15,8 @@ import { type BotsCtx, C, back, botAvatar, botBuddy, botMoment, canBuddy, button
 import { field, inputBox, lookOf, refresh, setState, toast } from "./parts.js";
 import type { MadeView } from "../../../../bots/service.js";
 import { sourceOf, sourceWords, type Connection, type Field, type Table } from "../../../../bots/blueprint/types.js";
+import { wholeSite } from "../../../../bots/blueprint/pages.js";
+import { pagesWords } from "../../../../bots/blueprint/words.js";
 
 export interface MadePageBot { slug: string; name: string; colour: string; purpose: string }
 
@@ -113,7 +115,7 @@ function wherePart(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Array<{ 
   return col([
     sectionLabel("Where it works"),
     ...(b.connections.length ? [listCard(b.connections.map((c) => {
-      if (c.kind === "page") return listRow({ label: sourceWords(c.url), sub: "Looks at the page", right: gone(c), chevron: false });
+      if (c.kind === "page") return listRow({ label: sourceWords(c.url), sub: !wholeSite(c.url) ? "Looks at this page" : v.pages[c.url] ? `Looks at ${pagesWords(c.url, v.pages[c.url]!)}` : "Finds the pages that matter by itself", right: gone(c), chevron: false });
       if (c.kind === "site") return listRow({ label: c.site, sub: c.may === "act" ? "Reads it as you, and gets steps ready for you to start" : "Reads it as you", right: gone(c), chevron: false });
       const l = linked.find((x) => x.id === c.id);
       const on = l ? (l.connected ?? l.status === "connected") : false;
@@ -122,7 +124,7 @@ function wherePart(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Array<{ 
         ...(on ? { right: gone(c), chevron: false } : { right: text("Connect", { size: 14, weight: 600 }), onPress: open(SCREENS.appConnect, { id: c.id }) }),
       });
     }))] : []),
-    inputBox([field("made-where", "where", "Add a page, like mysite.com/prices"), when({ truthy: "where" }, button("Add", give("$state.where"), { kind: "secondary", size: "md" }))]),
+    inputBox([field("made-where", "where", "Add a site, like mysite.com"), when({ truthy: "where" }, button("Add", give("$state.where"), { kind: "secondary", size: "md" }))]),
     ...(v.offers.length ? [row(v.offers.slice(0, 6).map((o) => chip(`+ ${o.name}`, { dashed: true, onPress: give(o.source) })), { gap: 8, flexWrap: "wrap" })] : []),
   ], { gap: 8 });
 }

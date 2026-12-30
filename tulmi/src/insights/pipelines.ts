@@ -201,6 +201,7 @@ export const AREAS: readonly MapArea[] = [
         steps: [
           { id: "read", name: "Read the schedule", what: "Rules read when it should run and what it should do.", kind: "rules", slots: [], purposes: [] },
           { id: "pick", name: "Pick the bot", what: "The task is matched to the bot that would do it.", kind: "text", slots: ["tier:tiny", "tier:cheap"], purposes: ["bot.pick"], optional: true, when: "No bot was named" },
+          { id: "pages", name: "Find a site's pages", what: "For a bot that watches a site: the pages its job needs are picked from the site's own links, once a week.", kind: "text", slots: ["tier:tiny"], purposes: ["bot.pages"], optional: true, when: "A bot they made watches a whole site" },
           { id: "run", name: "Run when due", what: "At the set time the bot takes a fresh turn on the task.", kind: "text", slots: BOT, purposes: ["bot.run"] },
         ],
       },

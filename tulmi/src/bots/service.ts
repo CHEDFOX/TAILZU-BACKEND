@@ -30,6 +30,7 @@ import { tellWords, triggerWords } from "./blueprint/words.js";
 import { runJob } from "./blueprint/jobRun.js";
 import { lookStore, MemoryLookStore, type LookStore } from "./blueprint/looks.js";
 import type { LookDeps } from "./blueprint/look.js";
+import { pickPages } from "./blueprint/pages.js";
 import { MemoryRecordStore } from "./blueprint/records.js";
 import { MadeBots, routineTask } from "./blueprint/service.js";
 import { recordStore, type RecordStore } from "./blueprint/records.js";
@@ -112,7 +113,7 @@ export interface BotsOptions {
   records?: RecordStore;
   /** What a made bot's checks saw and found (bots/blueprint/looks.ts): memory or Supabase by default; and how a page is read, for a test. */
   looks?: LookStore;
-  look?: Pick<LookDeps, "read" | "sleep">;
+  look?: Pick<LookDeps, "read" | "sleep" | "pick">;
   /** Where the moment a bot is told of is read from (moment.ts); the server's own by default. */
   moment?: MomentDeps;
 }
@@ -133,6 +134,8 @@ export interface MadeView {
   offers: Array<{ source: string; name: string }>;
   /** What each app it works with is called, by its id. */
   names: Record<string, string>;
+  /** The pages X0 found on each site it looks at, by the site (bots/blueprint/pages.ts). */
+  pages: Record<string, string[]>;
 }
 
 /** What making a bot answers: questions to tap first, or the bot made and what it said about itself. */
@@ -328,7 +331,7 @@ export class Bots {
     this.pays = o.pays ?? (async (userId) => isEntitled({ id: (await payerFor(userId)).userId }));
     // A made bot's blueprint at work: its rows, changing itself, its jobs as routines (attached once they are built), site steps.
     this.looks = o.looks ?? lookStore();
-    this.look = o.look ?? {};
+    this.look = { pick: (u, a) => pickPages({ ...(this.call ? { call: this.call } : {}), ...(this.gateway ? { gateway: this.gateway } : {}) }, u, a), ...o.look };
     this.made = new MadeBots({ store: this.store, records: o.records ?? recordStore(), looks: this.looks, reach: (userId) => this.reach(userId), routines: () => this.routines, now: this.now });
     if (!this.ports.made) this.ports.made = { made: this.made, bot: (userId, botId) => this.store.getBot(userId, botId) };
   }
@@ -336,7 +339,7 @@ export class Bots {
   /** A made bot's blueprint at work (bots/blueprint/service.ts): for its routes and its screen. */
   readonly made: MadeBots;
   private readonly looks: LookStore;
-  private readonly look: Pick<LookDeps, "read" | "sleep">;
+  private readonly look: Pick<LookDeps, "read" | "sleep" | "pick">;
 
   /** What a made bot may be given to work with: the apps there are, and the sites they are signed in to. */
   private async reach(userId: string): Promise<Reach> {
@@ -671,11 +674,12 @@ export class Bots {
   async madeView(userId: string, ref: string): Promise<MadeView> {
     const bot = await this.mine(userId, ref);
     const b = bot.blueprint;
-    if (!b) return { blueprint: null, numbers: [], rows: {}, jobs: [], finds: [], offers: [], names: {} };
+    if (!b) return { blueprint: null, numbers: [], rows: {}, jobs: [], finds: [], offers: [], names: {}, pages: {} };
     const now = this.now(), tz = await theirTz(userId);
-    const [numbers, routines, found, reach] = await Promise.all([
+    const [numbers, routines, found, reach, seen] = await Promise.all([
       this.made.numbers(userId, bot), this.routines ? this.routines.list(userId).catch(() => []) : Promise.resolve([]),
       this.looks.finds(userId, bot.id, { limit: 12 }).catch(() => []), this.reach(userId),
+      Promise.all(b.jobs.filter((j) => j.trigger.kind === "watch").map((j) => this.looks.seen(userId, bot.id, j.key).catch(() => []))),
     ]);
     const rows: MadeView["rows"] = {};
     for (const t of b.tables) rows[t.key] = (await this.made.rows(userId, bot, t.key, 40)).map((r) => ({ id: r.id, data: r.data, at: r.createdAt }));
@@ -688,6 +692,10 @@ export class Bots {
       blueprint: b, numbers, rows, jobs,
       finds: found.map((f) => ({ job: b.jobs.find((j) => j.key === f.job)?.name ?? "", text: f.text, words: nextWords(f.at, tz, now) })),
       offers: [...reach.sites.map((s) => ({ source: s, name: s })), ...reach.apps.filter((a) => a.connected).map((a) => ({ source: a.id, name: a.name }))].filter((o) => !has.has(o.source)),
+      pages: Object.fromEntries(b.connections.map(sourceOf).flatMap((src) => {
+        const urls = [...new Set(seen.flat().flatMap((x) => (x.source === src ? x.pages?.urls ?? [] : [])))];
+        return urls.length ? [[src, urls]] : [];
+      })),
       names: Object.fromEntries(reach.apps.filter((a) => has.has(a.id)).map((a) => [a.id, a.name])),
     };
   }

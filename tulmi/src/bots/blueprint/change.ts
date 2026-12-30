@@ -5,7 +5,8 @@
  *
  * Its owner can change any part of it, in its chat or on its screens: its name, purpose and tone, what it keeps, what it watches and when, whom it tells, its rules,
  * where it works. A thing to look at is named the way people name it ("mysite.com/prices", "gmail"): one it does not work with yet is
- * given to it here (`placed`), so "also watch my other site" is one change and not two.
+ * given to it here (`placed`), so "also watch my other site" is one change and not two. A site is enough: which of its pages matter is found
+ * for the job (pages.ts), never asked.
  */
 import { LIMITS, type StoredBot } from "../types.js";
 import type { Reach } from "./maker.js";
@@ -13,6 +14,8 @@ import {
   EMPTY_BLUEPRINT, ConnectionSchema, FieldSchema, JobSchema, MetricSchema, pageUrl, sourceOf, sourceWords, TableSchema, tellOf, TELLS, TriggerSchema,
   type Blueprint, type Connection, type Field, type Job, type Metric, type Table, type Tell, type Trigger,
 } from "./types.js";
+import { searchSites } from "../../sites/catalog.js";
+import { wholeSite } from "./pages.js";
 import { tellWords, triggerWords } from "./words.js";
 
 export type BlueprintChange =
@@ -178,7 +181,7 @@ export function changed(bot: Pick<StoredBot, "blueprint" | "principles" | "skill
       if (c.kind === "app" && ch.may) c.may = ch.may;
       if (c.kind === "site" && ch.may) c.may = ch.may === "change" ? "act" : "read";
       const app = c.kind === "app" ? reach.apps.find((a) => a.id === c.id) : undefined;
-      const does = c.kind === "page" ? "read the page" : c.may === "read" ? "read there" : "read there, and change things once you say yes";
+      const does = c.kind === "page" ? (wholeSite(c.url) ? "read the site, and finds its pages by itself" : "read the page") : c.may === "read" ? "read there" : "read there, and change things once you say yes";
       return done(`It now works with ${app?.name ?? sourceWords(sourceOf(c))}: it may ${does}.${app && !app.connected ? ` ${app.name} is not connected yet.` : ""}`);
     }
     case "disconnect": {
@@ -214,16 +217,24 @@ function named(b: Blueprint, said: string, reach: Reach): Connection | undefined
   return b.connections.find((c) => bare(sourceOf(c)) === w || (c.kind === "app" && reach.apps.some((a) => a.id === c.id && a.name.toLowerCase() === w)));
 }
 
+/** The address of a well-known site, said by its name ("Flipkart"). Only a whole name: a guess would be somebody else's site. */
+function knownSite(said: string): string | null {
+  const letters = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]/g, ""), w = letters(said);
+  const e = w.length < 2 || said.includes(".") ? undefined : searchSites(said, 1)[0];
+  return e && (letters(e.name) === w || letters(e.host.split(".")[0]!) === w) ? e.host : null;
+}
+
 /** The things a job looks at, each one of its connections: one it does not have yet is added, when it is an app, a site they are signed in to, or a web page. */
 export function placed(b: Blueprint, sources: readonly string[], reach: Reach): { ok: true; sources: string[] } | { ok: false; errors: string[] } {
   const out: string[] = [], errors: string[] = [];
   for (const said of sources) {
     let c = named(b, said, reach);
     if (!c) {
-      const w = bare(said), app = reach.apps.find((a) => a.id === w || a.name.toLowerCase() === w), site = reach.sites.find((s) => bare(s) === w), url = pageUrl(said);
+      const w = bare(said), app = reach.apps.find((a) => a.id === w || a.name.toLowerCase() === w), known = knownSite(said);
+      const site = reach.sites.find((s) => bare(s) === w || s === known), url = pageUrl(known ?? said);
       const add = app ? { kind: "app", id: app.id, may: "read" } : site ? { kind: "site", site: bare(site), may: "read" } : url ? { kind: "page", url } : null;
       const parsed = add ? ConnectionSchema.safeParse(add) : null;
-      if (!parsed?.success) { errors.push(`${oneLine(said, 80)} is not an app, a site they are signed in to, or a web address.`); continue; }
+      if (!parsed?.success) { errors.push(`${oneLine(said, 80)} is not an app or a site X0 knows by that name. Give its address, like mysite.com.`); continue; }
       c = parsed.data;
       b.connections.push(c);
     }

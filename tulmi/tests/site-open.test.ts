@@ -1,5 +1,5 @@
 /**
- * ONE PAGE OF A SITE THEY ARE SIGNED IN TO, OPENED AS THEM (src/sites/open.ts, docs/made-bots.md "Sites"): only a sign-in held here, never the
+ * ONE PAGE OF A SITE THEY ARE SIGNED IN TO, OPENED AS THEM (src/sites/open.ts, docs/made-bots.md "Sites"): with the account's sign-in, whichever device made it, never the
  * same page twice inside the floor, one page of a site at a time, nothing that acts, and three refusals ask them to sign in again.
  */
 import { beforeEach, describe, expect, it } from "vitest";
@@ -13,7 +13,8 @@ process.env.CLOUD_BROWSER_SITES = "swiggy.com, example.org";
 process.env.CLOUD_BROWSER_EVERY_MIN = "20";
 process.env.CONNECTOR_TOKEN_KEY = Buffer.alloc(32, 7).toString("base64");
 
-const { SitePages, does } = await import("../src/sites/open.js");
+const { AWAY_MS, SitePages, does } = await import("../src/sites/open.js");
+const { Sites } = await import("../src/sites/service.js");
 const { SiteStore } = await import("../src/sites/store.js");
 const { resetConfigForTests } = await import("../src/config.js");
 import type { VisitOptions, VisitedPage } from "../src/web/browser/types.js";
@@ -58,11 +59,58 @@ describe("a page opened as them", () => {
     expect(does("https://example.org/payments-guide")).toBe(false);
   });
 
-  it("one held on their phone is the phone's to read", async () => {
+  it("the sign-in made in the app is the account's: it is opened here with no device of theirs on, and kept for all of them", async () => {
+    const r = await rig(async () => page({ finalUrl: "https://swiggy.com/", state: { cookies: [{ name: "sid", value: "fresh", domain: ".swiggy.com", path: "/", sameSite: "Lax", secure: true }], storage: [["https://swiggy.com", "k", "new"]] } }));
+    const cookie = { name: "sid", value: "old", domain: ".swiggy.com", path: "/" };
+    await r.store.saveLogin(U, "swiggy.com", { onPhone: true, cookies: [{ ...cookie, sameSite: "lax" }, { ...cookie, name: "__Host-a", domain: "swiggy.com", sameSite: "none" }], storage: [["https://www.swiggy.com", "k", "theirs"]] } as never, "Asha");
+    expect(await r.pages.open(U, "swiggy.com")).toMatchObject({ kind: "page" });
+    // As the browser takes them: it would refuse every one of them over a small letter.
+    expect(r.seen[0]!.state!.cookies).toEqual([{ ...cookie, sameSite: "Lax" }, { name: "__Host-a", value: "old", url: "https://swiggy.com/", path: "/", secure: true, sameSite: "None" }]);
+    const kept = (await r.store.login(U, "swiggy.com"))!;
+    expect(kept).toMatchObject({ who: "Asha", fails: 0, profile: { onPhone: true, cookies: [{ value: "fresh", sameSite: "lax" }], storage: [["https://swiggy.com", "k", "new"], ["https://www.swiggy.com", "k", "theirs"]] } });
+  });
+
+  it("a newer session one of their devices kept during the visit stays", async () => {
+    const r = await rig(async () => { await r.store.saveSession(U, "swiggy.com", mine("newer") as never); return page({ finalUrl: "https://swiggy.com/", state: { cookies: [{ name: "sid", value: "fresh", domain: "swiggy.com" }] } }); });
+    const mine = (value: string) => ({ onPhone: true, cookies: [{ name: "sid", value, domain: "swiggy.com", path: "/" }] });
+    await r.store.saveLogin(U, "swiggy.com", mine("old") as never, "");
+    expect(await r.pages.open(U, "swiggy.com")).toMatchObject({ kind: "page" });
+    expect((await r.store.login(U, "swiggy.com"))!.profile.cookies).toMatchObject([{ value: "newer" }]);
+  });
+
+  it("a site that lets no server in is left to their devices for some days: nothing is counted against the sign-in or saved over it", async () => {
+    const session = { onPhone: true, cookies: [{ name: "sid", value: "old", domain: "swiggy.com", path: "/" }] };
+    const link = (label: string) => ({ id: "e1", role: "link", label, href: "https://swiggy.com/login" }) as never;
+    for (const no of [page({ title: "Access Denied", text: "You don't have permission to access this server." }), page({ finalUrl: "https://swiggy.com/login" }), page({ elements: [link("Sign in")] }), page({ text: "" })]) {
+      const r = await rig(async () => no);
+      await r.store.saveLogin(U, "swiggy.com", session as never, "");
+      expect(await r.pages.open(U, "swiggy.com")).toEqual({ kind: "phone" });
+      r.tick(EVERY + 1);
+      expect(await r.pages.open(U, "swiggy.com")).toEqual({ kind: "phone" });
+      expect(r.seen).toHaveLength(1);
+      expect(await r.store.login(U, "swiggy.com")).toMatchObject({ fails: 0, profile: session });
+      r.tick(AWAY_MS.refused);
+      await r.pages.open(U, "swiggy.com");
+      expect(r.seen).toHaveLength(2);
+    }
+    // One that only failed to open is tried again sooner, and a fresh sign-in in the app is tried at once.
+    const r = await rig(async () => { throw new Error("no answer"); });
+    await r.store.saveLogin(U, "swiggy.com", session as never, "");
+    expect(await r.pages.open(U, "swiggy.com")).toEqual({ kind: "phone" });
+    await new Sites({ store: r.store }).connectedOnPhone(U, "swiggy.com");
+    await r.pages.open(U, "swiggy.com");
+    r.tick(AWAY_MS.failed + 1);
+    await r.pages.open(U, "swiggy.com");
+    expect(r.seen).toHaveLength(3);
+  });
+
+  it("one with no session kept yet, or no browser here, is their devices' to read", async () => {
     const r = await rig();
     await r.store.saveLogin(U, "swiggy.com", { onPhone: true } as never, "");
     expect(await r.pages.open(U, "swiggy.com")).toEqual({ kind: "phone" });
     expect(r.seen).toEqual([]);
+    await r.store.saveLogin(U, "swiggy.com", { onPhone: true, cookies: [{ name: "a", value: "b", domain: "swiggy.com" }] } as never, "");
+    expect(await new SitePages({ store: r.store }).open(U, "swiggy.com")).toEqual({ kind: "phone" });
   });
 
   it("opens one page of a site at a time", async () => {

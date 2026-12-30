@@ -3,7 +3,7 @@
  *
  *   name, task       what it is called and does
  *   when             in their own words ("every 2 hours from 9 to 6", "when I ask"), or one of the ready ones (READY_TIMES)
- *   sources, look    what it keeps an eye on: the ones ticked, and one more typed in ("mysite.com/prices")
+ *   sources, look    what it keeps an eye on: the ones ticked, and one more typed in ("mysite.com")
  *   tell             each, new or quiet
  *
  * Words about when are read by the model that reads every routine's (routines/service.ts whenOf); the ready ones are known here, so

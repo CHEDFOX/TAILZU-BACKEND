@@ -2,7 +2,8 @@
  * WHAT A BOT'S CHECKS SAW AND FOUND, KEPT BETWEEN THEM (migration 0152).
  *
  *   Seen     one thing one job looks at, as it stood at the last look: its lines, and why it could not be read when it couldn't.
- *            The next look is held against it (look.ts), so what is new is known without asking a model
+ *            The next look is held against it (look.ts), so what is new is known without asking a model. A site keeps with it the pages
+ *            X0 found on it for the job (pages.ts), each of which is seen on its own
  *   Find     what a check found worth saying, in a line or two: the bot's next update is written from these (jobRun.ts), and its
  *            screen shows the latest. Kept FINDS_KEPT_MS
  *
@@ -13,14 +14,15 @@
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../auth/supabase.js";
+import type { Picked } from "./pages.js";
 
-export interface Seen { source: string; lines: string[]; down: string; at: number }
+export interface Seen { source: string; lines: string[]; down: string; at: number; pages?: Picked }
 export interface Find { job: string; text: string; at: number }
 
 export interface LookStore {
   seen(userId: string, botId: string, job: string): Promise<Seen[]>;
   keep(userId: string, botId: string, job: string, seen: readonly Seen[]): Promise<void>;
-  /** A job that is gone, or a source it no longer looks at. */
+  /** A job that is gone, or a source it no longer looks at, with the pages found on it. */
   forget(userId: string, botId: string, job: string, source?: string): Promise<void>;
   /** They signed out of the site: what any bot of theirs saw on it. */
   forgetSite(userId: string, site: string): Promise<void>;
@@ -42,13 +44,14 @@ export class MemoryLookStore implements LookStore {
   private readonly k = (botId: string, job: string, source: string): string => `${botId}\u0000${job}\u0000${source}`;
 
   async seen(userId: string, botId: string, job: string): Promise<Seen[]> {
-    return [...this.rows.values()].filter((r) => r.userId === userId && r.botId === botId && r.job === job).map((r) => ({ source: r.source, lines: [...r.lines], down: r.down, at: r.at }));
+    return [...this.rows.values()].filter((r) => r.userId === userId && r.botId === botId && r.job === job).map((r) => ({ source: r.source, lines: [...r.lines], down: r.down, at: r.at, ...(r.pages ? { pages: r.pages } : {}) }));
   }
   async keep(userId: string, botId: string, job: string, seen: readonly Seen[]): Promise<void> {
     for (const s of seen) this.rows.set(this.k(botId, job, s.source), { ...s, lines: [...s.lines], userId, botId, job });
   }
   async forget(userId: string, botId: string, job: string, source?: string): Promise<void> {
-    for (const [k, r] of this.rows) if (r.userId === userId && r.botId === botId && r.job === job && (source === undefined || r.source === source)) this.rows.delete(k);
+    const gone = source === undefined ? null : [source, ...(this.rows.get(this.k(botId, job, source))?.pages?.urls ?? [])];
+    for (const [k, r] of this.rows) if (r.userId === userId && r.botId === botId && r.job === job && (!gone || gone.includes(r.source))) this.rows.delete(k);
   }
   async forgetSite(userId: string, site: string): Promise<void> {
     for (const [k, r] of this.rows) if (r.userId === userId && r.source === site) this.rows.delete(k);
@@ -64,6 +67,10 @@ export class MemoryLookStore implements LookStore {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const iso = (n: number): string => new Date(n).toISOString();
+const pickedOf = (v: unknown): { pages?: Picked } => {
+  const p = v as Partial<Picked> | null | undefined;
+  return p && Array.isArray(p.urls) && typeof p.at === "number" && typeof p.for === "string" ? { pages: { urls: p.urls.filter((u): u is string => typeof u === "string"), at: p.at, for: p.for } } : {};
+};
 const bad = (what: string, error: { message: string } | null): void => { if (error) throw new Error(`bot looks: ${what}: ${error.message}`); };
 
 export class SupabaseLookStore implements LookStore {
@@ -71,16 +78,16 @@ export class SupabaseLookStore implements LookStore {
 
   async seen(userId: string, botId: string, job: string): Promise<Seen[]> {
     if (!UUID.test(botId)) return [];
-    const { data, error } = await this.sb.from("bot_looks").select("source, lines, down, seen_at").eq("user_id", userId).eq("bot_id", botId).eq("job_key", job)
-      .returns<Array<{ source: string; lines: unknown; down: string | null; seen_at: string }>>();
+    const { data, error } = await this.sb.from("bot_looks").select("source, lines, down, seen_at, pages").eq("user_id", userId).eq("bot_id", botId).eq("job_key", job)
+      .returns<Array<{ source: string; lines: unknown; down: string | null; seen_at: string; pages: unknown }>>();
     bad("read", error);
-    return (data ?? []).map((r) => ({ source: r.source, lines: Array.isArray(r.lines) ? r.lines.filter((x): x is string => typeof x === "string") : [], down: r.down ?? "", at: Date.parse(r.seen_at) || 0 }));
+    return (data ?? []).map((r) => ({ source: r.source, lines: Array.isArray(r.lines) ? r.lines.filter((x): x is string => typeof x === "string") : [], down: r.down ?? "", at: Date.parse(r.seen_at) || 0, ...pickedOf(r.pages) }));
   }
 
   async keep(userId: string, botId: string, job: string, seen: readonly Seen[]): Promise<void> {
     if (!UUID.test(botId) || !seen.length) return;
     const { error } = await this.sb.from("bot_looks").upsert(seen.map((s) => ({
-      user_id: userId, bot_id: botId, job_key: job, source: s.source, lines: s.lines, down: keepable(s.down, 200), seen_at: iso(s.at),
+      user_id: userId, bot_id: botId, job_key: job, source: s.source, lines: s.lines, down: keepable(s.down, 200), seen_at: iso(s.at), pages: s.pages ?? null,
     })), { onConflict: "bot_id,job_key,source" });
     bad("keep", error);
   }
@@ -88,7 +95,10 @@ export class SupabaseLookStore implements LookStore {
   async forget(userId: string, botId: string, job: string, source?: string): Promise<void> {
     if (!UUID.test(botId)) return;
     let q = this.sb.from("bot_looks").delete().eq("user_id", userId).eq("bot_id", botId).eq("job_key", job);
-    if (source !== undefined) q = q.eq("source", source);
+    if (source !== undefined) {
+      const { data } = await this.sb.from("bot_looks").select("pages").eq("user_id", userId).eq("bot_id", botId).eq("job_key", job).eq("source", source).maybeSingle();
+      q = q.in("source", [source, ...(pickedOf(data?.pages).pages?.urls ?? [])]);
+    }
     bad("forget", (await q).error);
   }
 

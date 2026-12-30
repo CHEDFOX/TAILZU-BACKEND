@@ -2,7 +2,7 @@
  * ONE JOB OF A MADE BOT, ALL OF IT CHANGEABLE (bots.job, params: slug, job; "new" for one more).
  *
  *   what it does          in words
- *   what it looks at      its connections and theirs, each ticked or not, and one more typed in ("mysite.com/prices"); none: it just does it
+ *   what it looks at      its connections and theirs, each ticked or not, and one more typed in ("mysite.com", its pages found for them); none: it just does it
  *   when                  in words, as they would say it ("every 2 hours from 9 am to 6 pm on weekdays"), with ready ones to tap
  *   when it tells them    each time, only something new, or never by itself: it waits for the bot's next update
  *
@@ -55,8 +55,8 @@ export function jobPage(ctx: BotsCtx, bot: { slug: string; name: string }, v: Ma
         ...(things.length ? [listCard(things.map((s, i) => row([
           text(names.get(s) ?? sourceWords(s), { size: 15, lines: 1, style: { flexGrow: 1, flexShrink: 1 } }), switchMark(`src_${i}`),
         ], { gap: 12, alignItems: "center", minHeight: 48, paddingVertical: 10, paddingHorizontal: 14 }, { kind: "toggleState", path: `src_${i}` })))] : []),
-        inputBox([field("job-look", "look", "Another page, like mysite.com/prices")]),
-        meta("X0 looks by itself first. When nothing changed, nothing is spent and nobody is told.", { size: 12 })),
+        inputBox([field("job-look", "look", "Another site, like mysite.com")]),
+        meta("The site is enough: X0 finds the pages that matter. When nothing changed, nothing is spent and nobody is told.", { size: 12 })),
       part("When",
         inputBox([field("job-when", "when", fresh ? "Every 2 hours from 9 am to 6 pm" : whenSaid(j!))], { radius: 16 }),
         row([...new Set([...times, WHEN_ASKED])].map((t) => chip(t, { onPress: setState("when", t) })), { gap: 8, flexWrap: "wrap" }),

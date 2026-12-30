@@ -64,9 +64,14 @@ async function check(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; 
   const b = bot.blueprint!, now = (d.now ?? Date.now)(), tell = tellOf(b, job);
   const sources = job.trigger.kind === "watch" ? job.trigger.sources : [];
   const before = await d.looks.seen(userId, bot.id, job.key).catch(() => [] as Seen[]);
-  const looked = await look(d, userId, b.connections.filter((c) => sources.includes(sourceOf(c))), before);
+  const looked = await look(d, userId, b.connections.filter((c) => sources.includes(sourceOf(c))), before, job);
   // Kept once the run is over: a run that fails leaves what is new for the next one.
-  const keep = () => d.looks.keep(userId, bot.id, job.key, looked.flatMap((l) => (l.seen ? [l.seen] : []))).catch(() => undefined);
+  const seen = looked.flatMap((l) => (l.seen ? [l.seen] : [])), pages = new Set(seen.flatMap((s) => s.pages?.urls ?? []));
+  const keep = async () => {
+    await d.looks.keep(userId, bot.id, job.key, seen).catch(() => undefined);
+    // A page of a site that is no longer one of those it needs.
+    for (const s of before) if (!sources.includes(s.source) && !pages.has(s.source)) await d.looks.forget(userId, bot.id, job.key, s.source).catch(() => undefined);
+  };
   const news = looked.filter((l) => l.status !== "same" && l.status !== "app"), apps = looked.filter((l) => l.status === "app");
 
   if (!news.length && !apps.length && tell !== "each") {
@@ -76,7 +81,8 @@ async function check(d: JobDeps, o: { userId: string; bot: StoredBot; job: Job; 
 
   const money = Math.floor(d.left(userId, bot) - keptBack(bot, tz, now));
   if (money < RUN_LEAST_PAISE) {
-    const text = news.map(plainNews).join("\n");
+    // A first look at a site is one line, not one for each page of it.
+    const text = news.filter((l) => l.status !== "first" || !l.of).map(plainNews).join("\n");
     await keep();
     if (!text) return quiet(`Its budget for today is kept for its update${apps.length ? ", so this check waits" : ""}.`);
     await d.looks.find(userId, bot.id, { job: job.key, text, at: now }).catch(() => undefined);
@@ -179,7 +185,9 @@ async function standing(d: JobDeps, userId: string, bot: StoredBot, checks: read
   const seen = (await Promise.all(checks.map((j) => d.looks.seen(userId, bot.id, j.key).catch(() => [] as Seen[])))).flat();
   const latest = new Map<string, Seen>();
   for (const s of seen) if (!latest.has(s.source) || latest.get(s.source)!.at < s.at) latest.set(s.source, s);
-  return [...latest.values()].map((s) => `${sourceWords(s.source)}: last look ${when(s.at, tz, now)}, ${s.down ? `couldn't be opened. ${s.down}` : "opened fine"}`);
+  // The pages found on a site stand with it: one is said by itself only when it did not open.
+  const found = new Set([...latest.values()].flatMap((s) => s.pages?.urls ?? []));
+  return [...latest.values()].filter((s) => s.down || !found.has(s.source)).map((s) => `${sourceWords(s.source)}: last look ${when(s.at, tz, now)}, ${s.down ? `couldn't be opened. ${s.down}` : `opened fine${s.pages?.urls.length ? `, ${s.pages.urls.length} more of its pages looked at` : ""}`}`);
 }
 
 /** What the bot answered: written down when it is something, and told when the job says so. A yes it needs is always asked for. */

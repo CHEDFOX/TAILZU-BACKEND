@@ -35,7 +35,7 @@ export const SCHEDULE_SAID = "schedule: { every: day|weekdays|week|month|hours, 
   + "for every: hours, hours: 1-12 or minutes: 15-59 apart, and from and to (\"HH:MM\") for the part of the day it keeps to, days for only some days.";
 
 const SITE_OPEN_SAYS: Readonly<Record<"phone" | "signed_out" | "not_there" | "failed", string>> = {
-  phone: "That site is signed in on your owner's phone only, so X0 reads it there, when the app is open. Use site_orders and site_about for what has been read.",
+  phone: "That site lets in only your owner's own devices, so it is read when X0 Bot is open on one of them. Use site_orders and site_about for what has been read.",
   signed_out: "That site asks your owner to sign in again, under Connected apps. Tell them.",
   not_there: "That address is not a page to read on that site. Use one that site_places or a page you read gave you.",
   failed: "That page couldn't be opened just now.",
@@ -150,12 +150,12 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
         tone: { type: "string", description: "set_about: how you talk, in a few words." },
         task: { type: "string", description: "change_job: all it is to do each time, in full." },
         schedule: { type: "object", description: `change_job: when it runs. ${SCHEDULE_SAID}` },
-        sources: { type: "array", items: { type: "string" }, description: "change_job: everything it is to look at, the ones it already does included. An app's id, a site they are signed in to, or a page's address." },
+        sources: { type: "array", items: { type: "string" }, description: "change_job: everything it is to look at, the ones it already does included. An app's id, or a site's address or name. A site is enough: its pages are found by themselves, so never ask which; one page only when they name it." },
         tell: { type: "string", enum: [...TELLS], description: "change_job: when your owner is told. each: every time it runs. new: only when something is new. quiet: never by itself, it waits for your next update." },
         rule: { type: "string", description: "add_rule, remove_rule: the rule." },
         metric: { type: "object", description: "add_metric: { label, table, op: count|sum, field?, where?: { field, is } }." },
         label: { type: "string", description: "remove_metric: the number's label." },
-        to: { type: "string", description: "connect, disconnect: an app's id, a site they are signed in to, or a public page's address." },
+        to: { type: "string", description: "connect, disconnect: an app's id, or a site's address or name." },
         may: { type: "string", enum: ["read", "change"], description: "connect: what you may do there. read unless your owner said more." },
       } },
     },

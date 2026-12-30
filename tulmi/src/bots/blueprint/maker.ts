@@ -119,7 +119,7 @@ async function designRequest(d: MakerDeps, userId: string, sentence: string, rea
 
 /**
  * THE DESIGN HELD TO WHAT IS REAL. Apps: only catalog ids, and the bot's connectors follow its app connections. Sites: the ones they are
- * signed in to; any other is looked at from outside, as a public page. Then the blueprint's own checks. `problems` are for a repair pass; `needs` are for the person
+ * signed in to; any other is looked at from outside, as a public site. Then the blueprint's own checks. `problems` are for a repair pass; `needs` are for the person
  * (an app to connect).
  */
 export function settle(dz: Design, reach: Reach): { design: Design; connectors: string[]; problems: string[]; needs: Array<{ id: string; name: string }> } {

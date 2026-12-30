@@ -171,12 +171,12 @@ describe("a signed-in site", () => {
     expect(w.pushes.map((p) => p.line)).toEqual(["9 orders so far."]);
   });
 
-  it("signed in on their phone only: what the phone read is looked at, and nothing read yet is no news", async () => {
+  it("one that lets in only their own devices: what those read is looked at, and nothing read yet is no news", async () => {
     let orders: Array<{ lines: string[] }> = [];
     const sites = { snapshot: async () => ({ logins: [], watches: [] }), open: async () => ({ kind: "phone" }), orders: async () => orders };
     const c = [{ kind: "site" as const, site: "shop.example.com", may: "read" as const }];
     const d = { sites: () => sites as never, now: () => 1 };
-    expect((await look(d, ALICE, c, []))[0]).toMatchObject({ status: "same", down: expect.stringContaining("phone") });
+    expect((await look(d, ALICE, c, []))[0]).toMatchObject({ status: "same", down: expect.stringContaining("their own devices") });
     orders = [{ lines: ["Rice, on the way"] }];
     const first = (await look(d, ALICE, c, []))[0]!;
     expect(first.status).toBe("first");
