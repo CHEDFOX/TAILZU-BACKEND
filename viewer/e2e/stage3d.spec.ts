@@ -135,7 +135,8 @@ test("a page that moves the camera itself is left to it, as with three alone", a
     htmlDoc(page).locator("html").evaluate((el) => {
       const { stage, cube } = el.ownerDocument.defaultView as any;
       const to = cube.position.clone().sub(stage.camera.position).normalize();
-      return { at: stage.camera.position.toArray().map((v: number) => Math.round(v * 100) / 100), onCube: to.dot(stage.camera.getWorldDirection(to.clone())) };
+      // To the hundredth. `+ 0` because a rounded -1e-19 is minus zero, which toEqual does not take for zero.
+      return { at: stage.camera.position.toArray().map((v: number) => Math.round(v * 100) / 100 + 0), onCube: to.dot(stage.camera.getWorldDirection(to.clone())) };
     });
   let seen = await read();
   expect(seen.at).toEqual([0, 4, 8]);
