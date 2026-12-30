@@ -16,6 +16,7 @@
 import type { AuthedUser } from "../auth/supabase.js";
 import { signMedia } from "../cinema/media.js";
 import { cinemaStore } from "../cinema/store.js";
+import { computerTasks } from "../computer/index.js";
 import { computerTaskStore, settleTasks, type ComputerTask } from "../computer/tasks.js";
 import { secretish } from "../context/keep.js";
 import type { Task } from "../connectors/store.js";
@@ -54,6 +55,8 @@ export interface WorkOne {
   app?: string;
   /** A video call: its pictures, what was said, the steps shown, and the write-up. */
   call?: CallView;
+  /** A job for a computer that waits to hear which: theirs, to press. */
+  computers?: Array<{ id: string; name: string }>;
   /** It came to nothing, and can be asked for again: the words to ask with. */
   again?: string;
 }
@@ -186,7 +189,9 @@ export async function readOne(deps: BotsAreaDeps, chat: BotChat | null, user: Au
     }
     case "computer": {
       const t = await computerTaskStore().get(me, at.ref);
-      return t ? computerOne((await settleTasks(computerTaskStore(), [t], o.now))[0]!, o) : null;
+      if (!t) return null;
+      const one = computerOne((await settleTasks(computerTaskStore(), [t], o.now))[0]!, o), card = one?.item.state === "needs" ? (await computerTasks().cards(me, [t.id]))[t.id] : undefined;
+      return one && { ...one, ...(card?.choices.length ? { computers: card.choices.map((c) => ({ id: c.id, name: c.name })) } : {}) };
     }
     case "did": { const a = (await asksOf(me, 0)).find((x) => x.id === at.ref); return a ? didOne(a, o) : null; }
     case "picture": { const p = await cinemaStore().getPicture(me, at.ref); return p ? pictureOne(p, o) : null; }

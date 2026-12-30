@@ -236,6 +236,7 @@ import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
 import { createErrands, startErrands } from "./errands/index.js";
+import { registerComputerTaskRoutes } from "./routes/bots/computerTasks.js";
 import { registerErrandRoutes } from "./routes/bots/errands.js";
 import { OWN_BY as TALK_BY } from "./routes/bots/botsTalk.js";
 import { onAiConsentOff } from "./botsBots/planCallSeam.js";
@@ -748,6 +749,7 @@ const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   book: () => theBook, errands: () => errands,
 });
 registerErrandRoutes(app, { rateLimit: AUTHED_RL, errands });
+registerComputerTaskRoutes(app, { rateLimit: AUTHED_RL });
 // Sharing a plan with friends and family (src/billing/planShare.ts, docs/plan-share.md): a plan is a month's allowance on one
 // account, and sharing it means other accounts draw on that same allowance. Over the same Spaces the rest of the area reads (a
 // plan can only be shared with someone you already share a space with) and the same meter the You tab shows. Every route answers

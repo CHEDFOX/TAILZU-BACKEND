@@ -108,7 +108,7 @@ export interface DeviceTokens {
   /** A new token ("cli", the default) or desktop key ("desktop"). */
   issue(o: { userId: string; name: string; platform: DevicePlatform; kind?: DeviceKind }): Promise<{ token: string; id: string }>;
   /** The account a desktop key is for, and the key's id, or null: not one of ours, removed, or not a desktop key. */
-  desktopKey(key: string): Promise<{ userId: string; id: string } | null>;
+  desktopKey(key: string): Promise<{ userId: string; id: string; platform: DevicePlatform } | null>;
   /** Removes every desktop key of the person's (the account is being deleted). */
   revokeKind(userId: string, kind: DeviceKind): Promise<number>;
   /** The person a token signs in (with deviceId set), or null: not one of ours, or removed. */
@@ -181,7 +181,7 @@ export function createDeviceTokens(deps: DeviceTokenDeps): DeviceTokens {
       if (!row || !sameHash(h, row.tokenHash) || row.revokedAt != null || row.kind !== "desktop") return null;
       const at = now();
       void store.touch(row.id, at).catch(() => { /* the next use tries again */ });
-      return { userId: row.userId, id: row.id };
+      return { userId: row.userId, id: row.id, platform: row.platform };
     },
 
     async revokeKind(userId, kind) {

@@ -98,6 +98,18 @@ describe("what is in progress", () => {
     expect([says(r.tab.doing), says(r.tab.earlier)]).toEqual([["Task a | Waiting for your computer | held"], ["Task c | Didn't finish on your computer | failed", "Task b | Never started on your computer | failed"]]);
     expect((await computerTaskStore().recent(U)).map((t) => [t.id, t.state])).toEqual([["c", "failed"], ["a", "waiting"], ["b", "failed"]]);
   });
+
+  it("is a task that asks which computer: it needs them until they pick, then says where it is, and one nobody answered is not in the list", async () => {
+    const p = person();
+    const task = (id: string, o: object) => computerTaskStore().add({ id, userId: U, goal: `Task ${id}`, source: "phone", state: "which", runId: null, result: "", why: "", createdAt: NOW - MIN, startedAt: null, endedAt: null, updatedAt: NOW - MIN, ...o } as never);
+    await task("a", {});
+    await task("b", { state: "cancelled", why: "no computer chosen", endedAt: NOW - 2 * MIN });
+    await task("c", { state: "waiting", computer: "x", computerName: "Office PC" });
+    const r = await p.read();
+    expect(says(r.tab.needs)).toEqual(["Task a | Which computer should do it? | needs"]);
+    expect(says(r.tab.doing)).toEqual(["Task c | Waiting for your computer · Office PC | held"]);
+    expect(says(r.tab.earlier)).toEqual([]);
+  });
 });
 
 describe("what they asked for", () => {

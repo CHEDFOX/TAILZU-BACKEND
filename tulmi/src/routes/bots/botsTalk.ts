@@ -60,6 +60,7 @@ import type { TalkMakes } from "../../cinema/make.js";
 import { editView } from "./cinemaEdit.js";
 import { PAGE_SCHEME } from "../../botsBots/needs.js";
 import type { BotsAreaDeps } from "./botsArea.js";
+import { computerTasks } from "../../computer/index.js";
 
 /**
  * THE SLUG TALK'S THREAD IS KEPT UNDER: the built-in generalist's (bots/builtin.ts "talk"). Every turn of Talk goes in
@@ -261,10 +262,12 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
       const jobs = turns.slice(-TURNS).flatMap((t) => (t.did?.errand ? [t.did.errand] : [])).slice(-8);
       const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
+      const sent = turns.slice(-TURNS).flatMap((t) => (t.did?.computer ? [t.did.computer] : [])).slice(-4);
+      const computers = sent.length ? await computerTasks().cards(s.user.id, sent).catch(() => undefined) : undefined;
       const refs = turns.flatMap((t) => (t.did?.make ? [t.did.make] : []));
       const seen = refs.length ? await parts.makes?.()?.views(s.user.id, refs).catch(() => undefined) : undefined;
       const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v])) : undefined;
-      return reply.send({ ...(errands ? { errands } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
+      return reply.send({ ...(errands ? { errands } : {}), ...(computers ? { computers } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
 
@@ -435,6 +438,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       // A job it took on begins once the turn that says so is kept (src/errands).
       const errand = typeof j.answer?.errand === "string" ? j.answer.errand : "";
       if (errand) theirs.did = { ...theirs.did, errand };
+      if (typeof j.answer?.computer === "string") theirs.did = { ...theirs.did, computer: j.answer.computer };
       const turns = await s.chat.keepDoor(s.user.id, TALK_SLUG, {
         // The person's own words as they typed them — never the line "@" added, which is for the bot and not for the thread.
         said, ...theirs,
@@ -452,7 +456,7 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
 interface DoorReply {
   result?: { text?: string; artifacts?: unknown } | undefined;
   decision?: { connect?: unknown; intent?: unknown } | undefined;
-  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown; artifacts?: unknown; order?: unknown; make?: unknown; errand?: unknown } | undefined;
+  answer?: { show?: unknown; opens?: Array<{ label?: unknown; url?: unknown }>; approvals?: unknown[]; images?: unknown; artifacts?: unknown; order?: unknown; make?: unknown; errand?: unknown; computer?: unknown } | undefined;
   shell?: {
     bot?: { slug?: unknown; name?: unknown; color?: unknown };
     text?: unknown; job?: unknown; upi?: unknown; finds?: unknown; needs?: unknown; routine?: unknown; made?: unknown;
