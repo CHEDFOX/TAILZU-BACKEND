@@ -231,7 +231,7 @@ function findBlock(ctx: BotsCtx, under: readonly Node[]): Node[] {
       // AS IT IS TYPED, as Spaces' username search is: a name typed and nothing pressed used to show nothing at all, which
       // reads as "nothing found". The server answers nothing under two letters. Find and the return key look on the web too.
       // The window's box runs nothing as it is typed in, only on Enter or Find: there it says so.
-      inputBox([field("q", "q", ctx.client === "desktop" ? "A name or an address, then Enter" : "Search, or type an address", { onSubmit: find, onChange: search })]),
+      inputBox([field("q", "q", ctx.client === "desktop" ? "A name or an address, then Enter" : "Search, or type an address", { onSubmit: find, onChange: search })], { grow: true }),
       button("Find", find, { kind: "secondary", size: "md" }),
     ], { gap: 8, alignItems: "center" }),
     results,
