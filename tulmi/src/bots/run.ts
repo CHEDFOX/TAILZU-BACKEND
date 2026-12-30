@@ -53,7 +53,7 @@ import { abilitiesText } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
 import { builtinBots, CINEMA_SLUG, KEYBOT_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn, PLAN_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { builtinBrief } from "./door.js";
-import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
+import { computerLinked, computersAbout, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
 import { GMAIL_DEF } from "../connectors/catalog.js";
@@ -291,6 +291,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
   const inTalk = r.cards === true && r.everyApp === true && !r.work && r.surface !== "api" && r.surface !== "test";
   const linkedRead = talkOwn && !r.work && (r.surface === "chat" || r.surface === "command") ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
+  const aboutRead = inTalk && talkOwn && ctx.device && ctx.device !== "desktop" ? computersAbout(r.userId, d.moment) : null;
   // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card and the schedule for whichever bot answers, the
   // rest for Talk's own. A file sent along stays here, so a job about it is not the computer's.
   const tz = tzOr(r.tzOffsetMinutes);
@@ -307,7 +308,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       // Their computer only for a message just sent, which always says from what. An ask picked up by itself once something was connected
       // (botsBots/talkResume.ts) says nothing: the first time may have handed that very job over already.
       ...(talkOwn ? {
-        computer: !!ctx.device && ctx.device !== "desktop" && !files && await linkedRead ? computerTasks() : null,
+        computer: !!ctx.device && ctx.device !== "desktop" && !files && await linkedRead ? { create: (...a) => computerTasks().create(...a), about: await aboutRead } : null,
         join: files || !meetOn() ? null : d.join ?? null,
         errand: files || !take ? null : async (userId: string) => {
           const job = await take(userId, { said: r.message, tz, before: [...ctx.recent].slice(-3).map((t) => t.said) });
@@ -680,9 +681,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
 }
 
 /** What the bot opened or made (talkTools.ts, tools.ts): kept on the turn and drawn under its words. */
-const opened = (r: ToolRecord): Pick<BotAnswer, "images" | "make" | "order" | "routine" | "errand"> => ({
+const opened = (r: ToolRecord): Pick<BotAnswer, "images" | "make" | "order" | "routine" | "errand" | "computer"> => ({
   ...(r.images.length ? { images: r.images } : {}), ...(r.make ? { make: r.make } : {}), ...(r.order ? { order: r.order.did } : {}),
-  ...(r.routine ? { routine: { token: r.routine.token } } : {}), ...(r.errand ? { errand: r.errand } : {}),
+  ...(r.routine ? { routine: { token: r.routine.token } } : {}), ...(r.errand ? { errand: r.errand } : {}), ...(r.computer ? { computer: r.computer } : {}),
 });
 
 /**

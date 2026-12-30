@@ -94,6 +94,10 @@ function computerBody(a: At, one: WorkOne): Node[] {
   const { item, text: words } = one;
   return [
     ...(words ? [quoted(answerBlocks(words, item.bot.color, 15, { ctx: a.ctx }))] : []),
+    ...(one.computers ? answering(a, item.id, [
+      ...one.computers.map((c) => ({ words: c.name, press: { method: "POST" as const, path: `/v1/computer/tasks/${enc(item.ref)}/on`, body: { computer: c.id }, said: "Sent there" } })),
+      { words: "Cancel", press: { method: "POST", path: "/v1/surface/tasks/cancel", body: { id: item.ref }, said: "Cancelled", no: "It has already started on your computer" } },
+    ]) : []),
     ...(item.state === "held" ? [
       small([w("Turn on your computer. X0 asks you there before it starts.")]),
       ...answering(a, item.id, [{ words: "Cancel", press: { method: "POST", path: "/v1/surface/tasks/cancel", body: { id: item.ref }, said: "Cancelled", no: "It has already started on your computer" } }]),

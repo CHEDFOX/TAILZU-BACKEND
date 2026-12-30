@@ -24,7 +24,9 @@ const SENSITIVE = /\b(?:bank|banking|netbanking|chase|wells\s*fargo|citi(?:bank)
 /** Of those words, the ones that are a bank's, a wallet's or a clinic's own name wherever they stand as a name… */
 const OWN_NAME = /\b(?:bank|banking|netbanking|wells\s*fargo|citibank|barclays|hsbc|lloyds|santander|hdfc|icici|kotak|sbi|paytm|phonepe|gpay|google\s*pay|venmo|zelle|cash\s*app|revolut|monzo|coinbase|binance|metamask|robinhood|schwab|paypal|1password|bitwarden|lastpass|dashlane|irs|hmrc|clinic|hospital)\b/i;
 /** …and the ones that are only when nothing else is said with them: "Chase", but not "Chase Atlantic". */
-const NAME_ALONE = /^(?:chase|citi|axis|wise|fidelity|keeper|authenticator|stripe)$/i;
+const NAME_ALONE = /^(?:chase|citi|axis|wise|fidelity|keeper|authenticator|stripe|patient\s+portal)$/i;
+/** In a browser such a name with more said after it may be the bank's own page ("Chase Online"), and a title has no address to tell: taken to be one. */
+const MAYBE_NAME = /^(?:chase|citi|axis|wise|fidelity|keeper|authenticator|stripe)\b/i;
 /** Written as a name is ("HDFC Bank", "Welcome to SBI"), not as a sentence ("How to open a bank account"). */
 const nameLike = (p: string): boolean => {
   const w = p.split(/\s+/);
@@ -48,13 +50,15 @@ export function capSurroundings(v: unknown): string | undefined {
 
 /** True when this app's screen should not be read (money, health, secrets). An app's name, its label, or a window's title. */
 export function sensitiveApp(targetApp?: string): boolean {
-  const parts = (targetApp ?? "")
+  const all = (targetApp ?? "")
     .replace(/[\u200b-\u200d\ufeff]/g, "")
     .split(/\s+[-–—|·]\s+/)
     .map((p) => p.replace(/^\(\d+\+?\)\s*/, "").trim())
-    .filter((p) => p && !BROWSER.test(p));
+    .filter(Boolean);
+  const parts = all.filter((p) => !BROWSER.test(p));
+  const paged = parts.length < all.length || BROWSER.test((targetApp ?? "").split(":")[0]!.trim());
   return parts.some((p, i) => (i === parts.length - 1 && SENSITIVE.test(p)) || sensitiveSite(p) || NAME_ALONE.test(p)
-    || p.split(/\s*:\s+/).some((x) => nameLike(x) && OWN_NAME.test(x)));
+    || p.split(/\s*:\s+/).some((x) => nameLike(x) && (OWN_NAME.test(x) || (paged && MAYBE_NAME.test(x)))));
 }
 
 /** Whether an address is a bank's, a wallet's or a health site's: "netbanking.hdfcbank.com", "chase.com". */

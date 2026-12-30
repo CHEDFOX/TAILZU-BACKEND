@@ -106,6 +106,7 @@ over, and says so once, under Earlier.
 | a Xode job queued or running | a day without a word on it (every step and every look is one) | "Didn't finish" |
 | a Xode job that waits for a computer, or is paused | a week; it does go on by itself, or when they say | the same words, under Earlier |
 | a change in an app | an hour | what was changed |
+| a task that asked which computer (it stands in Needs you, with a button for each) | a day, or until they ask again | nothing: no computer ever had it |
 | a task waiting for their computer | a week. Then it is over in the store, so it does not start weeks later and does not count among the twenty | "Never started on your computer" |
 | a task running on their computer | three hours, in the store too (`computer/tasks.ts` `overOf`) | "Didn't finish on your computer" |
 | a watched page | food and groceries six hours unread, two days in all; anything else three days unread, sixty in all, in the store too (docs/sites.md) | "Stopped checking", on the day it was read last |

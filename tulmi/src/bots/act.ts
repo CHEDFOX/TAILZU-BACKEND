@@ -57,6 +57,9 @@ const HOW: Readonly<Record<ActTool, string>> = {
   errand: '{} several different things to do, one leading to another, or one to do in the background and report back on',
 };
 
+/** With several computers: the field that says which. Their names follow it. */
+export const WHICH_COMPUTER = '"computer"?: which of theirs, only when this talk says; X0 asks otherwise.';
+
 /** What the picker is told beside the bots, or nothing when this turn can do none of it. */
 export function actsBlock(can: Can): string[] {
   const on = (Object.keys(HOW) as ActTool[]).filter((t) => can[t]);

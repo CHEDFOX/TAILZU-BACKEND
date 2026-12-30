@@ -122,7 +122,7 @@ function drawn(t: ChatTurn): Phrase | null {
 /** It left something that has a record, and so a row, of its own. */
 const hasOwn = (t: ChatTurn): boolean => {
   const d = t.did;
-  return !!(d && (d.job || d.upi || d.need || d.needs || d.routine || d.made || d.errand)) || t.approvals.length > 0 || !!t.images?.length || t.opens.some((x) => /^upi:/i.test(x.url) || x.url.startsWith(PAGE_SCHEME));
+  return !!(d && (d.job || d.upi || d.need || d.needs || d.routine || d.made || d.errand || d.computer)) || t.approvals.length > 0 || !!t.images?.length || t.opens.some((x) => /^upi:/i.test(x.url) || x.url.startsWith(PAGE_SCHEME));
 };
 
 // ===================================================================== a turn of Talk

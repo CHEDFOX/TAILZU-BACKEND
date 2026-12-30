@@ -1040,6 +1040,14 @@ bot is started by the router (`make`, 6f).
   what is only said or drawn (`computer/quiet.ts`: the tasks page says which run it is), and Ask's own page, which the server hands out
   (TAILZU-DESKTOP `guide/quiet.js`). An app from before 0.4.1474 does not take that page and shows Blip as it did, until it updates. Using
   Ask or starting a dictation on the computer in the middle of a job stops the job, and the chat says so.
+* **With several computers it goes to the one it is for** (`computer/computers.ts`). A computer is a sign-in: the session its token names. Signed
+  in again, it is the same one: its tasks page keeps a mark there, and what waited for the sign-in before waits for this one. Each has its own messages, its own pages that are up and its own runs (`agent/relay.ts`), so a job for one
+  is never seen, started or answered by another. One they signed out of, or have not used for a month, is not in the list.
+  Which one is the model's to say, only when the talk says: the picker and the bot are given the names and where the last job went, and only
+  while there are several. When it is not said nothing starts. X0 asks, and under its answer is a row to press for each, with which are on
+  (`computerCard.ts`; `POST /v1/computer/tasks/:id/on`); a press starts it there at once. Answered in words instead, or not in a day, the one that
+  waited is let go. With one computer nothing is asked and it is "your computer". A computer's name is the one its app says, else the one given
+  when a phone signed it in, else what it runs ("Windows PC 2").
 * **Blip comes when he is wanted.** At the computer his key and his name bring him out as they always did, over a job from the phone too.
   From the phone, "show me on my laptop where export is" or "get Blip to open Spotify" is a job with him in it (`computer_task`'s
   `blip`, migration 0148): he comes out there with his card and voice, and the answer is in this chat as well.

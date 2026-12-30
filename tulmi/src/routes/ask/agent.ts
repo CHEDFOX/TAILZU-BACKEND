@@ -40,7 +40,7 @@
 import { tzOr } from "../../clock/clock.js";
 import { computerTasks } from "../../computer/index.js";
 import { quietly } from "../../computer/quiet.js";
-import { relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
+import { computerOf, relay, relayDivert, surfaceCaps } from "../../agent/relay.js";
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowed } from "../../privacy/aiGate.js";
@@ -233,10 +233,11 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // (a lesson's board, a command for Ask's card, a sentence's feelings for Ask's voice) goes to them, not into the stream.
     // A TASK FROM THE PHONE is done with nothing of Ask's on the screen (src/computer): what would only be drawn or said there is not
     // offered, by the app or by its surfaces, nor sent, and the answer is words for the chat.
-    const phone = step.fromPhone = computerTasks().quiet(user.id, step.runId, step.step);
+    const pc = computerOf(user);
+    const phone = step.fromPhone = computerTasks().quiet(user.id, step.runId, step.step, pc);
     if (phone && step.capabilities) step.capabilities = step.capabilities.filter((c) => !SHOWN_HERE.has(c));
     const native = new Set(step.capabilities ?? []);
-    const bySurface = phone ? [] : surfaceCaps(relay(), user.id).filter((c) => !native.has(c));
+    const bySurface = phone ? [] : surfaceCaps(relay(), user.id, pc).filter((c) => !native.has(c));
     if (bySurface.length) step.capabilities = [...native, ...bySurface];
     if (audio && estimateDurationSeconds(audio, format) > AGENT_AUDIO_MAX_SECONDS) {
       return reply.code(413).send({ code: "audio_too_long", message: "That recording is too long for Ask." });
@@ -296,13 +297,13 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
       if (!res.writableEnded && !res.destroyed) res.write(line);
     }, {
       beforeEnd: (terminal, code) => watch.sink.beforeEnd?.(terminal, code) ?? null,
-      ...(phone ? { sent: quietly } : { divert: relayDivert(relay(), user.id, native) }),
+      ...(phone ? { sent: quietly } : { divert: relayDivert(relay(), user.id, native, pc) }),
       ...(expressive ? { feelings: true } : {}),
       words: (text) => {
         const line = fixedLine(text, theirs);
         return line && !expressive ? shownText(line) : line;
       },
-      asked: (shown, spoken) => relay().remember(user.id, shown, spoken),
+      asked: (shown, spoken) => relay().remember(user.id, shown, spoken, pc),
       seen: (e) => {
         watch.sink.seen?.(e);
         if (e.t === "heard") {
@@ -462,7 +463,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
     // slow metering or ledger write must not hold it open.
     void watch.end(result, { hungUp });
     // A task the phone asked this computer to do (src/computer): this run is it, or it has ended, and the phone is told how it went.
-    void computerTasks().onStep(user.id, step.runId, step.step, endsHere ?? sink.ending, answer).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
+    void computerTasks().onStep(user.id, step.runId, step.step, endsHere ?? sink.ending, answer, pc).catch((err) => req.log.warn({ err: (err as Error)?.message }, "computer task: step not noted"));
     // A private window's is handed over marked so: keepResult keeps nothing of it.
     // What was answered about a picture or a clip of their screen is not kept (a question that went looking is one too); what a task came to is, though its last step saw one.
     // Something was done, now or on an earlier step: a question that went looking and a run that only answered did nothing, whatever words

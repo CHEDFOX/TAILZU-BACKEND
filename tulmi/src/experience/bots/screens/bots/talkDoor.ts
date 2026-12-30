@@ -66,7 +66,9 @@ import { orderCards, orderCardsOf } from "../sites/orderCard.js";
 import { drawable, historyReaders, unseenReaders } from "../sites/forYou.js";
 import { loadReaders, type Reader } from "../sites/data.js";
 import { loadTrace, UNSEEN_MOST } from "../sites/dossier.js";
+import type { ComputerTaskCard } from "../../../../computer/service.js";
 import type { ErrandView } from "../../../../errands/service.js";
+import { computerCard } from "./computerCard.js";
 import { errandCard } from "./errandCard.js";
 import { makeCard, type MakeShown, under } from "./makeCard.js";
 import { editThis } from "./cinemaEdit.js";
@@ -170,6 +172,8 @@ export interface TalkData {
   makes?: Record<string, MakeShown>;
   /** The jobs X0 took on in these turns, by id (src/errands). Each is drawn under its newest turn only. */
   errands?: Record<string, ErrandView>;
+  /** The jobs that asked which computer, by id (src/computer). */
+  computers?: Record<string, ComputerTaskCard>;
   down?: boolean;
   /**
    * HOME'S ASKS, WHICH ARE NOW THIS SCREEN'S TOO, because this is the screen the app opens on (shell/home.ts homeNotices).
@@ -392,7 +396,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`chat.say`, the box's own send), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; solid?: string; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; solid?: string; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; computer?: ComputerTaskCard | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -445,6 +449,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; solid?: string;
     // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
     ...turnActions(ctx, t),
     ...(o.errand ? [errandCard(ctx, o.errand)] : []),
+    ...(o.computer ? computerCard(o.computer) : []),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
     answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
   ], { gap: 10 });
@@ -508,6 +513,7 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
       live: t === lastBot, next: turns[i + 1], budget, ...(solid ? { solid } : {}), ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
       ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
+      ...(t.did?.computer && d.computers?.[t.did.computer] ? { computer: d.computers[t.did.computer] } : {}),
     }));
   });
   // The next questions last of all, where the person's next words are going to stand: the one that is tapped becomes them there.
