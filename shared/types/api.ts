@@ -1039,6 +1039,8 @@ export interface SiteLoginView {
   needsSignIn?: boolean;
   /** Signed in on their phone, in the app's own WebView: the session is there and nowhere else. */
   onPhone?: boolean;
+  /** Every account they have there, the one in use first. Only where there is more than one. */
+  accounts?: Array<{ id: string; who: string; using: boolean; needsSignIn?: true }>;
 }
 
 /** Everything the sites screens draw, from one read. */

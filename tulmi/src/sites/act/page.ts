@@ -4,13 +4,13 @@
  *   LOOK         the page as somebody looking at it would tell it: its words in order, with everything that can be pressed, typed in or
  *                picked written where it stands and numbered ("Blue shirt ₹499 [12 button Cancel item]"). What is open on top of the
  *                page (a drawer, a dialog) comes first. This is what the model reads
- *   doStep(s)    one thing done to one numbered thing: press, type, pick, scroll. Only on the look it was decided from: a page
- *                that has changed since is looked at again instead
+ *   doStep(s)    one thing done to one numbered thing, or several in a row: press, type, pick, scroll. Only on the look it was decided
+ *                from: a page that has changed since is looked at again instead
  *   pageOf(raw)  what came back, checked and cut to size: the page wrote it, so nothing in it is trusted
  *
  * NEVER READ: what is typed in a password, a one-time code or a card box. Such a box is named and marked, and its value stays.
  */
-import { PAGE_SHAPE } from "../phone.js";
+import { lean } from "../signInWords.js";
 
 /** What a numbered thing on the page is. `kind` marks the boxes X0 never types in, and a search box, where return is safe. */
 export interface PageThing { n: number; role: string; label: string; kind?: "secret" | "code" | "card" | "search"; href?: string }
@@ -23,6 +23,8 @@ export interface ActPage {
   loading: boolean;
   /** The page is asking them to sign in, or for a code. */
   signIn: boolean;
+  /** Milliseconds since it last changed itself; absent on the first look at a page, or from one that cannot say. */
+  still?: number;
   /** The words on it, with the numbered things in place. */
   text: string;
   /** What the open dialog or drawer says at its top, when there is one. */
@@ -32,7 +34,7 @@ export interface ActPage {
 
 const TEXT_MAX = 14_000, THINGS_MAX = 320;
 
-export const LOOK = `(function () {
+export const LOOK = lean(`(function () {
   var MAX = ${TEXT_MAX}, MOST = ${THINGS_MAX};
   var els = [], things = [], lines = [], cur = "", curIn = false, curEl = null;
   function css(el) { try { return getComputedStyle(el); } catch (e) { return null; } }
@@ -62,6 +64,7 @@ export const LOOK = `(function () {
     var ty = (el.getAttribute("type") || "").toLowerCase(), ac = (el.getAttribute("autocomplete") || "").toLowerCase();
     var w = (name + " " + (el.getAttribute("name") || "") + " " + (el.id || "") + " " + (el.getAttribute("placeholder") || "")).toLowerCase();
     if (ty === "password") return /cvv|cvc|card/.test(w) ? "card" : "secret";
+    if (el.maxLength === 1 && el.parentElement && (el.parentElement.querySelectorAll("input").length > 3 || el.parentElement.parentElement && el.parentElement.parentElement.querySelectorAll("input[maxlength='1']").length > 3)) return "code";
     if (/one-time-code/.test(ac) || /\\b(otp|one.?time|verification code|security code)\\b/.test(w) && !/cvv/.test(w)) return "code";
     if (/^cc-/.test(ac) || /\\b(cvv|cvc|card.?number|cardnumber|expiry|upi.?(id|pin)|vpa)\\b/.test(w)) return "card";
     if (/\\b(pin|mpin)\\b/.test(w) && !/pin.?code|postal|zip/.test(w)) return "secret";
@@ -144,15 +147,22 @@ export const LOOK = `(function () {
   if (total > room) { for (q = 0; q < lines.length; q++) if (lines[q].v) { i0 = Math.max(0, q - 12); break; } }
   var body = "", q2 = i0; for (; q2 < all.length && body.length < room; q2++) body += all[q2] + "\\n";
   var said = head + (i0 ? "(" + i0 + " lines above, scrolled past)\\n" : "") + body + (q2 < all.length ? "(" + (all.length - q2) + " lines below: scroll down for them)" : "");
-  var shape = {}; try { shape = ${PAGE_SHAPE}; } catch (e2) {}
-  // A sign-in here is one nothing else can be done past: a password or a code asked for, or the site's own sign-in page.
+  // A sign-in here is one nothing else can be done past: a password or a code asked for, or the site's own sign-in page with somewhere to type.
   var asks = things.some(function (t) { return t.kind === "secret" || t.kind === "code"; });
   var away = /(^|\\.)(accounts\\.google|appleid\\.apple|facebook)\\.com$/.test(location.hostname);
   var snap = Math.random().toString(36).slice(2, 10);
   window.__x0look = { snap: snap, els: els };
-  return { snap: snap, url: location.href, title: document.title, loading: document.readyState === "loading", signIn: asks || away || (!!shape.signIn && /log.?in|sign.?in|auth/i.test(location.pathname)),
-    text: said.slice(0, MAX + 400), over: over, things: things };
-})()`;
+  // HOW LONG THE PAGE HAS STOOD STILL, from the first look at it on: one that has is read at once, not looked at twice to see that it has.
+  var still = -1;
+  try {
+    if (!window.__x0moved) {
+      window.__x0moved = { at: Date.now() };
+      new MutationObserver(function () { window.__x0moved.at = Date.now(); }).observe(document, { childList: true, subtree: true, characterData: true });
+    } else if (document.readyState === "complete") still = Date.now() - window.__x0moved.at;
+  } catch (e4) {}
+  return { snap: snap, url: location.href, title: document.title, loading: document.readyState === "loading", signIn: asks || away || (/log.?in|sign.?in|logon|auth|anmelden/i.test(location.pathname) && things.some(function (t) { return t.role === "field" && t.kind !== "search"; })),
+    text: said.slice(0, MAX + 400), over: over, things: things, still: still };
+})()`);
 
 export type DoStep =
   | { do: "press"; n: number; label: string }
@@ -162,10 +172,14 @@ export type DoStep =
   | { do: "back" }
   | { do: "open"; url: string };
 
-/** One step, as the script that does it. What it did shows on the next look, so it answers only whether it could. */
-export function doStep(snap: string, s: DoStep): string {
-  return `(function () {
-  var S = ${JSON.stringify(s)}, SNAP = ${JSON.stringify(snap)};
+/** How long a thing is shown before it is touched, and from one of several to the next. */
+const SHOWN_MS = 380;
+export const BETWEEN_MS = 520;
+
+/** One step, or a few, as the script that does it. What it did shows on the next look, so it answers only whether it could. */
+export function doStep(snap: string, s: DoStep | readonly DoStep[]): string {
+  return lean(`(function () {
+  var ALL = ${JSON.stringify(Array.isArray(s) ? s : [s])}, S = ALL[0], SNAP = ${JSON.stringify(snap)};
   if (S.do === "down" || S.do === "up") {
     var by = (S.do === "down" ? 1 : -1) * innerHeight * 0.85, was = scrollY, box = null, e = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6);
     for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { var cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 20) { box = e; break; } }
@@ -175,13 +189,21 @@ export function doStep(snap: string, s: DoStep): string {
   if (S.do === "back") { history.back(); return { ok: true }; }
   if (S.do === "open") { location.href = S.url; return { ok: true }; }
   var L = window.__x0look; if (!L || L.snap !== SNAP) return { ok: false, why: "changed" };
-  var el = L.els[S.n - 1]; if (!el || !el.isConnected) return { ok: false, why: "gone" };
+  var first = L.els[S.n - 1]; if (!first || !first.isConnected) return { ok: false, why: "gone" };
   L.snap = "";
+  // One after another, each on the thing it was decided for. One that is gone by its turn ends it there: the next look says how far it got.
+  function next(i) {
+    if (i >= ALL.length) return;
+    var el = L.els[ALL[i].n - 1]; if (!el || !el.isConnected) return;
+    one(ALL[i], el, function () { setTimeout(function () { next(i + 1); }, ${BETWEEN_MS - SHOWN_MS}); });
+  }
+  function one(S, el, after) {
   try { el.scrollIntoView({ block: "center", inline: "center" }); } catch (e1) {}
   // Shown for a moment before it is done, so the person watching sees what is about to be touched.
   var o = el.style.outline, oo = el.style.outlineOffset; el.style.outline = "3px solid #0A0A0A"; el.style.outlineOffset = "2px";
-  setTimeout(function () {
-    el.style.outline = o; el.style.outlineOffset = oo;
+  setTimeout(function () { el.style.outline = o; el.style.outlineOffset = oo; try { act(S, el); } catch (e9) {} after(); }, ${SHOWN_MS});
+  }
+  function act(S, el) {
     if (S.do === "press") {
       var a = el.closest && el.closest("a[target]"); if (a) a.setAttribute("target", "_self");
       window.open = function (u) { if (u) location.href = String(u); return null; };
@@ -216,9 +238,10 @@ export function doStep(snap: string, s: DoStep): string {
       el.dispatchEvent(new KeyboardEvent("keypress", k)); el.dispatchEvent(new KeyboardEvent("keyup", k));
       if (go && el.form) { try { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); } catch (e7) {} }
     }
-  }, 380);
+  }
+  next(0);
   return { ok: true };
-})()`;
+})()`);
 }
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
@@ -240,7 +263,7 @@ export function pageOf(raw: unknown): ActPage | null {
   const over = str(r.over, 300);
   return {
     snap: r.snap, url: r.url.slice(0, 2000), title: str(r.title, 200), loading: r.loading === true, signIn: r.signIn === true,
-    text: r.text.slice(0, TEXT_MAX + 400), ...(over ? { over } : {}), things,
+    text: r.text.slice(0, TEXT_MAX + 400), ...(over ? { over } : {}), ...(typeof r.still === "number" && r.still >= 0 ? { still: r.still } : {}), things,
   };
 }
 

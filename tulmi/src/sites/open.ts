@@ -125,7 +125,7 @@ export class SitePages {
       return { kind: "signed_out" };
     }
     if (account) await this.keepForAll(userId, site, used, page.state).catch(() => undefined);
-    else await this.store.saveLogin(userId, site, page.state as SiteProfile, login.who).catch(() => undefined);
+    else await this.store.saveLogin(userId, site, { ...(page.state as SiteProfile), ...(used.account ? { account: used.account } : {}) }, login.who).catch(() => undefined);
     const out = { kind: "page" as const, url: page.finalUrl || url, title: page.title, text: page.text, links: linksOn(page, site), at: this.now() };
     this.held.delete(k);
     this.held.set(k, out);
@@ -141,7 +141,7 @@ export class SitePages {
     if (!now || JSON.stringify(now.profile) !== JSON.stringify(used)) return;
     // The visit was to one address of the site; what is stored for its others is as it was.
     const seen = new Set(storage.map((r) => r[0]));
-    await this.store.saveSession(userId, site, { cookies, storage: [...storage, ...(used.storage ?? []).filter((r) => !seen.has(r[0]))], onPhone: true });
+    await this.store.saveSession(userId, site, { cookies, storage: [...storage, ...(used.storage ?? []).filter((r) => !seen.has(r[0]))], onPhone: true, ...(used.account ? { account: used.account } : {}) });
   }
 
   /** They signed out: what was read as them is not given to anybody again. */

@@ -19,7 +19,7 @@
 import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, BotTileKind, BotTileSpec, BotTilesProps, BuddyAct, Condition, Node, ScreenResponse, ThemeTokens } from "../../../../shared/types/sdui.js";
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
-import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SITE_VIEW_SOCIAL, SITE_VIEW_ACT, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
+import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SITE_VIEW_SOCIAL, SITE_VIEW_SSO, SITE_VIEW_ACT, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
 import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
@@ -1959,6 +1959,9 @@ export const canSiteAct = (ctx: BotsCtx): boolean => ctx.client === "phone" && c
 /** Whether a sign-in here may go to Facebook's sign-in as well as Google's and Apple's (shared/types/sdui.ts SITE_VIEW_SOCIAL). */
 export const canSiteSocial = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SOCIAL) || ctx.client === "desktop";
 
+/** Whether it may go to another company's: Microsoft's, Okta's, GitHub's (shared/types/sdui.ts SITE_VIEW_SSO). */
+export const canSiteSso = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SSO) || ctx.client === "desktop";
+
 /**
  * A real site on the phone (SiteView). Signing in: on.onComplete with { site, url } once they are through. Reading:
  * drawn unseen, on.onResult with the page's words once, on.onError if it cannot.
@@ -1966,12 +1969,13 @@ export const canSiteSocial = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SO
  * `ctx`: the client asking. A client that `canSiteSession` (an iPhone that declares SITE_VIEW_SESSION_2, an Android
  * or a window that declares either name) is told where the account's session for this site is kept (`session.at`,
  * routes/bots/botsSites.ts), so it loads it before opening and sends it back after; any other build gets the node it always got.
+ * `account`: another of their accounts there than the one in use, by its id, or "new" for one being added.
  */
-export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx } = {}): Node {
+export function siteView(p: SiteViewProps, o: { onComplete?: ActionRef; onResult?: ActionRef; onError?: ActionRef; style?: Style; ctx?: BotsCtx; account?: string } = {}): Node {
   const on = { ...(o.onComplete ? { onComplete: o.onComplete } : {}), ...(o.onResult ? { onResult: o.onResult } : {}), ...(o.onError ? { onError: o.onError } : {}) };
   return {
     type: "SiteView",
-    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}` } } : {}) },
+    props: { ...p, ...(canSiteSession(o.ctx) && p.site ? { session: { at: `/v1/botsapp/bots/sites/session/${encodeURIComponent(p.site.toLowerCase())}${o.account ? `?account=${encodeURIComponent(o.account)}` : ""}` } } : {}) },
     style: { backgroundColor: C.paper, overflow: "hidden", ...o.style },
     ...(Object.keys(on).length ? { on } : {}),
   };

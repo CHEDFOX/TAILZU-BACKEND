@@ -81,8 +81,10 @@ describe("cleanSession: only what belongs to the site", () => {
     const got = cleanSession("www.amazon.in", {
       cookies: [cookie(".amazon.in"), cookie("www.amazon.in"), cookie("smile.amazon.in", { name: "b" }), cookie(".in", { name: "c" }), cookie("accounts.google.com", { name: "d" }), cookie("evilamazon.in", { name: "e" })],
     });
-    // A sibling of the page's own host is not under it; the server keeps a session under the site's one name ("amazon.in"), where it is.
-    expect(got.cookies.map((c) => c.name + "@" + c.domain)).toEqual(["sid@.amazon.in", "sid@www.amazon.in"]);
+    // Another address of the same owner is kept (a portal's sign-in is often beside it, not under it); the server keeps a session under the site's one name ("amazon.in"), where it is.
+    expect(got.cookies.map((c) => c.name + "@" + c.domain)).toEqual(["sid@.amazon.in", "sid@www.amazon.in", "b@smile.amazon.in"]);
+    expect(domainBelongs("portal.college.edu", "sso.college.edu")).toBe(true);
+    expect(domainBelongs("acme.slack.com", "other.slack.com")).toBe(false);
     expect(cleanSession("amazon.in", { cookies: [cookie("smile.amazon.in", { name: "b" })] }).cookies).toHaveLength(1);
     expect(domainBelongs("shop.example.co.in", ".co.in")).toBe(false);
     expect(domainBelongs("shop.example.co.in", ".example.co.in")).toBe(true);

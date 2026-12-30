@@ -9,7 +9,7 @@
  * holds the cookies and storage the app's site view sent (sites/session.ts), and they go back only to that person's own
  * signed-in app, one site at a time. They never go into a list, a log or a card.
  *
- * ONE PROFILE PER SITE, not one per person. A person signed in to four shops has four rows and four separate cookie
+ * ONE PROFILE PER SITE, not one per person (their other accounts on a site wait in accounts.ts, one in use at a time). A person signed in to four shops has four rows and four separate cookie
  * jars, so one shop's session being read tells you nothing about the other three, and no site can see its neighbour.
  *
  * A WATCH THAT IS OVER IS ENDED BY WHOEVER READS IT. A row that says "open" is only believed while something says it is still being read (life.ts); one that is
@@ -36,6 +36,8 @@ export interface SiteProfile {
    */
   onPhone?: true;
   cookies: unknown[];
+  /** Which of their accounts on the site this is, where they have more than one (accounts.ts). */
+  account?: string;
   /** localStorage and sessionStorage per origin, as [origin, key, value] rows. Half a session lives here. */
   storage?: Array<[string, string, string]>;
 }
@@ -175,6 +177,24 @@ export class SiteStore {
     }
     // Only these columns are written: on a row that is there, the others are left as they are.
     await this.db.from("site_profiles").upsert({ owner_id: ownerId, site, blob, used_at: new Date(now).toISOString() }, { onConflict: "owner_id,site" });
+  }
+
+  /** Another of their accounts takes the place of the one in use, whole: nothing of the other stays (accounts.ts). Throws when it was not written. */
+  async replaceLogin(ownerId: string, l: SiteLogin): Promise<void> {
+    const now = Date.now();
+    this.away.delete(this.key(ownerId, l.site));
+    if (!this.db) { this.logins.set(this.key(ownerId, l.site), { ...structuredClone(l), usedAt: now }); return; }
+    const { error } = await this.db.from("site_profiles").upsert({
+      owner_id: ownerId, site: l.site, blob: encrypt(JSON.stringify(l.profile)), who: l.who || null, fails: l.fails, failed_at: null, used_at: new Date(now).toISOString(),
+      orders_url: l.ordersUrl ?? null, places: l.places ?? null, away_until: null,
+    }, { onConflict: "owner_id,site" });
+    if (error) throw new Error(`site_profiles: ${error.message}`);
+  }
+
+  /** They signed in again: what the site refused before says nothing of it now. The session itself is not touched (keepSession brings that). */
+  async clearRefusals(ownerId: string, site: string): Promise<void> {
+    if (!this.db) { const got = this.logins.get(this.key(ownerId, site)); if (got) got.fails = 0; return; }
+    await this.db.from("site_profiles").update({ fails: 0, failed_at: null }).eq("owner_id", ownerId).eq("site", site);
   }
 
   /** The site turned us away. Returns how many times in a row now. */

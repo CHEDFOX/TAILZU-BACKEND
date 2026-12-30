@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
   process.env.NODE_ENV = "test"; process.env.OPENROUTER_API_KEY = "k"; process.env.GROQ_API_KEY = "k"; process.env.DEV_SKIP_AUTH = "true";
-  process.env.CONNECTOR_TOKEN_KEY = "a".repeat(64); process.env.CLOUD_BROWSER = "true"; process.env.CLOUD_BROWSER_SITES = "myntra.com,shop.example";
+  process.env.CONNECTOR_TOKEN_KEY = Buffer.alloc(32, 7).toString("base64"); process.env.CLOUD_BROWSER = "true"; process.env.CLOUD_BROWSER_SITES = "myntra.com,shop.example";
 });
 
 const { openTask, sealTask } = await import("../src/sites/act/token.js");
@@ -261,6 +261,169 @@ describe("a run", () => {
   });
 });
 
+describe("fewer waits, and fewer looks", () => {
+  it("a page that has stood still is read at the first look; one that has not, or that did not change, is looked at again", async () => {
+    let n = 0;
+    const r = rig(() => ({ do: "press", n: 1, is: "look" }));
+    const look = async (p: ActPage) => { n++; return r.acts.step("u1", r.token, p); };
+    expect((await look(page("Your orders", [{ label: "Red cap" }], { still: 900 }))).run).toBeTruthy();
+    expect(n).toBe(1);
+    // The same page after the press: the site may still be answering, however still it stands.
+    const same = await look(page("Your orders", [{ label: "Red cap" }], { still: 900 }));
+    expect(same.run).toBeUndefined();
+    expect(same.wait).toBeGreaterThan(900);
+    // Another page, still drawing itself: looked at once more, soon.
+    const moving = await look(page("Red cap", [{ label: "Details" }], { still: 40 }));
+    expect(moving.run).toBeUndefined();
+    expect(moving.wait).toBeLessThanOrEqual(500);
+    expect((await look(page("Red cap", [{ label: "Details" }], { still: 700 }))).run).toBeTruthy();
+    expect(r.asked).toHaveLength(2);
+  });
+
+  const FORM: Array<Partial<PageThing>> = [{ role: "field", label: "Name" }, { role: "field", label: "City" }, { role: "list", label: "Size" }, { label: "Continue" }, { label: "Pay now" }, { role: "field", label: "Password", kind: "secret" }];
+  const form = (then: NonNullable<NextStep["then"]>) => rig(() => ({ do: "type", n: 1, text: "Asha", then }));
+  const steps = (run?: string): Array<{ do: string; label: string }> => JSON.parse(/var ALL = (\[.*?\]), S = ALL/.exec(run ?? "")?.[1] ?? "[]");
+
+  it("a whole form is one answer and one look: its boxes, a choice, and the press that sends it on", async () => {
+    const r = form([{ do: "type", n: 2, text: "Pune" }, { do: "pick", n: 3, text: "M" }, { do: "press", n: 4, is: "look" }]);
+    const a = await r.see(page("Your details", FORM));
+    expect(steps(a.run).map((s) => `${s.do} ${s.label}`)).toEqual(["type Name", "type City", "pick Size", "press Continue"]);
+    expect(a.wait).toBeGreaterThan(2000);
+    await r.see(page("Review your details", [{ role: "field", label: "Note" }]));
+    expect(r.asked).toHaveLength(2);
+    expect(r.asked[1]!.done[0]).toContain('typed "Asha" into Name, then typed "Pune" into City, then picked "M" in Size, then pressed "Continue"');
+  });
+
+  it("each of them is held to the same rules: what is theirs, or needs a yes, ends it there, and a press is always last", async () => {
+    const upTo = async (then: NonNullable<NextStep["then"]>, things = FORM) => steps((await form(then).see(page("Your details", things))).run).map((s) => s.label);
+    expect(await upTo([{ do: "press", n: 5, is: "look" }, { do: "type", n: 2, text: "Pune" }])).toEqual(["Name"]);
+    expect(await upTo([{ do: "type", n: 6, text: "hunter2" }, { do: "press", n: 4 }])).toEqual(["Name"]);
+    expect(await upTo([{ do: "type", n: 2, text: "9876543210" }, { do: "press", n: 4 }])).toEqual(["Name"]);
+    expect(await upTo([{ do: "press", n: 4 }, { do: "type", n: 2, text: "Pune" }])).toEqual(["Name", "Continue"]);
+    expect(await upTo([{ do: "press", n: 4, is: "change" }])).toEqual(["Name"]);
+    expect(await upTo([{ do: "press", n: 9 }, { do: "type", n: 1, text: "again" }])).toEqual(["Name"]);
+  });
+
+  it("nothing follows a press, a page opened or a search sent: what comes after is on another page", async () => {
+    const r = rig(() => ({ do: "press", n: 4, is: "look", then: [{ do: "type", n: 1, text: "Asha" }] }));
+    expect(steps((await r.see(page("Your details", FORM))).run)).toHaveLength(1);
+  });
+});
+
+describe("when the server restarts", () => {
+  const drawer = () => {
+    const rows = new Map<string, string>();
+    return { rows, load: async (u: string, id: string) => JSON.parse(rows.get(`${u}/${id}`) ?? "null") as unknown, save: async (u: string, id: string, b: unknown) => { rows.set(`${u}/${id}`, JSON.stringify(b)); }, drop: async (u: string, id: string) => { rows.delete(`${u}/${id}`); } };
+  };
+  const through = async (acts: InstanceType<typeof SiteActs>, token: string, p: ActPage): Promise<ActReply> => {
+    let r = await acts.step("u1", token, p);
+    for (let i = 0; i < 6 && !r.run && !r.over && !r.view.wants; i++) r = await acts.step("u1", token, { ...p, snap: `s${++snap}` });
+    return r;
+  };
+
+  it("it goes on from where it was, and a yes not used yet is asked for again", async () => {
+    const keep = drawer(), asked: StepAsk[] = [], token = seal();
+    const next = async (_u: string, q: StepAsk) => { asked.push(structuredClone(q)); return { step: { see: "", say: "Working", ...(/Cancel item/.test(q.page.text) ? { do: "press", n: 1, is: "change", about: "Cancel Red cap" } : { do: "press", n: 1, is: "look" }) } as NextStep, paise: 10 }; };
+    const before = new SiteActs({ next, keep });
+    await through(before, token, page("Your orders", [{ role: "link", label: "Red cap" }]));
+    expect((await through(before, token, page("Red cap", [{ label: "Cancel item" }]))).view.wants).toBe("yes");
+    // Another process: the question is still there, without a model asked.
+    const after = new SiteActs({ next, keep });
+    expect((await after.step("u1", token, page("Red cap", [{ label: "Cancel item" }]))).view).toMatchObject({ wants: "yes", did: "✓ Working" });
+    expect(asked).toHaveLength(2);
+    await after.answer("u1", token, { yes: true });
+    // And again, between the yes and the press.
+    const third = new SiteActs({ next, keep }), r = await through(third, token, page("Red cap", [{ label: "Cancel item" }]));
+    expect(r.run).toBeUndefined();
+    expect(r.view.wants).toBe("yes");
+    expect(asked.at(-1)!.done.join("\n")).toMatch(/pressed "Red cap"[\s\S]*said yes, and it is not known/);
+  });
+
+  it("what is over stays over, Try again starts afresh, and a store that is down stops nothing", async () => {
+    const keep = drawer(), token = seal(), next = async () => ({ step: { see: "", say: "Sold out.", do: "stuck" } as NextStep, paise: 1 });
+    expect((await through(new SiteActs({ next, keep }), token, page("Sold out"))).over).toBe(true);
+    const other = new SiteActs({ next, keep });
+    expect((await other.step("u1", token, page("Sold out"))).view.line).toBe("Sold out.");
+    expect((await other.answer("u1", token, { again: true })).view.over).toBe("");
+    expect(keep.rows.size).toBe(0);
+    const no = async (): Promise<never> => { throw new Error("down"); };
+    expect((await through(new SiteActs({ next, keep: { load: no, save: no, drop: no } }), token, page("Sold out"))).view.line).toBe("Sold out.");
+  });
+
+  it("what is kept is encrypted, is one person's, and goes after a day", async () => {
+    const { RunKeep } = await import("../src/sites/act/keep.js");
+    const rows: Array<Record<string, unknown>> = [], gone: string[] = [];
+    const db = { from: () => ({
+      upsert: async (r: Record<string, unknown>) => { rows.push(r); return { error: null }; },
+      select: () => { const f: Record<string, unknown> = {}; const b = { eq: (k: string, v: unknown) => { f[k] = v; return b; }, maybeSingle: async () => ({ data: rows.find((r) => Object.entries(f).every(([k, v]) => r[k] === v)) ?? null }) }; return b; },
+      delete: () => ({ lt: async (_k: string, at: string) => { gone.push(at); return {}; } }),
+    }) };
+    const k = new RunKeep(db as never, () => Date.parse("2027-01-02T00:00:00Z"));
+    await k.save("u1", "t1", { done: ["cancelled the red cap"] });
+    expect(JSON.stringify(rows)).not.toContain("red cap");
+    expect(await k.load("u1", "t1")).toEqual({ done: ["cancelled the red cap"] });
+    expect(await k.load("u2", "t1")).toBeNull();
+    expect(gone).toEqual(["2027-01-01T00:00:00.000Z"]);
+    await k.save("u1", "t1", {});
+    expect(gone).toHaveLength(1);
+  });
+});
+
+describe("a thing that goes across sites", () => {
+  const chain = (now = Date.now()) => {
+    const s = sealTask({ userId: "u1", site: SITE, task: "Find my flight's landing time", now, next: [{ site: "cabs.example", task: "Book a cab for then" }, { site: "food.example", task: "Order dinner for an hour after" }] });
+    if (!s.ok) throw new Error(s.error);
+    return s.token;
+  };
+  const run = async (token: string, step: Partial<NextStep>, text = "Lands 7:40 pm at T2", site = SITE, asked: StepAsk[] = []): Promise<ActReply> => {
+    const acts = new SiteActs({ next: async (_u, q) => { asked.push(q); return { step: { see: "", say: "", ...step } as NextStep, paise: 1 }; } });
+    let r: ActReply = { view: {} as never, wait: 0 };
+    for (let i = 0; i < 12 && !r.over; i++) r = await acts.step("u1", token, page(text, [], { url: `https://${site}/x` }));
+    return r;
+  };
+
+  it("the next one is ready when the page showed the first was done, and knows what it came to", async () => {
+    const asked: StepAsk[] = [];
+    const a = await run(chain(), { do: "done", say: "It lands at 7:40 pm.", proof: "Lands 7:40 pm", carry: "Lands 7:40 pm, terminal 2" }, undefined, undefined, asked);
+    expect(asked[0]!.after).toContain("cabs.example");
+    expect(stepUser(asked[0]!)).toContain("DONE AFTER THIS");
+    expect(a).toMatchObject({ over: true, complete: true });
+    const second = openTask(a.view.next, "u1")!;
+    expect(second).toMatchObject({ site: "cabs.example", task: "Book a cab for then", next: [{ site: "food.example" }] });
+    expect(second.from).toContain("terminal 2");
+    expect(openTask(a.view.next, "u2")).toBeNull();
+    // The one after that knows of both, and the last has nothing after it.
+    const seen: StepAsk[] = [];
+    const b = await run(a.view.next, { do: "done", say: "Booked for 7:50 pm.", proof: "Booked" }, "Booked for you", "cabs.example", seen);
+    expect(stepUser(seen[0]!)).toContain("terminal 2");
+    const third = openTask(b.view.next, "u1")!;
+    expect(third.from).toMatch(/terminal 2[\s\S]*Booked for 7:50/);
+    const c = await run(b.view.next, { do: "done", say: "Done.", proof: "Order placed" }, "Order placed for dinner", "food.example");
+    expect(c.view.next).toBe("");
+    expect(c.complete).toBeUndefined();
+    expect(new Set([second.id, third.id, openTask(chain(), "u1")!.id]).size).toBe(3);
+  });
+
+  it("nothing goes on from one that was not done, or not seen to be: it says which was not started", async () => {
+    for (const step of [{ do: "stuck", say: "It is not listed." }, { do: "done", say: "It lands at nine.", proof: "Lands at nine" }] as const) {
+      const r = await run(chain(), step);
+      expect(r).toMatchObject({ over: true, view: { next: "", line: expect.stringContaining("I haven't started on cabs.example") } });
+      expect(r.complete).toBeUndefined();
+    }
+  });
+
+  it("a site with nothing to do on it is not sealed, and no more than three come after", () => {
+    expect(sealTask({ userId: "u1", site: SITE, task: "Look", next: [{ site: "b.example", task: "" }] }).ok).toBe(false);
+    const s = sealTask({ userId: "u1", site: SITE, task: "Look", next: Array.from({ length: 6 }, (_, i) => ({ site: `s${i}.example`, task: "Look there" })) });
+    expect(s.ok && openTask(s.token, "u1")!.next).toHaveLength(3);
+  });
+
+  it("the longest there can be still opens", () => {
+    const long = "ह".repeat(900), s = sealTask({ userId: "aaaaaaaa-0000-4000-8000-000000000001", site: SITE, task: long, url: `https://${SITE}/${"a".repeat(570)}`, from: long.repeat(2), bot: { slug: "s".repeat(60), name: long }, next: Array.from({ length: 3 }, () => ({ site: SITE, task: long })) });
+    expect(s.ok && openTask(s.token, "aaaaaaaa-0000-4000-8000-000000000001")?.task).toBe(long);
+  });
+});
+
 describe("the screen", () => {
   it("runs by itself on a phone that can, says what is missing on one that cannot, and is only its owner's", async () => {
     const { buildBotsScreen } = await import("../src/experience/bots/index.js");
@@ -278,6 +441,12 @@ describe("the screen", () => {
     expect(await build("phone", ["SiteView"])).toContain("One update first");
     expect(await build("desktop", ["SiteView"])).toContain("This runs on your phone");
     expect(await build("phone", ["SiteView", "SiteViewAct"], "u2")).toContain("This has run out");
+    // One that goes on to another site opens it by itself, in this one's place, and says so before it starts.
+    expect(phone).not.toContain("onComplete");
+    const c = sealTask({ userId: "u1", site: "myntra.com", task: "Find the size", next: [{ site: "amazon.in", task: "Order that size" }] });
+    const on = JSON.stringify(await buildBotsScreen({ screenId: SCREENS.siteAct, client: "phone", params: { t: c.ok ? c.token : "" }, tzOffsetMinutes: IST, user: { id: "u1", name: "A" }, can: new Set(["BotsKit", "SiteView", "SiteViewAct"]) as never, desk: { pages: false, notes: false } } as never, fakeDeps({})));
+    expect(on).toContain("Then Amazon");
+    expect(on).toMatch(/"onComplete":\{[^}]*"kind":"navigate"[^}]*"params":\{"t":"\$state\.act\.next"\}/);
   }, 30_000);
 });
 
@@ -331,6 +500,28 @@ describe.skipIf(!playwright())("the look and the steps, on real pages", () => {
     expect(p.text).toContain("= Large");
     await run(p, { do: "press", n: n(p, /Gift/).n, label: "Gift" });
     expect((await look()).text).toContain("Gift (chosen)");
+  });
+
+  it("does several in a row on one look, in order, and stops at one that is gone by its turn", async () => {
+    await show(`<input placeholder="Name"><input placeholder="City"><button onclick="document.title=[...document.querySelectorAll('input')].map(i=>i.value).join('+')">Next</button>`);
+    let p = await look();
+    const at = (re: RegExp) => ({ n: n(p, re).n, label: n(p, re).label });
+    await tab.evaluate(doStep(p.snap, [{ do: "type", ...at(/Name/), text: "Asha" }, { do: "type", ...at(/City/), text: "Pune" }, { do: "press", ...at(/Next/) }]));
+    await tab.waitForTimeout(2200);
+    expect(await tab.title()).toBe("Asha+Pune");
+    await show(`<input placeholder="Name" oninput="document.querySelector('#c').remove()"><input id=c placeholder="City"><button onclick="document.title='sent'">Next</button>`);
+    p = await look();
+    await tab.evaluate(doStep(p.snap, [{ do: "type", ...at(/Name/), text: "Asha" }, { do: "type", ...at(/City/), text: "Pune" }, { do: "press", ...at(/Next/) }]));
+    await tab.waitForTimeout(2200);
+    expect(await tab.title()).toBe("T");
+    expect((await look()).text).toContain("= Asha");
+  });
+
+  it("knows how long the page has stood still, from the second look on", async () => {
+    await tab.goto("about:blank"); await show(`<p id=a>One</p>`);
+    expect((await look()).still ?? -1).toBeLessThan(0);
+    await tab.evaluate("a.textContent = 'Two'"); expect((await look()).still).toBeLessThan(400);
+    await tab.waitForTimeout(600); expect((await look()).still).toBeGreaterThanOrEqual(500);
   });
 
   it("a step decided from an older look, or on something gone, is not done", async () => {

@@ -36,6 +36,8 @@ import { agoWords, refresh, toast } from "../bots/parts.js";
 import { forgetHistoryPath, historyReadPath, loadPortrait, type PortraitView, type Reader } from "./data.js";
 import { loadDossier, onCard, traceReaders, UNSEEN_MOST, type DossierSite } from "./dossier.js";
 import { freshCard, orderAction, othersCard, photo, thumb } from "./orderCard.js";
+import { accountsBlock } from "./accounts.js";
+import { loadSites, type SiteLoginView } from "../../sites.js";
 
 const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
@@ -161,13 +163,13 @@ export function siteCard(p: SitePortrait): Node {
 }
 
 /** What this page loads: the portrait of their orders, and what is known of the site. */
-export interface SitePage extends PortraitView { dossier?: DossierSite | undefined }
+export interface SitePage extends PortraitView { dossier?: DossierSite | undefined; login?: SiteLoginView }
 
 function forYouPage(ctx: BotsCtx, d: SitePage | undefined): ScreenResponse {
   const p = d?.portrait;
   // Not quiet: each landing reads the page again, and the next pages due are read, until nothing is due.
   const readers = unseenReaders(ctx, { history: d?.reader ? [d.reader] : [], trace: d?.dossier?.readers ?? [] });
-  const known = onCard(ctx, d?.dossier?.dossier, (d?.dossier?.readers.length ?? 0) > 0);
+  const known = [...onCard(ctx, d?.dossier?.dossier, (d?.dossier?.readers.length ?? 0) > 0), ...(d?.login ? accountsBlock(ctx, d.login) : [])];
   if (!p) {
     const site = String(ctx.params.site ?? "");
     if (!known.length) return page(ctx, { title: "For you", body: [emptyState({ title: "Nothing to show", body: "This isn't switched on here." })], back: back() });
@@ -213,8 +215,9 @@ export const forYouScreens: BotsScreen[] = [
     id: SCREENS.sitePortrait,
     load: async (ctx, deps) => {
       const site = String(ctx.params.site ?? "");
-      const [portrait, dossier] = await Promise.all([loadPortrait(deps, ctx.user?.id, site), loadDossier(deps, ctx.user?.id, site)]);
-      return portrait || dossier ? { ...(portrait ?? {}), ...(dossier ? { dossier } : {}) } : undefined;
+      const [portrait, dossier, sites] = await Promise.all([loadPortrait(deps, ctx.user?.id, site), loadDossier(deps, ctx.user?.id, site), loadSites(deps, ctx.user?.id)]);
+      const login = sites?.logins.find((l) => l.site === site);
+      return portrait || dossier || login ? { ...(portrait ?? {}), ...(dossier ? { dossier } : {}), ...(login ? { login } : {}) } : undefined;
     },
     build: (ctx, d) => forYouPage(ctx, d),
   }),

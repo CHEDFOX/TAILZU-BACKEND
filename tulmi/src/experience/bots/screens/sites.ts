@@ -12,7 +12,7 @@
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteSocial, canSiteView, col, divider, emptyState, icon, liveView, meta,
+  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteSession, canSiteSocial, canSiteSso, canSiteView, col, divider, emptyState, icon, liveView, meta,
   listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
@@ -21,7 +21,10 @@ import {
   loadPanel, loadSites, panelOrigin, signOutPath, sitesOn,
   type PanelOpened, type SiteLoginView,
 } from "../sites.js";
-import { FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS, catalogFor, catalogSite, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { catalogFor, suggestedSites, type SiteEntry } from "../../../sites/catalog.js";
+import { signInHosts } from "../../../sites/handoffs.js";
+import { looksLike, notIt } from "../../../sites/standing.js";
+import { accountsSub } from "./sites/accounts.js";
 import { rowLine } from "../../../sites/find.js";
 import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
@@ -33,16 +36,15 @@ import { oops } from "./keybotParts.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
 import type { DossierGroup } from "./sites/dossier.js";
 import type { DossierView } from "../../../sites/dossier/types.js";
-import type { SiteCategory } from "../../../sites/known.js";
+import { knownSite, signInOf, type SiteCategory } from "../../../sites/known.js";
 
 /**
- * "Sign in": opens the panel screen at the site's OWN sign-in page where the catalog knows it (src/sites/catalog.ts),
- * and at the site itself where it does not. A shop's front page is not a sign-in: it is a page with a sign-in
+ * "Sign in": opens the panel screen at the site's OWN sign-in page where it is known (the catalog's, or where somebody
+ * signed in to it before: src/sites/known.ts signInOf), and at the site itself where it is not. A shop's front page is not a sign-in: it is a page with a sign-in
  * somewhere on it, and leaving somebody to find it in a 412-wide window is leaving them to do our job.
  */
 function signInButton(site: string): Node {
-  const url = (catalogSite(site) ?? catalogFor(site))?.signIn ?? `https://${site}/`;
-  return button("Sign in", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url } }, { kind: "secondary", size: "md" });
+  return button("Sign in", { kind: "navigate", screenId: SCREENS.sitePanel, params: { url: signInOf(site) } }, { kind: "secondary", size: "md" });
 }
 
 /** What each kind of site is, in the words a row says it by. */
@@ -96,7 +98,7 @@ export function connectedSite(ctx: BotsCtx, l: SiteLoginView, d?: DossierView): 
   // The app reads these, and the sign-in is the account's, kept with it (docs/sites.md): so it is not "on this phone".
   const held = l.onPhone ? "Signed in on all your devices" : "Signed in";
   const what = d && d.category !== "unknown" ? WHAT_IT_IS[d.category] : undefined;
-  const sub = [what, l.needsSignIn ? SIGN_IN_AGAIN : l.who || (what ? "" : held)].filter(Boolean).join(" · ");
+  const sub = [what, l.needsSignIn ? SIGN_IN_AGAIN : accountsSub(l) || (what ? "" : held)].filter(Boolean).join(" · ");
   const disconnect = button("Disconnect", call("DELETE", signOutPath(l.site), undefined, {
     ok: seq(toast(`${name} disconnected`), refresh),
     fail: oops("Couldn't disconnect that site. Try again."),
@@ -120,10 +122,11 @@ const faceTile = (children: Node[]): Node =>
  * Connect (or "Connected"). The address is always in the line under the name: for a site off the directory it is the thing
  * to look at before signing in.
  */
-function siteRow(o: { face: Node; name: Node; line: Node; connect: Node | null; connected: Node | null }): Node {
+function siteRow(o: { face: Node; name: Node; line: Node; note?: Node; connect: Node | null; connected: Node | null; onPress?: ActionRef }): Node {
   return row([
     o.face,
-    col([o.name, o.line], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }),
+    // Its words open it, beside a button that does something else: never a press inside a press.
+    col([o.name, o.line, ...(o.note ? [o.note] : [])], { flexGrow: 1, flexShrink: 1, minWidth: 0, gap: 2 }, o.onPress),
     // "Connect", not "Sign in": this is the same act as connecting an app, and the word people meet it by in
     // Connected apps. Signing in is what happens inside it, and the line under the card says so.
     ...(o.connect ? [o.connect] : []), ...(o.connected ? [o.connected] : []),
@@ -166,12 +169,15 @@ function suggestedBlock(sites: readonly SiteEntry[], country?: string): Node | n
   } as Node;
 }
 
-/** The sites they added, each with how it is held and Disconnect (or Sign in). Hidden while a search is being typed. */
+/**
+ * The sites they added, each with how it is held and Disconnect (or Sign in). A tap on one opens its page, where their accounts on it are
+ * (screens/sites/accounts.ts). Hidden while a search is being typed.
+ */
 function theirsBlock(ctx: BotsCtx, logins: readonly SiteLoginView[]): Node | null {
   if (!logins.length) return null;
   const rows = logins.map((l) => {
     const s = connectedSite(ctx, l);
-    return siteRow({ face: faceTile([siteIconNode(l.site, LOGO) ?? icon("link", { size: 18 })]), name: nameText(s.name), line: lineText(s.sub), connect: s.action, connected: null });
+    return siteRow({ face: faceTile([siteIconNode(l.site, LOGO) ?? icon("link", { size: 18 })]), name: nameText(s.name), line: lineText(s.sub), connect: s.action, connected: null, onPress: { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site: l.site } } as ActionRef });
   });
   return { ...col([sectionLabel(`Added · ${rows.length}`), listCard(rows)], { gap: 8 }), visibleIf: { falsy: "q" } } as Node;
 }
@@ -214,7 +220,9 @@ function findBlock(ctx: BotsCtx, under: readonly Node[]): Node[] {
       name: nameText("", `${at}.name`),
       // What it is for and its host, so what they are about to sign in to is never a surprise.
       line: lineText("", `${at}.line`),
-      connect: { ...connectButton(signIn), visibleIf: { falsy: `${at}.connected` } },
+      // What to know before signing in there: it only looks like another site, or nothing is there (src/sites/standing.ts).
+      note: { ...text("", { size: 12, weight: 500, lineHeight: 16, lines: 2, bind: `${at}.note` }), visibleIf: { truthy: `${at}.note` } } as Node,
+      connect: { ...connectButton(signIn), visibleIf: { all: [{ falsy: `${at}.connected` }, { truthy: `${at}.signIn` }] } },
       connected: { ...meta("Added", { size: 12 }), visibleIf: { truthy: `${at}.connected` } },
     });
     return { ...(i ? col([divider(), line]) : line), visibleIf: { truthy: `${at}.id` } } as Node;
@@ -285,27 +293,32 @@ const SCRIPTS = { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: READ_PAGE };
  * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
  * in. Anything else — not https, an IP address, a private name — draws a line, not a browser.
  */
-function phoneSignIn(ctx: BotsCtx, url: string): ScreenResponse {
-  const host = hostOf(url);
-  const site = host ? siteOf(host) : "";
+function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
+  const host = hostOf(asked), listed = catalogFor(host);
+  // A directory site whose own sign-in is at another of its addresses is still that site.
+  const site = !host ? "" : listed && hostOf(listed.signIn) === host ? listed.host : siteOf(host);
+  // Its front page, for a site whose sign-in is known by now: that is where to start.
+  const known = site ? knownSite(site)?.signIn : undefined, url = known && asked === `https://${site}/` ? known : asked;
   if (!site || !url.startsWith("https://") || !siteAllowed(site)) {
     return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
   }
-  const entry = catalogFor(site);
-  const name = entry?.name ?? site;
+  const name = catalogFor(site)?.name ?? site, real = looksLike(site);
+  // Another account beside the one they have: only on a build that is given each account's own session.
+  const another = ctx.params.account === "new" && canSiteSession(ctx);
   // Their first reads of the site start at once, on its own page (screens/sites/forYou.ts).
-  const connected = call("POST", `${SITES_API}/connected`, { site }, {
+  const connected = call("POST", `${SITES_API}/connected`, { site, went: "$event", ...(another ? { account: "new" } : {}) }, {
     // Connected from an answer that needed it (bots/parts.ts needAction): back to it, where the ask is already being picked up.
-    ok: seq(toast(`${name} added`), ctx.params.back ? { kind: "navigateBack" } : { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
+    ok: seq(toast(another ? `Another account on ${name} added` : `${name} added`), another ? seq({ kind: "navigateBack" }, refresh) : ctx.params.back ? { kind: "navigateBack" } : { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
   return page(ctx, {
     title: name,
     body: [
+      ...(real ? [text(`${site}: ${notIt(real).replace(/^N/, "n")}`, { size: 13, weight: 500, lineHeight: 18 })] : []),
       siteView({
-        mode: "signin", url, home: `${new URL(url).origin}/`, site: host,
-        hosts: [site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])], scripts: { ...SCRIPTS, shape: pageShape(site) },
-      }, { ctx, onComplete: connected, style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
+        mode: "signin", url, home: `${new URL(asked).origin}/`, site,
+        hosts: signInHosts(site, { social: canSiteSocial(ctx), company: canSiteSso(ctx) }), scripts: { ...SCRIPTS, shape: pageShape(site, { fresh: another }) },
+      }, { ctx, onComplete: connected, ...(another ? { account: "new" } : {}), style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
     ],
     back: back(),
   });

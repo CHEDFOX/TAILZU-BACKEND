@@ -48,7 +48,8 @@ export interface SiteWatchView {
   due?: boolean;
 }
 
-export interface SiteLoginView { site: string; who?: string; usedAt?: number; needsSignIn?: boolean; onPhone?: boolean }
+export interface SiteAccountView { id: string; who: string; using: boolean; needsSignIn?: true }
+export interface SiteLoginView { site: string; who?: string; usedAt?: number; needsSignIn?: boolean; onPhone?: boolean; accounts?: SiteAccountView[] }
 
 export interface SitesView {
   logins: SiteLoginView[];
@@ -78,6 +79,7 @@ export function sitesOn(userId?: string | null): boolean {
 
 export const SITES_API = "/v1/botsapp/bots/sites";
 export const watchPath = (id: string): string => `${SITES_API}/watch/${encodeURIComponent(id)}`;
+export const accountPath = (id: string): string => `${SITES_API}/account/${encodeURIComponent(id)}`;
 export const signOutPath = (site: string): string => `${SITES_API}/${encodeURIComponent(site)}`;
 
 // ===================================================================== the panel (shared/types/sdui.ts 3k, docs/sites.md)
@@ -144,6 +146,10 @@ export function cleanSites(raw: unknown): SitesView {
         ...(num(l.usedAt) ? { usedAt: num(l.usedAt) } : {}),
         ...(l.needsSignIn === true ? { needsSignIn: true as const } : {}),
         ...(l.onPhone === true ? { onPhone: true as const } : {}),
+        ...(Array.isArray(l.accounts) && l.accounts.length > 1 ? { accounts: l.accounts.slice(0, 10).map((x) => {
+          const a = (x ?? {}) as Record<string, unknown>;
+          return { id: /^(?:first|[0-9a-f-]{36})$/.test(str(a.id, 40)) ? str(a.id, 40) : "", who: str(a.who, 80) || "Another account", using: a.using === true, ...(a.needsSignIn === true ? { needsSignIn: true as const } : {}) };
+        }).filter((a) => a.id) } : {}),
       };
     }).filter((l) => l.site),
     watches: watches.map((x) => {

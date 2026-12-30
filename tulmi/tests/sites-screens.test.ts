@@ -462,7 +462,8 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
     expect(all).toContain("Search, or type an address");
     // What it is for and its address, always: the line under the name is "Food · swiggy.com" (find.ts rowLine).
     expect(all).toContain("found.results.0.line");
-    expect(all).not.toContain(".note");
+    // And what to know before signing in there, only where there is something (standing.ts).
+    expect(all).toContain('"visibleIf":{"truthy":"found.results.0.note"}');
     expect(all).toContain("type its address, like myntra.com");
     expect(all).not.toContain("the ones we have checked");
     // Each row signs in at the page the catalog names for that site, never at a host typed in here.
@@ -488,18 +489,20 @@ describe("signed in on the phone (SiteView)", () => {
     const sv = d.nodes.filter((n) => n.type === "SiteView");
     expect(sv).toHaveLength(1);
     const p = sv[0]!.props as Record<string, unknown>;
-    expect(p).toMatchObject({ mode: "signin", url: "https://www.swiggy.com/auth", home: "https://www.swiggy.com/", site: "www.swiggy.com" });
+    expect(p).toMatchObject({ mode: "signin", url: "https://www.swiggy.com/auth", home: "https://www.swiggy.com/", site: "swiggy.com" });
     // The site and the sign-ins it hands off to, and nothing else.
     expect(p.hosts).toEqual(["swiggy.com", "accounts.google.com", "appleid.apple.com"]);
     const scripts = p.scripts as Record<string, string>;
     expect(scripts.shape).toContain("signIn");
     expect(scripts.findLogin).toContain("clicked");
     expect(scripts.read.length).toBeGreaterThan(200);
-    // Done is a host name to the server: no cookie, no $event, nothing the page could put in.
+    // Done is a host name to the server, and what the last look answered (site-sign-in-page.test.ts holds that to: where the sign-in was, and the
+    // name the page greets them by). No cookie, and nothing more of the page.
     const done = JSON.stringify(sv[0]!.on?.onComplete);
     expect(done).toContain("/v1/botsapp/bots/sites/connected");
     expect(done).toContain('"site":"swiggy.com"');
-    expect(done).not.toContain("$event");
+    expect(done).toContain('"went":"$event"');
+    expect(done).not.toMatch(/cookie|storage/i);
   });
 
   it("once they are through, the app opens that site's page, so its first reads start at once", async () => {

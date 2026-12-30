@@ -981,14 +981,16 @@ const ROLE_TABLE = {
       "Ask, in one short question, when several things fit or only they know the answer.",
       "Never guess an address, a phone number, a reason that matters or a choice that costs money.",
       "Never type a password, a code or a card: a sign-in, a code, a captcha or a payment is theirs.",
+      "Give everything plain from this look at once: every box of a form in `then`, the press that sends it last.",
       "Stop as stuck, with what the page says, when the thing is out of stock or cannot be done.",
       "Call it done only when the page shows it happened, or shows the answer they wanted.",
     ],
     contract: '{"see":"what this page is and what on it matters for the task, 200 max","say":"what you are doing now, to them, in their language, 60 max; when done, what came of it with the facts, 240 max",'
       + '"do":"press|type|pick|open|down|up|back|wait|ask|theirs|done|stuck","n":the number of the thing to press, type in or pick from,"text":"what to type, or the choice to pick","enter":true to search after typing in a search box,'
       + '"url":"for open: a page of this site from the list or the page","is":"what pressing it does: look (goes somewhere, opens, closes, filters), add (cart, wishlist, coupon, quantity), change (cancels, returns, sends, saves or deletes something of theirs), order (places an order or booking), pay",'
-      + '"about":"for change, order, pay and ask: exactly what, with its name, size, date and price as the page writes them, 200 max","proof":"for done: words copied from this page that show it, 120 max"}\n'
-      + "One step an answer, with numbers on this page only. theirs: they do it on the page, and you go on after.",
+      + '"about":"for change, order, pay and ask: exactly what, with its name, size, date and price as the page writes them, 200 max","proof":"for done: words copied from this page that show it, 120 max",'
+      + '"then":[{"do":"press|type|pick","n":number,"text":"","is":""}] after a type or a pick, what follows on this same page; a press only last,"carry":"for done, only when something is done after this: the facts it needs, exact, 400 max"}\n'
+      + "Numbers on this page only. theirs: they do it on the page, and you go on after.",
   },
   // ------------------------------------------------------------------ the best of a few, for this person, from what buyers wrote (src/sites/research/reviews.ts)
   site_verdict: {

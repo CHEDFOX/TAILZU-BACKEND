@@ -9,6 +9,8 @@
  *                  (web/search/engine.ts) for its official site, kept only where the address carries the name they typed,
  *                  so "zepto" finds zeptonow.com and never a review of it on somebody else's site.
  *
+ * Then what is theirs goes first (yours.ts), and an address off the directory is looked at before it is offered (standing.ts).
+ *
  * THE ADDRESS IS ALWAYS SHOWN. Every row carries its host, which the screen draws under the name: the name picks the host
  * only for the sites we have checked; for the rest, what they are about to sign in to is there to read, never hidden.
  *
@@ -16,7 +18,9 @@
  * addresses again where it dials (web/browser/guard.ts); on the phone, the page is the person's own, as in any browser.
  */
 import { catalogFor, searchSites, type SiteEntry } from "./catalog.js";
+import { looksLike } from "./standing.js";
 import { hostOf, publicHost, siteOf } from "./gate.js";
+import { ownName } from "./ownName.js";
 import type { SearchOptions, SearchOutcome } from "../web/search/engine.js";
 import type { SearchPlan } from "../web/search/types.js";
 
@@ -30,6 +34,8 @@ export interface FoundSite {
   checked: boolean;
   /** What a row says under the name: what the site is for and its address ("Food · swiggy.com"), the address always in it. */
   line: string;
+  /** Something to know before signing in there (standing.ts): "Not Swiggy, which is swiggy.com." */
+  note?: string;
 }
 
 /** Lookups on the web a person may make in a rolling day: each one is a real search, and a runaway is not a person. */
@@ -68,7 +74,8 @@ export function addressSite(q: string): FoundSite | null {
   const host = hostOf(u.toString());
   if (!host || !publicHost(host)) return null;
   const entry = catalogFor(host);
-  if (entry) return fromCatalog(entry);
+  // One company's corner of a service ("acme.slack.com") is its own site, and is opened as it was typed.
+  if (entry && (host === entry.host || ownName(host) !== host)) return fromCatalog(entry);
   u.protocol = "https:";
   u.port = "";
   u.hash = "";
@@ -119,8 +126,8 @@ export function resetWebFindsForTests(): void { finds.clear(); }
 
 /**
  * A NAME WE DO NOT KNOW, LOOKED UP ON THE WEB: its official site, from our web search. A result is kept only when its
- * address carries the name (carriesName) and is not a site about other sites (NOT_THE_SITE), one row a site, at most
- * three. Each opens the site's front page, where the site's own sign-in is a tap away.
+ * address carries the name (carriesName), is not a site about other sites (NOT_THE_SITE) and is not one that only looks like
+ * another (standing.ts: nobody who asked for a name by its name wants its imitation), one row a site, at most three. Each opens the site's front page, where the site's own sign-in is a tap away.
  */
 export async function webSites(q: string, search: SearchFn, o: { signal?: AbortSignal } = {}): Promise<FoundSite[]> {
   const name = q.trim().replace(/\s+/g, " ").slice(0, 60);
@@ -131,7 +138,7 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
   const found: FoundSite[] = [];
   for (const r of out.results) {
     const host = hostOf(r.url);
-    if (!host || !publicHost(host) || aboutOthers(host) || !carriesName(host, name)) continue;
+    if (!host || !publicHost(host) || aboutOthers(host) || !carriesName(host, name) || looksLike(host)) continue;
     const entry = catalogFor(host);
     const site = entry?.host ?? siteOf(host);
     if (seen.has(site)) continue;
