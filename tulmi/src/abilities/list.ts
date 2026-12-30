@@ -93,7 +93,7 @@ export function askAbilities(req: Pick<AgentStepRequest, "platform" | "capabilit
  * what was said, but for a greeting and "batao"; "kya kar sakte hain", with nobody named, is about something, never X0.
  */
 const X0 = "(?:x0(?: bot)?|blip|xobe)";
-const HELLO = String.raw`(?:(?:hey|hi|hello|ok|okay|so|and|then|well|please|yo|a(?:ch|cch|chh)a|arre|are|bhai|yaar|suno|aur|to|toh|waise|vaise|namaste|${X0}|(?:mujhe |zara )?(?:batao|bata ?do)|(?:can you |could you |please )?tell me|i want to know|i'm new(?: here)?)[\s,.!]+)*`;
+const HELLO = String.raw`(?:(?:hey|hi|hello|ok|okay|so|and|then|well|please|yo|a(?:ch|cch|chh)a|arre|are|bhai|yaar|suno|aur|to|toh|waise|vaise|namaste|${X0}|(?:mujhe |zara )?(?:batao|bata ?do)|(?:can you |could you |please )?tell me|i want to know|i'm new(?: here)?|(?:who|what) (?:are|r) (?:you|u))[\s,.!?]+)*`;
 const SAKTE = String.raw`(?:kar|kr)\s*(?:sak(?:te|ti|ta)|let[aei])`;
 const KYA = String.raw`(?:aur\s+)?kya(?:[ -]?kya)?(?:\s+(?:sab|kuch|aur))?`;
 const FOR_ME = String.raw`(?:mere liye\s+|hamare liye\s+)?`;

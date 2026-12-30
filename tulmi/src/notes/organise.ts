@@ -60,6 +60,7 @@ export const LABELS = 'Every line of <transcript> is "[time] Label: words". You 
 
 const SYSTEM = layOut({
   who: "You turn the transcript of a conversation, meeting, lecture or voice memo into a short note that the person will read later.",
+  serves: "It is read in place of the recording, by the person and by whoever they share it with.",
   rules: [
     "Keep what the conversation was and what mattered in it; leave out small talk and the rest.",
     "Say only what was said: never add a fact, number, name, date or conclusion.",
@@ -78,6 +79,7 @@ highlights: 3 to 7, fewer only when fewer things mattered. ${LABELS}`,
 
 const MERGE = layOut({
   who: "You merge the notes of consecutive parts of one long conversation, each as JSON inside <parts>, into one short note.",
+  serves: "The person sees the one note and never the parts.",
   rules: [
     "Give one title and one summary of the whole conversation, and its most important highlights in the order they were said.",
     "Keep each highlight one person's words with their label, and keep every name in `people`.",

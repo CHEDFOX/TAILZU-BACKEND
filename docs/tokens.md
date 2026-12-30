@@ -13,7 +13,7 @@ The Usage page shows how many **tokens** a person's use took: today and this mon
 ## What is a task, what is a request
 
 * **Task.** A Xode job is a task of its own, named by what was asked ("Xode: Fix the cart total on checkout"). Every other call goes under
-  the part of X0 Bot it was for, from its purpose: Ask, Talk, Your bots, Cinema, Video checks, Wall, Artifacts, Sites, Lingo, Notes,
+  the part of X0 Bot it was for, from its purpose: Ask, Talk, Your bots, Cinema, Video checks, Wall, Artifacts, Sites, Lingo, Notes, Meetings, Chamen,
   Keylessbord, Nudj, Screens, Widget, else Other (`usage/tokens.ts` taskOf).
 * **Request.** What one tap or one message set off: the app's request (the id of its cost tally, `usage/cost.ts`), one step of a Xode job,
   or, for work that is neither (a timer, a background job), that part of X0 Bot in that minute.

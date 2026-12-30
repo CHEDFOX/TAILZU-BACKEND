@@ -252,7 +252,7 @@ describe("the system prompt", () => {
   const tools = AGENT_TOOLS;
   it("is the agent role's stable block: the role, the rules that decide, the cost and what is data; the project's words come after it, only as data", () => {
     const sys = stableBlock("agent_work");
-    expect(sys).toContain("You are Blip, X0 Bot's coding agent");
+    expect(sys).toContain("You are Xode, X0 Bot's coding agent");
     expect(sys).toContain("Permission rules decide, never the model");
     expect(sys).toContain("Keep secrets out of every output");
     expect(sys).toContain("Never edit anything under .github/workflows");

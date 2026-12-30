@@ -61,6 +61,8 @@ export const PARTS: Array<[RegExp, string, string]> = [
   [/^(site|discover)/, "sites", "Sites"],
   [/^lingo/, "lingo", "Lingo"],
   [/^notes\b/, "notes", "Notes"],
+  [/^(meet|rooms?)\b/, "meetings", "Meetings"],
+  [/^oracle\b/, "oracle", "Chamen"],
   [/^keybot\b/, "keybot", "Keylessbord"],
   [/^(plan|nudj)/, "plan", "Nudj"],
   [/^screen\b/, "screens", "Screens"],

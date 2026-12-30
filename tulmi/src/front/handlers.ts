@@ -18,6 +18,7 @@
  * The defaults are built from what the server has (defaultHandlers); a road whose part is not switched on answers FrontError with the
  * reason in words, never silence. Nothing here logs what was sent or received.
  */
+import { abilitiesText, asksAbilities } from "../abilities/list.js";
 import { todayLine } from "../clock/now.js";
 import { aboutLines, sharedFacts } from "../bots/shared.js";
 import type { Artifacts } from "../artifacts/index.js";
@@ -162,6 +163,8 @@ export function replyUser(c: Pick<RouteCall, "message" | "ctx" | "decision">, fi
     ...(recent ? [recent] : []),
     ...(about.length ? [`About them:\n<<<\n${forModel(aboutLines(about)).replace(/>>>/g, "> > >")}\n>>>`] : []),
     ...(project ? [`The project they are in:\n<<<\n${forModel(project).replace(/>>>/g, "> > >")}\n>>>`] : []),
+    // Asked what it can do: the list, from where the bots and Ask have it (abilities/list.ts); a model left to itself makes one up.
+    ...(asksAbilities(c.message) ? [`What X0 Bot can do for them (add nothing to it):\n<abilities>\n${abilitiesText({ at: "xobe" })}\n</abilities>`] : []),
     ...(job ? [`The job this chat started, as it stands (all that is known of it: never add to it):\n<<<\n${forModel(job).replace(/>>>/g, "> > >")}\n>>>`] : []),
     "",
     `Message:\n<<<\n${forModel(c.message).replace(/>>>/g, "> > >")}\n>>>`,

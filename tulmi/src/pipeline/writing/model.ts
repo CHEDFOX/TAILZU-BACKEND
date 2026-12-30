@@ -76,8 +76,11 @@ export function ladderFor(model: string): string[] {
  * paragraph of answer is gone before the first word (a "length" stop with no content, which every caller here would read as a failed refine). The cap is
  * raised by an allowance for the effort sent (reasoning.ts), and an answer that still comes back empty for length is asked for once more with a larger one.
  * A model not known to need reasoning that answers the 400 for "none" is asked again at once at its lowest effort, and remembered.
+ *
+ * `purpose` is what the call is for, on the token log and the call log: the keyboard's own writing unless the caller says (a meeting's bot does).
  */
-export async function complete(body0: Record<string, unknown> & { model: string; max_tokens: number }): Promise<ChatCompletion> {
+export async function complete(body0: Record<string, unknown> & { model: string; max_tokens: number }, o: { purpose?: string } = {}): Promise<ChatCompletion> {
+  const purpose = o.purpose ?? "keybot";
   let body = body0;
   const send = async (bigger: boolean): Promise<ChatCompletion> => {
     const reasoning = reasoningOf(body.model);
@@ -89,11 +92,11 @@ export async function complete(body0: Record<string, unknown> & { model: string;
       // OpenRouter's usage accounting: what it charged, in dollars, comes back with the answer, for the usage meter (usage/cost.ts).
       usage: { include: true },
     } as never)) as ChatCompletion;
-    addCostUsd(openRouterUsd(res, { where: "keybot", model: body.model, noted: true }));
+    addCostUsd(openRouterUsd(res, { where: purpose, model: body.model, noted: true }));
     // The team's call log (insights/calls.ts): this model answered, with words or with none. No person and no word of the call.
     const wrote: unknown = res?.choices?.[0]?.message?.content;
     noteCall({
-      door: "writer", purpose: "keybot", model: body.model, outcome: typeof wrote === "string" && wrote.trim() ? "ok" : "empty", fallback: body.model !== body0.model,
+      door: "writer", purpose, model: body.model, outcome: typeof wrote === "string" && wrote.trim() ? "ok" : "empty", fallback: body.model !== body0.model,
       tokensIn: res?.usage?.prompt_tokens, tokensOut: res?.usage?.completion_tokens, usd: (res?.usage as { cost?: number } | undefined)?.cost, ms: Date.now() - t0,
     });
     return res;
@@ -118,7 +121,7 @@ export async function complete(body0: Record<string, unknown> & { model: string;
     } catch (err) {
       last = err;
       const gone = modelGone(err);
-      noteCall({ door: "writer", purpose: "keybot", model, ...failureOf(err), ...(gone ? { outcome: "gone" as const } : {}), fallback: model !== body0.model });
+      noteCall({ door: "writer", purpose, model, ...failureOf(err), ...(gone ? { outcome: "gone" as const } : {}), fallback: model !== body0.model });
       if (gone) GONE.add(model);
       if (!gone && !modelDown(err)) throw err;
       console.error(`[writing] ${model} ${gone ? "is not served any more" : "did not answer"}: ${String((err as Error)?.message ?? "").slice(0, 160)}`);
@@ -128,7 +131,7 @@ export async function complete(body0: Record<string, unknown> & { model: string;
   const choice = res.choices?.[0];
   // Asked once more with more room. An answer notes itself (send); a failure here is nobody's to catch, so it is noted as it passes.
   if (choice?.finish_reason === "length" && !choice.message?.content?.trim()) {
-    res = await noteIfFails(send(true), { door: "writer", purpose: "keybot", model: body.model, fallback: body.model !== body0.model });
+    res = await noteIfFails(send(true), { door: "writer", purpose, model: body.model, fallback: body.model !== body0.model });
   }
   return res;
 }

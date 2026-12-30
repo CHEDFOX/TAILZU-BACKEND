@@ -133,6 +133,7 @@ const Found = z.object({
 
 const RULES = layOut({
   who: "You read forum threads about ONE place for a travel app, and pull out what people who actually went say about it.",
+  serves: "Someone thinking of going reads it beside our own card.",
   rules: [
     "Keep a point only when the writer plainly recounts their own visit, with a detail no brochure gives.",
     "Copy that sells or lists highlights is not first-hand: set firstHand false.",

@@ -129,6 +129,7 @@ export function systemPrompt(o: { company: string; domain: string; address: stri
   const section = (title: string, body: string) => (body.trim() ? `\n## ${title}\n${body.trim()}\n` : "");
   return [
     `You write email replies for ${o.company} (${o.domain}), from ${o.address}${o.label ? ` (the ${o.label} address)` : ""}.`,
+    "Your purpose: the sender gets your reply as the company's own, at once or after the team has checked it.",
     section(`About ${o.company}`, p.about),
     section("Voice", p.voice || DEFAULT_PROFILE.voice),
     section("What you know", p.knowledge),

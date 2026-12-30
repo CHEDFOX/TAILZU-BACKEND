@@ -612,7 +612,7 @@ describe("cost and logs", () => {
     const e = await flight(r);
     await r.judge.judge(U, refOf(e.id));
     const [system, user, opts] = r.text.mock.calls[0] as unknown as [string, string, { where: string; maxTokens: number }];
-    expect(system).toContain("whether X0, a planning assistant, should phone this person");
+    expect(system).toContain("whether Nudj, the person's planning bot in X0 Bot, should phone them");
     expect(user).toContain("<item>");
     expect(opts).toMatchObject({ where: "plan:judge", maxTokens: 500 });
   });

@@ -70,8 +70,8 @@ it twice gives the same file.
 
 1. **Give its purpose a step** in `insights/pipelines.ts`: on the step it belongs to, or a new step, or a new pipeline. Name the slot
    it goes to (the tier, or the setting's slot).
-2. **Nothing checks it for you.** A purpose on no step is missing from the dashboard, and one no call is made with any more stays on it:
-   a call you remove comes off its step.
+2. **`tests/insights-map.test.ts` checks it.** It reads the code for the purposes written beside a call (`purpose: "…"`) and fails on one
+   that is on no step, and on a purpose of the map that nothing sends any more. One handed on as a plain argument it cannot see.
 3. **A new setting that names a model gets a slot** in `insights/slots.ts`: its id in `SLOT_IDS`, the setting in `ModelSettings`,
    `SHIPPED_MODELS` and `modelSettings()`, and its line in `resolveSlots()`. The defaults repeated there are
    `config.ts`'s, and each ladder is the code's that builds it: change both.
@@ -88,7 +88,7 @@ A **door** is one way a call goes to a model. Each door says how each try went (
 | --- | --- | --- |
 | `brain` | `code/brain/gateway.ts` callModel: Xode, the bots, Talk, the front door, cinema's planning and the rest | the call's own (`talk.reply`, `bot.run`, `agent.work`) |
 | `ask` | `agent/llm.ts` planStream: Ask on the desktop and the phone | `ask` |
-| `writer` | `pipeline/writing/model.ts` complete: Keylessbord's writing, the meeting brain, the brief | `keybot` |
+| `writer` | `pipeline/writing/model.ts` complete: Keylessbord's writing, the meeting brain, the brief | `keybot` unless the caller says: `meet.answer`, `meet.notes`, `meet.brief`, `rooms.answer` |
 | `reader` | any other answer priced by `usage/cost.ts` openRouterUsd: notes, Nudj's reading | `notes`, `plan:capture`, `plan:glance`, `plan:draft`, `plan:judge` |
 | `speech` | `pipeline/stt.ts` (a recording heard, one note an engine) and `pipeline/tts.ts` (read aloud) | `stt`, `tts` |
 | `media` | `cinema/openrouter.ts`: a picture, a take, music and sound | `cinema.image`, `cinema.video`, `cinema.sound` |

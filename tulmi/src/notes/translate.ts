@@ -59,6 +59,7 @@ const FAILED_SHOWN_MS = 60_000;
 
 const SYSTEM = layOut({
   who: "You translate the notes and the transcript of a meeting for someone who was in it or missed it.",
+  serves: "The person reads, copies and shares the note in this language in place of the original.",
   rules: [
     "Translate each line of <lines> into the language named, as a fluent speaker would say it.",
     "Keep the meaning exactly: add nothing, drop nothing, soften nothing.",

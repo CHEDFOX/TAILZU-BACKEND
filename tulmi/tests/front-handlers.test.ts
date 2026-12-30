@@ -74,6 +74,15 @@ describe("the reply", () => {
     expect(replyUser({ message: "why that one?", ctx: ctx({ recent: [{ said: "tea or coffee" }], lastAnswer: "Coffee." }), decision: dec }, [])).toContain('- "tea or coffee" -> "Coffee."');
   });
 
+  it("is given what X0 Bot can do when it is asked that, and only then", () => {
+    const dec = { shape: { length: "short", visual: null } } as unknown as Decision;
+    const asked = replyUser({ message: "who are you and what can you do?", ctx: ctx(), decision: dec }, []);
+    expect(asked).toMatch(/<abilities>\n- [\s\S]+\n<\/abilities>/);
+    // Nothing is claimed that this call cannot know is on.
+    expect(asked).not.toMatch(/on the web|Make pictures/);
+    expect(replyUser({ message: "what can you do about this error?", ctx: ctx(), decision: dec }, [])).not.toContain("<abilities>");
+  });
+
   it("keeps a secret in the words out of the model's hands", async () => {
     const fake = model(() => "ok");
     const h = defaultHandlers({ call: fake.call });

@@ -61,7 +61,8 @@ export const JUDGE_READ = { maxTokens: 500, timeoutMs: 12_000, totalMs: 20_000, 
 // ------------------------------------------------------------------ the prompt
 
 export const JUDGE_SYSTEM = layOut({
-  who: "You decide whether X0, a planning assistant, should phone this person about one item on their Plan, and when. A call is a real ring with a voice.",
+  who: "You decide whether Nudj, the person's planning bot in X0 Bot, should phone them about one item on their Plan, and when. A call is a real ring with a voice.",
+  serves: "On your word their phone rings at that time.",
   rules: [
     "Call when missing the item, or being late for it, would really hurt them or someone who depends on them.",
     "Weigh money, health, travel, what is hard to book again, people waiting, and what they marked must-not-miss.",

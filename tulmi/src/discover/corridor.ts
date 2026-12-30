@@ -73,6 +73,7 @@ export const Stops = z.object({
 
 const RULES = layOut({
   who: "You read forum threads from people who have travelled BETWEEN two places, and pull out what they stopped for on the way.",
+  serves: "What you find is offered as stops on somebody's trip along that road.",
   rules: [
     "Keep a stop only when someone tells of their own stop there, with a detail no guidebook gives.",
     "A list or advert with no personal detail is not first-hand: set firstHand false.",

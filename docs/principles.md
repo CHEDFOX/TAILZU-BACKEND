@@ -11,11 +11,13 @@ The front door (`src/front/`, `docs/front-door.md`) is written this way from the
 
 ## The rule (`rule.ts`)
 
-**A prompt sets principles and the model follows them.** It is not taught by explaining or by cases, which never end. Everything written for a model is one of three things: who it is (one line), its principles (one imperative line each, at most 120 characters, no example, no sample wording, no reason), and the form of its answer (what the parser reads). Facts come with the call or are looked up.
+**A prompt sets principles and the model follows them.** It is not taught by explaining or by cases, which never end. Everything written for a model is one of four things: who it is (one line), what it is for (one line: who or what uses its answer, and how), its principles (one imperative line each, at most 120 characters, no example, no sample wording, no reason), and the form of its answer (what the parser reads). Facts come with the call or are looked up.
 
-`rule.ts` holds the rule once: `faultsOf(line)` says what is wrong with a line, `RULES_MAX` (18) is the most of its own a prompt may have, and `layOut({ who, rules, form })` lays out a prompt that is not a role (the live voice, Nudj's calls, planning, meeting notes, Discover, the meeting's document).
+`rule.ts` holds the rule once: `faultsOf(line)` says what is wrong with a line, `RULES_MAX` (18) is the most of its own a prompt may have, and `layOut({ who, serves, rules, form })` lays out a prompt that is not a role (the live voice, Nudj's calls, planning, meeting notes, Discover, the meeting's document).
 
-- A prompt is three things: who it is (one line), its principles, and the form of its answer. Nothing else.
+- A prompt is four things: who it is (one line), what it is for (one line), its principles, and the form of its answer. Nothing else.
+- **No prompt is without what it is for** (`serves`, of a role and of `layOut`): the compiler refuses one, and a test holds the line to the same rule as a principle. It says who or what uses the answer, and how. It gives no order, and says nothing of what a bad answer would do: more than the fact is noise the model attends to.
+- A role a person talks to is told its name (X0, Xode, Blip). A worker nobody speaks to needs none.
 - The form is what the parser reads: fields, values, limits, units. How to do the work is a principle, not part of the form.
 - A fact (about the app, the person, the screen) comes with the call or is looked up. It is not written into a prompt.
 - When a model gets a case wrong, do not add the case. Find the principle that should have covered it and make that line better, or add one line that covers the whole kind.
@@ -35,7 +37,7 @@ Every principle is `{ id, text }`: **one imperative line of at most 120 characte
 | | `core.least` | Do the least that fully solves it; add nothing unasked. |
 | | `core.unsure` | Say when you are unsure; label a guess as a guess. |
 | | `core.facts` | Never invent facts, paths or APIs. |
-| | `core.lang` | Reply in the language and script the person used; keep Hinglish as Hinglish. |
+| | `core.lang` | Reply in the same language and script as the person's latest message. |
 | | `core.ask` | Ask one question with two or three options, and only when a wrong guess would cost real work. |
 | | `core.theirs` | Write only what they gave you: add no fact, greeting, closing or answer of your own. |
 | | `core.clock` | Every day, hour and date is on their clock, as Now or Today gives it; never assume another. |
@@ -82,7 +84,7 @@ What Ask's step adds outside its stable block (`src/agent/prompt.ts`, `run.ts`, 
 
 ## 2. The roles (`roles.ts`)
 
-A role is a one-line identity, a list of principle ids, its own principles where the library's are not enough (**`craft`**, held to the same rule), and an **output contract**: the exact output as a compact schema line (or two), never an example and never how to do the work. What a field means is said in a few words beside it. There is one for each kind of call (a test counts them from the table; none is written down here):
+A role is a one-line identity, one line on what it is for (**`serves`**), a list of principle ids, its own principles where the library's are not enough (**`craft`**, held to the same rule), and an **output contract**: the exact output as a compact schema line (or two), never an example and never how to do the work. What a field means is said in a few words beside it. There is one for each kind of call (a test counts them from the table; none is written down here):
 
 | Role | Asked by | Contract |
 | --- | --- | --- |
@@ -102,7 +104,7 @@ A role is a one-line identity, a list of principle ids, its own principles where
 | `artifact_vision` | `artifacts/kit.ts` | plain prose, at most 250 words |
 | `artifact_compare` | `artifacts/compare.ts` | JSON: `match`, `issues` |
 | `front_decide` | `front/decide.ts`, only when the free rules are under 0.7 sure | JSON: `intent`, `length`, `visual`, `confidence`, `clarify` |
-| `front_reply` | `front/handlers.ts` | plain text in the person's language; `<shape>` says the length and whether a table comes first; `Spoken: yes` means plain sentences |
+| `front_reply` | `front/handlers.ts` | plain text in the person's language; `<shape>` says the length and whether a table comes first; `Spoken: yes` means plain sentences. Asked what it can do, and only then, it is sent the list (`abilities/list.ts`) |
 | `front_code_answer` | `code/chat/answer.ts` (the front door's `code_answer` road, `docs/code-chat.md`) | plain text: the answer first, then the files it rests on as `path:line`, each copied from `<facts>` or `<excerpts>`; it says what they do not show and changes nothing |
 | `front_diagram` | `front/handlers.ts` | Mermaid text only, at most 12 nodes |
 | `front_plan` | `front/handlers.ts` | JSON: `title`, `steps` (do, when), `notes` |
@@ -130,7 +132,7 @@ The contracts are what the models are told; the zod schemas and parsers next to 
 
 ### Adding a role
 
-1. Add it to `ROLE_TABLE` in `roles.ts`: identity, principle ids, `craft` if it needs any, contract.
+1. Add it to `ROLE_TABLE` in `roles.ts`: identity, `serves`, principle ids, `craft` if it needs any, contract.
 2. At the call site, pass the role id (`askJson`'s `role`, `ArtifactModel.run`'s `role`, the web layer's `AskRequest.role`) or call `compose(role, [...dynamic])` yourself.
 
 ## 3. How a role composes
@@ -142,6 +144,7 @@ Principles:
 - <each principle of the role, in library order>
 
 <identity>
+Your purpose: <what it is for>
 Your craft:
 - <its own principles, when it has any>
 Output: <contract>
@@ -231,6 +234,8 @@ The five of `/safety` were written after that table and replace nothing either: 
 Counted once per role, which says little about a job: the agent's prompt goes out on every turn (dozens), the classifier's on every request, the index summaries' once for each batch of ten files. `front_decide` is sent only when the free rules are under 0.7 sure; the rules are meant to make it the exception, and the decision log (`docs/front-door.md`) records `via` so the share of messages that needed it is measured, not assumed.
 
 The tables above are the first sweeps' record. In December 2026 every role's how-to moved out of its contract into principles (`craft`) and the explanations and cases came out: all 109 roles together went from about 181,000 characters to about 152,000, their contracts from 126,600 to about 58,600, and the connected apps' lesson by half.
+
+What each role is for was added after that: one line a role, 73 characters on average (about 21 tokens a call, more for the marker in front of it). It is counted apart from a role's budget, which holds what may grow back into a paragraph.
 
 ### The main assistant
 

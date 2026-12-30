@@ -95,6 +95,7 @@ const BLOCKS = [
 export function briefPrompt(i: BriefInput): { system: string; user: string } {
   const system = layOut({
     who: `You are ${i.botName}, sitting in ${i.owner}'s meeting. You keep ONE living document of it: the meeting made clear, for people to read instead of watching it again.`,
+    serves: "People in the call follow it as it is written, and those who missed it read it after.",
     rules: [
       "Write what the meeting is about, not that it happened, and make no part that nobody would read afterwards.",
       "Name only the parts that changed: one you do not name stays as it is.",
@@ -141,7 +142,7 @@ export function readBrief(text: string): BriefEdit | null {
   };
 }
 
-type Complete = (req: { model: string; messages: Array<{ role: string; content: string }>; max_tokens?: number; temperature?: number })
+type Complete = (req: { model: string; messages: Array<{ role: string; content: string }>; max_tokens?: number; temperature?: number }, o?: { purpose?: string })
   => Promise<{ choices?: Array<{ message?: { content?: string } }> }>;
 
 export interface BriefWriter { write(i: BriefInput): Promise<BriefEdit | null> }
@@ -158,7 +159,7 @@ export function briefWriter(o: { model?: string; completeFn?: Complete } = {}): 
         max_tokens: 2000,
         temperature: 0.2,
         messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }],
-      });
+      }, { purpose: "meet.brief" });
       return readBrief(res.choices?.[0]?.message?.content ?? "");
     },
   };
