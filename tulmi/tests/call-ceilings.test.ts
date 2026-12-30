@@ -54,7 +54,7 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a taste from the orders", "site_taste", "cheap", 1600, SITE_TASTE_PAISE, 6000],
   ["advice on a watched film", "watch_advice", "cheap", 420, ADVISE_CAP_PAISE, 3000],
   ["a watched film described", "watch_describe", "vision", 60, DESCRIBE_CAP_PAISE, PICTURE],
-  ["the eye on a scene", "cinema_eye", "vision", 400, EYE_CAP_PAISE, PICTURE + 1500],
+  ["the eye on a scene", "cinema_eye", "vision", 600, EYE_CAP_PAISE, 5 * PICTURE + 3500],
   ["a scene's brief", "cinema_brief", "vision", 900, BRIEF_CAP_PAISE, PICTURE + 1500],
   ["a picture's words read", "cinema_picture_read", "cheap", 1400, PICTURE_READ_CAP_PAISE, 4000],
   ["an edit read from words", "cinema_edit_plan", "vision", 3000, EDIT_PLAN_CAP_PAISE, PICTURE + 4000],

@@ -23,7 +23,7 @@ import { z } from "zod";
 import type { BlobStore } from "../../media/blob.js";
 import { askJson, cut, fence, type Asked, type ModelCtx } from "../../code/work/model.js";
 import { checkScene, nameOf } from "./check.js";
-import { lookAt, type Verdict } from "./eye.js";
+import { lookAt, type Verdict, finishFix, isPlain, isWorse, surfacesOf } from "./eye.js";
 import { fixCall, applyPatch, fixUser } from "./patch.js";
 import { keep, type Kept, type Render, type RenderJob, type RenderOut } from "./ports.js";
 import { scriptFor } from "./script.js";
@@ -82,10 +82,10 @@ export interface Rig {
 }
 
 /** One small render of a scene, with what the machine needs to run it: assets and the files of the person's own library. */
-export async function shoot(rig: Rig, scene: Scene, o: { frame?: number; frames?: number[] } = {}): Promise<RenderOut> {
+export async function shoot(rig: Rig, scene: Scene, o: { frame?: number; frames?: number[]; close?: boolean } = {}): Promise<RenderOut> {
   const files = await rig.files(scene);
   return rig.render({
-    script: scriptFor(scene, { preview: true, ...(o.frames ? { frames: o.frames } : o.frame !== undefined ? { frame: o.frame } : {}) }),
+    script: scriptFor(scene, { preview: true, limitS: rig.previewMs / 1000 / ((o.frames?.length ?? 1) + (o.close ? 2 : 1)), ...(o.close ? { close: true } : {}), ...(o.frames ? { frames: o.frames } : o.frame !== undefined ? { frame: o.frame } : {}) }),
     move: false,
     timeoutMs: rig.previewMs,
     ...(rig.assets ? { assets: rig.assets } : {}),
@@ -274,6 +274,7 @@ export async function buildProp(ctx: ModelCtx, o: {
   let renderError: string | undefined;
   let preview: Kept | undefined;
   let rendered = false;
+  let best: { object: Obj; materials: Record<string, Material>; size: Vec3; preview?: Kept; verdict: Verdict } | null = null;
 
   const spent = (p: number): void => { paise += p; rig.spend.paise += p; };
 
@@ -342,19 +343,24 @@ export async function buildProp(ctx: ModelCtx, o: {
 
     // ---- look at it, alone
     if (png) {
-      const seen = await lookAt(ctx, { ask: `${entry.name}: ${entry.what}`, png, round: n, alone: `${entry.name}, ${entry.what}` });
+      const seen = await lookAt(ctx, { ask: `${entry.name}: ${entry.what}`, png, round: n, alone: `${entry.name}, ${entry.what}`, made: surfacesOf(g.object, checked.materials) });
       spent(seen.paise);
       verdict = seen.verdict;
-      if (!verdict || verdict.ok) return finish(n);
+      if (!verdict) return finish(n);
+      // The best of what was built is what is kept: a round spent on the finish that came out worse is not.
+      if (!best || !isWorse(verdict, best.verdict)) best = { ...good, ...(preview ? { preview } : {}), verdict };
+      if (verdict.ok && !isPlain(verdict)) return finish(n);
+      if (verdict.ok) verdict = { ...verdict, ok: false, fix: finishFix(verdict) };
     } else return finish(n);
   }
   return finish(rounds);
 
   function finish(n: number): PropBuilt {
-    const g = good!;
+    const g = best ?? good!;
+    const seen = best?.verdict ?? verdict, pic = best ? best.preview : preview;
     return {
       ok: true, paise,
-      prop: { name: entry.name, what: entry.what, object: g.object, materials: g.materials, size: g.size, rounds: n, notes, ...(preview ? { preview } : {}), ...(verdict ? { verdict } : {}) },
+      prop: { name: entry.name, what: entry.what, object: g.object, materials: g.materials, size: g.size, rounds: n, notes, ...(pic ? { preview: pic } : {}), ...(seen ? { verdict: seen } : {}) },
     };
   }
 }

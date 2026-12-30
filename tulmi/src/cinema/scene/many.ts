@@ -195,8 +195,8 @@ const SIT_PY = `def lowest(ob, dg=None):
         if o.type not in ("MESH", "CURVE", "FONT", "META", "SURFACE"):
             continue
         ev = o.evaluated_get(dg)
-        for c in ev.bound_box:
-            w = (ev.matrix_world @ Vector(c)).z
+        for c in box_of(ev):
+            w = (ev.matrix_world @ c).z
             if z is None or w < z:
                 z = w
     return z
@@ -234,7 +234,7 @@ def bbox_of(ob):
     out = {}
     for o in [ob] + list(ob.children_recursive):
         if o.type in ("MESH", "CURVE", "FONT", "META", "SURFACE") and o.data.name not in out:
-            out[o.data.name] = [Vector(c) for c in o.evaluated_get(dg).bound_box]
+            out[o.data.name] = box_of(o.evaluated_get(dg))
     return out
 
 def sit_copies(pairs, bb):
@@ -264,7 +264,7 @@ const DROP_PY = `def corners_of(ob, bb=None, dg=None):
         if bb is None:
             ev = o.evaluated_get(dg)
             m = ev.matrix_world
-            cs = [Vector(c) for c in ev.bound_box]
+            cs = box_of(ev)
         elif o.data.name in bb:
             m = world_of(o)
             cs = bb[o.data.name]

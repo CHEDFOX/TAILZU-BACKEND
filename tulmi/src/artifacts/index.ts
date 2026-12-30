@@ -11,6 +11,7 @@
  *   model.ts     the one way to ask a model: a tier, a cap, a check on the answer, one climb
  *   edit.ts      the efficiency engine: edit an element, edit by instruction, fix an error from the viewer
  *   service.ts   what a bot, a person and a share link may do, in one place
+ *   stage3d.ts   what a model is told about the 3D kit a page may import (the kit itself is in viewer/stage3d)
  *   tools.ts     artifact_create, artifact_update, artifact_rewrite: the bot's tools, for any bot
  *   kitparse.ts  the readers that turn a project's files into design tokens
  *   kit.ts       designKit (the project's look, cached per head) and componentArtifact (a component shown in place)

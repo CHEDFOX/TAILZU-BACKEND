@@ -13,7 +13,8 @@
  * match. Each library is then bundled by esbuild into ONE ES module (React and ReactDOM stay external, so every library shares the
  * one React the page loads) and written as  <name>@<version>.<sha256-10>.js : the hash is in the file name, so the file can be
  * cached forever (see public/_headers). Mermaid already ships as ES modules with content-hashed chunks, so its files are copied as
- * they are, into a directory named by a hash of the whole tree.
+ * they are, into a directory named by a hash of the whole tree. One of them is ours: stage3d (../stage3d), built here with `three` kept external,
+ * so changing its source changes the lock file too.
  *
  * Outputs: public/vendor/manifest.json (import map entries, file list), public/vendor/integrity.json (SHA-384 of every file).
  */
@@ -36,9 +37,16 @@ const REACT_BUILD = (args.find((a) => a.startsWith("--react="))?.slice(8)) ?? pr
 // ------------------------------------------------------------------------------------------------ the libraries
 
 /** The ARTIFACT_LIBS of tulmi/src/artifacts/protocol.ts, plus what the viewer itself needs. */
-const REQUIRED_SPECS = ["react", "react/jsx-runtime", "react-dom", "react-dom/client", "recharts", "lucide-react", "d3", "three", "mermaid", "@tz/sucrase", "@tz/tailwind"];
+const REQUIRED_SPECS = ["react", "react/jsx-runtime", "react-dom", "react-dom/client", "recharts", "lucide-react", "d3", "three", "stage3d", "mermaid", "@tz/sucrase", "@tz/tailwind"];
 
 const sha = (algo, data, enc = "hex") => createHash(algo).update(data).digest(enc);
+/** stage3d is ours (stage3d/*.ts): it is built with the libraries because it stands on the vendored three, and rebuilt when its source changes. */
+const STAGE = join(root, "stage3d");
+const stageHash = () => {
+  const h = createHash("sha256");
+  for (const f of readdirSync(STAGE).filter((n) => n.endsWith(".ts")).sort()) h.update(f).update(readFileSync(join(STAGE, f)));
+  return h.digest("hex");
+};
 const version = (pkg) => JSON.parse(readFileSync(join(SRC, "node_modules", pkg, "package.json"), "utf8")).version;
 
 function readManifest() {
@@ -54,12 +62,12 @@ function upToDate() {
   if (!m || m.reactBuild !== REACT_BUILD) return false;
   if (!REQUIRED_SPECS.every((s) => m.imports[s])) return false;
   const lock = sha("sha256", readFileSync(join(SRC, "package-lock.json")));
-  if (m.lockHash !== lock) return false;
+  if (m.lockHash !== lock || m.stageHash !== stageHash()) return false;
   return Object.values(m.files).every((f) => existsSync(join(OUT, f.path)));
 }
 
 if (!flag("force") && !flag("verify") && !flag("update-lock") && upToDate()) {
-  console.log("vendor: public/vendor is complete and matches vendor-src/package-lock.json (use --force to rebuild)");
+  console.log("vendor: public/vendor is complete and matches vendor-src/package-lock.json and stage3d/ (use --force to rebuild)");
   process.exit(0);
 }
 
@@ -134,10 +142,11 @@ const noEvalDsv = {
 
 const REACT_ALL = ["react", "react-dom", "react/jsx-runtime", "react-dom/client"];
 
-async function bundle(contents, keep, extraPlugins = []) {
+async function bundle(contents, keep, extraPlugins = [], from = SRC) {
   const r = await build({
-    stdin: { contents, resolveDir: SRC, loader: "js", sourcefile: "entry.js" },
+    stdin: { contents, resolveDir: from, loader: "js", sourcefile: "entry.js" },
     absWorkingDir: SRC,
+    nodePaths: [join(SRC, "node_modules")],
     bundle: true,
     write: false,
     format: "esm",
@@ -218,6 +227,8 @@ emit(
   await bundle(`export * from "three/examples/jsm/controls/OrbitControls.js";`, ["three"]),
   ["three/addons/controls/OrbitControls.js", "three/examples/jsm/controls/OrbitControls.js"],
 );
+// Our own kit on top of that same three (viewer/docs/stage3d.md): light, shadows, materials, a lens, copies and scroll for a page that wants 3D.
+emit(`stage3d@${three}`, "js", await bundle(`export * from "./index.ts";`, ["three"], [], STAGE), ["stage3d"]);
 
 // The viewer's own tools: the compiler and Tailwind's browser runtime (a classic script, not a module).
 const sucrase = version("sucrase");
@@ -264,6 +275,7 @@ const totalBytes = Object.values(files).reduce((n, f) => n + f.bytes, 0);
 const manifest = {
   reactBuild: REACT_BUILD,
   lockHash: sha("sha256", readFileSync(join(SRC, "package-lock.json"))),
+  stageHash: stageHash(),
   libs,
   imports,
   files,

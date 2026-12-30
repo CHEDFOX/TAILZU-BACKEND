@@ -66,7 +66,7 @@ export const MOVES = ["still", "turntable", "orbit", "push", "rise", "truck", "h
 export type MoveKind = (typeof MOVES)[number];
 
 /** The surfaces that are not flat: patterns Blender draws itself, from its own nodes, so no image and no UVs are ever needed. */
-export const PATTERNS = ["noise", "wood", "marble", "brick", "checker", "weave", "brushed", "ground", "water", "rock", "concrete", "rust"] as const;
+export const PATTERNS = ["noise", "wood", "planks", "marble", "brick", "tiles", "checker", "weave", "carbon", "brushed", "scratched", "leather", "skin", "terrazzo", "ground", "water", "rock", "concrete", "rust"] as const;
 export type PatternKind = (typeof PATTERNS)[number];
 
 /** How a library image sits on a surface (Material.image). */
@@ -89,6 +89,14 @@ export interface Material {
   glass?: { ior: number };
   /** How much light passes through a thin thing (paper, a leaf). */
   translucency?: number;
+  /** A clear lacquer over everything else, 0 to 1: car paint, varnish, glaze. */
+  coat?: number;
+  /** Metal flakes in the paint under the lacquer, 0 to 1: a car, a bass drum, nail polish. */
+  flakes?: number;
+  /** The fuzz of cloth, felt and velvet, 0 to 1. */
+  sheen?: number;
+  /** Light goes in and comes out elsewhere: skin, wax, milk, jade. How far it travels in metres, and the colour it comes out. */
+  soft?: { depth: number; colour: string };
   /** A surface that is not flat: wood, brick, brushed steel. Drawn by Blender's own nodes on the object's own space. */
   pattern?: {
     kind: PatternKind;
@@ -382,7 +390,7 @@ export const CAPS = {
   arrayCount: 64,
   subdivide: 3,
   /** Pixels, each way. */
-  size: 1920,
+  size: 2560,
   samples: 512,
   /** Seconds of film, and frames a second. */
   seconds: 20,

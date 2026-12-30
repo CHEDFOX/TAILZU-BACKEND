@@ -166,7 +166,7 @@ describe("a picture of the idea, built in 3D", () => {
     expect(up.camera.at).toEqual([3, 0, 1.9]);
     // A side view keeps the frame's shape, smaller and with fewer samples than the real one.
     const side = sideOf({ ...SCENE, look: { ...SCENE.look, width: 960, height: 1200, samples: 128 } } as never, VIEWS[0]);
-    expect([side.look.width, side.look.height, side.look.samples]).toEqual([576, 720, 48]);
+    expect([side.look.width, side.look.height, side.look.samples]).toEqual([864, 1080, 64]);
     // No views for a moving scene: the clip already goes round it.
     const moving = brain();
     const r2 = render();

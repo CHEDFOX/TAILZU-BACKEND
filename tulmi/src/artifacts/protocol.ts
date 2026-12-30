@@ -28,6 +28,7 @@ export const ARTIFACT_LIBS = [
   "lucide-react",
   "d3",
   "three",
+  "stage3d",
   "mermaid",
 ] as const;
 

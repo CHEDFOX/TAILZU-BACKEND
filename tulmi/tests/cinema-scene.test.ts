@@ -127,23 +127,23 @@ describe("the camera and the text", () => {
 describe("a surface that is not flat", () => {
   const wear = (pattern: unknown) => checkScene({ materials: { oak: { colour: "#b9803f", pattern } }, objects: [{ shape: "cube", size: 1 }] });
 
-  it("knows twelve patterns, and a good one comes through with its defaults worked out", () => {
-    expect([...PATTERNS]).toEqual(["noise", "wood", "marble", "brick", "checker", "weave", "brushed", "ground", "water", "rock", "concrete", "rust"]);
+  it("knows its patterns, and a good one comes through with its defaults worked out", () => {
+    expect([...PATTERNS]).toEqual(["noise", "wood", "planks", "marble", "brick", "tiles", "checker", "weave", "carbon", "brushed", "scratched", "leather", "skin", "terrazzo", "ground", "water", "rock", "concrete", "rust"]);
     const { scene, notes } = wear({ kind: "wood", scale: 8 });
     expect(notes).toEqual([]);
     // the second colour is a darker shade of the first, worked out here so the script stays plain; bump is what suits the kind
-    expect(scene.materials.oak!.pattern).toEqual({ kind: "wood", scale: 8, colour2: "#533a1c", bump: 0.15 });
+    expect(scene.materials.oak!.pattern).toEqual({ kind: "wood", scale: 8, colour2: "#5d4020", bump: 0.15 });
     expect(wear({ kind: "brick", scale: 3 }).scene.materials.oak!.pattern!.bump).toBe(0.6);
     expect(wear({ kind: "checker", scale: 3 }).scene.materials.oak!.pattern!.bump).toBe(0);
   });
 
-  it("holds scale to 0.1 to 200 repeats a metre, and bump to 0 to 1, saying so", () => {
+  it("holds scale to 0.1 to 2000 repeats a metre, and bump to 0 to 1, saying so", () => {
     const big = wear({ kind: "noise", scale: 9000, bump: 7 });
-    expect(big.scene.materials.oak!.pattern).toMatchObject({ scale: 200, bump: 1 });
-    expect(big.notes.join(" ")).toMatch(/scale held to 0\.1 to 200/);
+    expect(big.scene.materials.oak!.pattern).toMatchObject({ scale: 2000, bump: 1 });
+    expect(big.notes.join(" ")).toMatch(/scale held to 0\.1 to 2000/);
     const small = wear({ kind: "noise", scale: 0, bump: -3 });
     expect(small.scene.materials.oak!.pattern).toMatchObject({ scale: 0.1, bump: 0 });
-    expect(small.notes.join(" ")).toMatch(/0\.1 to 200/);
+    expect(small.notes.join(" ")).toMatch(/0\.1 to 2000/);
     // a scale that is not a number is the default, not a refusal
     expect(wear({ kind: "noise", scale: "lots" }).scene.materials.oak!.pattern!.scale).toBe(4);
   });

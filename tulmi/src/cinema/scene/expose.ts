@@ -20,11 +20,14 @@ import { looksOf } from "./lookbook.js";
 import { n } from "./script.js";
 import type { Contrast, Scene } from "./types.js";
 
-/** The looks each build has, best first. A name a build lacks is skipped, never an error. */
+/**
+ * The looks each build has, best first. A name a build lacks is skipped, never an error. AgX's own "Punchy" is not the first for
+ * `punchy`: it takes most of a stop out of the middle of the picture, which the exposure above has just put where the mood wants it.
+ */
 const LOOKS: Record<Contrast, string[]> = {
   soft: ["AgX - Low Contrast", "Medium Low Contrast", "Low Contrast"],
-  medium: ["None"],
-  punchy: ["AgX - Punchy", "High Contrast", "Medium High Contrast"],
+  medium: ["AgX - Medium High Contrast", "None"],
+  punchy: ["AgX - High Contrast", "AgX - Punchy", "High Contrast", "Medium High Contrast"],
 };
 
 /** Stops either way that exposure may move, whatever the probe says. */

@@ -1115,17 +1115,18 @@ ready when it is connected.
 Blender has no window in `--background`: no screen, no X, no desktop session. On the VPS it is a binary like any other.
 
 ```bash
-apt-get install -y blender fonts-dejavu-core   # the fonts are for `text` objects, which are boxes without them
+# The image has it already (tulmi/Dockerfile, WITH_BLENDER=1): Blender's own 4.5.18, which can take the grain out of a picture. Debian's cannot.
 blender --version                              # what the backend asks before it sends anything here
 # In tulmi/.env:  CINEMA=true  CINEMA_BLENDER=blender  CINEMA_WORK=/var/lib/tulmi/cinema  CINEMA_CAP_PAISE=400
 ```
 
 What to expect of a box with no graphics card: Eevee cannot run (the script notices and falls to Cycles by itself), a
-480x360 preview takes seconds, and a 1600x1200 frame at 128 samples takes minutes on a few cores. Animation on CPU is
+480x360 preview takes seconds, and a 1920x1440 frame takes about four minutes on four cores. Animation on CPU is
 rarely worth it: four seconds at 24fps is 96 of those frames. Renders run **one at a time** so they do not take the app
 down with them, and each gets a folder of its own under `CINEMA_WORK` that is removed when it ends.
 
-Give it room: a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
+Give it room: a full-size picture wants up to 2.6 GB while its grain is taken out (with less free it uses a lighter way, and with none it is
+grainy, never missing), a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
 render ends. For anything heavier than previews, point the same setup at a machine with a card.
 
 **A person's own models and images (migration `0136_cinema_assets.sql`, docs/cinema-3d.md 4f).** Run `tulmi/supabase/migrations/0136_cinema_assets.sql`

@@ -30,7 +30,7 @@ import { z } from "zod";
 import type { BlobStore } from "../../media/blob.js";
 import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
 import { checkScene, frameCount, sceneSize } from "./check.js";
-import { lookAt, type Verdict } from "./eye.js";
+import { lookAt, type Verdict, finishFix, isDull, isPlain, isWorse, surfacesOf } from "./eye.js";
 import { briefOf } from "./brief.js";
 import { tellMaker, tellRetry, type Treatment } from "../treatment/index.js";
 import { propNote, treatIt } from "./treat.js";
@@ -240,11 +240,34 @@ export function turned(scene: Scene, deg: number, lift = 0): Scene {
  */
 export const VIEWS = [{ turn: -75, lift: 0 }, { turn: 70, lift: 0.6 }, { turn: 180, lift: 0.15 }] as const;
 
+/**
+ * The real render as this machine can finish it: the scene, and how long one frame may take. A still has half of the time a render is
+ * given, a quarter of an hour at most, and stops there with what it has. A clip shares its time between its frames, and one with too
+ * many of them for its size is made smaller first: a frame that has a few seconds is better small and clean than large and full of noise.
+ */
+export function finalOf(scene: Scene, finalMs: number): { scene: Scene; limitS: number } {
+  const all = finalMs / 1000;
+  if (!scene.move) return { scene, limitS: Math.max(10, Math.min(900, all / 2)) };
+  const each = (0.65 * all) / frameCount(scene);
+  const long = Math.max(scene.look.width, scene.look.height);
+  const most = each >= 9 ? long : each >= 4 ? 1280 : 960;
+  const fitted = shrunk(scene, most);
+  // Reading the scene and clearing the noise is part of a frame too, and grows with its size.
+  const spent = 0.5 + (2.2 * fitted.look.width * fitted.look.height) / 1e6;
+  return { scene: fitted, limitS: Math.max(1, each - spent) };
+}
+
+/** The scene with its longer side no more than `long` pixels, in the same shape of frame. */
+export function shrunk(scene: Scene, long: number, samples = scene.look.samples): Scene {
+  const k = Math.min(1, long / Math.max(scene.look.width, scene.look.height));
+  if (k === 1 && samples >= scene.look.samples) return scene;
+  const even = (v: number): number => Math.max(2, 2 * Math.round((v * k) / 2));
+  return { ...scene, look: { ...scene.look, width: even(scene.look.width), height: even(scene.look.height), samples: Math.min(scene.look.samples, samples) } };
+}
+
 /** A side view: turned, and drawn smaller and with fewer samples than the real one, in the same shape of frame. */
 export function sideOf(scene: Scene, v: { turn: number; lift: number }): Scene {
-  const t = turned(scene, v.turn, v.lift);
-  const k = Math.min(1, 720 / Math.max(scene.look.width, scene.look.height));
-  return { ...t, look: { ...t.look, width: Math.round(scene.look.width * k), height: Math.round(scene.look.height * k), samples: Math.min(scene.look.samples, 48) } };
+  return shrunk(turned(scene, v.turn, v.lift), 1080, 64);
 }
 
 /**
@@ -433,7 +456,7 @@ export async function make(
   // ---- the layout rounds, and the one look round that may follow them
   let lookUsed = false;
   let lookNow = false;
-  let good: { layout: Scene; scene: Scene } | null = null;
+  let good: { layout: Scene; scene: Scene; verdict: Verdict | null; preview?: Kept } | null = null;
   for (let n = 1; ; n++) {
     if (n > rounds && !lookNow) break;
     const roundBegan = Date.now();
@@ -487,7 +510,7 @@ export async function make(
     // ---- look at it, small and cheap. A move is shown its first, middle and last frames in one run; a complex layout, the camera's
     // view and one from above.
     const moving = !!scene.move;
-    const shot = moving ? await shoot(rig, scene, { frames: framesOf(scene) }) : await shoot(rig, scene, { frame: previewFrame(scene) });
+    const shot = moving ? await shoot(rig, scene, { frames: framesOf(scene), close: true }) : await shoot(rig, scene, { frame: previewFrame(scene), close: true });
 
     const round: Round = { n, notes, objects: sceneSize(scene), paise: spend.paise - before, ms: Date.now() - roundBegan, asked: how, ...(isLook ? { look: true as const } : {}) };
     if (!shot.ok) {
@@ -501,10 +524,13 @@ export async function make(
       if (n === rounds) { why = "render"; }
       continue;
     }
-    good = { layout, scene };
+    const was = good;
+    good = { layout, scene, verdict: null };
 
-    // The camera's view is the middle frame of a move (the others come with it); the first shot of a still.
-    const shots = shot.shots;
+    // The camera's view is the middle frame of a move (the others come with it); the first shot of a still. The close look is the last.
+    const wanted = moving ? framesOf(scene).length : 1;
+    const shots = shot.shots.slice(0, wanted);
+    const close = shot.shots[wanted]?.bytes;
     const mid = moving && shots.length > 2 ? 1 : 0;
     const png = shots[mid]?.bytes;
     const more: Array<{ png: Buffer; what: string }> = [];
@@ -516,14 +542,16 @@ export async function make(
       const t = top.ok ? top.shots[0]?.bytes : undefined;
       if (t) more.push({ png: t, what: "a view from straight above" });
     }
+    if (close) more.push({ png: close, what: "a close look at its surfaces and edges" });
     if (png && o.store) {
       const k = await keep(o.store, key(`preview-${n}.png`), png, "image/png");
-      if (k) { round.preview = k; preview = k; }
+      if (k) { round.preview = k; preview = k; good.preview = k; }
     }
 
     if (png) {
-      const seen = await lookAt(ctx, { ask: askAll, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}), ...(treatment ? { treatment } : {}) });
+      const seen = await lookAt(ctx, { ask: askAll, png, round: n, ...(o.reference ? { reference: o.reference } : {}), ...(more.length ? { more } : {}), ...(note ? { note } : {}), ...(treatment ? { treatment } : {}), made: surfacesOf(scene.objects, scene.materials) });
       verdict = seen.verdict;
+      good.verdict = verdict;
       missed = seen.verdict?.missed ?? [];
       spend.paise += seen.paise;
       round.paise = spend.paise - before;
@@ -534,12 +562,24 @@ export async function make(
     await Promise.resolve(o.onRound?.(round)).catch(() => undefined);
 
     if (!verdict) { why = "done"; break; } // no eye: one build is what we have, and it rendered
-    if (isLook) { why = verdict.ok ? "done" : "rounds"; break; } // the look round is the last, whatever it says: taste must not burn the budget
+    if (isLook) {
+      // The finishing round is the last, whatever it says: taste must not burn the budget. And it is only kept if it came out better.
+      if (was?.verdict && isWorse(verdict, was.verdict)) {
+        layout = was.layout; scene = was.scene; verdict = was.verdict; missed = verdict.missed ?? [];
+        if (was.preview) preview = was.preview;
+      }
+      why = "done";
+      break;
+    }
     if (verdict.ok) {
-      // Correct, but is it a frame for a film? A dull one gets ONE more round, told the cinematographer's one change.
-      if (verdict.look && verdict.look.score <= 2 && !lookUsed) {
+      // Correct, but is it a frame for a film, and is what is in it finished? A dull one or a plain one gets ONE more round, told both.
+      if ((isDull(verdict) || isPlain(verdict)) && !lookUsed) {
         lookUsed = true; lookNow = true;
-        verdict = { ok: false, issues: [], fix: `for the look: ${verdict.look.note || "give it light with direction, a clear subject and depth"}` };
+        const fix = [
+          ...(isDull(verdict) ? [`for the look: ${verdict.look!.note || "give it light with direction, a clear subject and depth"}`] : []),
+          ...(isPlain(verdict) ? [finishFix(verdict)] : []),
+        ].join(". And ");
+        verdict = { ok: false, issues: [], fix };
         continue;
       }
       why = "done";
@@ -578,16 +618,24 @@ export async function make(
     const moving = !!scene.move;
     // The passes are a still's: a move has none to give.
     const wantPasses = o.keepPasses === true && !moving;
-    const out = await send({
-      scene,
+    const finalMs = o.finalMs ?? 1_800_000;
+    const real = (s: Scene, limitS: number, extras: boolean): Promise<RenderOut> => send({
+      scene: s,
       // The real render also exports the model to take away. The script we KEEP is without that: it is the scene, not the extras.
-      script: scriptFor(scene, { glb: true, ...(wantPasses ? { passes: true } : {}) }),
+      script: scriptFor(s, { glb: true, limitS, bakeS: finalMs / 7000, ...(wantPasses && extras ? { passes: true } : {}) }),
       wantGlb: true,
       move: moving,
-      timeoutMs: o.finalMs ?? 1_800_000,
+      timeoutMs: finalMs,
       ...(o.keepBlend ? { wantBlend: true } : {}),
-      ...(wantPasses ? { wantPasses: true } : {}),
+      ...(wantPasses && extras ? { wantPasses: true } : {}),
     });
+    const first = finalOf(scene, finalMs);
+    let out = await real(first.scene, first.limitS, true);
+    // Too big for the memory or the time this machine had: once more, smaller. A picture a person can use beats none.
+    if (!out.ok && out.ms < finalMs * 0.6) {
+      out = await real(shrunk(first.scene, moving ? 960 : 1280, 64), first.limitS / 2, false);
+      if (out.ok) madeNotes.push("the picture at its full size could not be made here; it is smaller");
+    }
     if (out.ok) {
       const made: Shot | undefined = out.shots[0];
       if (made && o.store) {
@@ -623,7 +671,8 @@ export async function make(
     const views: Kept[] = [];
     for (const v of VIEWS.slice(0, wantViews)) {
       const side = sideOf(scene, v);
-      const shot = await send({ scene: side, script: scriptFor(side), move: false, timeoutMs: o.previewMs ?? 180_000 });
+      const wait = o.previewMs ?? 180_000;
+      const shot = await send({ scene: side, script: scriptFor(side, { limitS: wait / 2500 }), move: false, timeoutMs: wait });
       const png = shot.ok ? shot.shots[0]?.bytes : undefined;
       if (png && o.store) {
         const k = await keep(o.store, key(`view-${views.length + 1}.png`), png, "image/png");

@@ -53,7 +53,7 @@ describe("the definitions", () => {
     expect(text("artifact_update")).toMatch(/PREFER THIS to artifact_rewrite/);
     expect(text("artifact_update")).toMatch(/ONCE.*matched against the artifact as it is now.*All the edits apply or none does/s);
     expect(text("artifact_rewrite")).toMatch(/ONLY when most of it changes/);
-    expect(text("artifact_create")).toMatch(/NO network.*react, react-dom, recharts, lucide-react, d3, three, mermaid/s);
+    expect(text("artifact_create")).toMatch(/NO network.*react, react-dom, recharts, lucide-react, d3, three, stage3d, mermaid/s);
   });
 });
 

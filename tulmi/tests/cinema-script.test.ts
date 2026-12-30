@@ -19,6 +19,7 @@ import { describe, expect, it } from "vitest";
 
 const { checkScene } = await import("../src/cinema/scene/check.js");
 const { scriptFor } = await import("../src/cinema/scene/script.js");
+const { PATTERNS } = await import("../src/cinema/scene/types.js");
 
 const SCENE = checkScene({
   look: { engine: "cycles", samples: 128, width: 1280, height: 960, sky: "studio" },
@@ -57,7 +58,7 @@ describe("the same scene, the same script", () => {
     expect(s).toContain("primitive_cube_add");
     expect(s).toContain("primitive_plane_add");
     expect(s).toContain("primitive_cylinder_add");
-    expect(s).toContain("BEVEL");
+    expect(s).toContain("soft_edge(");
     expect(s).toContain("is_shadow_catcher");
     // the part hangs from the whole
     expect(s).toMatch(/o\d+\.parent = o\d+/);
@@ -201,11 +202,11 @@ describe("surfaces that are not flat", () => {
 
   it("writes the pattern as Blender's own shader nodes on the object's own space, with no UVs and no files", () => {
     const s = scriptFor(PATTERNED);
-    for (const node of ["ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexWave", "ShaderNodeTexNoise", "ShaderNodeValToRGB", "ShaderNodeBump"]) expect(s).toContain(node);
+    for (const node of ["ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexNoise", "ShaderNodeTexVoronoi", "ShaderNodeMapRange", "ShaderNodeBump"]) expect(s).toContain(node);
     expect(s).toContain('tc.outputs["Object"]');
     expect(s).toContain("Base Color");
-    // the nodes whose type changed between versions, and the one that was removed, are not used
-    expect(s).not.toMatch(/ShaderNodeMix|ShaderNodeMixRGB|ShaderNodeTexMusgrave/);
+    // the node that only newer builds have, and the one that was removed, are not used
+    expect(s).not.toMatch(/ShaderNodeMix\b|ShaderNodeTexMusgrave/);
     expect(s).not.toMatch(/uv_layers|uv_unwrap/);
     expect(s.slice(s.indexOf("def pattern("), s.indexOf("ALL = []"))).not.toContain("images.load");
     expect(s).toContain('"kind": "wood", "scale": 6');
@@ -222,11 +223,16 @@ describe("surfaces that are not flat", () => {
     expect(body).toContain("    try:");
     expect(body).toMatch(/except Exception as e:\n\s+for x in made:\n\s+nt\.nodes\.remove\(x\)\n\s+print\("cinema: no pattern/);
     // it joins the surface last, so a build that fails half way has joined nothing
-    expect(body.indexOf('b.inputs["Roughness" if kind == "brushed" else "Base Color"]')).toBeGreaterThan(body.indexOf("ShaderNodeBump"));
+    for (const k of ["Base Color", "Roughness", "Metallic", "Normal"]) {
+      expect(body.split(`b.inputs["${k}"])`).length - 1, k).toBe(1);
+      expect(body.indexOf(`b.inputs["${k}"])`), k).toBeGreaterThan(body.indexOf("ShaderNodeBump"));
+    }
   });
 
-  it("drives roughness, not colour, for brushed metal", () => {
-    expect(scriptFor(PATTERNED)).toContain('"Roughness" if kind == "brushed"');
+  it("drives roughness for every kind that is not one even polish, brushed metal most of all", () => {
+    const s = scriptFor(PATTERNED);
+    const brushed = s.slice(s.indexOf('kind == "brushed"'));
+    expect(brushed.slice(0, brushed.indexOf("elif", 10))).toMatch(/rough = /);
   });
 
   it("writes none of it for a scene without a pattern, which is the script it always was", () => {
@@ -239,7 +245,7 @@ describe("surfaces that are not flat", () => {
   it("is the same text twice, is Python, and every kind of it is Python", () => {
     expect(scriptFor(PATTERNED)).toBe(scriptFor(PATTERNED));
     py(scriptFor(PATTERNED), "pattern.py");
-    for (const kind of ["noise", "wood", "marble", "brick", "checker", "weave", "brushed"]) {
+    for (const kind of PATTERNS) {
       const one = checkScene({ materials: { m: { colour: "#808080", pattern: { kind, scale: 5 } } }, objects: [{ shape: "cube", size: 1, material: "m" }] }).scene;
       py(scriptFor(one), `${kind}.py`);
     }

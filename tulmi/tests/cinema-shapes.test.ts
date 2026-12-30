@@ -267,7 +267,7 @@ describe("the script", () => {
 
   it("writes helpers only for what the scene uses: an old scene's script has none of them", () => {
     const old = scriptFor(checkScene({ objects: [{ id: "a", shape: "cube" }, { id: "t", shape: "text", text: "hi" }] }).scene);
-    for (const w of ["def place(", "def lathe_mesh", "def cut_pass", "def dup_tree", "def scatter", "def lowest", "def deform", "bmesh", "# ---- cuts"]) expect(old).not.toContain(w);
+    for (const w of ["def place(", "def lathe_mesh", "def cut_pass", "def dup_tree", "def scatter", "def lowest", "def deform", "# ---- cuts"]) expect(old).not.toContain(w);
     const lathe = scriptFor(checkScene({ objects: [{ id: "a", shape: "lathe", profile: [[1, 0], [1, 1]] }] }).scene);
     expect(lathe).toContain("def lathe_mesh");
     expect(lathe).not.toContain("def extrude_mesh");

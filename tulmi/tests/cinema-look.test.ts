@@ -216,13 +216,15 @@ describe("the script for it", () => {
   it("chooses the view transform by asking the build, and the look for the contrast", () => {
     const s = scriptFor(hero({ contrast: "punchy" }).scene);
     expect(s).toContain('for _vt in ("AgX", "Filmic", "Standard")');
-    expect(s).toContain('"AgX - Punchy"');
+    expect(s).toContain('("AgX - High Contrast", "AgX - Punchy", "High Contrast"');
     expect(scriptFor(hero({ contrast: "soft" }).scene)).toContain('"AgX - Low Contrast"');
   });
 
   it("finishes inside the compositor, each part its own try, and never writes grain into a preview", () => {
     const s = scriptFor(MOODY);
-    for (const t of ["CompositorNodeGlare", "CompositorNodeColorBalance", "CompositorNodeScale", "CompositorNodeTexture"]) expect(s, t).toContain(t);
+    for (const t of ["CompositorNodeGlare", "CompositorNodeColorBalance", "CompositorNodeTexture"]) expect(s, t).toContain(t);
+    // the darkening is drawn at the frame's own size: Blender's Scale node fades at its border, which drew a dark line round every picture
+    expect(s).not.toContain("CompositorNodeScale");
     expect(s).toContain('print("cinema: no", name, "(", e, ")")');
     const p = scriptFor(MOODY, { preview: true });
     expect(p).toContain("CompositorNodeGlare");

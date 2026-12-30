@@ -15,6 +15,7 @@
  * The page's data (kit, theme, scripts, handlers) is in <script type="application/json" id="tz-data">.
  */
 import type { DesignKitCss, FrameMsg } from "../../tulmi/src/artifacts/protocol.js";
+import { whenDrawn } from "../lib/drawn.js";
 import type { HtmlHandler, HtmlScript } from "../lib/markup.js";
 import { createBridge } from "./bridge.js";
 import { createReporter } from "./errors.js";
@@ -106,6 +107,7 @@ async function main(): Promise<void> {
   // The page's own scripts ran after the real DOMContentLoaded: give the listeners they added the event they were waiting for.
   document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
   if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
+  await whenDrawn(window);
   toShell({ k: "done" });
 }
 void main().catch((e) => {

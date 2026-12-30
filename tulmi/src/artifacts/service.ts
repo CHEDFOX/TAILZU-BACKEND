@@ -30,6 +30,7 @@ import { EditEngine, FixBook, contentOf, type Docs, type FixOutcome, type Viewer
 import { Limiter, SpendMeter } from "./limits.js";
 import { ArtifactModel } from "./model.js";
 import { LIMITS, type ArtifactType, type DesignKitCss } from "./protocol.js";
+import { guideFor } from "./stage3d.js";
 import { newShareToken, type ArtifactStore } from "./store.js";
 import {
   ARTIFACTS_PER_PERSON, ARTIFACT_TYPES, CAP_PAISE, CONTENT_CACHE, KEY_MAX, TITLE_MAX, ArtifactError,
@@ -420,7 +421,7 @@ export class ArtifactService implements Docs {
     const forType = FORMAT_RULES[type];
     const ran = await this.model.run<string>({
       userId, tier, purpose: "artifact.generate", role: "artifact_make", kit: o.kit ?? "", ...(o.image ? { image: o.image } : {}),
-      artifact: `<artifact type="${type}">\n${forType}\n</artifact>${o.context ? `\n<surroundings>\n${o.context}\n</surroundings>` : ""}`,
+      artifact: `<artifact type="${type}">\n${forType}\n</artifact>${guideFor(type) ? `\n\n${guideFor(type)}\n` : ""}${o.context ? `\n<surroundings>\n${o.context}\n</surroundings>` : ""}`,
       instruction: `Make it: ${forModel(request)}`,
       maxTokens: tier === "strong" ? 12000 : 6000,
       // Sized from what is being made: a page or a component is long, a diagram or a drawing is not. The floor above is what it always had.

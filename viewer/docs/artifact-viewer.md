@@ -127,7 +127,7 @@ The viewer is half of a pair; the other half is the app's iframe handling. These
 | `svg` | sanitised from text (`lib/markup.ts`): only SVG elements, no `<script>`/`<foreignObject>`, no `on…` attributes, no `href` but `#local` or a data image, no CSS `url()` or `@import` that loads anything, no `animate`/`set` that targets an `href`; written out by us in one canonical form | nothing |
 | `mermaid` | Mermaid, `securityLevel: "strict"`, theme from the app's | Mermaid (5.3 MB in 104 chunks, only the chunks the diagram needs) |
 | `react` | TSX/JSX compiled **in the browser by [Sucrase](https://github.com/alangpierce/sucrase)** (about ten times lighter than Babel); `export default` is mounted into `#root` under an error boundary | compiler, Sucrase, React, React DOM, and each library the source imports |
-| `html` | a frame of its own (below) | the frame bootstrap (7.5 KB) |
+| `html` | a frame of its own (below) | the frame bootstrap (7.9 KB) |
 
 **React.** `lib/scan.ts` puts the element ids into the source ([4](#4-element-ids-point-and-change)), the imports are checked against the
 import map (an unknown one is an `import` error that lists the libraries), Sucrase turns TypeScript and JSX into modern JavaScript (ES
@@ -141,6 +141,7 @@ module. Bare imports resolve through the page's **import map** to vendored, pinn
 | `lucide-react` | 0.577.0 | all icons in one file |
 | `d3` | 7.9.0 | `d3.csvParse` works without `eval` |
 | `three` | 0.186.1 | plus `three/addons/controls/OrbitControls.js` (also as `three/examples/jsm/controls/OrbitControls.js`) |
+| `stage3d` | ours, on the three above | light, soft shadows, materials, a lens, glow, scroll, copies, and care for slow devices: [stage3d.md](stage3d.md) |
 | `mermaid` | 12.2.0 | `import mermaid from "mermaid"` |
 
 Any other import is a compile-time `import` error: relative imports ("an artifact is a single file"), URLs, unknown packages. Heavy
@@ -160,6 +161,9 @@ classic script appended last) does what the browser would have done:
   out in standards mode.
 - The page's scripts run after the real `DOMContentLoaded`, so the viewer fires `DOMContentLoaded` (and `load`, if it has already
   happened) once they have all run, for the listeners they added.
+
+**`rendered` means drawn.** A 3D stage draws its first picture a moment after the code that made it has run. It leaves a promise for that (`lib/drawn.ts`), and the viewer waits
+for it, five seconds at most, before it says `rendered`: a new version is swapped in with its scene in place, and a screenshot has the scene in it.
 
 ---
 
@@ -265,12 +269,12 @@ tracked per session since the viewer holds no state, and the server holds the re
 | | gzip |
 |---|---|
 | shell page (HTML + inline CSS + import map) | 1.5 KB |
-| runtime (`main`, everything that is always loaded) | 17.4 KB |
-| **shell + runtime, before any library** | **18.9 KB** (budget 60) |
+| runtime (`main`, everything that is always loaded) | 18.0 KB |
+| **shell + runtime, before any library** | **19.5 KB** (budget 60) |
 
-**Loaded only when needed** (gzip, all immutable-cached): compiler 2.9 KB · React host 0.7 KB · HTML frame bootstrap 7.5 KB · Sucrase 42 KB ·
+**Loaded only when needed** (gzip, all immutable-cached): compiler 2.9 KB · React host 0.7 KB · HTML frame bootstrap 7.9 KB · Sucrase 42 KB ·
 React 10 KB + JSX runtime 6 KB + React DOM 86 KB (development build; the production build is 3 KB + 1 KB + 44 KB) · Recharts 138 KB ·
-lucide-react 156 KB (all icons) · d3 96 KB · three 188 KB (+ OrbitControls 4 KB) · Tailwind 72 KB · Mermaid entry 11 KB + chunks on demand
+lucide-react 156 KB (all icons) · d3 96 KB · three 192 KB (+ OrbitControls 4 KB; + stage3d 31 KB) · Tailwind 72 KB · Mermaid entry 11 KB + chunks on demand
 (1.5 MB gzip in all; a flowchart needs about 700 KB).
 
 **Render times** for a small React artifact (a counter), headless Chromium, `wrangler dev` on the same machine, so **no network latency**:
@@ -298,7 +302,7 @@ immutable` with `Access-Control-Allow-Origin: *` (the sandboxed frame's requests
 ## 10. Vendoring
 
 **Choice: the vendored libraries are NOT committed; they are fetched and built at build time (locally, in CI, on deploy).** Total is
-8.0 MB in 115 files (5.3 MB of it Mermaid), above the ~6 MB line. What *is* committed pins them exactly:
+8.1 MB in 116 files (5.3 MB of it Mermaid), above the ~6 MB line. What *is* committed pins them exactly:
 
 - `vendor-src/package.json` + `vendor-src/package-lock.json`: the exact versions and the whole dependency tree with the registry's integrity
   hashes. `npm ci` refuses anything that does not match.
@@ -307,7 +311,7 @@ immutable` with `Access-Control-Allow-Origin: *` (the sandboxed frame's requests
 `scripts/vendor.mjs` does: `npm ci` (in `vendor-src`) → esbuild bundles each library into **one ES module** with React and React DOM left as
 bare imports (so every library shares the page's React; CommonJS `require("react")` inside a library is shimmed to the same) → writes
 `public/vendor/<name>@<version>.<sha256-10>.js` (Mermaid already ships as ES modules with content-hashed chunks and is copied, into a
-directory named by a hash of the tree) → writes `public/vendor/integrity.json` (SHA-384 of every file) and `manifest.json` (the import map
+directory named by a hash of the tree) → builds `stage3d/`, which is ours, in the same way with `three` left as a bare import → writes `public/vendor/integrity.json` (SHA-384 of every file) and `manifest.json` (the import map
 entries; not published).
 
 | Command | |
@@ -315,7 +319,7 @@ entries; not published).
 | `npm run build` | vendors if `public/vendor` is missing or stale, bundles the runtime, writes `public/shell.html` (also run by `wrangler dev` and `wrangler deploy` through `build.command`) |
 | `npm run vendor -- --force` | rebuild the libraries |
 | `npm run vendor -- --verify` | rebuild and compare with `vendor.lock.json` |
-| `npm run vendor -- --update-lock` | after changing a version |
+| `npm run vendor -- --update-lock` | after changing a version, or `stage3d/` |
 | `npm run vendor -- --react=production` | ship React's production build (smaller, minified error messages) |
 
 *Bumping a library:* edit `vendor-src/package.json`, `npm install --prefix vendor-src --ignore-scripts`, `npm run vendor -- --update-lock`, run

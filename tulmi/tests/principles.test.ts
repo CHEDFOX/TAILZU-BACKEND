@@ -358,10 +358,10 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   research_answer: 798, // 765 measured
   research_gaps: 400, // 363 measured
   search_plan: 859, // 843 measured
-  artifact_element: 842, // 779 measured
-  artifact_edit: 884, // 847 measured
-  artifact_fix: 718, // 652 measured
-  artifact_make: 774, // 733 measured
+  artifact_element: 842, // 806 measured
+  artifact_edit: 884, // 874 measured
+  artifact_fix: 718, // 679 measured
+  artifact_make: 774, // 760 measured
   artifact_ask: 527, // 521 measured
   artifact_vision: 482, // 438 measured
   artifact_compare: 871, // 791 measured
@@ -397,10 +397,10 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_show: 3560, // 3237 measured, with a thing in 3D (solid) among the blocks
   bot_solid: 3650, // 3480 measured
   screen_draw: 2233, // 2030 measured
-  cinema_scene: 7490, // 6809 measured
-  cinema_eye: 1755, // 1595 measured
-  cinema_scene_fix: 5141, // 4673 measured
-  cinema_prop: 4553, // 4139 measured
+  cinema_scene: 7690, // 6991 measured
+  cinema_eye: 2150, // 1955 measured
+  cinema_scene_fix: 5217, // 4743 measured
+  cinema_prop: 4753, // 4321 measured
   cinema_plan3d: 1968, // 1789 measured
   cinema_brief: 1499, // 1362 measured
   cinema_propose: 1439, // 1308 measured

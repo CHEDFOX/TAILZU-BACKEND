@@ -40,6 +40,7 @@ import { forModel } from "../code/work/model.js";
 import { CAP_PAISE, ArtifactError, type Artifact, type ArtifactType, type Change, type ChangeHow, type Edit, type MadeBy } from "./types.js";
 import { ArtifactModel, type Ran } from "./model.js";
 import { contextAround, elementAt, findElementSpan, linesWindow } from "./scan.js";
+import { guideFor, guideIfUsed } from "./stage3d.js";
 import { validateArtifact } from "./validate.js";
 import { applyEdits, type PosEdit } from "./versions.js";
 
@@ -251,6 +252,7 @@ export class EditEngine {
       `<element>\n${source}\n</element>`,
       ctx.after ? `<context_after>\n${ctx.after}\n</context_after>` : "",
       "</artifact>",
+      guideIfUsed(artifact.type, content),
     ].filter(Boolean).join("\n");
     const instructionText = whole
       ? `Answer in the WHOLE ELEMENT form.\nChange: ${said}`
@@ -305,7 +307,8 @@ export class EditEngine {
     const { artifact, content } = await this.d.docs.load(userId, id);
     const kit = await this.d.docs.kitText(artifact);
     const small = content.length <= SMALL_ARTIFACT_CHARS && said.length <= SMALL_INSTRUCTION_CHARS;
-    const block = `<artifact type="${artifact.type}" title="${cut(artifact.title, 60).replace(/["<>\n]/g, " ")}">\n${content}\n</artifact>`;
+    const guide = guideFor(artifact.type);
+    const block = `${guide ? `${guide}\n\n` : ""}<artifact type="${artifact.type}" title="${cut(artifact.title, 60).replace(/["<>\n]/g, " ")}">\n${content}\n</artifact>`;
 
     const ran = await this.paid(artifact, () => this.d.model.run<{ next: string; hint?: PosEdit[]; rewrite: boolean }>({
       userId, tier: small ? "cheap" : "code", purpose: "artifact.edit", role: "artifact_edit", kit, artifact: block, instruction: `Change: ${said}`,
@@ -361,7 +364,8 @@ export class EditEngine {
       `<error kind="${err.kind}" line="${where.line}" col="${where.col}">\n${cut(oneLine(String(err.message)), 400)}\n</error>`,
       `<lines>\n${window}\n</lines>`,
       "</artifact>",
-    ].join("\n");
+      guideIfUsed(artifact.type, content),
+    ].filter(Boolean).join("\n");
 
     try {
       const ran = await this.paid(artifact, () => this.d.model.run<{ next: string; hint: PosEdit[] }>({

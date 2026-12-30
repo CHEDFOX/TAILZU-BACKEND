@@ -69,11 +69,31 @@ const vec3 = (v: unknown, fallback: Vec3): Vec3 => {
 };
 
 /** How much relief each pattern has when the scene does not say: a brick wall has joints to catch light, a checker has none. */
-const PATTERN_BUMP: Record<PatternKind, number> = { noise: 0.3, wood: 0.15, marble: 0.05, brick: 0.6, checker: 0, weave: 0.5, brushed: 0.25, ground: 0.3, water: 0.7, rock: 0.8, concrete: 0.35, rust: 0.6 };
+export const PATTERN_BUMP: Record<PatternKind, number> = {
+  noise: 0.3, wood: 0.15, planks: 0.5, marble: 0.05, brick: 0.6, tiles: 0.5, checker: 0, weave: 0.5, carbon: 0.3, brushed: 0.25, scratched: 0.3, leather: 0.5, skin: 0.3,
+  terrazzo: 0, ground: 0.3, water: 0.7, rock: 0.8, concrete: 0.35, rust: 0.6,
+};
 
-/** A darker shade of a colour: what the second colour is when nobody chose one. Worked out here, so the script stays plain. */
-export function darker(colour: string): string {
-  const c = (i: number): string => Math.round(parseInt(colour.slice(1 + i * 2, 3 + i * 2), 16) * 0.45).toString(16).padStart(2, "0");
+/**
+ * What the second colour is, of the first, when nobody chose one: how much of its brightness is left. A vein or a joint is much darker;
+ * the late wood of a ring, the gap of a weave and a mottle are only a shade down, and a zebra is what the wrong number looks like.
+ */
+export const PATTERN_SHADE: Record<PatternKind, number> = {
+  noise: 0.7, wood: 0.5, planks: 0.5, marble: 0.45, brick: 0.45, tiles: 0.6, checker: 0.45, weave: 0.5, carbon: 0.35, brushed: 0.45, scratched: 0.6, leather: 0.45, skin: 0.75,
+  terrazzo: 0.5, ground: 0.6, water: 0.55, rock: 0.55, concrete: 0.72, rust: 0.45,
+};
+
+/** What a picture is when the scene does not say: sharp on a laptop's whole screen. The samples are what a denoiser needs to start from. */
+const STILL = { width: 1920, height: 1440, samples: 128 } as const;
+/** What a frame of a clip is: its longer side, and its samples. */
+const CLIP = { long: 1280, samples: 48 } as const;
+
+/** The most repeats a metre: the threads of a fine cloth and the cells of skin are about a millimetre. */
+const PATTERN_FINEST = 2000;
+
+/** A shade of a colour, `k` of its brightness: what the second colour is when nobody chose one. Worked out here, so the script stays plain. */
+export function shade(colour: string, k: number): string {
+  const c = (i: number): string => Math.round(parseInt(colour.slice(1 + i * 2, 3 + i * 2), 16) * k).toString(16).padStart(2, "0");
   return `#${c(0)}${c(1)}${c(2)}`;
 }
 
@@ -91,6 +111,8 @@ function checkMaterial(raw: unknown, notes: string[], key: string): Material | n
   }
   if (isObj(raw.glass)) m.glass = { ior: num(raw.glass.ior, 1, 2.5, 1.45) };
   if (raw.translucency !== undefined) m.translucency = num(raw.translucency, 0, 1, 0);
+  for (const k of ["coat", "flakes", "sheen"] as const) if (raw[k] !== undefined && raw[k] !== null) { const v = num(raw[k], 0, 1, 0); if (v > 0) m[k] = v; }
+  if (isObj(raw.soft)) m.soft = { depth: num(raw.soft.depth, 0.0001, 1, 0.004), colour: hex(raw.soft.colour ?? raw.soft.color, m.colour) };
   if (raw.pattern !== undefined && raw.pattern !== null) {
     if (!isObj(raw.pattern)) notes.push(`material ${key}: the pattern was not one we can draw, dropped`);
     else {
@@ -98,19 +120,22 @@ function checkMaterial(raw: unknown, notes: string[], key: string): Material | n
       if (!kind) notes.push(`material ${key}: ${String(raw.pattern.kind)} is not a pattern we have, dropped (${PATTERNS.join(", ")})`);
       else {
         const asked = typeof raw.pattern.scale === "number" ? raw.pattern.scale : typeof raw.pattern.scale === "string" ? Number(raw.pattern.scale) : NaN;
-        if (Number.isFinite(asked) && (asked < 0.1 || asked > 200)) notes.push(`material ${key}: pattern scale held to 0.1 to 200 repeats a metre`);
+        if (Number.isFinite(asked) && (asked < 0.1 || asked > PATTERN_FINEST)) notes.push(`material ${key}: pattern scale held to 0.1 to ${PATTERN_FINEST} repeats a metre`);
         const c2raw = raw.pattern.colour2 ?? raw.pattern.color2;
         const colour2 = hex(c2raw, "");
         if (c2raw !== undefined && !colour2) notes.push(`material ${key}: the pattern's second colour was not #rrggbb; a darker shade of the first is used`);
         m.pattern = {
           kind,
-          scale: num(raw.pattern.scale, 0.1, 200, 4),
-          colour2: colour2 || darker(m.colour),
+          scale: num(raw.pattern.scale, 0.1, PATTERN_FINEST, 4),
+          colour2: colour2 || shade(m.colour, PATTERN_SHADE[kind]),
           bump: num(raw.pattern.bump, 0, 1, PATTERN_BUMP[kind]),
         };
       }
     }
   }
+  // What is never without it: skin lets light in, and carbon fibre is seen through its resin. Only when the scene did not say.
+  if (m.pattern?.kind === "skin" && !m.soft && raw.soft === undefined) m.soft = { depth: 0.0035, colour: "#ff6b4a" };
+  if (m.pattern?.kind === "carbon" && m.coat === undefined && raw.coat === undefined) m.coat = 1;
   if (raw.image !== undefined && raw.image !== null) {
     if (!isObj(raw.image)) notes.push(`material ${key}: the image was not one we can use, dropped`);
     else {
@@ -326,12 +351,12 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
   if (rawLook.mood !== undefined && rawLook.mood !== null && !mood) notes.push(`look.mood: ${String(rawLook.mood)} is not a mood we have (${MOODS.join(", ")}), dropped`);
   const frame = oneOf(rawLook.frame, FRAMES, "" as Frame) || undefined;
   if (rawLook.frame !== undefined && rawLook.frame !== null && !frame) notes.push(`look.frame: ${String(rawLook.frame)} is not a frame we have (${FRAMES.join(", ")}), dropped`);
-  const asked = { w: int(rawLook.width, 64, CAPS.size, 1280), h: int(rawLook.height, 64, CAPS.size, 960) };
+  const asked = { w: int(rawLook.width, 64, CAPS.size, STILL.width), h: int(rawLook.height, 64, CAPS.size, STILL.height) };
   // A named frame takes the longer side of what the scene gave, and the other side follows.
   const [fw, fh] = frame ? frameSize(frame, Math.max(asked.w, asked.h)) : [asked.w, asked.h];
   const look: Look = {
     engine,
-    samples: int(rawLook.samples, 1, CAPS.samples, 64),
+    samples: int(rawLook.samples, 1, CAPS.samples, STILL.samples),
     width: fw,
     height: fh,
     sky: oneOf(rawLook.sky, SKIES, mood ? MOOD_SPECS[mood].sky : ("studio" as Sky)),
@@ -360,8 +385,8 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
   if (contrast) look.contrast = contrast;
   const tint = oneOf(rawLook.tint, TINTS, "" as (typeof TINTS)[number]);
   if (tint) look.tint = tint;
-  if (int(rawLook.samples, 1, 1e6, 64) > CAPS.samples) notes.push(`${CAPS.samples} samples at most`);
-  if (int(rawLook.width, 1, 1e6, 1280) > CAPS.size || int(rawLook.height, 1, 1e6, 960) > CAPS.size) notes.push(`${CAPS.size} pixels at most, each way`);
+  if (int(rawLook.samples, 1, 1e6, 1) > CAPS.samples) notes.push(`${CAPS.samples} samples at most`);
+  if (int(rawLook.width, 1, 1e6, 1) > CAPS.size || int(rawLook.height, 1, 1e6, 1) > CAPS.size) notes.push(`${CAPS.size} pixels at most, each way`);
 
   const rawCam = isObj(r.camera) ? r.camera : {};
   const camera = {
@@ -424,6 +449,15 @@ export function checkScene(raw: unknown, opts: CheckOpts = {}): Checked {
   };
 
   checkMotion(r, scene, notes);
+  // A clip is a hundred pictures: where the scene did not say how big, each is smaller and quicker than a still would be.
+  if (scene.move) {
+    if (rawLook.samples === undefined) look.samples = CLIP.samples;
+    if (rawLook.width === undefined && rawLook.height === undefined) {
+      const k = CLIP.long / Math.max(look.width, look.height);
+      const even = (v: number): number => Math.max(64, 2 * Math.round((v * k) / 2));
+      look.width = even(look.width); look.height = even(look.height);
+    }
+  }
   if (scene.camera.fit !== undefined && scene.camera.keys?.length) {
     delete scene.camera.fit;
     notes.push("camera.fit is skipped: the camera has keys of its own, which say where it stands");

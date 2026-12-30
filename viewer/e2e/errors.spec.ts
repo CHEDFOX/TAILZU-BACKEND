@@ -41,7 +41,7 @@ test("an import that is not one of the artifact libraries says which are, at the
   const out = await load(page, { type: "react", content });
   expect(out.errors[0]).toMatchObject({ kind: "import", ...lineCol(content, '"canvas-confetti"') });
   expect(out.errors[0]!.message).toMatch(/canvas-confetti/);
-  expect(out.errors[0]!.message).toMatch(/react, react-dom, recharts, lucide-react, d3, three, mermaid/);
+  expect(out.errors[0]!.message).toMatch(/react, react-dom, recharts, lucide-react, d3, three, stage3d, mermaid/);
 });
 
 test("a relative import and an import from a URL are refused with a reason", async ({ page }) => {

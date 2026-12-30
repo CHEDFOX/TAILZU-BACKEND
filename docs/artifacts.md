@@ -19,6 +19,7 @@ limits.ts     rate limits and a person's daily spend
 model.ts      the one way to ask a model: a tier, a cap, a check on the answer, one climb
 edit.ts       the efficiency engine: edit an element, edit by instruction, fix the viewer's error
 service.ts    what a bot, a person and a share link may do, in one place
+stage3d.ts    what a model is told about the 3D kit a page may import (the kit: viewer/docs/stage3d.md)
 tools.ts      artifact_create, artifact_update, artifact_rewrite: the bot's tools
 kitparse.ts   the readers that turn a project's files into design tokens
 kit.ts        designKit (the project's look, cached per head) and componentArtifact (a component in place)
@@ -91,7 +92,7 @@ Every text that becomes a version is checked first, and a refusal says what to c
 
 * **Size**: at most 512 KB (`LIMITS.contentBytes`), and no NUL character.
 * **Secrets**: the same scan a commit gets (`code/policy.ts`). Refused, by *kind* ("looks like it holds a Stripe key"), never repeating the value. An artifact is read by whoever opens it and has no environment to read a key from, so a secret in one is always wrong.
-* **React**: every bare import must be one of `ARTIFACT_LIBS` (react, react-dom, recharts, lucide-react, d3, three, mermaid; subpaths such as `react-dom/client` count as their package; `import type` is erased and ignored); a relative or web-address import is refused; there must be a default export.
+* **React**: every bare import must be one of `ARTIFACT_LIBS` (react, react-dom, recharts, lucide-react, d3, three, stage3d, mermaid; subpaths such as `react-dom/client` count as their package; `import type` is erased and ignored); a relative or web-address import is refused; there must be a default export.
 * **Network**: `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon` are a **warning**, not a refusal: the viewer blocks them anyway, and some artifacts only reach for the network on a path that is never taken. `localStorage`, IndexedDB and cookies get a warning too (the sandbox has none).
 * **HTML and SVG** must be self-contained: a script, stylesheet, image, frame or font from another address is refused (inline it, use `data:` URIs, import a library from the list in a `<script type="module">`). A link a person would click is only a warning.
 

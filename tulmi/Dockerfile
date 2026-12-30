@@ -30,6 +30,33 @@ COPY tulmi/supabase/LIVE_MIGRATION /LIVE_MIGRATION
 COPY tulmi/supabase/migrate-pending.sh /migrate-pending.sh
 RUN --mount=type=secret,id=app_env DEPLOY_MIGRATIONS="$DEPLOY_MIGRATIONS" sh /migrate-pending.sh && touch /migrated
 
+# ---- Blender -----------------------------------------------------------------
+# Blender's own build, at one exact version, checked against its own checksum. Debian's package is 3.4 and is built without the
+# denoiser, which is what makes a clean picture on a machine with no graphics card: with it a frame needs an eighth of the samples
+# (docs/cinema-3d.md, section 4a). A stage of its own, so the download is made once and kept, and a change to our code never repeats it.
+# Taken away: what only a graphics card, a screen or somebody compiling against it would use, about 200 MB of 1,200.
+# Off with WITH_BLENDER=0, as everything about it is, and empty on a machine that is not x86, which has Debian's package instead.
+FROM node:22-slim AS blender
+ARG WITH_BLENDER=0
+ARG BLENDER_VERSION=4.5.18
+ARG BLENDER_SHA256=1109ac2261edee8d1074283ddefc6f150a7590e1d6c73ac00144ce64cc81ffad
+RUN mkdir -p /opt/blender \
+ && if [ "$WITH_BLENDER" = "1" ] && [ "$(dpkg --print-architecture)" = "amd64" ]; then \
+      set -e; \
+      apt-get update; apt-get install -y --no-install-recommends wget ca-certificates xz-utils; rm -rf /var/lib/apt/lists/*; \
+      file="release/Blender${BLENDER_VERSION%.*}/blender-${BLENDER_VERSION}-linux-x64.tar.xz"; \
+      for at in https://download.blender.org https://mirrors.dotsrc.org/blender https://mirror.clarkson.edu/blender https://ftp.halifax.rwth-aachen.de/blender; do \
+        echo "Blender $BLENDER_VERSION from $at"; \
+        if wget -q --timeout=60 --tries=2 -O /tmp/blender.tar.xz "$at/$file" && echo "$BLENDER_SHA256  /tmp/blender.tar.xz" | sha256sum -c -; then break; fi; \
+        rm -f /tmp/blender.tar.xz; \
+      done; \
+      test -s /tmp/blender.tar.xz; \
+      tar -xJf /tmp/blender.tar.xz -C /opt/blender --strip-components=1 --no-same-owner; \
+      rm -rf /tmp/blender.tar.xz /opt/blender/lib/mesa /opt/blender/lib/libhiprt64.so /opt/blender/lib/libOpenImageDenoise_device_hip.so.* \
+        /opt/blender/lib/libOpenImageDenoise_device_cuda.so.* /opt/blender/lib/libOpenImageDenoise_device_sycl.so.*; \
+      find /opt/blender -name "libpython*.a" -delete; \
+    fi
+
 # ---- 3. runtime -------------------------------------------------------------
 FROM node:22-slim AS runtime
 
@@ -41,9 +68,10 @@ FROM node:22-slim AS runtime
 #
 # WITH_BLENDER=1 also installs Blender, and this is the whole of putting 3D on a server: Blender is a command-line
 # program that happens to ship with a window, and --background opens none — no screen, no X, no desktop session. It
-# reads a Python file, writes pictures and exits (src/cinema/scene/blender.ts, docs/cinema-3d.md). The fonts come with
-# it because a bare container has none and a `text` object would render as empty boxes. python3-numpy is the model to take away's:
-# Blender's glTF exporter imports numpy, and the package only recommends it, so without it a render has no scene.glb.
+# reads a Python file, writes pictures and exits (src/cinema/scene/blender.ts, docs/cinema-3d.md). It is Blender's own build from the
+# stage above, with numpy and its fonts inside; the libraries here are the few it opens that a slim image lacks, none of which
+# needs a screen. Where that stage has none (a machine that is not x86) it is Debian's, with python3-numpy, which its glTF exporter
+# imports and the package only recommends. The fonts are for a `text` object, which would render as empty boxes without them.
 #
 # It is off by default and on for a deploy (docker-compose.yml), because it is the largest thing in this image by far
 # and CI builds the image on every push. With it off, CINEMA_BLENDER names a binary that is not there, ready() says so,
@@ -72,9 +100,13 @@ FROM node:22-slim AS runtime
 ARG WITH_BLENDER=0
 ARG WITH_BROWSER=0
 ARG WITH_CAPTION_FONTS=0
+COPY --from=blender /opt/blender /opt/blender
 RUN apt-get update \
  && apt-get install -y --no-install-recommends wget ffmpeg \
- && if [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender python3-numpy fonts-dejavu-core; fi \
+ && if [ "$WITH_BLENDER" = "1" ] && [ -x /opt/blender/blender ]; then \
+      apt-get install -y --no-install-recommends libx11-6 libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libice6 libgl1 fonts-dejavu-core \
+      && ln -s /opt/blender/blender /usr/local/bin/blender && blender --version; \
+    elif [ "$WITH_BLENDER" = "1" ]; then apt-get install -y --no-install-recommends blender python3-numpy fonts-dejavu-core; fi \
  && if [ "$WITH_BROWSER" = "1" ]; then apt-get install -y --no-install-recommends chromium chromium-sandbox fonts-liberation; fi \
  && if [ "$WITH_CAPTION_FONTS" = "1" ]; then apt-get install -y --no-install-recommends fonts-noto-core fonts-noto-cjk; fi \
  && rm -rf /var/lib/apt/lists/*

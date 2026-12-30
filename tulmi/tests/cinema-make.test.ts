@@ -86,7 +86,7 @@ describe("the eye ends it", () => {
     expect(r.jobs.length).toBe(4);
     expect(r.jobs[0]!.script).toContain("resolution_x = 480");
     expect(r.jobs[1]!.script).toContain("resolution_x = 1280");
-    expect(r.jobs[2]!.script).toContain("resolution_x = 720");
+    expect(r.jobs[2]!.script).toContain("resolution_x = 1080");
     expect(r.jobs[2]!.script).not.toBe(r.jobs[3]!.script);
     expect(made.kept.views?.map((v) => v.key.split("/").pop())).toEqual(["view-1.png", "view-2.png"]);
     // the eye was shown the picture, not told about it

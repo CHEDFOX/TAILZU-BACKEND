@@ -17,6 +17,7 @@
 import type { ToolCall, ToolDef } from "../code/brain/types.js";
 import type { ArtifactService } from "./service.js";
 import { ARTIFACT_LIBS } from "./protocol.js";
+import { STAGE3D_GUIDE } from "./stage3d.js";
 import { ARTIFACT_TYPES, isArtifactError, type Change } from "./types.js";
 import { diffSpan } from "./versions.js";
 
@@ -31,7 +32,8 @@ export const ARTIFACT_TOOLS: readonly ToolDef[] = [
     description:
       "Make an artifact: a small live thing the person sees and clicks in the app, shown beside the chat. `type` is html (one self-contained page), react (one default-exported component), svg, mermaid (diagram text) or markdown. "
       + `It runs in a sandbox with NO network and no secrets: no fetch, no external script, stylesheet, font or image (inline SVG, CSS and data: URIs instead). A react artifact may import only ${ARTIFACT_LIBS.join(", ")}. `
-      + "`content` is the whole source. Pass projectId when it is about one of the person's projects, so it can look like that project. Returns the artifact's id.",
+      + "`content` is the whole source. Pass projectId when it is about one of the person's projects, so it can look like that project. Returns the artifact's id.\n"
+      + STAGE3D_GUIDE,
     parameters: obj({
       type: { type: "string", enum: [...ARTIFACT_TYPES] }, title: { type: "string", minLength: 1, maxLength: 120 }, content: { type: "string", minLength: 1 },
       projectId: { type: "string", maxLength: 64 },

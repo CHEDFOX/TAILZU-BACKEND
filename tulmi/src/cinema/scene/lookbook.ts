@@ -356,23 +356,22 @@ export function skyPy(scene: Scene): string {
       `        try:`,
       `            t = nt.nodes.new("ShaderNodeTexSky")`,
       `            t.sky_type = "NISHITA"`,
-      ...(hasTerrain(scene.objects) ? [
-        // A landscape seen from above its horizon shows the sky below it, past the land's edge: that is sky, not Blender's dark ground.
-        `            try:`,
-        `                _g = nt.nodes.new("ShaderNodeTexCoord")`,
-        `                _s = nt.nodes.new("ShaderNodeSeparateXYZ")`,
-        `                _a = nt.nodes.new("ShaderNodeMath")`,
-        `                _a.operation = "ABSOLUTE"`,
-        `                _c = nt.nodes.new("ShaderNodeCombineXYZ")`,
-        `                nt.links.new(_g.outputs["Generated"], _s.inputs["Vector"])`,
-        `                nt.links.new(_s.outputs["X"], _c.inputs["X"])`,
-        `                nt.links.new(_s.outputs["Y"], _c.inputs["Y"])`,
-        `                nt.links.new(_s.outputs["Z"], _a.inputs[0])`,
-        `                nt.links.new(_a.outputs["Value"], _c.inputs["Z"])`,
-        `                nt.links.new(_c.outputs[0], t.inputs[0])`,
-        `            except Exception as e:`,
-        `                print("cinema: no sky below the horizon (", e, ")")`,
-      ] : []),
+      // Below the horizon Blender's sky is black ground. What shows there, past the edge of a landscape or behind a table that is all
+      // the floor a scene has, is sky.
+      `            try:`,
+      `                _g = nt.nodes.new("ShaderNodeTexCoord")`,
+      `                _s = nt.nodes.new("ShaderNodeSeparateXYZ")`,
+      `                _a = nt.nodes.new("ShaderNodeMath")`,
+      `                _a.operation = "ABSOLUTE"`,
+      `                _c = nt.nodes.new("ShaderNodeCombineXYZ")`,
+      `                nt.links.new(_g.outputs["Generated"], _s.inputs["Vector"])`,
+      `                nt.links.new(_s.outputs["X"], _c.inputs["X"])`,
+      `                nt.links.new(_s.outputs["Y"], _c.inputs["Y"])`,
+      `                nt.links.new(_s.outputs["Z"], _a.inputs[0])`,
+      `                nt.links.new(_a.outputs["Value"], _c.inputs["Z"])`,
+      `                nt.links.new(_c.outputs[0], t.inputs[0])`,
+      `            except Exception as e:`,
+      `                print("cinema: no sky below the horizon (", e, ")")`,
       `            t.sun_elevation = ${rad(sun.height)}`,
       `            t.sun_rotation = ${n(ang.rotation)}`,
       `            t.sun_disc = ${lamp ? "False" : "True"}`,
@@ -452,7 +451,7 @@ const SUBJECT_PY = `def cin_subject():
             continue
         try:
             e = ob.evaluated_get(dg)
-            cs = [e.matrix_world @ Vector(c) for c in e.bound_box]
+            cs = [e.matrix_world @ c for c in box_of(e)]
         except Exception:
             continue
         ex = max(c.x for c in cs) - min(c.x for c in cs)
@@ -802,7 +801,7 @@ const FIT_PY = `def cin_fit(ids, fill, lens, aspect, ortho, roll):
             continue
         try:
             e = ob.evaluated_get(dg)
-            cs = [e.matrix_world @ Vector(c) for c in e.bound_box]
+            cs = [e.matrix_world @ c for c in box_of(e)]
         except Exception:
             continue
         ex = max(c.x for c in cs) - min(c.x for c in cs)

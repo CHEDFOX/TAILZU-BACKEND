@@ -75,7 +75,7 @@ describe("react imports", () => {
   it("refuses a library that is not on the list, naming it and listing what is", () => {
     const r = react(`import moment from "moment";\nimport _ from "lodash/fp";\nexport default function A() { return null; }`);
     expect(r.ok).toBe(false);
-    expect(r.errors[0]).toMatch(/import "moment" is not available; import "lodash\/fp" is not available\. An artifact may import only react, react-dom, recharts, lucide-react, d3, three, mermaid/);
+    expect(r.errors[0]).toMatch(/import "moment" is not available; import "lodash\/fp" is not available\. An artifact may import only react, react-dom, recharts, lucide-react, d3, three, stage3d, mermaid/);
   });
 
   it("refuses a relative import and a web address: an artifact is one file with no network", () => {

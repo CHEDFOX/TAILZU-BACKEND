@@ -209,7 +209,7 @@ test("react: a viewer opened as /?type=react preloads what the type needs, and w
   }
 });
 
-test("react: every library of protocol.ts's ARTIFACT_LIBS can be imported, and they share one React", async ({ page }) => {
+test("react: every library of protocol.ts's ARTIFACT_LIBS can be imported, and they share one React and one three", async ({ page }) => {
   const content = `import React, { useState, useId } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -219,6 +219,7 @@ import { Star } from "lucide-react";
 import * as d3 from "d3";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createStage, THREE as STAGE_THREE } from "stage3d";
 import mermaid from "mermaid";
 
 export default function App() {
@@ -230,7 +231,7 @@ export default function App() {
       const { svg } = await mermaid.render("m" + id.replace(/:/g, ""), "graph LR; A-->B");
       setReady([
         typeof createPortal, typeof flushSync, typeof createRoot, typeof jsx, typeof BarChart, typeof Bar, typeof Star,
-        d3.sum([1, 2, 3]), JSON.stringify(d3.csvParse("a,b\\n1,2")[0]).replace(/,/g, ";"), new THREE.Vector3(3, 4, 0).length(), typeof OrbitControls, svg.includes("<svg"),
+        d3.sum([1, 2, 3]), JSON.stringify(d3.csvParse("a,b\\n1,2")[0]).replace(/,/g, ";"), new THREE.Vector3(3, 4, 0).length(), typeof OrbitControls, typeof createStage, STAGE_THREE.Mesh === THREE.Mesh, svg.includes("<svg"),
         React.version, typeof (React as any).__SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED,
       ].join(","));
     })().catch((e) => setReady("failed:" + e.message));
@@ -240,5 +241,5 @@ export default function App() {
 `;
   const out = await load(page, { type: "react", content });
   expect(out.errors).toEqual([]);
-  await expect(viewer(page).locator("#r")).toHaveText('function,function,function,function,object,function,object,6,{"a":"1";"b":"2"},5,function,true,18.3.1,object');
+  await expect(viewer(page).locator("#r")).toHaveText('function,function,function,function,object,function,object,6,{"a":"1";"b":"2"},5,function,function,true,true,18.3.1,object');
 });

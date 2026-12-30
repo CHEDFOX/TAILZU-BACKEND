@@ -1,3 +1,4 @@
+import { whenDrawn } from "../../lib/drawn.js";
 import { looksLikeTailwind } from "../../lib/tailwind.js";
 import { locateInStack, registerSource, ViewerError } from "../errors.js";
 import { ensureTailwind } from "../tailwind.js";
@@ -121,6 +122,7 @@ export function createReactRenderer(page: Page): Renderer {
           runtimeError = error;
         },
       });
+      if (i.final && result === "ok") await whenDrawn(window);
       lastCompiled = compiled.code;
       lastRuntimeError = result === "error" ? runtimeError : undefined;
       mounted = true;

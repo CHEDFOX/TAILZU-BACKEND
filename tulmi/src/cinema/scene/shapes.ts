@@ -314,13 +314,7 @@ def finish_mesh(me, smooth=True, angle=60.0):
     me.validate()
     me.update()
     if smooth:
-        me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
-        try:
-            # Smooth, but a sharp rim or a base edge stays sharp (3.x and 4.0; later builds smooth by angle another way).
-            me.use_auto_smooth = True
-            me.auto_smooth_angle = math.radians(angle)
-        except Exception:
-            pass
+        smooth_by(me, angle)
     return me
 
 def solid_clean(me):
@@ -336,18 +330,7 @@ def solid_clean(me):
 
 const ROUND_PY = `def round_smooth(ob):
     """A sphere, cylinder, cone or torus is smooth by default, with an angle limit so a cylinder's cap and a cone's base stay crisp."""
-    me = ob.data
-    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
-    try:
-        me.use_auto_smooth = True
-        me.auto_smooth_angle = math.radians(50)
-    except Exception:
-        # 4.1 and later have no auto smooth on the mesh: the operator that smooths by angle does the same.
-        try:
-            with bpy.context.temp_override(object=ob, active_object=ob, selected_objects=[ob]):
-                bpy.ops.object.shade_smooth_by_angle(angle=math.radians(50))
-        except Exception as e:
-            print("cinema: no smoothing by angle (", e, ")")
+    smooth_by(ob.data, 50)
 `
 
 const LATHE_PY = `def lathe_mesh(name, prof, seg, arc):
