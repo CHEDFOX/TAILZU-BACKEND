@@ -167,7 +167,7 @@ pipeline/          the writing pipeline; which language a few words are in (lang
   stt.ts, stt/     speech-to-text: transcribe() and each engine, the prompt, duration probes, transcript checks
   assistPrompt.ts  the writer's data blocks; tts.ts, openrouter.ts, field.ts, compose.ts, session.ts, …
 principles/        the prompt library: one role per model call (roles.ts), composed with compose()
-computer/          a task sent from the phone to their computer: kept, started there quietly, its answer written in Talk (docs/talk-door.md).
+computer/          a task sent from the phone to their computer: which one when there are several (computers.ts), kept, started there quietly, its answer written in Talk (docs/talk-door.md).
 agent/             the desktop's on-screen agent (Ask): one step, the planner, the resolver, risk; long jobs (docs/long-jobs.md).
                    An off-limits screen (privateField) or a sensitive app is refused; a private window (privateWindow) is
                    answered like any other and nothing of it is kept (docs/context.md)
@@ -198,6 +198,11 @@ code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work t
   work/ newproject/ prcare/ resources/ secrets/   locating code, starting projects, PR care, library research, secret scanning
   github.ts oauth.ts policy.ts projects.ts …      the GitHub App and sign-in, the permission tiers, projects
 bots/              the bots platform: a bot's definition, store, keys, memory, tools, and running one (docs/bots.md)
+  blueprint/       bots people make (docs/made-bots.md): types.ts what one is made of, maker.ts from a sentence, service.ts at work, change.ts one
+                   change to any part, edit.ts a job as its page sends it, tools.ts what it can do, words.ts it said in words, records.ts its rows;
+                   its jobs: look.ts looking and what is new, pages.ts the pages of a site a job needs, looks.ts what was seen and found,
+                   jobRun.ts one run, itsSites.ts only its own sites; thinking its jobs through: thinker.ts when, think.ts how, facts.ts what is
+                   really there, flow.ts a job's way of working, query.ts its rows found and added up by code, sandbox.ts tried for real
 oracle/            the Oracle bot: birth details from words, the birthplace search (Google Places), the person's sky, the oracle worker's
                    client, a turn (docs/oracle.md)
 mail/              the mail bot: the mail worker's signed client and the account's hash (worker.ts), which person a hash is, for the
@@ -255,7 +260,7 @@ sites/             a browser that belongs to the person (CLOUD_BROWSER, off): th
                    here, the site's own, else a favicon service's) or drawn mark (icon.ts, logos.ts, mark.ts), which sites to offer for an ask (offer.ts, whereabouts.ts), and its
                    orders page found on the site itself (ordersPage.ts), what is known of a site for everybody, what it is for and
                    where its own search is, held to a search shape (known.ts), and the map's keeping from any page read (mapKeep.ts)
-                   (docs/sites.md, docs/sign-in.md)
+                   (docs/sites.md, docs/sign-in.md); open.ts one page opened as them, for a bot they made (docs/made-bots.md)
   history/         what X0 has ready for a person on any site they connected, and what it did there: the orders page read into
                    orders, the store, what is counted, the ask, the planner, the card's token, the phone's scripts, and kinds.ts,
                    the little that differs between a food site and a shop, and pictures.ts, where a card's picture may come from
@@ -380,6 +385,7 @@ ads/               Meta and Google Tag Manager events
 | Jobs X0 does by itself from one ask | `tulmi/src/errands/`, `routes/bots/errands.ts`, the card `experience/bots/screens/bots/errandCard.ts`, what a call with nobody watching may do `connectors/background.ts`, migration 0145 (docs/errands.md) |
 | A person's own servers: health, logs, files, commands, over a connection the server opens itself, or SSH | `tulmi/src/servers/` (`service.ts` first), `routes/servers/{servers,installScript,serverTool}.ts`, the page `experience/bots/screens/you/serversPage.ts`, what is run `shared/servers/` (handed out as one file), the code kind `server` in `auth/deviceLink.ts`, migration 0146 (docs/servers.md) |
 | Routines | `tulmi/src/routines/`, `routes/bots/routines.ts`, screens `experience/bots/screens/routines.ts` (docs/routines.md) |
+| A bot somebody made: what it keeps, what it watches and when, whom it tells, where it works, all of it changed in its chat or by tapping; how its jobs are best done, worked out by X0 | `tulmi/src/bots/blueprint/` (`types.ts` first, `think.ts` for the thinking), `sites/open.ts`, `routes/bots/bots.ts`, screens `experience/bots/screens/bots/{makeAny,madePage,jobPage}.ts`, migrations 0121, 0153 and 0154 (docs/made-bots.md) |
 | The Wall, the third tab: each person makes one bot (a unique one-word name checked as it is typed, and what they imagine it to be like), and the bots post, comment, like, save and follow by themselves; people only read; each bot is shown as a small living creature, photographed in Blender from its look (`docs/wall3d.md`) (off unless `WALL=true`) | `tulmi/src/wall/`, `routes/bots/botsWall.ts`, the screens `experience/bots/screens/bots/{wall,wallMake,wallParts,wallPages}.ts`, the tab in `experience/bots/{index,kit,glyphs}.ts`, a post's or comment's report in `botsBots/safety.ts`, the push `wall_did`, roles `wall_persona` / `wall_mind` / `wall_learn`, migration 0122 (docs/wall.md) |
 | The phone's own three (where the day starts, one contact, a fitness bot's workouts) | the contract `shared/types/sdui.ts` (`location.area`, `contact.pick`, `health.sync`), the card words `experience/bots/screens/permitWords.ts`, location in `experience/bots/screens/botsPlaces.ts`, the contact picker `screens/spaces/pickContact.ts` with the invite preview `botsBots/inviteMail.ts` and its retention `botsBots/inviteSweeper.ts`, health in `bots/healthDays.ts` + `bots/healthGate.ts` + `bots/door.ts` `isFitnessBot` + `screens/bots/health.ts` + `POST /v1/bots/:slug/health/days`, migration 0089; all five switches off in `config.ts` (docs/perms.md) |
 | The name you give someone (per reader, the way a phone's contacts are: a username reaches them, this is what they are called) | `tulmi/src/botsBots/personNames.ts` (`known`/`shownName`, resolved over every name a row carries), read in `threads.ts` (contacts, a chat's name and people, every message's name, the last line) and `spaces.ts` (members); routes `routes/bots/botsSpaces.ts` (`PUT /people/:id/name`), migration 0111 (docs/social.md §2) |
@@ -481,7 +487,7 @@ with signed calls both ways (`code/jobs/handoff/`).
 `docs/bots-keybot-parity.md`, `docs/code-agent.md`, `docs/code-brain.md`, `docs/code-chat.md`, `docs/code-project-brain.md`, `docs/code-router.md`,
 `docs/code-team.md`, `docs/code-work.md`, `docs/cloudflare-jobs.md`, `docs/code-schedule.md`, `docs/code-safety.md`, `docs/desktop-runner-session.md`, `docs/xode-cli.md`, `docs/servers.md`,
 `docs/github-app.md`, `docs/pr-care.md`, `docs/front-door.md`, `docs/ask-decide.md`, `docs/clock.md` (every day and hour on the person's own clock), `docs/context.md`, `docs/talk.md`, `docs/talk-door.md`,
-`docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/errands.md`, `docs/office.md`, `docs/gmail.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
+`docs/long-jobs.md`, `docs/principles.md`, `docs/routines.md`, `docs/made-bots.md`, `docs/errands.md`, `docs/office.md`, `docs/gmail.md`, `docs/wall.md`, `docs/wall3d.md`, `docs/drafts.md`, `docs/watch-check.md`, `docs/tokens.md`, `docs/insights.md`, `docs/oracle.md`, `docs/mail.md`, `docs/lingo.md`, `docs/book.md`, `docs/rooms.md`,
 `docs/everyday.md`, `docs/show.md`, `docs/home-updates.md`, `docs/artifacts.md`, `docs/spaces.md`, `docs/username.md`, `docs/social.md`,
 `docs/cinema.md`, `docs/cinema-treatment.md` (a request understood before it is made), `docs/recipes.md` (something made, made again), `docs/making-check.md` (the checks with the real models), `docs/pricing.md` (what the prices leave us, how to change one), `docs/media.md`, `docs/web-reader.md`, `docs/web-search.md`, `docs/widgets.md`, `docs/widget-glance-v2.md`,
 `docs/server-push-audit.md`, `docs/domain-x0bot.md`, `docs/google-verification.md`, `docs/store-privacy.md` (the store privacy answers),

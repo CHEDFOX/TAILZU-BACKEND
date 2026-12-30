@@ -568,6 +568,25 @@ describe("a job for their computer, and something on a schedule", () => {
     expect(desk.t.r.model.of("bot.run").at(-1)!.tools.map((x) => x.name)).not.toContain("computer_task");
   });
 
+  it("several computers, and none named: the question is the answer, and its card is kept on the turn; nothing is said to have started", async () => {
+    const { resetComputerTasksForTests } = await import("../src/computer/index.js");
+    const which = [{ id: "a", name: "Home PC" }, { id: "b", name: "Office PC" }], seen: unknown[] = [];
+    resetComputerTasksForTests({
+      about: async () => ({ names: which.map((c) => c.name), note: "Theirs: Home PC; Office PC" }),
+      create: async (...a: unknown[]) => { seen.push(a[4]); return { task: { id: "job1" }, which }; },
+    } as never);
+    const t = await talkRig(opens({ goal: "open spotify", when: "now" }, "Which one, Home PC or Office PC?", "computer_task"), { at: LATE });
+    (t.r.bots as unknown as { moment: unknown }).moment = linked;
+    const r = await t.say("could my computer maybe open spotify");
+    expect(seen).toEqual([""]);
+    expect(r.bot.did).toMatchObject({ computer: "job1" });
+    const asked = t.r.model.of("bot.run");
+    expect(toolSaid(asked.at(-1)!)).toContain("Nothing has started");
+    // The picker and the bot are both told the names, and nothing else of them.
+    const field = asked[0]!.tools.find((x) => x.name === "computer_task")!.parameters as { properties: { computer: { enum: string[] } } };
+    expect(field.properties.computer.enum).toEqual(["Home PC", "Office PC"]);
+  });
+
   it("an ask picked up by itself once something was connected hands nothing to the computer: the first time may have already", async () => {
     // As server.ts asks it again (botsBots/talkResume.ts): in Talk, with its cards, and with no device, since nobody sent it just now.
     const { t, made } = await withComputer("open my mail on my laptop");

@@ -192,6 +192,8 @@ export interface BotAnswer {
   routine?: { token: string };
   /** A job of several parts it took on (src/errands): begun once the turn that says so is kept. */
   errand?: string;
+  /** A job for their computer that waits to hear which one (src/computer): the task's id. Drawn as a button for each. */
+  computer?: string;
   ms: number;
 }
 

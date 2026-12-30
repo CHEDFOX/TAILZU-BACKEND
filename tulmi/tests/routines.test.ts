@@ -158,16 +158,22 @@ describe("the tick", () => {
     expect((await w.r.get("u1", v.id)).next!.words).toBe("Tomorrow at 8 am");
   });
   it("pauses after three failed runs in a row, with why, and tells the person", async () => {
-    const w = world({ answer: () => new BotError("bot_daily_limit", "Nudj has used its budget for today.", 429) });
+    const w = world({ answer: () => new BotError("model_down", "Nudj couldn't answer just now.", 503) });
     const v = await w.r.create("u1", { task: "Plan my day", schedule: { every: "day", minute: 8 * 60 }, tz: IST, bot: "plan" });
     for (const day of ["02", "03", "04"]) { w.at(Date.parse(`2026-11-${day}T08:00:10+05:30`)); await w.r.tick(); }
     const after = await w.r.get("u1", v.id);
-    expect(after).toMatchObject({ status: "paused", next: null, last: { status: "failed", text: "Nudj has used its budget for today." } });
+    expect(after).toMatchObject({ status: "paused", next: null, last: { status: "failed", text: "Nudj couldn't answer just now." } });
     expect(after.pausedWhy).toContain("Paused after 3 runs");
     expect(w.pushes.map((p) => p.kind)).toEqual(["routine_failed"]);
     // Resumed: on again, its failures forgotten, its next run from now.
     const back = await w.r.update("u1", v.id, { status: "on" });
     expect(back).toMatchObject({ status: "on", pausedWhy: "", next: { words: "Tomorrow at 8 am" } });
+  });
+  it("never pauses because the day's budget ran out: tomorrow there is money again", async () => {
+    const w = world({ answer: () => new BotError("bot_daily_limit", "Nudj has used its budget for today.", 429) });
+    const v = await w.r.create("u1", { task: "Plan my day", schedule: { every: "day", minute: 8 * 60 }, tz: IST, bot: "plan" });
+    for (const day of ["02", "03", "04", "05"]) { w.at(Date.parse(`2026-11-${day}T08:00:10+05:30`)); await w.r.tick(); }
+    expect(await w.r.get("u1", v.id)).toMatchObject({ status: "on", last: { status: "failed", text: "Nudj has used its budget for today." } });
   });
   it("pauses when its bot was deleted", async () => {
     const w = world();

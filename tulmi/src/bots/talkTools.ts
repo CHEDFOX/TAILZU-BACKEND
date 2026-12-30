@@ -3,7 +3,7 @@
  *
  *   order_options    the order card: their usual, a dish, a product, the best of something, what is open now (sites/history/orderTool.ts)
  *   order_area       the area X0 asked for, kept, and the look at the site carried on
- *   computer_task    a job handed to their own computer (src/computer), as "open Spotify on my laptop" is
+ *   computer_task    a job handed to their own computer (src/computer), as "open Spotify on my laptop" is; with several, the one it is for
  *   routine_draft    a card to save something done again on a schedule (src/routines), as "every Friday at 5, sum up my week" is
  *   join_call        X0 goes into a call that is on now, to take its notes (src/meet)
  *   plan_box         Nudj's one box: something waited for, a bill, a pasted notice, a day (botsBots/planTalk.ts)
@@ -23,6 +23,7 @@
  * said it: what a page or a mail wrote is never sent.
  */
 import type { ToolDef } from "../code/brain/types.js";
+import type { ComputersAbout } from "../computer/index.js";
 import { ORDER_OPTIONS_TOOL, runOrderOptions, turnedDownIn, type OrderPlanner } from "../sites/history/orderTool.js";
 import { meetingOf } from "../meet/words.js";
 import { orderDid } from "../sites/history/token.js";
@@ -38,7 +39,12 @@ export interface TalkCards {
   /** Routines, for Talk's own bot. */
   routines?: { draftOf(userId: string, read: ReadRoutine, tz: number, bot?: string): Promise<{ task: string; when: string; token: string }> } | null;
   /** Their computer, for Talk's own bot, when one is linked and the message was not sent from it. */
-  computer?: { create(userId: string, goal: string, source: "phone", blip?: boolean): Promise<{ online: boolean } | { full: true }> } | null;
+  computer?: {
+    /** `on`: which of theirs, by a name in `about`. `which`: several could be meant, and it waits until they pick one of these. */
+    create(userId: string, goal: string, source: "phone", blip?: boolean, on?: string): Promise<{ online: boolean; where?: string } | { task: { id: string }; which: ReadonlyArray<{ name: string }> } | { full: true }>;
+    /** Their computers, when there are several to tell apart. */
+    about?: ComputersAbout | null;
+  } | null;
   /** Going into a call that is on now, for Talk's own bot: by its link, else the one on their calendar. `which`: neither could say. */
   join?: ((userId: string, url?: string) => Promise<{ id: string } | { which: true } | { refused: string }>) | null;
   /** Taking on a job of several parts, for Talk's own bot: its id, or null when it is not one. */
@@ -63,6 +69,8 @@ export interface TalkRecord {
   routine?: { token: string; line: string };
   /** A job taken on (src/errands): begun once the turn that says so is kept. */
   errand?: string;
+  /** A job for their computer that waits to hear which one: its id. */
+  computer?: string;
   /** What stands over the last thing opened when no bot says anything (act.ts actLine). */
   line?: ToolLine;
 }
@@ -93,6 +101,20 @@ export const COMPUTER_TASK_TOOL: ToolDef = {
   },
 };
 
+/** With several computers, which one is a field of its own, and its values are their names. */
+function computerTool(about: ComputersAbout | null | undefined): ToolDef {
+  if (!about) return COMPUTER_TASK_TOOL;
+  const p = COMPUTER_TASK_TOOL.parameters as { properties: Record<string, unknown> };
+  return {
+    ...COMPUTER_TASK_TOOL,
+    parameters: { ...p, properties: { ...p.properties, computer: { type: "string", enum: about.names, description: `Which of theirs, only when this talk says; X0 asks otherwise. ${about.note}` } } },
+  };
+}
+
+const sentence = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+/** "Home PC, Office PC or Mac". */
+const anyOf = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : names.join(""));
+
 export const ROUTINE_DRAFT_TOOL: ToolDef = {
   name: "routine_draft",
   description:
@@ -103,9 +125,13 @@ export const ROUTINE_DRAFT_TOOL: ToolDef = {
     properties: {
       every: { type: "string", enum: ["day", "weekdays", "week", "month", "hours"] },
       time: { type: "string", description: "HH:MM, 24 hour, on their clock. Leave out when they said none." },
-      days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "For week: 0 is Sunday. A weekend is [0,6]." },
+      days: { type: "array", items: { type: "integer", minimum: 0, maximum: 6 }, description: "For week, or for hours on some days only: 0 is Sunday. A weekend is [0,6]." },
       month_day: { type: "integer", minimum: 1, maximum: 28, description: "For month." },
+      times: { type: "array", items: { type: "string" }, maxItems: 8, description: "HH:MM each, instead of time, when it is several times a day." },
       hours: { type: "integer", minimum: 1, maximum: 12, description: "For hours: how many hours apart." },
+      minutes: { type: "integer", minimum: 15, maximum: 59, description: "For hours, instead of hours: how many minutes apart." },
+      from: { type: "string", description: "For hours: HH:MM it starts each day, when they said a part of the day." },
+      to: { type: "string", description: "For hours: HH:MM it stops each day." },
       task: { type: "string", minLength: 3, maxLength: 300, description: "What to do each time, in their own words, without the schedule." },
       by: { type: "string", maxLength: 60, description: "The slug of the bot whose job it is, when you know it." },
     },
@@ -202,7 +228,7 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
   if (computer) {
     let handed = false;
     out.push({
-      def: COMPUTER_TASK_TOOL,
+      def: computerTool(computer.about),
       async run(a) {
         const goal = line(a.goal, 300);
         if (goal.length < 3) return { content: "computer_task needs the job in one line.", ok: false };
@@ -211,19 +237,26 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
         if (a.when !== "now") return { content: "Their computer does a job now, or as soon as it is on, never at a set time. Nothing was sent. Say that in a line.", ok: false };
         if (!theirWords(goal, c.words, c.own)) return { content: "Nothing was sent: a job may hold only what they said themselves. Say it in their words, or ask them for what is missing.", ok: false };
         const blip = a.blip === true;
-        const made = await computer.create(userId, goal, "phone", blip);
+        const made = await computer.create(userId, goal, "phone", blip, line(a.computer, 80));
         if ("full" in made) return { content: "Nothing was sent: their computer already has twenty jobs waiting from them. Tell them it has to catch up first.", ok: false };
         handed = true;
+        if ("which" in made) {
+          const names = anyOf(made.which.map((x) => x.name));
+          record.computer = made.task.id;
+          record.line = { state: true, text: `Which computer should do it: ${names}?` };
+          return { ok: true, content: `Nothing has started: X0 has to know which computer. Ask only that, in one short line: ${names}. A button for each is under your answer.` };
+        }
+        const there = made.where ?? "your computer";
         record.line = {
           state: true,
-          text: made.online ? (blip ? `On it. Blip's on your computer for “${goal}” now.` : `On it. Starting “${goal}” on your computer now.`)
-            : `Your computer's off. The moment it's on I'll ask you there, then I'll do “${goal}”. I'll tell you here when it's done.`,
+          text: made.online ? (blip ? `On it. Blip's on ${there} for “${goal}” now.` : `On it. Starting “${goal}” on ${there} now.`)
+            : `${sentence(there)}'s off. The moment it's on I'll ask you there, then I'll do “${goal}”. I'll tell you here when it's done.`,
         };
         return {
           ok: true,
           content: made.online
-            ? `Handed over: their computer is on, and "${goal}" starts there now${blip ? ", with Blip out on that screen for it" : ""}. It is NOT done yet: say it is starting, in one short line. What comes of it is written here by itself.`
-            : `Kept for their computer, which is off: it asks them there about "${goal}" the next time it is on. It is NOT done: say so.`,
+            ? `Handed over: ${made.where ?? "their computer"} is on, and "${goal}" starts there now${blip ? ", with Blip out on that screen for it" : ""}. It is NOT done yet: say it is starting, in one short line. What comes of it is written here by itself.`
+            : `Kept for ${made.where ?? "their computer"}, which is off: it asks them there about "${goal}" the next time it is on. It is NOT done: say so.`,
         };
       },
     });
@@ -233,7 +266,7 @@ export function talkTools(userId: string, c: TalkCards, record: TurnRecord, site
     def: ROUTINE_DRAFT_TOOL,
     async run(a) {
       const read = routineOf(a, c.now, c.tz);
-      if (!read) return { content: "No card yet: it needs `every` (with `days` for week, `month_day` for month, `hours` for hours) and `task`. Fix it and call again, or ask them for the one that is missing.", ok: false };
+      if (!read) return { content: "No card yet: it needs `every` (with `days` for week, `month_day` for month, `hours` or `minutes` for hours) and `task`. Fix it and call again, or ask them for the one that is missing.", ok: false };
       const d = await routines.draftOf(userId, read, c.tz, line(a.by, 60) || undefined);
       record.routine = { token: d.token, line: `${d.when}: ${d.task}. Save it as a routine?` };
       record.line = { text: record.routine.line };

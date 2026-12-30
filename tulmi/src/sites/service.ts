@@ -187,6 +187,8 @@ export class Sites {
     const site = siteOf(host);
     this.allowed(userId, site);
     await this.markOnPhone(userId, site, who);
+    // A fresh sign-in: a site that turned the server away over the old one is tried again (open.ts).
+    await this.store.setAway(userId, site, 0).catch(() => undefined);
   }
 
   /**
@@ -360,8 +362,8 @@ export class Sites {
       return { card: null, outcome: "signed_out" };
     }
 
-    // The app reads this one: the server's browser must not try, even with the account's cookies in the row — the big
-    // shops block its address, and a refused visit would count as a sign-out. The app reads these (phoneRead), so the
+    // The app reads this one: a watch must not try from here, even with the account's cookies in the row — the big
+    // shops block its address, and a refused visit would count as a sign-out (open.ts, for a made bot, counts none). The app reads these (phoneRead), so the
     // watch is left as it is, still due for the app, until it does or its time is over (life.ts).
     if (login.profile.onPhone) {
       if (w.label === ORDERS_LABEL) await this.store.setWatchState(w.id, "stopped"); // the phone reads their orders its own way

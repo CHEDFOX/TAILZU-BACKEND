@@ -142,7 +142,7 @@ describe("a task, from the phone to the computer and back", () => {
     await tasks.onStep("u1", "run_a", 0, "action:open", "Opening Spotify.");
     expect(pushed).toEqual([]);
     await tasks.onStep("u1", "run_a", 1, "done", "Spotify is open.");
-    expect(pushed).toEqual([{ kind: "computer_task_done", vars: { task: "Open Spotify", line: "Spotify is open." } }]);
+    expect(pushed).toEqual([{ kind: "computer_task_done", vars: { task: "Open Spotify", line: "Spotify is open.", computer: "your computer", Computer: "Your computer" } }]);
     expect(await tasks.pending("u1")).toEqual([]);
   });
 

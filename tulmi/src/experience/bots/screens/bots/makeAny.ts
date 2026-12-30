@@ -3,7 +3,7 @@
  *
  *   describe   a box and a few varied examples; Make it sends the sentence. The answer is either questions — the next step,
  *              drawn from the token they came in — or the bot, made: its page opens with what it said about itself and Undo
- *   ask        at most two questions, each a row of chips to tap; Make it sends the answers with the token
+ *   ask        at most two questions, each a row of chips to tap or a box to type in; Make it sends the answers with the token
  *
  * Nothing to review before it is made: the checks and a sandbox try happen on the server, and anything is changed afterwards
  * by talking to the bot, or undone in one tap.
@@ -77,6 +77,8 @@ function ask(ctx: BotsCtx): ScreenResponse {
           when({ eq: [`a_${q.id}`, o] }, chip(o, { selected: true })),
           when({ neq: [`a_${q.id}`, o] }, chip(o, { onPress: setState(`a_${q.id}`, o) })),
         ]), { gap: 8, flexWrap: "wrap" }),
+        // None of them is it: their own words, which is how a site of theirs is named.
+        inputBox([field(`make-${q.id}`, `a_${q.id}`, "Or type it")]),
       ], { gap: 10 })),
       meta("Skip any you don't mind about: it picks a sensible one.", { size: 12, color: C.idle }),
       busy(),
