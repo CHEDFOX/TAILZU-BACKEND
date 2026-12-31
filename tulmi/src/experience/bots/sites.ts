@@ -15,11 +15,12 @@ import type { BotsDeps } from "./live.js";
 
 /** One stage as the SITE names it ("Food ready", "Shipped"), never in our words. */
 /**
- * WHAT THE PERSON CALLS IT. The sites a person signs in to, for the app to work in for them, are their app environment: the
- * way in is named that, and the page says what it is for and nothing more (no explanation under the search).
+ * WHAT THE PERSON CALLS IT: their sites. The way in says so wherever it is (Settings, You, Connected apps), and what can be
+ * done there: any site at all, by its name or its address.
  */
-export const ENV_NAME = "App-environment";
-export const ENV_HEAD = "Create your app environment";
+export const ENV_NAME = "Your sites";
+export const ENV_HEAD = "Add any site";
+export const ENV_SAYS = "Search by name, or type its address";
 
 export interface SiteStage { name: string; when?: string; done: boolean }
 
@@ -47,7 +48,8 @@ export interface SiteWatchView {
   due?: boolean;
 }
 
-export interface SiteLoginView { site: string; who?: string; usedAt?: number; needsSignIn?: boolean; onPhone?: boolean }
+export interface SiteAccountView { id: string; who: string; using: boolean; needsSignIn?: true }
+export interface SiteLoginView { site: string; who?: string; usedAt?: number; needsSignIn?: boolean; onPhone?: boolean; accounts?: SiteAccountView[] }
 
 export interface SitesView {
   logins: SiteLoginView[];
@@ -77,6 +79,7 @@ export function sitesOn(userId?: string | null): boolean {
 
 export const SITES_API = "/v1/botsapp/bots/sites";
 export const watchPath = (id: string): string => `${SITES_API}/watch/${encodeURIComponent(id)}`;
+export const accountPath = (id: string): string => `${SITES_API}/account/${encodeURIComponent(id)}`;
 export const signOutPath = (site: string): string => `${SITES_API}/${encodeURIComponent(site)}`;
 
 // ===================================================================== the panel (shared/types/sdui.ts 3k, docs/sites.md)
@@ -143,6 +146,10 @@ export function cleanSites(raw: unknown): SitesView {
         ...(num(l.usedAt) ? { usedAt: num(l.usedAt) } : {}),
         ...(l.needsSignIn === true ? { needsSignIn: true as const } : {}),
         ...(l.onPhone === true ? { onPhone: true as const } : {}),
+        ...(Array.isArray(l.accounts) && l.accounts.length > 1 ? { accounts: l.accounts.slice(0, 10).map((x) => {
+          const a = (x ?? {}) as Record<string, unknown>;
+          return { id: /^(?:first|[0-9a-f-]{36})$/.test(str(a.id, 40)) ? str(a.id, 40) : "", who: str(a.who, 80) || "Another account", using: a.using === true, ...(a.needsSignIn === true ? { needsSignIn: true as const } : {}) };
+        }).filter((a) => a.id) } : {}),
       };
     }).filter((l) => l.site),
     watches: watches.map((x) => {

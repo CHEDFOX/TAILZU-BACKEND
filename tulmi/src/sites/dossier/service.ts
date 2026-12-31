@@ -121,6 +121,11 @@ export class SiteDossiers {
     } catch { /* the catalog's sites are still known */ }
   }
 
+  /** Where a site's sign-in was, off somebody's own sign-in to it (phone.ts signInNote): kept for whoever signs in next. */
+  async learnSignIn(site: string, url: string): Promise<void> {
+    if (learnSite(site, { signIn: url })) await this.keepKnown(site);
+  }
+
   private async keepKnown(site: string): Promise<void> {
     const k = knownSite(site);
     if (k) await this.store.saveKnown(k).catch(() => undefined);

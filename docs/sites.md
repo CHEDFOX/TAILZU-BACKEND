@@ -129,18 +129,19 @@ is given nothing it could act on even if it were talked into wanting to.
 
 ## Finding a site
 
-**What a person calls it: their App-environment** (11 Dec 2026). The way in, under Connect more in Connected apps and on
-the window's settings card, is the one word **App-environment**; the page's only words of its own are its heading, **Create
-your app environment**, and the search's "Search, or type an address". A row's button is **Add** (and "Added" once it is
-theirs); a sign-in that lands says "Swiggy added". The explanation that used to sit under the search is gone. The names are
-`ENV_NAME` and `ENV_HEAD` in `experience/bots/sites.ts`; the code, the routes and these docs still say "sites".
+**What a person calls it: Your sites** (30 Dec 2026). From 11 Dec it was called "App-environment", one row under Connect more in
+Connected apps, and nobody looking for their sites found it. It is now a row of its own in the phone's **Settings** and **You**,
+a part of its own on the window's settings card, and a row in Connected apps on both, **Add any site** ("Search by name, or type
+its address"). A row's button is **Add** (and "Added" once it is theirs); a sign-in that lands says "Swiggy added". The words are
+`ENV_NAME`, `ENV_HEAD` and `ENV_SAYS` in `experience/bots/sites.ts`. Whoever sites are off for sees none of these.
 
-**The page is the search, and the sites people use under it** (`bots.sites`; the list since 10 Dec 2026, "The directory"
-below). No cards, no checking, no list of what is signed in: the sites a person connected are listed **with their connected apps** (`bots.apps`, and the window's
-settings card), each with its name, how it is held, and Disconnect — or Sign in, when its slip stopped working
-(`screens/sites.ts` `connectedSite`). "App-environment" under Connect more is the way in to the search.
+**The page is the search, the sites they added, and the sites people use under them** (`bots.sites`; the suggested list since
+10 Dec 2026, "The directory" below). No cards and no checking. Each site they added has its name, how it is held, and Disconnect
+— or Sign in, when its slip stopped working (`screens/sites.ts` `connectedSite`); it is listed the same way with their connected
+apps (`bots.apps`) and on the window's settings card.
 
-The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`):
+The search takes a name or an address, and answers as it is typed (`src/sites/find.ts`; in the window on Enter or Find, whose box
+runs nothing as it is typed in):
 
 1. **The sites we have checked** (`src/sites/catalog.ts` and its directory, `src/sites/directory.ts`): by name, by a slip
    of the keyboard, by what they sell or by what kind of site they are, the person's country's first ("The directory"
@@ -155,14 +156,51 @@ The search takes a name or an address, and answers as it is typed (`src/sites/fi
    ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
    row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
 
+**Theirs before everybody's** (`src/sites/yours.ts`, 30 Dec 2026). Above those: a site they have already that answers the
+words, their work's own site ("acme" for somebody whose account is confirmed at acme.com; never a mail company's), and their
+team's own corner of a service ("acme slack" is acme.slack.com, "jira for acme" is acme.atlassian.net), which is also opened as
+typed and not taken for the service's front page. The part after the @ is looked at on this server and goes nowhere.
+
 **The address is always shown.** Every row shows its host under its name, so what they are about to sign in to is
-there to read. The screen says nothing else about a site: no warning line under a row off the catalog.
+there to read.
+
+### Is it the real one
+
+Until 30 Dec 2026 a row off the catalog carried nothing more, on purpose: a warning on every shop we had not heard of says
+nothing about any of them. It still does not. What is said now is said only where there is a fact to say
+(`src/sites/standing.ts`), and only in two cases:
+
+* **It reads as one of ours and is not it.** "amaz0n.in", "swiggy-login.com", "flipkart.com.offers-sale.xyz", a letter from another
+  alphabet, one letter off a long name, a name of ours at an ending it is not kept at. The row says "Not Swiggy, which is
+  swiggy.com.", the real one is put above it, and the sign-in page says it again. It can still be added: a small shop is allowed
+  a name close to a big one's. One found on the web, not typed, is left out.
+* **Nothing is at the address.** Looked up when it is a whole address (1.2 s at most, ten minutes kept), and only a plain "no such
+  name", or one on somebody's own network, counts. The row says so and has no sign-in. Trouble of our own says nothing.
+
+## More than one account
+
+A person can have several on one site: their own Amazon and the family's (`src/sites/accounts.ts`, migration **0155**, 30 Dec 2026).
+**One is in use at a time**, and it is the login row it always was, so every reader, bot and task goes on asking for "their sign-in
+on this site" and is given that one. The others wait in `site_accounts`, encrypted the same way, each with its own cookies, storage,
+orders page and map, six at most. To use another is for the two to change places: whole, one at a time, the one in use put away
+before the other takes its place, so nothing that fails half way loses either.
+
+* On the site's own page (`bots.site.portrait`, "Accounts"): the ones they have, **Use**, **Remove**, and **Add another account**, which
+  opens the sign-in clean (`?account=new`: the device clears the site first). Only a build given the account's session has it: on any other
+  the first would be signed out by the second.
+* Whose is whose is the name the site's own page greets them by (`phone.ts` `signInNote`: "Hi, Rahul"), else "Account 2". The same one
+  signed in to twice is one account.
+* A session comes back under the account it was opened for (`?account=<id>`). One that is not in use any more is refused, never written over
+  the one that is.
+* What was learned of them there (the dossier, research) was the other account's, so a change forgets it and it is learned again.
+* Disconnect signs out of all of them. A bot is told which there are and which is in use, and can be asked to do a thing as another
+  (docs/site-act.md).
 
 ## The directory
 
 Before anybody types, the page offers the sites people actually use, the way a phone's settings offer the apps to connect:
 a **Suggested** list, each row the site's logo on a tile, its name, what it is for and its address ("Food · swiggy.com"),
-and Connect, which opens that site's own sign-in. A site they have shows "Connected". Typing hides the list and searches;
+and Connect, which opens that site's own sign-in. A site they have is in their own list above, not here. Typing hides both lists and searches;
 emptying the box brings it back. It is all drawn by the server, so the phone and the window get a new list the day it
 deploys, with no app release.
 
@@ -581,8 +619,7 @@ the panel is only what an older build gets.
 **The sign-in is the site's own page, on their phone.** `bots.site.signin` draws a `SiteView` (shared/types/sdui.ts
 3e) at the catalog's `signIn` address: full size, their own keyboard, the SMS code filling itself in. Unlike
 LiveView this WebView *keeps* what the site sets, so they stay signed in there the way any browser does. It may go
-only to the site and the sign-ins it hands off to (`SIGN_IN_HANDOFFS`: Google, Apple; and `FACEBOOK_HANDOFFS` on the
-window and on a phone that declares `SiteViewSocial`), and the host is always shown. Everything on it is theirs to do: the
+only to the site and the sign-ins it hands off to ("Where a sign-in goes on" below), and the host is always shown. Everything on it is theirs to do: the
 password, the code, the choice of account. Google refuses sign-ins inside some apps, and Facebook does on Android; the site's
 email or phone sign-in still works there.
 
@@ -591,11 +628,40 @@ seconds (`phone.ts` `PAGE_SHAPE`); if it is not a sign-in, it presses the site's
 failing that tries the site's home once. Checked on real sites in a phone-sized Chromium (21 Nov 2026): Swiggy and
 Flipkart open straight to the form; Blue Dart's home, then its own "Sign in", opens its drawer.
 
+`FIND_LOGIN` knows "Sign in" in the languages sites are written in (`src/sites/signInWords.ts`), and where there is no such button it
+looks, in order, for a link whose address is a sign-in's, one kept in a closed menu, their "Account", and the menu itself. "Continue
+with Google" is never pressed for them. **The way there is learned once** (30 Dec 2026): the address the first person's sign-in was at is
+kept for the site (`site_known.sign_in`, `known.ts` `signInOf`), so the next person starts on it, a page and a press sooner. It is a plain
+path on the site that says sign-in, with nothing of anybody's in it; an old one costs nothing, since the walk starts from there.
+
+**The walk goes on by itself.** The app asks for the press once a page, and a page is seldom ready at once: the button is drawn a moment
+later, the first press does nothing, or "Account" leads to a page of its own with "Sign in" on it. So the script stays for a few seconds
+and presses again where it has to: each thing once, the way in itself twice at most and never under what it opened, nothing on a page with
+a "Sign out", and nothing more from the moment they touch the page. Tried on 62 sites from our own machine, 28 of which turned
+it away: of the 32 that let it in before and after, 10 reached their sign-in before this work and 22 after.
+
 **Nobody says they are in; the phone notices** — with the panel's guard: never "signed in" until a sign-in has been
-on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). Then
+on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). A page that asks for
+a code, waits for a tap on another phone ("Approve this sign-in"), chooses between accounts or is half drawn on the way back is
+still a sign-in (`phone.ts` `shapeScript`; every kind is a page in `tests/site-sign-in-page.test.ts`). Then
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
 (`onPhone: true`: the app reads this site; the server's own browser opens it only for a bot they made), under the site's one name (`gate.ts`
 `siteOf`: www.swiggy.com is swiggy.com). The session itself travels separately, by the account's session below.
+
+### Where a sign-in goes on
+
+Many sites have nobody sign in on their own page. Where the app may go from one (`src/sites/handoffs.ts` `signInHosts`, 30 Dec 2026):
+
+| | For |
+|---|---|
+| The site, and any address under the name its owner holds (`ownName.ts`: portal.college.edu may go to sso.college.edu; one shop on a shared host may not go to its neighbour) | everybody |
+| Google, Apple | everybody |
+| Facebook | the window, and a phone that declares `SiteViewSocial` |
+| Work, school and other companies': Microsoft, Okta, Auth0, OneLogin, Ping, Duo, GitHub, Amazon, Yahoo and the rest of `COMPANY_HANDOFFS` | the window, and a phone that declares `SiteViewSso` |
+| An address on no list | a phone that declares `SiteViewSso` asks them: "This sign-in goes on at sso.example.edu. Continue only if you know it." |
+
+The phone keeps the same list compiled in (`TAILZU-FRONTEND` `signInHosts.ts`) and draws nothing for a name that is not on it, so a name
+goes into the phone first. Another company's cookies are never kept or sent: only the site's own are the session.
 
 **Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
 "Watch orders" went with its list); the routes remain, and a bot can still start one. A watch whose turn it is is read by an unseen `SiteView` on the
@@ -675,7 +741,7 @@ sign-in. An address that would do something is never opened.
 login row, encrypted with `CONNECTOR_TOKEN_KEY` exactly like a connector token (`src/connectors/crypto.ts`; with no key
 nothing is written). What arrives is judged first (`src/sites/session.ts` `cleanSession`): at most 200 cookies and 200
 storage rows, bounded names and values, 400 000 characters in all, and only what belongs to that site (its host, a
-subdomain, or a parent with two labels that is not a public suffix like `co.in`) so a sign-in page cannot leave a
+subdomain, or anything else under the name its owner holds, `ownName.ts`) so a sign-in page cannot leave a
 cookie for another site. Passwords and one-time codes still never reach us.
 
 **Who gets it.** Only the person's own signed-in app, one site at a time (and the server's browser, for a bot of theirs, as above): `GET /sites/session/:site` before the site
@@ -689,6 +755,10 @@ server's own browser holds (the panel's) is not handed out.
 
 **Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
 404 and a device clears that site.
+
+**Signed in again is believed at once.** A sign-in in the middle of anything (a task on the site that stopped at the sign-in page) clears
+what the site refused before and any days it was left alone (`service.ts` `believedAgain`), so nobody is asked to sign in for a thing
+they have just done.
 
 **One honest limit.** Some sites tie a session to the device that made it (a fingerprint, a device cookie) and may ask to
 sign in again on a new device. That sign-in then replaces the held session, and the first device picks it up next time.
@@ -711,7 +781,5 @@ when the owner allows it (docs/site-portrait.md "The checkout").
   and why it is not an app component").
 * **Acting, past one tap.** Acting is built as far as one order for one person, in one app, while they watch: the cart is
   filled, a cash on delivery order may be placed, a pay online order is taken to the payment page and the person pays.
-  Paying online is never done by X0, and it never types a password, a code or a card. Everything wider is still not built:
-  forms, bookings, returns, anything that is not a cart on a food or shopping site. A site whose pages do not read as
-  a cart and a checkout is left to the person, with the order as far as it got (docs/site-portrait.md "What it will not
-  handle").
+  Paying online is never done by X0, and it never types a password, a code or a card. Everything wider (forms, bookings,
+  returns, anything on any site, one site after another) is the loop in docs/site-act.md, on the phone while they watch.

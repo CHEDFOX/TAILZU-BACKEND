@@ -10,18 +10,19 @@
  * cannot do it yet (SITE_VIEW_ACT) is told how to get it; the window says it runs on the phone.
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { RADIUS, back, button, C, canSiteAct, canSiteSocial, card, col, emptyState, meta, open, page, row, SCREENS, seq, siteView, text, up, when, call, type BotsCtx } from "../../kit.js";
+import { RADIUS, back, button, C, canSiteAct, canSiteSocial, canSiteSso, card, col, emptyState, meta, open, page, row, SCREENS, seq, siteView, text, up, when, call, type BotsCtx } from "../../kit.js";
 import { sendField, setState, toast } from "../bots/parts.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { SITES_API } from "../../sites.js";
-import { catalogFor, FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS } from "../../../../sites/catalog.js";
+import { catalogFor } from "../../../../sites/catalog.js";
+import { signInHosts } from "../../../../sites/handoffs.js";
 import { homeOf } from "../../../../sites/ordersPage.js";
 import { siteAllowed } from "../../../../sites/gate.js";
 import { openTask, type SiteTask } from "../../../../sites/act/token.js";
 import { LOOK } from "../../../../sites/act/page.js";
 import { SiteActs, type ActView } from "../../../../sites/act/service.js";
 
-const START: ActView = { line: "Opening the site", did: "", wants: "", question: "", over: "" };
+const START: ActView = { line: "Opening the site", did: "", wants: "", question: "", over: "", next: "" };
 /** The state the panel reads. Goes in the page's `state`. */
 export const actState = (): Record<string, unknown> => ({ act: { ...START }, reply: "" });
 
@@ -40,6 +41,7 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
     card([
       text(`X0 on ${name}`, { size: 11, weight: 600, color: C.meta, tracking: 0.4, lineHeight: 14 }),
       text(o.title ?? task.task, { size: 16, weight: 600, lineHeight: 21, lines: 3 }),
+      ...(task.next?.length ? [meta(`Then ${task.next.map((n) => siteName(n.site)).join(", then ")}`, { size: 13, color: C.meta, lines: 1 })] : []),
       when({ truthy: "act.did" }, text("", { bind: "act.did", size: 13, color: C.meta, lineHeight: 19 })),
       text("", { bind: "act.line", size: 14, lineHeight: 20 }),
       wants("yes", [row([button("Yes, do it", say({ yes: true }, "Doing it"), { size: "md" }), button("No", say({ yes: false }, "Leaving it"), { kind: "secondary", size: "md" })], { gap: 8 })]),
@@ -51,11 +53,11 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
     {
       ...siteView({
         mode: "act", url: SiteActs.startOf(task, homeOf(task.site)), site: task.site,
-        hosts: [task.site, ...SIGN_IN_HANDOFFS, ...(canSiteSocial(ctx) ? FACEBOOK_HANDOFFS : [])],
+        hosts: signInHosts(task.site, { social: canSiteSocial(ctx), company: canSiteSso(ctx) }),
         scripts: { shape: "({})", findLogin: "({clicked:null})", read: LOOK },
         act: { at: `${SITES_API}/act/step`, body: { t: token, r: o.tryNo } },
       }, {
-        ctx, onResult: setState("act", "$event"),
+        ctx, ...(task.account ? { account: task.account } : {}), onResult: setState("act", "$event"),
         onError: setState("act", { ...START, line: "I lost the connection to the site. Try again in a moment.", over: "stopped" }),
         ...(o.onComplete ? { onComplete: o.onComplete } : {}),
         style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
@@ -80,7 +82,11 @@ function actPage(ctx: BotsCtx): ScreenResponse {
   const tryNo = Math.max(0, Math.min(99, Number(ctx.params.r) || 0));
   return page(ctx, {
     title: `On ${name}`, back: back(), keep: false, state: actState(),
-    body: actPanel(ctx, { token, task, tryNo, again: up(open(SCREENS.siteAct, { t: token, r: tryNo + 1 })) }),
+    body: actPanel(ctx, {
+      token, task, tryNo, again: up(open(SCREENS.siteAct, { t: token, r: tryNo + 1 })),
+      // Done here, and there is more to do on another site: on to it, in this one's place.
+      ...(task.next?.length ? { onComplete: up(open(SCREENS.siteAct, { t: "$state.act.next" })) } : {}),
+    }),
   });
 }
 

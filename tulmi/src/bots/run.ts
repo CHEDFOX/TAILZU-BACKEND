@@ -714,7 +714,7 @@ async function reachOf(d: RunDeps, userId: string, connected: readonly string[],
         "X0 never pays online or types a card number, a UPI PIN or a code.",
         "Never say that you ordered or paid for anything yourself, that something is done on a site before the site says so, nor that your access is read-only.",
         "site_about tells you more about a site, and site_watch follows a page.",
-      ].join(" ")} The sites: ${snap.logins.map((l) => `${l.site}${l.needsSignIn ? " (needs signing in again)" : ""}`).join(", ")}.`);
+      ].join(" ")} The sites: ${snap.logins.map((l) => `${l.site}${l.accounts ? ` (accounts: ${l.accounts.map((a) => `${neutral(a.who).slice(0, 40)}${a.using ? ", in use" : ""}`).join("; ")})` : ""}${l.needsSignIn ? " (needs signing in again)" : ""}`).join(", ")}.`);
       // WHAT EACH SITE IS (sites/dossier): the one the words name in full, the rest by name and what it is for. Words the sites wrote.
       const abouts = sites.about ? await sites.about(userId).catch(() => []) : [];
       if (abouts.length) {

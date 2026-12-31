@@ -1366,6 +1366,12 @@ export const SITE_VIEW_SESSION_2 = "SiteViewSession2";
  * holds no list of its own and has always taken whatever hosts it was sent.
  */
 export const SITE_VIEW_SOCIAL = "SiteViewSocial";
+/**
+ * A build that knows the sign-ins of other companies a site may hand off to (Microsoft, Okta, GitHub…: tulmi/src/sites/handoffs.ts COMPANY_HANDOFFS),
+ * and that asks the person, with the address in front of them, before a sign-in goes on at one that is on no list. A phone without it draws nothing
+ * at all when `hosts` names one, so it is not sent them.
+ */
+export const SITE_VIEW_SSO = "SiteViewSso";
 /** A build whose SiteView has mode "act": X0 doing a thing on the site a step at a time, with the person watching (SiteViewProps.act). */
 export const SITE_VIEW_ACT = "SiteViewAct";
 

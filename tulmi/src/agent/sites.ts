@@ -1,5 +1,5 @@
 /**
- * ASK AND THE SITES THEY ARE SIGNED IN TO (the App-environment, docs/sites.md), and an order done from the screen.
+ * ASK AND THE SITES THEY ARE SIGNED IN TO (Your sites, docs/sites.md), and an order done from the screen.
  *
  * Talk knew their sites and Ask did not. Told "I want you to order food for me", Ask found one tool with "order" in it (Amazon's
  * search), said that Swiggy was not connected to a person who had connected it, handed the order to Talk, whose card opens only in Talk,

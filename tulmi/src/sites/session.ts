@@ -7,6 +7,7 @@
  * ("in", "co.uk") must not hand a stranger's site ours. Values are never logged, by this file or its callers.
  */
 import type { SiteCookie } from "../../../shared/types/sdui.js";
+import { ownName } from "./ownName.js";
 import { SiteError } from "./service.js";
 
 export type SiteStorageRow = [string, string, string];
@@ -16,17 +17,16 @@ export const SESSION_MAX_CHARS = 400_000;
 const COOKIES_MAX = 200;
 const STORAGE_MAX = 200;
 
-/** Two-label endings that are a public suffix, so ".co.in" is never a parent a session may set cookies on. A small list on purpose. */
-const SHARED_ENDINGS = new Set(["co.in", "co.uk", "com.au", "co.jp", "com.br", "co.za", "com.sg", "co.id", "com.mx", "co.nz"]);
-
-/** Whether a cookie domain (dot stripped, lowercase) belongs to the site: its host, a subdomain, or a real parent of it. */
+/**
+ * Whether a cookie domain (dot stripped, lowercase) belongs to the site: anywhere under the name its owner holds (ownName.ts), so a portal that has
+ * people sign in at sso.college.edu stays signed in, and never an ending strangers share (".co.in", "github.io").
+ */
 export function domainBelongs(site: string, domain: string): boolean {
   const host = site.toLowerCase().replace(/^\.+/, "");
   const d = domain.toLowerCase().replace(/^\.+/, "");
   if (!host || !d || !/^[a-z0-9.-]+$/.test(d)) return false;
-  if (d === host || d.endsWith(`.${host}`)) return true;
-  // A parent: the site is under it, it still has two labels, and it is not itself a public suffix.
-  return host.endsWith(`.${d}`) && d.split(".").length >= 2 && !SHARED_ENDINGS.has(d);
+  const own = ownName(host);
+  return d === own || d.endsWith(`.${own}`);
 }
 
 const text = (v: unknown, max: number, min = 0): string | null =>

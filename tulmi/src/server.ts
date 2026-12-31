@@ -75,6 +75,7 @@ import { Panels } from "./sites/panel.js";
 import { cloudBrowserOn, setServerBrowser, siteOf } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
+import { answers } from "./sites/standing.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
 import type { TalkOrders, TalkPictures } from "./routes/bots/botsTalk.js";
@@ -105,7 +106,10 @@ import { searchUrlOf } from "./sites/known.js";
 import { SiteResearch } from "./sites/research/service.js";
 import { SiteActs } from "./sites/act/service.js";
 import { actKnown, actFinished } from "./sites/act/wire.js";
+import { WayKeep } from "./sites/act/ways.js";
+import { PictureReader } from "./sites/act/picture.js";
 import { SITE_ACT_SCHEME, sealTask } from "./sites/act/token.js";
+import { RunKeep } from "./sites/act/keep.js";
 import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
 import { SITE_VERDICT_PAISE } from "./sites/research/reviews.js";
 import { search as webSearch, searchEnvFromConfig } from "./web/search/engine.js";
@@ -838,9 +842,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       reviews: { find: webFind, read: webRead, maxPaise: SITE_VERDICT_PAISE },
     });
     // A site's dossier and research go with its history, and with signing out of it; neither failing fails the other.
+    const siteWays = new WayKeep();
     const forgetLearned = async (userId: string, site: string): Promise<void> => {
       sitePages.forget(userId, site);
-      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site)), lookStore().forgetSite(userId, siteOf(site))]);
+      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site)), lookStore().forgetSite(userId, siteOf(site)), siteWays.forget(userId, siteOf(site))]);
     };
     // The ways to pay a site showed, as a bot says them.
     const PAY_WORDS: Readonly<Record<PayWay, string>> = {
@@ -882,12 +887,13 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     // A browser of its own: sites are signed in to HERE, looked at with the phone off, and their orders pages teach
     // their order history as the clock reads them (sites/gate.ts serverBrowserOn, sites/service.ts onOrdersPage).
     setServerBrowser(!!visit && !!panels);
+    sites.onAccountChange(forgetLearned);
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),
-      // A site's name we do not know, looked up on Find (the App-environment's search, sites/find.ts webSites).
+      // A site's name we do not know, looked up on Find (the search in Your sites, sites/find.ts webSites).
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
-      forget: forgetLearned,
+      forget: forgetLearned, there: answers, learnSignIn: (site, url) => dossiers.learnSignIn(site, url),
     });
     // Their usual food order, for whoever turned their portrait on (src/portrait/outside.ts takes the food sites alone).
     usePortraitSources({ food: (userId) => histories.portraits(userId) });
@@ -896,7 +902,8 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
     // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
     registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
-      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }) }),
+      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }), ways: (u, site) => siteWays.of(u, site) }),
+      signedIn: (u, site) => sites.believedAgain(u, site), keep: new RunKeep(), pictures: new PictureReader(), learn: (u, site, way) => siteWays.learn(u, site, way),
       finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
     }) });
     talkOrders = {

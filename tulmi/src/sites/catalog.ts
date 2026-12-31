@@ -426,11 +426,4 @@ export const catalogFor = (host: string): SiteEntry | undefined => {
   return SITE_CATALOG.find((e) => h === e.host || h.endsWith(`.${e.host}`));
 };
 
-/**
- * Where a site's sign-in may hand off to, as well as the site: the sign-in pages people actually use to get into
- * a shop with — Google's and Apple's. The phone lets the page go to these and nowhere else.
- */
-export const SIGN_IN_HANDOFFS: readonly string[] = ["accounts.google.com", "appleid.apple.com"];
-/** Facebook's, for an app that can go there (kit.ts canSiteSocial): the page it opens on a phone is the second. */
-export const FACEBOOK_HANDOFFS: readonly string[] = ["www.facebook.com", "m.facebook.com"];
 export const catalogHosts = (): string[] => SITE_CATALOG.map((e) => e.host);

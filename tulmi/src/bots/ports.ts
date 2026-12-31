@@ -125,7 +125,7 @@ export interface BotSites {
   /** Which sites, and nothing else read: what Ask is told at each run (agent/sites.ts). */
   logins(userId: string): Promise<Array<{ site: string; needsSignIn?: boolean }>>;
   snapshot(userId: string): Promise<{
-    logins: Array<{ site: string; onPhone?: boolean; needsSignIn?: boolean; places?: Array<{ kind: string; label: string; url: string }> }>;
+    logins: Array<{ site: string; who?: string; accounts?: Array<{ id: string; who: string; using: boolean }>; onPhone?: boolean; needsSignIn?: boolean; places?: Array<{ kind: string; label: string; url: string }> }>;
     watches: Array<{ id: string; site: string; label: string; state: string; card?: { title: string; line: string; detail?: string; done?: boolean }; readAt?: number }>;
     /** What their orders on a food site say about them (src/sites/history/portrait.ts portraitLines). Words a site wrote: data. */
     habits?: string[];
@@ -150,9 +150,9 @@ export interface BotSites {
   about?(userId: string): Promise<SiteAbout[]>;
   /**
    * A THING TO DO ON A SITE THEY ARE SIGNED IN TO (src/sites/act), sealed for the button under the bot's answer: X0 does it on their
-   * phone, step by step, once they tap. Nothing has been done when this returns.
+   * phone, step by step, once they tap. Nothing has been done when this returns. `next`: what to do after it, on other sites, in order.
    */
-  act?(userId: string, o: { site: string; task: string; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
+  act?(userId: string, o: { site: string; task: string; account?: string; next?: Array<{ site: string; task: string; account?: string }>; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
   /** One page of a site they are signed in to, read as them now (src/sites/open.ts): for a bot they made, on the sites they gave it. */
   open?(userId: string, site: string, url?: string): Promise<SitePage>;
 }

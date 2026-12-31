@@ -8,6 +8,8 @@ import {
   listRow, icon, secondaryButton, grow, sectionLabel, button, hasSpaces,
 } from "../../kit.js";
 import { type Settings, local, DAY_MS, dayMonth, clock, plural, columns, glyph, G, exportAction } from "./parts.js";
+import { mayUseCloudBrowser } from "../../../../sites/gate.js";
+import { ENV_HEAD, ENV_NAME } from "../../sites.js";
 
 /** The usage meter (GET /v1/you/usage, src/you/usage.ts): fractions used (0.64 is 64%) and when each resets. Never an amount. */
 export interface UsageMeter {
@@ -142,6 +144,8 @@ export function youPhone(ctx: BotsCtx, d: YouData | undefined) {
         // Family and friends: spaces, what's shared, tasks, payment requests and chats (screens/spaces.ts). None while Spaces is off.
         ...(hasSpaces(ctx) ? [listRow({ label: "Spaces and chats", value: "Family and friends", onPress: open(SCREENS.spaces) })] : []),
         listRow({ label: "Connected apps", value: appsLine(d), onPress: open(SCREENS.apps) }),
+        // Any site, added by its name or its address (screens/sites.ts). None while sites are off for them.
+        ...(mayUseCloudBrowser(ctx.user?.id ?? "") ? [listRow({ label: ENV_NAME, value: ENV_HEAD, onPress: open(SCREENS.sites) })] : []),
         // Sign in on a computer by scanning its code (screens/link.ts).
         listRow({ label: "Link a computer", value: "Scan to sign in", onPress: open(SCREENS.link) }),
         listRow({ label: "What pings you", value: d ? (d.settings.notify.quiet ? "Quiet hours on" : "Needs you always") : "", onPress: open(SCREENS.notify) }),

@@ -126,5 +126,8 @@ describe("a thing to do on a site", () => {
     expect(openTask(token, ALICE, 0)).toMatchObject({ site: "seller.example.com", task: "Set the stock of Rice to 12 and save", bot: { slug: "shop-keeper" } });
     expect(openTask(token, BOB, 0)).toBeNull();
     expect(r.bots.made.siteAct(ALICE, bot, "amazon.in", "Cancel it").ok).toBe(false);
+    // What comes after is held to the same: every site of it one it may act on.
+    expect(r.bots.made.siteAct(ALICE, bot, "seller.example.com", "Read the stock of Rice", [{ site: "amazon.in", task: "Order more" }])).toMatchObject({ ok: false, errors: [expect.stringContaining("amazon.in")] });
+    expect(r.bots.made.siteAct(ALICE, bot, "seller.example.com", "Read the stock of Rice", [{ site: "https://www.seller.example.com/x", task: "Set it to 12" }]).ok).toBe(true);
   });
 });

@@ -21,7 +21,7 @@
  * read tomorrow, somebody orders dinner; nobody reads anybody's email.
  */
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import { FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS } from "./catalog.js";
+import { FACEBOOK_HANDOFFS, SIGN_IN_HANDOFFS } from "./handoffs.js";
 import { FrameGate, PanelLife, END_WORDS, type PanelEnd } from "./frames.js";
 import { hostOf, mayUseCloudBrowser, siteAllowed, siteOf } from "./gate.js";
 import { looksSignedOut } from "./read.js";

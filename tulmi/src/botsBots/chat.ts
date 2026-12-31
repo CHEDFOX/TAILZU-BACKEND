@@ -21,6 +21,7 @@
  * drawing instead of typing: `picks` names the turn and carries what they picked and typed in it, which becomes their message in
  * plain words (show/answer.ts), so the bot, the history and the chat read it like anything typed.
  */
+import { SITE_ACT_SCHEME, TOKEN_MAX } from "../sites/act/token.js";
 import { readRef } from "./makeAsk.js";
 import { needFromKey, needKey } from "./needs.js";
 import { outlineOfTurns } from "../bots/thread.js";
@@ -153,7 +154,7 @@ export function imagesOf(v: unknown): TurnImage[] {
 
 /** The longest link a turn keeps: a web address 2,000; a thing to do on a site (`x0-act:`, a sealed task, sites/act/token.ts)
  *  that much, or its button was lost and the steps could never be done. */
-const urlMost = (url: string): number => url.startsWith("x0-act:") ? 12_100 : 2000;
+const urlMost = (url: string): number => url.startsWith(SITE_ACT_SCHEME) ? SITE_ACT_SCHEME.length + TOKEN_MAX : 2000;
 
 /** Links read off a door's reply: a label and an address each, cut to what a button holds, at most six (as `send` keeps). */
 export function opensOf(v: unknown): Array<{ label: string; url: string }> {

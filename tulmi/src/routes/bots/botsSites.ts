@@ -11,7 +11,13 @@
  *   GET    /v1/botsapp/bots/sites/suggested?cc=        -> { cc, results }  the directory's high-demand sites for that country and
  *                                                                      everybody's, before anything is typed (catalog.ts
  *                                                                      suggestedSites), each with its logo
- *   POST   /v1/botsapp/bots/sites/connected { site, who? }   -> { view }    signed in on the phone: a host name, never a session
+ *   POST   /v1/botsapp/bots/sites/connected { site, who?, went?, account? } -> { view }   signed in on the phone: a host name, never a
+ *                                                                      session. `went`: what the app's site view said at the end, of
+ *                                                                      which two things are kept (phone.ts signInNote): where the
+ *                                                                      site's sign-in was, and the name it greets them by.
+ *                                                                      `account: "new"`: another account beside the one they have
+ *   POST   /v1/botsapp/bots/sites/account/use { site, id }   -> { view }    use another of their accounts on a site
+ *   DELETE /v1/botsapp/bots/sites/account/:id                -> { view }    forget one that is not in use
  *   GET    /v1/site-icon/<site>.png?v=&sig=            -> the picture   a site's own logo (sites/icon.ts), for a link this
  *                                                                      server made; no sign-in, since an Image sends none
  *   POST   /v1/botsapp/bots/sites/watch/:id/read { url, title, text, elements } -> { outcome, view }
@@ -22,9 +28,12 @@
  *   DELETE /v1/botsapp/bots/sites/:site                -> { view }    forget the slip: sign out of that site, everywhere, and
  *                                                                      forget what was learned of them there (dossier, research)
  *   GET    /v1/botsapp/bots/sites/session/:site        -> { cookies, storage } | 404   the account's session for one site, to the
- *                                                                      person's own app (no-store); 404 = signed out everywhere
+ *                                                                      person's own app (no-store); 404 = signed out everywhere.
+ *                                                                      ?account=<id>: that one of theirs, in use from here on;
+ *                                                                      ?account=new: 404, for a sign-in that starts clean
  *   PUT    /v1/botsapp/bots/sites/session/:site { cookies, storage? } -> { ok }   the app's site view sends the session back, after a
- *                                                                      sign-in and after a read (512 KB at most)
+ *                                                                      sign-in and after a read (512 KB at most); ?account= as above,
+ *                                                                      where "new" puts the one in use away and keeps this as another
  *
  * THE PANEL, where a sign-in actually happens (src/sites/panel.ts):
  *
@@ -62,6 +71,9 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, siteOf, watchLimits } from "../../sites/gate.js";
 import { needMet } from "../../botsBots/needs.js";
 import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { signInNote } from "../../sites/phone.js";
+import { standingOf } from "../../sites/standing.js";
+import { yoursFirst } from "../../sites/yours.js";
 import { suggestedSites } from "../../sites/catalog.js";
 import { countryParam } from "../../sites/region.js";
 import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../sites/icon.js";
@@ -78,6 +90,7 @@ const LABEL_MAX = 80;
 const URL_MAX = 2000;
 /** A session is at most 400_000 characters (sites/session.ts); this leaves room for the JSON around it. */
 const SESSION_BODY_LIMIT = 512 * 1024;
+const ACCOUNT_ID = /^[0-9a-f]{8}-[0-9a-f-]{27}$/;
 
 /** The body as an object, whatever arrived. Module level, because both ways in read a touch out of it. */
 const body = (req: FastifyRequest): Record<string, unknown> =>
@@ -90,6 +103,10 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
   /** What else was learned of them on a site (its dossier, its research), cleared when they sign out of it. */
   forget?: (userId: string, site: string) => Promise<void>;
+  /** Whether anything public is at an address (standing.ts answers). Without it an address is offered as it was typed. */
+  there?: (host: string) => Promise<boolean | undefined>;
+  /** Where a site's own sign-in was, off a sign-in that went through (dossier/service.ts learnSignIn). */
+  learnSignIn?: (site: string, url: string) => Promise<void>;
 }): void {
   const RL = { config: deps.rateLimit };
   const now = o.now ?? Date.now;
@@ -140,7 +157,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
         return [];
       });
     }
-    const signedIn = new Set((await o.sites.logins(user.id)).map((l) => l.site));
+    const logins = await o.sites.logins(user.id), signedIn = new Set(logins.map((l) => l.site));
+    // Theirs first, then each address off the directory looked at (yours.ts, standing.ts).
+    if (asked) results = await standingOf(yoursFirst(q, results, { sites: logins, ...(user.emailConfirmed && user.email ? { email: user.email } : {}) }).slice(0, 8), fromCatalog, o.there ? { there: o.there } : {});
     // LOGOS. Every directory site's is a file in this image (icons/, icons/sites/), shown at once and never looked for. Any
     // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
     // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
@@ -183,12 +202,26 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   // the account by. Nothing else is read from the body: there is no session in it to read.
   app.post(`${AREA}/sites/connected`, RL, run(async (user, req) => {
     const b = body(req);
-    const site = hostOf(`https://${str(b.site, 120)}/`);
-    await o.sites.connectedOnPhone(user.id, site, str(b.who, 60) || undefined);
+    const site = hostOf(`https://${str(b.site, 120)}/`), went = signInNote((b.went as { url?: unknown } | null)?.url, siteOf(site)), another = b.account === "new";
+    await o.sites.connectedOnPhone(user.id, site, str(b.who, 60) || went.who, { newAccount: another });
+    if (went.signIn) void o.learnSignIn?.(siteOf(site), went.signIn).catch(() => undefined);
     // Its logo, for Connected apps, looked for now so it is there when they get back to it.
     void warmSiteIcons([site]);
     // An ask in Talk, or a job, that waited for it goes on by itself (botsBots/needs.ts).
     needMet(user.id, { kind: "site", ref: siteOf(site) });
+    return { view: await view(user.id) };
+  }));
+
+  app.post(`${AREA}/sites/account/use`, RL, run(async (user, req) => {
+    const b = body(req), site = siteOf(hostOf(`https://${str(b.site, 120)}/`));
+    await o.sites.useAccount(user.id, site, str(b.id, 40));
+    return { view: await view(user.id) };
+  }));
+
+  app.delete(`${AREA}/sites/account/:id`, RL, run(async (user, req) => {
+    const id = param(req, "id");
+    if (!ACCOUNT_ID.test(id)) throw new SiteError("not_found", "That account isn't here any more.", 404);
+    await o.sites.forgetAccount(user.id, id);
     return { view: await view(user.id) };
   }));
 
@@ -260,16 +293,24 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     return site;
   };
 
+  /** Which of their accounts there: none named is the one in use. */
+  const accountParam = (req: FastifyRequest): string | undefined => {
+    const v = String(((req.query as Record<string, unknown> | undefined) ?? {}).account ?? "");
+    if (!v) return undefined;
+    if (v !== "new" && !ACCOUNT_ID.test(v)) throw new SiteError("not_found", "That account isn't here any more.", 404);
+    return v;
+  };
+
   app.get(`${AREA}/sites/session/:site`, RL, run(async (user, req, reply) => {
     reply.header("cache-control", "no-store");
-    const got = await o.sites.sessionOf(user.id, siteParam(req));
+    const got = await o.sites.sessionOf(user.id, siteParam(req), accountParam(req));
     if (!got) return reply.code(404).send({ code: "not_found", message: "Not signed in to that one." });
     return got;
   }));
 
   app.put(`${AREA}/sites/session/:site`, { ...RL, bodyLimit: SESSION_BODY_LIMIT }, run(async (user, req, reply) => {
     reply.header("cache-control", "no-store");
-    await o.sites.keepSession(user.id, siteParam(req), body(req));
+    await o.sites.keepSession(user.id, siteParam(req), body(req), accountParam(req));
     return { ok: true };
   }));
 

@@ -10,7 +10,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../auth/supabase.js";
-import { cleanSearchUrl, isCategory, type KnownSite } from "../known.js";
+import { cleanSearchUrl, cleanSignIn, isCategory, type KnownSite } from "../known.js";
 import { DOSSIER_PAGES, type Dossier, type PageMark, type PayWay, type SavedItem, type SiteAddress, type SiteFacts } from "./types.js";
 
 const ADDRESSES_MAX = 6, SAVED_MAX = 30, CART_MAX = 20, NEAR_MAX = 80;
@@ -80,20 +80,23 @@ export class DossierStore {
   /** What is known of every site. */
   async known(): Promise<KnownSite[]> {
     if (!this.db) return [...this.knownRows.values()].map((k) => ({ ...k }));
-    const { data } = await this.db.from("site_known").select("site, category, search_url").limit(KNOWN_MAX);
+    const db = this.db;
+    // `sign_in` came with 0155: until a database has it, the rest is still known.
+    const all = await db.from("site_known").select("site, category, search_url, sign_in").limit(KNOWN_MAX) as { data: Array<Record<string, unknown>> | null; error: unknown };
+    const data = all.error ? (await db.from("site_known").select("site, category, search_url").limit(KNOWN_MAX)).data as Array<Record<string, unknown>> | null : all.data;
     return (data ?? []).flatMap((r) => {
       const site = text((r as { site: unknown }).site, 253).toLowerCase();
       const category = isCategory(r.category) ? r.category : undefined;
-      const searchUrl = cleanSearchUrl(site, r.search_url);
-      return site && (category || searchUrl) ? [{ site, ...(category ? { category } : {}), ...(searchUrl ? { searchUrl } : {}) }] : [];
+      const searchUrl = cleanSearchUrl(site, r.search_url), signIn = cleanSignIn(site, r.sign_in);
+      return site && (category || searchUrl || signIn) ? [{ site, ...(category ? { category } : {}), ...(searchUrl ? { searchUrl } : {}), ...(signIn ? { signIn } : {}) }] : [];
     });
   }
 
   async saveKnown(k: KnownSite): Promise<void> {
     if (!this.db) { this.knownRows.set(k.site, { ...k }); return; }
-    await this.db.from("site_known").upsert({
-      site: k.site, category: k.category ?? null, search_url: k.searchUrl ?? null, updated_at: new Date().toISOString(),
-    }, { onConflict: "site" });
+    const row = { site: k.site, category: k.category ?? null, search_url: k.searchUrl ?? null, updated_at: new Date().toISOString() };
+    const { error } = await this.db.from("site_known").upsert({ ...row, ...(k.signIn ? { sign_in: k.signIn } : {}) }, { onConflict: "site" });
+    if (error && k.signIn) await this.db.from("site_known").upsert(row, { onConflict: "site" });
   }
 
   /** Their dossier for a site: an empty one when nothing is kept. */

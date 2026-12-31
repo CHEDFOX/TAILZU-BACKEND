@@ -37,6 +37,7 @@ import { namesSite, PLACE_NAMES, placesFrom } from "../sites/map.js";
 import { theseSites } from "./blueprint/itsSites.js";
 import { MemoryWebCache } from "../web/cache.js";
 import { SITE_ACT_SCHEME } from "../sites/act/token.js";
+import { siteLegs } from "./siteLegs.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteButton, sitesFor } from "../sites/offer.js";
 import { countryName, countryFor } from "../sites/whereabouts.js";
@@ -247,12 +248,18 @@ export const SITE_DO_TOOL: ToolDef = {
     "Do something for them on a site they are signed in to: cancel, return or change an order, fill a cart, save or follow something, apply a coupon, "
     + "fill a form, book up to the last step, find something only the site shows. X0 opens the site on their phone and does it while they watch. "
     + "This puts the button under your answer: it starts when they tap it, so it has NOT happened yet; say in one short line what will be done. X0 asks them there "
-    + "before anything that cannot be undone, and paying or placing an order stays theirs to press.",
+    + "before anything that cannot be undone, and paying or placing an order stays theirs to press. For something that goes across sites, one call: the first in "
+    + "`site` and `task`, the rest in `then`; each starts by itself with what the one before found.",
   parameters: {
     type: "object", additionalProperties: false, required: ["site", "task"],
     properties: {
       site: { type: "string", description: "The site, as in the list of sites they are signed in to (\"myntra.com\")." },
       task: { type: "string", maxLength: 900, description: "All of it in words, on its own: exactly which thing (name, size, order date, amount), how many, and what they said they want. Never invent a detail: one you do not know is asked there." },
+      account: { type: "string", description: "Only when they named one of the several accounts they have there." },
+      then: { type: "array", maxItems: 3, description: "What to do after it, on other sites, in order.", items: {
+        type: "object", additionalProperties: false, required: ["site", "task"],
+        properties: { site: { type: "string" }, task: { type: "string", maxLength: 500 }, account: { type: "string" } },
+      } },
     },
   },
 };
@@ -775,15 +782,15 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     if (actOn && !bot.blueprint) {
       defs.push(SITE_DO_TOOL);
       handlers.set(SITE_DO_TOOL.name, async (a) => {
-        const want = typeof a.site === "string" ? a.site.slice(0, 120) : "", task = typeof a.task === "string" ? a.task : "";
         const snap = await everySite.snapshot(userId).catch(() => null);
-        const login = (snap?.logins ?? []).find((l) => aboutNames(want, { site: l.site, name: l.site }) || namesSite(want.toLowerCase(), l.site));
-        if (!login) return { content: `They are not signed in to ${aboutText(want, 60) || "that site"} in X0. Offer it with site_connect.`, ok: false };
-        const r = actOn(userId, { site: login.site, task, bot: { slug: "talk", name: bot.name } });
+        const got = siteLegs(a, snap?.logins ?? [], (want, site) => aboutNames(want, { site, name: site }) || namesSite(want, site));
+        if ("say" in got) return { content: got.say, ok: false };
+        const [first, ...next] = got.legs;
+        const r = actOn(userId, { ...first!, ...(next.length ? { next } : {}), bot: { slug: "talk", name: bot.name } });
         if ("error" in r) return { content: r.error, ok: false };
         // One thing a site an answer: the last said is the one meant.
         env.record.opens = [...env.record.opens.filter((o) => !o.url.startsWith(SITE_ACT_SCHEME)), { label: `Do it on ${r.name}`, url: r.url }];
-        return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it. It has not been done yet.`, ok: true };
+        return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it${next.length ? `, then goes on to ${next.map((n) => n.site).join(", then ")} by itself` : ""}. It has not been done yet.`, ok: true };
       });
     }
   }
@@ -839,7 +846,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
             out.push(`${s}: no orders read yet. ${READ_NOW_WORDS[now]}`);
           }
           if (itsSites && out.length) mailRead = true;
-          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add one in their App-environment, under Connected apps.", ok: true };
+          return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add any site in Settings, Your sites.", ok: true };
         } catch {
           return { content: "Couldn't read their orders just now.", ok: false };
         }

@@ -288,7 +288,7 @@ describe("where it reads from", () => {
   it("every part of a row has its column in the table", async () => {
     const { readFileSync } = await import("node:fs");
     const { emptyRow } = await import("../src/portrait/store.js");
-    const sql = readFileSync(new URL("../supabase/migrations/0155_person_portrait.sql", import.meta.url), "utf8"), made = /create table if not exists public\.person_portrait \(([\s\S]*?)\n\);/.exec(sql)![1]!;
+    const sql = readFileSync(new URL("../supabase/migrations/0157_person_portrait.sql", import.meta.url), "utf8"), made = /create table if not exists public\.person_portrait \(([\s\S]*?)\n\);/.exec(sql)![1]!;
     expect([...made.matchAll(/^ {2}([a-z_]+) +(?:uuid|bigint|jsonb|text)\b/gm)].map((m) => m[1]).sort()).toEqual(Object.keys(emptyRow(ME, 1)).sort());
   });
 

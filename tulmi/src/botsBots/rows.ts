@@ -139,7 +139,7 @@ const AREA_TABLES = [
   "type_drafts",
   // migration 0133: what is worth stopping for on a route, and what a place is like in a month (discover/journey.ts)
   "discover_routes",
-  // migration 0155: the person's portrait (src/portrait/store.ts)
+  // migration 0157: the person's portrait (src/portrait/store.ts)
   "person_portrait",
 ] as const;
 export type AreaTable = (typeof AREA_TABLES)[number];

@@ -28,6 +28,7 @@ import { catalogFor } from "./catalog.js";
 import { cleanSession, type SiteSession } from "./session.js";
 import { findOrdersPage } from "./ordersPage.js";
 import { ORDERS_LABEL } from "./life.js";
+import { Accounts } from "./accounts.js";
 import { FAILS_BEFORE_SIGN_IN, siteStore, type SiteLogin, type SiteProfile, type SiteStore, type SiteWatch } from "./store.js";
 import type { SiteCard } from "../../../shared/types/api.js";
 import type { SiteState, VisitOptions, VisitedPage } from "../web/browser/types.js";
@@ -46,6 +47,7 @@ export interface SitesDeps {
   /** The server's own browser. Absent on a server with no Chrome: then only logins held on the phone are read. */
   visit?: Visit;
   store?: SiteStore;
+  accounts?: Accounts;
   read?: ReadDeps;
   now?: () => number;
 }
@@ -77,8 +79,14 @@ export function ordersPageOf(site: string, login?: Pick<SiteLogin, "ordersUrl"> 
   return catalogFor(site)?.orders ?? login?.ordersUrl;
 }
 
+/** A new account's session came this recently, or "connected" is not about it. */
+const NEW_ACCOUNT_MS = 10 * 60_000;
+
 export class Sites {
   private readonly store: SiteStore;
+  private readonly accounts: Accounts;
+  /** When another account's session was last kept, by person and site. */
+  private readonly added = new Map<string, number>();
   private readonly now: () => number;
   /** Orders pages being looked for, by person and site: one look at a time. */
   private readonly looking = new Map<string, Promise<string | undefined>>();
@@ -89,6 +97,7 @@ export class Sites {
 
   constructor(private readonly d: SitesDeps) {
     this.store = d.store ?? siteStore();
+    this.accounts = d.accounts ?? new Accounts(this.store);
     this.now = d.now ?? Date.now;
   }
 
@@ -183,13 +192,41 @@ export class Sites {
    * name. The fact is what is set here: the session itself comes by keepSession, and whatever the row already holds of it
    * (cookies, storage) is kept, so a read or a second "connected" never wipes the account's session.
    */
-  async connectedOnPhone(userId: string, host: string, who?: string): Promise<void> {
+  async connectedOnPhone(userId: string, host: string, who?: string, o: { newAccount?: boolean } = {}): Promise<void> {
     const site = siteOf(host);
     this.allowed(userId, site);
+    // Another account is only one once its own session is here: without it this would call the first one by the second one's name.
+    if (o.newAccount && this.now() - (this.added.get(`${userId}\u0000${site}`) ?? 0) > NEW_ACCOUNT_MS) throw new SiteError("not_kept", "Couldn't keep that account just now. Try again.", 409);
     await this.markOnPhone(userId, site, who);
+    if (who) await this.accounts.named(userId, site, who).catch(() => undefined);
+    if (o.newAccount) await this.changedAccount?.(userId, site).catch(() => undefined);
     // A fresh sign-in: a site that turned the server away over the old one is tried again (open.ts).
     await this.store.setAway(userId, site, 0).catch(() => undefined);
   }
+
+  /** They signed in to it in the middle of something else (a task on the site): it believes them again, so nobody is asked to sign in for what it refused before. */
+  async believedAgain(userId: string, host: string): Promise<void> {
+    const site = siteOf(host);
+    await Promise.all([this.store.clearRefusals(userId, site), this.store.setAway(userId, site, 0)]);
+  }
+
+  // ------------------------------------------------------------------ more than one account (accounts.ts)
+
+  /** Use another of their accounts on this site from now on. */
+  async useAccount(userId: string, host: string, id: string): Promise<void> {
+    const site = siteOf(host);
+    this.allowed(userId, site);
+    const did = await this.accounts.use(userId, site, id);
+    if (did === "none") throw new SiteError("not_found", "That account isn't here any more.", 404);
+    if (did === "changed") await this.changedAccount?.(userId, site).catch(() => undefined);
+  }
+
+  /** What was learned of them on a site was of the account they used there: told when it is another from now on (server.ts forgets it). */
+  onAccountChange(fn: (userId: string, site: string) => Promise<unknown>): void { this.changedAccount = fn; }
+  private changedAccount: ((userId: string, site: string) => Promise<unknown>) | null = null;
+
+  /** Forget one that is not in use. */
+  async forgetAccount(userId: string, id: string): Promise<void> { await this.accounts.forget(userId, id); }
 
   /**
    * The app reads this site from now on: the watch X0 kept on its orders page here has nobody to read it (the phone reads the orders its own way, history/phone.ts),
@@ -204,7 +241,7 @@ export class Sites {
   private async markOnPhone(userId: string, site: string, who?: string): Promise<void> {
     const was = await this.store.login(userId, site);
     if (!was?.profile.onPhone) await this.ordersToPhone(userId, site);
-    const profile: SiteProfile = { ...(was?.profile ?? { cookies: [] }), onPhone: true };
+    const profile: SiteProfile = { ...(was?.profile ?? { cookies: [] }), onPhone: true }; // `account` stays with it
     await this.store.saveLogin(userId, site, profile, who ?? was?.who);
   }
 
@@ -212,11 +249,14 @@ export class Sites {
    * THE ACCOUNT'S SESSION FOR A SITE, for the person's own app (routes/bots/botsSites.ts GET). Null when there is no login for
    * the site (the app clears the site: signed out everywhere), and also for a login the server's own browser holds (the panel's):
    * that one is the server's browser's state, read by the server, and handing it to a device is not trivially safe. A login with
-   * no cookies yet is an empty session, not a missing one.
+   * no cookies yet is an empty session, not a missing one. `account`: that one of theirs, which is the one in use from here on; "new" is
+   * one they are about to sign in to, and has none: the app clears the site and starts clean.
    */
-  async sessionOf(userId: string, host: string): Promise<SiteSession | null> {
+  async sessionOf(userId: string, host: string, account?: string): Promise<SiteSession | null> {
     const site = siteOf(host);
     this.allowed(userId, site);
+    if (account === "new") return null;
+    if (account) await this.useAccount(userId, site, account);
     const login = await this.store.login(userId, site);
     if (!login?.profile.onPhone) return null;
     return {
@@ -229,12 +269,22 @@ export class Sites {
    * KEEP THE ACCOUNT'S SESSION (PUT): judged by cleanSession, saved with the fact that the app reads this site, on the row that is
    * there (who, the orders page and the map stay) or a new one. A server-held (panel) login that gets one becomes the app's.
    */
-  async keepSession(userId: string, host: string, raw: unknown): Promise<void> {
+  async keepSession(userId: string, host: string, raw: unknown, account?: string): Promise<void> {
     const site = siteOf(host);
     this.allowed(userId, site);
     const { cookies, storage } = cleanSession(site, raw);
-    if (!(await this.store.login(userId, site))?.profile.onPhone) await this.ordersToPhone(userId, site);
-    await this.store.saveSession(userId, site, { cookies, storage, onPhone: true });
+    if (account === "new") {
+      if (!cookies.length) throw new SiteError("empty", "There is no sign-in in that.", 400);
+      if ((await this.accounts.keepNew(userId, site, { cookies, storage })) === "full") throw new SiteError("too_many", "That's as many accounts as I can keep on one site.", 409);
+      this.added.set(`${userId}\u0000${site}`, this.now());
+      while (this.added.size > PAST_MOST) this.added.delete(this.added.keys().next().value!);
+      return this.ordersToPhone(userId, site);
+    }
+    const was = (await this.store.login(userId, site))?.profile;
+    // It is the session of one account, and another is in use by now: never written over that one.
+    if (account && was?.account !== account) throw new SiteError("not_found", "That account isn't in use.", 404);
+    if (!was?.onPhone) await this.ordersToPhone(userId, site);
+    await this.store.saveSession(userId, site, { cookies, storage, onPhone: true, ...(was?.account ? { account: was.account } : {}) });
   }
 
   /**
@@ -259,16 +309,16 @@ export class Sites {
   /** Signed out: nothing on that site can be read as them any more, so nothing on it is being watched. */
   async signOut(userId: string, rawSite: string): Promise<void> {
     const site = siteOf(rawSite);
-    await this.store.forgetLogin(userId, site);
+    await Promise.all([this.store.forgetLogin(userId, site), this.accounts.forgetSite(userId, site).catch(() => undefined)]);
     const open = await this.store.watchesOf(userId, ["open"]).catch(() => [] as SiteWatch[]);
     for (const w of open) if (w.site === site) await this.store.setWatchState(w.id, "stopped");
   }
 
   async logins(userId: string) {
     if (!mayUseCloudBrowser(userId)) return [];
-    const rows = await this.store.loginsOf(userId);
+    const rows = await this.store.loginsOf(userId), more = rows.length ? await this.accounts.bySite(userId, rows) : new Map<string, never>();
     return rows.map((r) => ({
-      site: r.site, ...(r.who ? { who: r.who } : {}), ...(r.usedAt ? { usedAt: r.usedAt } : {}),
+      site: r.site, ...(more.has(r.site) ? { accounts: more.get(r.site)! } : {}), ...(r.who ? { who: r.who } : {}), ...(r.usedAt ? { usedAt: r.usedAt } : {}),
       ...(r.fails >= FAILS_BEFORE_SIGN_IN ? { needsSignIn: true } : {}),
       // Held on their phone: the phone reads it, and the screen gives it a reader there.
       ...(r.profile.onPhone ? { onPhone: true } : {}),
@@ -379,14 +429,14 @@ export class Sites {
       await this.store.saveRead(w.id, undefined, "open", this.now() + every);
       return { card: null, outcome: "failed" };
     }
-    return this.took(w, page, { fromPhone: false, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
+    return this.took(w, page, { fromPhone: false, who: login.who, ...(login.profile.account ? { account: login.profile.account } : {}), ordersUrl: ordersPageOf(w.site, login) });
   }
 
   /**
    * ONE PAGE, AS READ — by the server's browser or the phone's, the same from here on. Whether we are still them is
    * asked before anything is written; three refusals stop the watch; otherwise the model makes the card.
    */
-  private async took(w: SiteWatch, page: VisitedPage, o: { fromPhone: boolean; who?: string; ordersUrl?: string | undefined }): Promise<{ card: SiteCard | null; outcome: "read" | "done" | "signed_out" | "failed" | "skipped" }> {
+  private async took(w: SiteWatch, page: VisitedPage, o: { fromPhone: boolean; who?: string; account?: string; ordersUrl?: string | undefined }): Promise<{ card: SiteCard | null; outcome: "read" | "done" | "signed_out" | "failed" | "skipped" }> {
     const { every } = watchLimits();
 
     // WHETHER WE ARE STILL THEM DECIDES EVERYTHING ELSE, so it is asked before anything is written.
@@ -407,7 +457,7 @@ export class Sites {
     // its session goes by keepSession after the read, and what is held is kept as it is (markOnPhone), so a read never
     // wipes the account's session. A read that went through still clears the refusal count, though.
     if (o.fromPhone) await this.markOnPhone(w.ownerId, w.site, o.who).catch(() => undefined);
-    else await this.store.saveLogin(w.ownerId, w.site, page.state as SiteProfile, o.who).catch(() => undefined);
+    else await this.store.saveLogin(w.ownerId, w.site, { ...(page.state as SiteProfile), ...(o.account ? { account: o.account } : {}) }, o.who).catch(() => undefined);
 
     // THEIR ORDERS PAGE: what it shows is also their order history, learned from the same read (no second visit).
     const ordersPage = !!o.ordersUrl && o.ordersUrl === w.url;

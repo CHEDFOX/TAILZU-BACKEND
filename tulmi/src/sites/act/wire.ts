@@ -2,7 +2,8 @@
  * WHAT A RUN ON A SITE KNOWS BEFORE IT STARTS, AND WHO HEARS HOW IT WENT (service.ts ActDeps; put together in server.ts).
  *
  *   actKnown(d)      their latest orders there, where it delivers, what is in the cart, and the site's own pages: so "cancel my last
- *                    order" is known by name and date, and starts on the orders page rather than with a search for it
+ *                    order" is known by name and date, and starts on the orders page rather than with a search for it. And what worked
+ *                    there before (ways.ts)
  *   actFinished(d)   the thread it was asked in gets a line, and the site's "Done for you" a row
  */
 import { catalogFor } from "../catalog.js";
@@ -17,10 +18,11 @@ export function actKnown(d: {
   logins: (userId: string) => Promise<Array<{ site: string; places?: Place[] }>>;
   dossiers: (userId: string) => Promise<Array<{ site: string; deliversTo?: string; cart?: Array<{ name: string }> }>>;
   orders: (userId: string, site: string) => Promise<Array<{ orders: SiteOrder[] }>>;
+  ways?: (userId: string, site: string) => Promise<string[]>;
 }): NonNullable<ActDeps["known"]> {
   return async (userId, site): Promise<ActKnown> => {
-    const [logins, dossiers, orders] = await Promise.all([
-      d.logins(userId).catch(() => []), d.dossiers(userId).catch(() => []), d.orders(userId, site).catch(() => []),
+    const [logins, dossiers, orders, ways] = await Promise.all([
+      d.logins(userId).catch(() => []), d.dossiers(userId).catch(() => []), d.orders(userId, site).catch(() => []), d.ways?.(userId, site).catch(() => []) ?? [],
     ]);
     const about = dossiers.find((x) => x.site === site);
     return {
@@ -31,6 +33,7 @@ export function actKnown(d: {
         ...orders.flatMap((h) => h.orders).slice(0, 8).map((o) => `Order: ${orderLine(o, true)}`),
       ].map((x) => x.slice(0, 260)),
       places: placesFrom(logins.find((l) => l.site === site)?.places, site).map((p) => `${PLACE_NAMES[p.kind]}: ${p.url}`),
+      ways,
     };
   };
 }

@@ -4,7 +4,7 @@ One portrait of a person, made from everything they have done in X0 Bot since th
 until they turn it on, and they can read, fix and delete every line.
 
 Code: `tulmi/src/portrait/`; routes `routes/bots/botsYouPortrait.ts`; the page `experience/bots/screens/you/portrait.ts` (You, Your space, Your
-portrait; also from Settings); table `person_portrait` (migration 0155). Off unless `PERSON_PORTRAIT=true`.
+portrait; also from Settings); table `person_portrait` (migration 0157). Off unless `PERSON_PORTRAIT=true`.
 
 ## 1. What it says
 
@@ -115,8 +115,8 @@ One row a person, written with the service key only, deleted with the account. I
 
 ## 7. Before it is switched on
 
-1. Migration 0155 is on the database. The deploy that brings this in runs it; by hand it is
-   `ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh 0155"`.
+1. Migration 0157 is on the database. The deploy that brings this in runs it; by hand it is
+   `ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh 0157"`.
 2. The comparison above is run and read.
 3. The store answers are read again beside docs/store-privacy.md §2: nothing new leaves the phone, but what is kept is now also used to work out
    how someone works.

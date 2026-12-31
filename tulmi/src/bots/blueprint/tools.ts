@@ -219,11 +219,15 @@ export function madeTools(o: { port: MadePort; userId: string; botId: string; bl
         parameters: { type: "object", additionalProperties: false, required: ["site", "task"], properties: {
           site: { type: "string", enum: acts },
           task: { type: "string", maxLength: 900, description: "All of it in words, with every name, number and value it needs." },
+          ...(acts.length > 1 ? { then: { type: "array", maxItems: 3, description: "What to do after it on your other sites, in order; each starts by itself with what the one before found.", items: {
+            type: "object", additionalProperties: false, required: ["site", "task"], properties: { site: { type: "string", enum: acts }, task: { type: "string", maxLength: 500 } },
+          } } } : {}),
         } },
       },
       async run(a) {
         const bot = await now(); if (!bot) return fail(["The bot is gone."]);
-        const r = port.made.siteAct(userId, bot, String(a.site), String(a.task ?? ""));
+        const r = port.made.siteAct(userId, bot, String(a.site), String(a.task ?? ""),
+          (Array.isArray(a.then) ? a.then.slice(0, 3) : []).map((x) => { const n = (x ?? {}) as Record<string, unknown>; return { site: String(n.site ?? ""), task: String(n.task ?? "") }; }));
         if (!r.ok) return fail(r.errors);
         record.opens.push({ label: `Do it on ${r.value.site}`, url: `${SITE_ACT_SCHEME}${r.value.token}` });
         return { content: r.said, ok: true };

@@ -217,14 +217,15 @@ export class MadeBots {
 
   // ------------------------------------------------------------------ steps on a site
 
-  /** A task on a site it may act on, sealed for the phone. An error in words when it may not. */
-  siteAct(userId: string, bot: StoredBot, site: string, task: string): Done<{ token: string; site: string }> {
-    const host = site.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
-    const may = bot.blueprint?.connections.some((c) => c.kind === "site" && c.may === "act" && c.site.replace(/^www\./, "") === host);
-    if (!may) return { ok: false, errors: [`It may not act on ${host}. Its owner can allow it in its settings.`] };
-    const sealed = sealTask({ userId, site: host, task, bot: { slug: bot.slug, name: bot.name }, now: this.now() });
+  /** A task on a site it may act on, sealed for the phone, and what comes after it on others it may act on. An error in words when it may not. */
+  siteAct(userId: string, bot: StoredBot, site: string, task: string, then: ReadonlyArray<{ site: string; task: string }> = []): Done<{ token: string; site: string }> {
+    const hostOf = (s: string): string => s.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    const host = hostOf(site), next = then.map((n) => ({ site: hostOf(n.site), task: n.task }));
+    const no = [host, ...next.map((n) => n.site)].find((h) => !bot.blueprint?.connections.some((c) => c.kind === "site" && c.may === "act" && c.site.replace(/^www\./, "") === h));
+    if (no !== undefined) return { ok: false, errors: [`It may not act on ${no}. Its owner can allow it in its settings.`] };
+    const sealed = sealTask({ userId, site: host, task, ...(next.length ? { next } : {}), bot: { slug: bot.slug, name: bot.name }, now: this.now() });
     if (!sealed.ok) return { ok: false, errors: [sealed.error] };
-    return { ok: true, value: { token: sealed.token, site: host }, said: `Ready to do on ${host}: ${sealed.task.task} It starts when your owner taps the button; it has not been done yet.` };
+    return { ok: true, value: { token: sealed.token, site: host }, said: `Ready to do on ${host}: ${sealed.task.task} ${next.length ? `Then, by itself, on ${next.map((n) => n.site).join(", then ")}. ` : ""}It starts when your owner taps the button; it has not been done yet.` };
   }
 
   // ------------------------------------------------------------------
