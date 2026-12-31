@@ -169,11 +169,36 @@ export function registerBotRoutes(app: FastifyInstance, deps: BotRoutesDeps): vo
     if (!s) return reply;
     try { return reply.send(await s.b.madeRemove(s.user.id, slugOf(req), req.params.id)); } catch (err) { return fail(req, reply, err); }
   });
+  // Its jobs, from their page (screens/bots/jobPage.ts): { on } or any of { name, task, when, sources, look, tell }; a new one, one gone, one done now.
+  const jobOf = (b: Record<string, unknown>) => ({ on: b.on, name: b.name, task: b.task, when: b.when, schedule: b.schedule, sources: b.sources, look: b.look, tell: b.tell });
   app.put<{ Params: { slug: string; key: string } }>("/v1/bots/:slug/jobs/:key", RL, async (req, reply) => {
     const s = await begin(req, reply);
     if (!s) return reply;
     const b = bodyOf(req.body);
-    try { return reply.send(await s.b.madeJob(s.user.id, slugOf(req), req.params.key, b.on, tzOr(b.tz))); } catch (err) { return fail(req, reply, err); }
+    try { return reply.send(await s.b.madeJob(s.user.id, slugOf(req), req.params.key, jobOf(b), tzOr(b.tz))); } catch (err) { return fail(req, reply, err); }
+  });
+  app.post("/v1/bots/:slug/jobs", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    const b = bodyOf(req.body);
+    try { return reply.code(201).send(await s.b.madeJob(s.user.id, slugOf(req), null, jobOf(b), tzOr(b.tz))); } catch (err) { return fail(req, reply, err); }
+  });
+  app.delete<{ Params: { slug: string; key: string } }>("/v1/bots/:slug/jobs/:key", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try { return reply.send(await s.b.madeJobRemove(s.user.id, slugOf(req), req.params.key)); } catch (err) { return fail(req, reply, err); }
+  });
+  app.post<{ Params: { slug: string; key: string } }>("/v1/bots/:slug/jobs/:key/run", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    try { return reply.send(await s.b.madeJobRun(s.user.id, slugOf(req), req.params.key)); } catch (err) { return fail(req, reply, err); }
+  });
+  // What it works with: { to, may? } gives it an app, a signed-in site or a page; { from } takes one away.
+  app.post("/v1/bots/:slug/where", RL, async (req, reply) => {
+    const s = await begin(req, reply);
+    if (!s) return reply;
+    const b = bodyOf(req.body);
+    try { return reply.send(await s.b.madeWhere(s.user.id, slugOf(req), { to: b.to, from: b.from, may: b.may }, tzOr(b.tz))); } catch (err) { return fail(req, reply, err); }
   });
 
   app.post("/v1/bots/approve", RL, async (req, reply) => {

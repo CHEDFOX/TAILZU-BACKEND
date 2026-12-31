@@ -99,10 +99,10 @@ describe("in Ask and Talk", () => {
 });
 
 describe("in a bot's prompt", () => {
-  const seen = async (surface: "chat" | "command" | "api" | "test", portrait: (u: string, a: string) => Promise<string[]>) => {
+  const seen = async (surface: "chat" | "command" | "api" | "test", portrait: (u: string, a: string) => Promise<string[]>, more: object = {}) => {
     const model = brain(() => "Here you go.");
     await runBot({ store: new MemoryBotStore(), ports: {}, call: model.call, shared: { on: async () => true }, portrait }, {
-      bot: builtinBot("talk")!, userId: ME, message: "which of the two logos should I pick?", surface, capPaise: 200, everyApp: true, tzOffsetMinutes: 330, ctx: { attachments: [], recent: [], mode: "text" },
+      bot: builtinBot("talk")!, userId: ME, message: "which of the two logos should I pick?", surface, capPaise: 200, everyApp: true, tzOffsetMinutes: 330, ctx: { attachments: [], recent: [], mode: "text" }, ...more,
     });
     return model.of("bot.run")[0]!.user;
   };
@@ -115,6 +115,11 @@ describe("in a bot's prompt", () => {
       expect(await seen(s, read), s).not.toContain("<portrait>");
       expect(read).not.toHaveBeenCalled();
     }
+  });
+  it("nor a bot doing one of its jobs by itself, which reads pages and was asked nothing", async () => {
+    const read = vi.fn(async () => ["Asks for two options, then picks at once (a guess)"]);
+    for (const does of ["check", "update"] as const) expect(await seen("chat", read, { job: { does, private: false } }), does).not.toContain("<portrait>");
+    expect(read).not.toHaveBeenCalled();
   });
   it("a portrait that fails is no portrait, not a failed answer", async () => {
     expect(await seen("chat", async () => { throw new Error("down"); })).not.toContain("<portrait>");

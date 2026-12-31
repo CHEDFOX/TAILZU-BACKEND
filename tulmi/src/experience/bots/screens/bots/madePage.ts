@@ -3,17 +3,20 @@
  *
  *   its numbers     the metrics, worked out from its rows now
  *   its tables      each with an Add form built from its fields (a choice is chips, yes/no is two chips) and its newest rows
- *   its jobs        what it does by itself, when, how its last run went, and a switch to pause it
- *   where it works  its apps and sites, and what it may do there; an app not connected yet has its Connect
+ *   its jobs        what it does by itself, when, how its last run went, and a switch to pause it; each opens its own page (jobPage.ts)
+ *   found lately    what its checks came upon, the newest first
+ *   where it works  its apps, sites and pages, and what it may do there; an app not connected yet has its Connect; one more is a line typed in
  *   just made       a line of what it said about itself, and Undo
  *
  * Every write goes through the bot's routes (routes/bots/bots.ts), which hold to the same checks as its tools.
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, C, back, botAvatar, botBuddy, botMoment, canBuddy, button, call, card, chip, col, grid, listCard, listRow, meta, open, page, row, SCREENS, sectionLabel, seq, switchMark, text, when } from "../../kit.js";
+import { type BotsCtx, C, back, botAvatar, botBuddy, botMoment, canBuddy, button, call, card, chip, col, grid, labelled, listCard, listRow, meta, open, page, row, SCREENS, sectionLabel, seq, switchMark, text, when } from "../../kit.js";
 import { field, inputBox, lookOf, refresh, setState, toast } from "./parts.js";
 import type { MadeView } from "../../../../bots/service.js";
-import type { Field, Table } from "../../../../bots/blueprint/types.js";
+import { sourceOf, sourceWords, type Connection, type Field, type Table } from "../../../../bots/blueprint/types.js";
+import { wholeSite } from "../../../../bots/blueprint/pages.js";
+import { pagesWords } from "../../../../bots/blueprint/words.js";
 
 export interface MadePageBot { slug: string; name: string; colour: string; purpose: string }
 
@@ -73,35 +76,72 @@ function tablePart(bot: MadePageBot, t: Table, rows: MadeView["rows"][string], d
   return col([sectionLabel(`${t.name} · ${rows.length}`), addForm(bot, t, desk), list], { gap: 8 });
 }
 
-function jobsPart(ctx: BotsCtx, bot: MadePageBot, jobs: MadeView["jobs"]): Node {
+function jobsPart(ctx: BotsCtx, bot: MadePageBot, v: MadeView): Node {
+  const jobs = v.jobs;
   return col([
     sectionLabel("What it does by itself"),
-    listCard(jobs.map((j) => {
+    ...(jobs.length ? [listCard(jobs.map((j) => {
       const path = `job_${j.key}`;
       const last = j.paused || (j.last ? `Last: ${j.last.words}${j.last.status === "failed" ? " · didn't work" : j.last.status === "needs" ? " · needs you" : ""}` : j.next ? `Next: ${j.next}` : "");
-      return listRow({
-        label: j.name, sub: [j.when[0]!.toUpperCase() + j.when.slice(1), last].filter(Boolean).join(" · "),
-        right: switchMark(path), chevron: false,
-        onPress: seq({ kind: "toggleState", path }, call("PUT", `/v1/bots/${enc(bot.slug)}/jobs/${enc(j.key)}`, { on: `$state.${path}`, tz: ctx.tzOffsetMinutes }, { ok: refresh, fail: seq({ kind: "toggleState", path }, toast("Couldn't change that.", true)) })),
-      });
-    })),
+      // The switch pauses it; its words are the way to everything else about it. Side by side: one press never sits inside another.
+      return row([
+        labelled(col([
+          text(j.name, { size: 15, weight: 400, lineHeight: 20 }),
+          meta([j.when[0]!.toUpperCase() + j.when.slice(1), last].filter(Boolean).join(" · "), { size: 12 }),
+        ], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0, paddingVertical: 14 }, open(SCREENS.job, { slug: bot.slug, job: j.key })), `${j.name}, change it`),
+        labelled({ ...switchMark(path), on: { onPress: seq({ kind: "toggleState", path }, call("PUT", `/v1/bots/${enc(bot.slug)}/jobs/${enc(j.key)}`, { on: `$state.${path}`, tz: ctx.tzOffsetMinutes }, { ok: refresh, fail: seq({ kind: "toggleState", path }, toast("Couldn't change that.", true)) })) } } as Node, `${j.name}, on or off`),
+      ], { gap: 12, minHeight: 48, paddingHorizontal: 16 });
+    }))] : []),
+    ...(v.thinking ? [meta("X0 is working out the best way to do these. They run as they are meanwhile.", { size: 12 })] : []),
+    row([button("Add a job", open(SCREENS.job, { slug: bot.slug, job: "new" }), { kind: "secondary", size: "md", icon: "plus" })]),
   ], { gap: 8 });
 }
 
-function wherePart(v: MadeView, linked: Array<{ id: string; name: string; status?: string; connected?: boolean }>): Node | null {
-  const b = v.blueprint!;
-  if (!b.connections.length) return null;
+/** What X0 took them to want and what it took for granted instead of asking: read, never filled in. */
+function knownPart(bot: MadePageBot, v: MadeView): Node | null {
+  const s = v.blueprint?.study;
+  if (!s?.understood) return null;
+  return col([
+    sectionLabel("What it goes by"),
+    card([
+      text(s.understood, { size: 14, lineHeight: 20 }),
+      ...s.assumed.map((x) => meta(`• ${x}`, { size: 13, lines: 3 })),
+      meta(`Not what you meant? Say so to ${bot.name}.`, { size: 12, color: C.idle }),
+    ], { gap: 6, padding: 14 }),
+  ], { gap: 8 });
+}
+
+function foundPart(v: MadeView): Node | null {
+  if (!v.finds.length) return null;
+  return col([
+    sectionLabel("Found lately"),
+    listCard(v.finds.slice(0, 6).map((f) => col([
+      meta([f.words, f.job].filter(Boolean).join(" · "), { size: 12 }),
+      text(f.text, { size: 14, lineHeight: 20, lines: 6 }),
+    ], { gap: 4, paddingVertical: 12, paddingHorizontal: 14 }))),
+  ], { gap: 8 });
+}
+
+/** What it works with, one taken away with a tap, and one more given: a site they are signed in to, an app, or any page typed in. */
+function wherePart(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Array<{ id: string; name: string; status?: string; connected?: boolean }>): Node {
+  const b = v.blueprint!, path = `/v1/bots/${enc(bot.slug)}/where`;
+  const give = (to: unknown): ActionRef => call("POST", path, { to, tz: ctx.tzOffsetMinutes }, { ok: seq(setState("where", ""), toast("Added"), refresh), fail: toast("Couldn't add that. Type a page like mysite.com/prices.", true) });
+  const drop = (c: Connection): ActionRef => call("POST", path, { from: sourceOf(c), tz: ctx.tzOffsetMinutes }, { ok: seq(toast("Removed"), refresh), fail: toast("Couldn't remove that.", true) });
+  const gone = (c: Connection): Node => labelled(row([text("Remove", { size: 13, color: C.meta })], { paddingVertical: 8 }, drop(c)), `Remove ${sourceWords(sourceOf(c))}`);
   return col([
     sectionLabel("Where it works"),
-    listCard(b.connections.map((c) => {
-      if (c.kind === "site") return listRow({ label: c.site, sub: c.may === "act" ? "Reads it, and gets steps ready for you to start" : "Reads it", chevron: false });
+    ...(b.connections.length ? [listCard(b.connections.map((c) => {
+      if (c.kind === "page") return listRow({ label: sourceWords(c.url), sub: !wholeSite(c.url) ? "Looks at this page" : v.pages[c.url] ? `Looks at ${pagesWords(c.url, v.pages[c.url]!)}` : "Finds the pages that matter by itself", right: gone(c), chevron: false });
+      if (c.kind === "site") return listRow({ label: c.site, sub: c.may === "act" ? "Reads it as you, and gets steps ready for you to start" : "Reads it as you", right: gone(c), chevron: false });
       const l = linked.find((x) => x.id === c.id);
       const on = l ? (l.connected ?? l.status === "connected") : false;
       return listRow({
         label: l?.name ?? c.id, sub: `${c.may === "change" ? "Reads and changes things, asking you first" : "Reads it"}${on ? "" : " · not connected yet"}`,
-        ...(on ? { chevron: false } : { right: text("Connect", { size: 14, weight: 600 }), onPress: open(SCREENS.appConnect, { id: c.id }) }),
+        ...(on ? { right: gone(c), chevron: false } : { right: text("Connect", { size: 14, weight: 600 }), onPress: open(SCREENS.appConnect, { id: c.id }) }),
       });
-    })),
+    }))] : []),
+    inputBox([field("made-where", "where", "Add a site, like mysite.com"), when({ truthy: "where" }, button("Add", give("$state.where"), { kind: "secondary", size: "md" }))]),
+    ...(v.offers.length ? [row(v.offers.slice(0, 6).map((o) => chip(`+ ${o.name}`, { dashed: true, onPress: give(o.source) })), { gap: 8, flexWrap: "wrap" })] : []),
   ], { gap: 8 });
 }
 
@@ -117,7 +157,7 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
   const numbers = v.numbers.length
     ? grid(v.numbers.map((n) => card([text(n.money ? money(n.value) : n.value.toLocaleString("en-IN"), { size: 24, weight: 700, lineHeight: 28 }), meta(n.label, { size: 12 })], { gap: 2, padding: 14 })), desk ? Math.min(4, v.numbers.length) : 2, 10)
     : null;
-  const state: Record<string, unknown> = {};
+  const state: Record<string, unknown> = { where: "" };
   for (const j of v.jobs) state[`job_${j.key}`] = j.on;
   for (const t of b.tables) { state[`adding_${t.key}`] = false; for (const f of t.fields) state[statePath(t, f)] = f.type === "yesno" ? false : ""; }
   const body: Node[] = [
@@ -140,10 +180,13 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
     ], { gap: 8 })] : []),
     ...(numbers ? [numbers] : []),
     ...b.tables.map((t) => tablePart(bot, t, v.rows[t.key] ?? [], desk)),
-    ...(v.jobs.length ? [jobsPart(ctx, bot, v.jobs)] : []),
-    ...(wherePart(v, linked) ? [wherePart(v, linked)!] : []),
+    jobsPart(ctx, bot, v),
+    ...(knownPart(bot, v) ? [knownPart(bot, v)!] : []),
+    ...(foundPart(v) ? [foundPart(v)!] : []),
+    wherePart(ctx, bot, v, linked),
     button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true }),
     row([button("Rules and settings", open(SCREENS.edit, { slug: bot.slug }), { kind: "quiet", size: "md" })], { justifyContent: "center" }),
   ];
-  return page(ctx, { back: true, title: bot.name, nav: bot.slug, state, gap: 18, ...(desk ? { maxWidth: 980 } : {}), body });
+  // Drawn again once its jobs are worked out.
+  return page(ctx, { back: true, title: bot.name, nav: bot.slug, state, gap: 18, ...(v.thinking ? { live: ["routines"] } : {}), ...(desk ? { maxWidth: 980 } : {}), body });
 }

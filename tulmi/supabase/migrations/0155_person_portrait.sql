@@ -1,4 +1,4 @@
--- 0152: THE PERSON'S PORTRAIT (src/portrait; docs/portrait.md) — what someone does, where their energy goes, what they use, what they talk
+-- 0155: THE PERSON'S PORTRAIT (src/portrait; docs/portrait.md) — what someone does, where their energy goes, what they use, what they talk
 -- about, how they decide and what they want, in short lines they can read, change and take out.
 --
 -- person_portrait  one row a person, only while they turned it on:

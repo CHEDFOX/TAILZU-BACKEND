@@ -93,6 +93,8 @@ export interface TurnDid {
   orderAsk?: string;
   /** A job X0 took on (src/errands): its id. The thread draws how far it has got (screens/bots/errandCard.ts). */
   errand?: string;
+  /** A job for their computer that asked which one (src/computer): its id. The thread draws a button for each (screens/bots/computerCard.ts). */
+  computer?: string;
   /** Something being made or changed (src/cinema/make.ts), as its mark (makeAsk.ts MAKE_REF): the thread draws it (screens/bots/makeCard.ts). */
   make?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
@@ -239,7 +241,7 @@ function byOf(v: unknown): TurnBy | null {
 function didOf(v: unknown): TurnDid | null {
   if (!v || typeof v !== "object") return null;
   const o = v as Record<string, unknown>;
-  const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), research = word(o.research, ID_RE, 64), errand = word(o.errand, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
+  const job = word(o.job, ID_RE, 64), finds = word(o.finds, ID_RE, 64), research = word(o.research, ID_RE, 64), errand = word(o.errand, ID_RE, 64), computer = word(o.computer, ID_RE, 64), routine = typeof o.routine === "string" ? o.routine.slice(0, 4000) : "";
   const order = typeof o.order === "string" ? o.order.slice(0, ORDER_TOKEN_MAX) : "";
   const orderWait = typeof o.orderWait === "string" && /^[a-z0-9.-]{3,80}\|[^\n]{0,300}$/.test(o.orderWait) ? o.orderWait : "";
   const orderAsk = (order || orderWait || research) && typeof o.orderAsk === "string" ? o.orderAsk.replace(/\s+/g, " ").trim().slice(0, ORDER_ASK_MAX) : "";
@@ -250,7 +252,7 @@ function didOf(v: unknown): TurnDid | null {
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
   const make = readRef(o.make) ? String(o.make) : "";
-  const did: TurnDid = { ...(make ? { make } : {}), ...(errand ? { errand } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(orderAsk ? { orderAsk } : {}), ...(made ? { made } : {}), ...(intent ? { intent } : {}) };
+  const did: TurnDid = { ...(make ? { make } : {}), ...(errand ? { errand } : {}), ...(computer ? { computer } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(orderAsk ? { orderAsk } : {}), ...(made ? { made } : {}), ...(intent ? { intent } : {}) };
   return Object.keys(did).length ? did : null;
 }
 

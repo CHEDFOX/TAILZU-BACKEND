@@ -1,5 +1,5 @@
 /**
- * WHERE THE PORTRAIT IS KEPT: migration 0152 (person_portrait), one row a person, with the area's memory twin for tests and a server with no
+ * WHERE THE PORTRAIT IS KEPT: migration 0155 (person_portrait), one row a person, with the area's memory twin for tests and a server with no
  * Supabase (botsBots/rows.ts). Written with the service key only; the row goes with the account.
  *
  * A row is changed from what it is now (change): the day's reading and a tap on the page can come at once, and neither may undo the other.

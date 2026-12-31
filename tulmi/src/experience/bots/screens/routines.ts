@@ -18,6 +18,8 @@ import {
 import { screen, type BotsScreen } from "../registry.js";
 import { field, inputBox } from "./bots/parts.js";
 import { CODE_SLUG } from "../../../bots/builtin.js";
+import type { MadeView } from "../../../bots/service.js";
+import { jobPage } from "./bots/jobPage.js";
 import { nextRun, nextWords, openDraft, scheduleWords, type BotChoice, type RoutineView } from "../../../routines/index.js";
 
 export const ROUTINES_PATH = "/v1/routines";
@@ -240,10 +242,19 @@ function routinePage(ctx: BotsCtx, d: RoutinesData | undefined, id: string) {
 }
 
 export const routinesScreens: BotsScreen[] = [
-  screen<RoutinesData>({
+  screen<RoutinesData & { made?: MadeView }>({
     id: SCREENS.routine,
-    load: (_ctx, deps) => deps.api<RoutinesData>("GET", ROUTINES_PATH).catch(() => undefined as unknown as RoutinesData),
-    build: (ctx, d) => routinePage(ctx, d, String(ctx.params?.id ?? "")),
+    load: async (ctx, deps) => {
+      const d = await deps.api<RoutinesData>("GET", ROUTINES_PATH).catch(() => undefined);
+      const r = d?.routines.find((x) => x.id === String(ctx.params?.id ?? ""));
+      // A job of a bot they made: its own page, where what it looks at and when it tells them are too.
+      const made = r?.job ? await deps.api<MadeView>("GET", `/v1/bots/${encodeURIComponent(r.bot.slug)}/made`).catch(() => undefined) : undefined;
+      return { ...d, ...(made ? { made } : {}) } as RoutinesData & { made?: MadeView };
+    },
+    build: (ctx, d) => {
+      const id = String(ctx.params?.id ?? ""), r = d?.routines?.find((x) => x.id === id);
+      return r?.job && d?.made ? jobPage(ctx, r.bot, d.made, r.job) : routinePage(ctx, d?.routines ? d : undefined, id);
+    },
   }),
   screen<RoutinesData>({ id: SCREENS.routines, load: (_ctx, deps) => deps.api<RoutinesData>("GET", ROUTINES_PATH), build: routinesPage }),
 ];

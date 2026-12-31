@@ -73,7 +73,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const small = !!process.env.SMALL, every = Number(process.env.EVERY) || 1;
 const dir = process.env.OUT || path.join(here, "..", "faces", "call"), scene = path.join(here, "..", "..", "shared", "bots", "wall3d");
 const bin = process.env.BLENDER || "blender", threads = Number(process.env.THREADS) || 4;
-const size = small ? { width: 240, height: 480, samples: 6 } : { width: 512, height: 1024, samples: 8 };
+/**
+ * HOW LARGE, AND HOW MUCH OF THE FRAME IS HIM (docs/wall3d.md "Xobe on the call"). He stands at the foot of the screen, CALL_TALL of its height
+ * (videoCall.ts): on a phone that is about these many points, three pixels each, so a pixel here is hardly more than one there. No larger: every
+ * picture of a loop is unpacked whole, ten a second, and these are three megabytes each. `tall`, `foot`: the frame, in heads (xobe.py).
+ */
+const size = { ...(small ? { width: 240, height: 520, samples: 6 } : { width: 592, height: 1280, samples: 4 }), tall: 8.92, foot: 5.3, part: 1, soft: true };
+/** Rose's gills reach wider than anything the others have. The frame is as tall, so she is the size they are. */
+const widthOf = (name: CallColourName): number => Math.round((size.width * (name === "rose" ? 1.3 : 1)) / 2) * 2;
 
 const poses: Pose[] = [{ ...LAP, breath: .3 }];
 const ticks = {} as Record<CallLoop, number[]>;
@@ -106,17 +113,13 @@ for (const name of names) {
   const shot = (i: number): string => path.join(work, `x-${String(i - i % every).padStart(3, "0")}.png`);
   const frames = poses.map((p, i) => ({ id: String(i).padStart(3, "0"), ...p })).filter((_, i) => i % every === 0 && !existsSync(shot(i)));
   if (frames.length) {
-    await writeFile(path.join(work, "job.json"), JSON.stringify({ here: scene, out: work, threads, nice: 10, ...size, colours: CALL_COLOURS[name], frames }));
+    await writeFile(path.join(work, "job.json"), JSON.stringify({ here: scene, out: work, threads, nice: 10, ...size, width: widthOf(name), colours: CALL_COLOURS[name], frames }));
     await blender(["--background", "--factory-startup", "--disable-autoexec", "--python", path.join(scene, "xobe.py"), "--", path.join(work, "job.json")]);
   }
-  // Made up to the whole tall frame, so he and what is behind him are cut the same by any phone's screen.
-  const whole = `pad=${size.width}:${size.height}:0:oh-ih:color=black@0`;
-  // A coat's edge is kept without loss, every stray hair of it: evened out by one point it is a third lighter and looks the same.
-  const tidy = "format=rgba,median=radius=1:planes=8";
-  await ff(["-i", shot(0), "-vf", `${whole},${softEdge(15)}`, "-c:v", "libwebp", "-q:v", "78", "-compression_level", "6"], path.join(dir, callPictureName(name, "rest")));
+  await ff(["-i", shot(0), "-vf", softEdge(15), "-c:v", "libwebp", "-q:v", "82", "-compression_level", "6"], path.join(dir, callPictureName(name, "rest")));
   for (const l of CALL_LOOPS) {
     await Promise.all(ticks[l].map((i, n) => copyFile(shot(i), path.join(work, `${l}-${String(n).padStart(3, "0")}.png`))));
-    await ff(["-framerate", String(FPS), "-i", path.join(work, `${l}-%03d.png`), "-vf", `${whole},${tidy},${softEdge(5)}`, "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "32", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
+    await ff(["-framerate", String(FPS), "-i", path.join(work, `${l}-%03d.png`), "-vf", softEdge(9), "-c:v", "libwebp_anim", "-loop", "0", "-q:v", "50", "-compression_level", "6"], path.join(dir, callPictureName(name, l)));
   }
   if (!process.env.WORK) await rm(work, { recursive: true, force: true });
   console.log(`${name}: ${Math.round((Date.now() - t) / 1000)}s`);

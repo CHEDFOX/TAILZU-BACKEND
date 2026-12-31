@@ -37,7 +37,7 @@ export const BACKDROP_NAMES = Object.keys(BACKDROPS) as BackdropName[];
 export type BackdropShape = "tall" | "square";
 
 /** Part of every address, which is kept for good: put it up when the pictures are made again. */
-const BACKDROP_V = 1;
+const BACKDROP_V = 2;
 export const backdropFile = (name: BackdropName, shape: BackdropShape): string => `${name}-${shape}.webp`;
 export const backdropUrl = (name: BackdropName, shape: BackdropShape): string =>
   `${process.env.PUBLIC_ORIGIN || "https://api.x0bot.com"}/faces/backdrops/${backdropFile(name, shape)}?v=${BACKDROP_V}`;

@@ -29,6 +29,7 @@
  *
  * Pure: the clock, the time zone, the looks and every record are handed in (botsBots/activityRead.ts reads them), so the rules are tested on their own.
  */
+import { NOT_CHOSEN } from "../computer/tasks.js";
 import { stripInvisible } from "../connectors/hygiene.js";
 import { riskOf } from "../connectors/risk.js";
 import { SCREENS } from "../experience/bots/ids.js";
@@ -169,9 +170,11 @@ export interface WorkRoutine {
 }
 
 export interface WorkComputer {
-  id: string; goal: string; state: "waiting" | "starting" | "running" | "done" | "needs" | "failed" | "cancelled";
+  id: string; goal: string; state: "which" | "waiting" | "starting" | "running" | "done" | "needs" | "failed" | "cancelled";
   /** Why it ended as it did ("deadline", "confirm: …"): the app's own word, never drawn. */
   why?: string;
+  /** Which of theirs it is for, while they have several ("Office PC", "your Mac"). */
+  computerName?: string;
   createdAt: number; endedAt: number | null; updatedAt: number;
 }
 
@@ -649,17 +652,21 @@ const standingRow = (s: WorkStanding, c: Ctx): Row => (s.status === "on" || !s.p
 function computerRow(t: WorkComputer, c: Ctx): Row {
   const base = { id: `computer:${t.id}`, kind: "computer" as const, ref: t.id, group: "apps" as const, bot: c.bot("tailzu"), title: named(t.goal) };
   const ended = t.endedAt ?? t.updatedAt;
+  // Which of theirs, when there is more than one to mean.
+  const says = (words: string): Line => [w(words), ...(t.computerName ? [v(trim(t.computerName, 40))] : [])];
   switch (t.state) {
+    case "which": return { ...base, at: t.createdAt, state: "needs", line: [w("Which computer should do it?")] };
     // A week, and it is over in the store too (computer/tasks.ts overOf).
-    case "waiting": return { ...base, at: t.createdAt, state: "held", line: [w("Waiting for your computer")] };
+    case "waiting": return { ...base, at: t.createdAt, state: "held", line: says("Waiting for your computer") };
     case "starting": case "running":
-      return c.now - t.updatedAt < 3 * HOUR ? { ...base, at: t.createdAt, state: "working", line: [w("Working on your computer")] }
-        : { ...base, at: t.updatedAt, state: "failed", line: [w("Didn't finish on your computer")] };
-    case "done": return { ...base, at: ended, state: "done", line: [w("Done on your computer")] };
+      return c.now - t.updatedAt < 3 * HOUR ? { ...base, at: t.createdAt, state: "working", line: says("Working on your computer") }
+        : { ...base, at: t.updatedAt, state: "failed", line: says("Didn't finish on your computer") };
+    case "done": return { ...base, at: ended, state: "done", line: says("Done on your computer") };
     // It stopped, and it has ended: nothing here can answer it. Either nobody gave the yes it wanted there, or its time was up.
-    case "needs": return { ...base, at: ended, state: "failed", line: [w(/^(?:deadline|timeout)/.test(t.why ?? "") ? "Ran out of time on your computer" : "Your computer needed a yes")] };
-    case "failed": return { ...base, at: ended, state: "failed", line: [w(t.why === "expired" ? "Never started on your computer" : t.why === "lost" ? "Didn't finish on your computer" : "Couldn't do it on your computer")] };
-    case "cancelled": return { ...base, at: ended, state: "stopped", line: [w("You stopped it")] };
+    case "needs": return { ...base, at: ended, state: "failed", line: says(/^(?:deadline|timeout)/.test(t.why ?? "") ? "Ran out of time on your computer" : "Your computer needed a yes") };
+    case "failed": return { ...base, at: ended, state: "failed", line: says(t.why === "expired" ? "Never started on your computer" : t.why === "lost" ? "Didn't finish on your computer" : "Couldn't do it on your computer") };
+    // Let go before any computer had it: it was asked again, or never answered. Nothing happened.
+    case "cancelled": return t.why === NOT_CHOSEN ? null : { ...base, at: ended, state: "stopped", line: says("You stopped it") };
   }
 }
 

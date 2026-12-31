@@ -4,7 +4,7 @@ One portrait of a person, made from everything they have done in X0 Bot since th
 until they turn it on, and they can read, fix and delete every line.
 
 Code: `tulmi/src/portrait/`; routes `routes/bots/botsYouPortrait.ts`; the page `experience/bots/screens/you/portrait.ts` (You, Your space, Your
-portrait; also from Settings); table `person_portrait` (migration 0152). Off unless `PERSON_PORTRAIT=true`.
+portrait; also from Settings); table `person_portrait` (migration 0155). Off unless `PERSON_PORTRAIT=true`.
 
 ## 1. What it says
 
@@ -79,7 +79,7 @@ refused. A false alarm costs one line.
 | Where | How |
 |---|---|
 | Ask's steps and Talk | "How they work" in the context, after what they said themselves; cut to two lines first when there is no room |
-| Their bots | a `<portrait>` block of data in the message, only in the person's own chat. Never for somebody calling their bot through its API, and never in a test |
+| Their bots | a `<portrait>` block of data in the message, only in the person's own chat. Never for somebody calling their bot through its API, never in a test, and never for a job a bot does by itself |
 | Nudj | work that wants a clear head ("Write the pitch deck") is suggested in their best free hours; anything else as before |
 | Keylessbord | how direct and how formal, and only when X0 writes a draft for someone who chose no tone and has no writing portrait yet. No other line, and never when it cleans up what they dictated |
 
@@ -115,7 +115,8 @@ One row a person, written with the service key only, deleted with the account. I
 
 ## 7. Before it is switched on
 
-1. Migration: `ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh 0152"`.
+1. Migration 0155 is on the database. The deploy that brings this in runs it; by hand it is
+   `ssh root@91.108.104.168 "cd ~/tulmi && git pull --ff-only && ./deploy/migrate.sh 0155"`.
 2. The comparison above is run and read.
 3. The store answers are read again beside docs/store-privacy.md §2: nothing new leaves the phone, but what is kept is now also used to work out
    how someone works.

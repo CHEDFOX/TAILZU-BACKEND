@@ -59,6 +59,8 @@ const { BotDraftReply } = await import("../src/bots/builder.js");
 const { BotPickReply } = await import("../src/bots/door.js");
 const { ThreadReadReply } = await import("../src/bots/thread.js");
 const { BotBriefReply } = await import("../src/bots/brief.js");
+const { PagesReply } = await import("../src/bots/blueprint/pages.js");
+const { FlowReply, JudgeReply } = await import("../src/bots/blueprint/think.js");
 const { ErrandPlanReply } = await import("../src/errands/plan.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
@@ -385,11 +387,14 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_pick: 1140, // 1036 measured
   thread_read: 845, // 792 measured
   bot_brief: 800, // 750 measured
+  site_pages: 848, // 771 measured
+  bot_flow: 3463, // 3148 measured
+  bot_judge: 820, // 746 measured
   errand_plan: 1819, // 1653 measured
   wall_persona: 1440, // 1309 measured
   wall_learn: 938, // 852 measured
   wall_mind: 2408, // 2189 measured
-  bot_blueprint: 2374, // 2158 measured
+  bot_blueprint: 3018, // 2744 measured, with the hours, days and times a job may keep to, public pages and when it tells (2158 before)
   ask_decide: 2387, // 2170 measured
   talk_reply: 2057, // 2054 measured, with help.*
   bot_run: 1866, // 1864 measured, with help.*
@@ -561,6 +566,9 @@ describe("the contracts say what the parsers read", () => {
     ["bot_pick", BotPickReply],
     ["thread_read", ThreadReadReply],
     ["bot_brief", BotBriefReply],
+    ["site_pages", PagesReply],
+    ["bot_flow", FlowReply],
+    ["bot_judge", JudgeReply],
     ["errand_plan", ErrandPlanReply],
     ["wall_persona", WallPersonaReply],
     ["wall_learn", WallLearnReply],

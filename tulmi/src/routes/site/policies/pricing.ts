@@ -125,7 +125,7 @@ const CSS = `${PLAN_CSS}
   .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 56px; margin: 64px 0 0; max-width: 880px; }
   @media (max-width: 720px) { .facts { grid-template-columns: 1fr; } }
   .facts h2 { font-family: var(--mono); font-weight: 400; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
-  .facts p { margin: 0 0 28px; color: var(--grey); text-transform: none; }
+  .facts p { margin: 0 0 28px; color: var(--grey); }
   .facts a { text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
   .lede { text-wrap: balance; }
   .made { margin: 24px 0 0; color: var(--dim); font-size: 14px; }

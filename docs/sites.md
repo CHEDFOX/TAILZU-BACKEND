@@ -594,7 +594,7 @@ Flipkart open straight to the form; Blue Dart's home, then its own "Sign in", op
 **Nobody says they are in; the phone notices** — with the panel's guard: never "signed in" until a sign-in has been
 on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). Then
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
-(`onPhone: true`: the app reads this site, the server's own browser never does), under the site's one name (`gate.ts`
+(`onPhone: true`: the app reads this site; the server's own browser opens it only for a bot they made), under the site's one name (`gate.ts`
 `siteOf`: www.swiggy.com is swiggy.com). The session itself travels separately, by the account's session below.
 
 **Reading is the phone's too.** The app no longer offers a watch (3 Dec 2026: the sites page is only the search, and
@@ -661,9 +661,15 @@ there is Talk's. Where words are still read by rules in the other pipelines: doc
 ## The sign-in is the account's
 
 A site sign-in belongs to the account, not to a device: sign in once on any device, use it on every device. (It used to
-be the opposite: "the session never leaves the phone".) `onPhone: true` still means only that the app reads this site and
-the server's own browser never does, since a data-centre address is what the big shops block; such a row may now also
+be the opposite: "the session never leaves the phone".) `onPhone: true` still means that the app reads this site and a
+watch from here never does, since a data-centre address is what the big shops block; such a row may now also
 carry cookies and storage.
+
+**A bot they made uses it too, with no device on** (`src/sites/open.ts`, docs/made-bots.md "Sites they are signed in to"). Its checks
+run at hours when nobody has the app open, so the server's browser opens the site with the account's session, reads, and keeps what the
+site renewed for every device, unless a device kept a newer one meanwhile. A site that turns it away counts nothing against the
+sign-in and nothing is saved over it; the site is left to their devices for some days (`away_until`, migration 0153) or until a fresh
+sign-in. An address that would do something is never opened.
 
 **What is kept.** The site's cookies (httpOnly ones too) and its localStorage, as the app's site view holds them, in the
 login row, encrypted with `CONNECTOR_TOKEN_KEY` exactly like a connector token (`src/connectors/crypto.ts`; with no key
@@ -672,7 +678,7 @@ storage rows, bounded names and values, 400 000 characters in all, and only what
 subdomain, or a parent with two labels that is not a public suffix like `co.in`) so a sign-in page cannot leave a
 cookie for another site. Passwords and one-time codes still never reach us.
 
-**Who gets it.** Only the person's own signed-in app, one site at a time: `GET /sites/session/:site` before the site
+**Who gets it.** Only the person's own signed-in app, one site at a time (and the server's browser, for a bot of theirs, as above): `GET /sites/session/:site` before the site
 view opens the page, `PUT` after a sign-in and after a read, so a session the site renewed is renewed everywhere. Answers
 carry `cache-control: no-store`, and nothing here is logged or listed: the connected-sites list never carries cookies. A
 build that declares `SiteViewSession` is told where (`SiteViewProps.session.at`); the three steps are in the contract

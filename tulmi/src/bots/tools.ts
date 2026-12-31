@@ -34,6 +34,8 @@
  * gave the bot that is not connected yet has no tools, and the bot is told so it can say how to connect it.
  */
 import { namesSite, PLACE_NAMES, placesFrom } from "../sites/map.js";
+import { theseSites } from "./blueprint/itsSites.js";
+import { MemoryWebCache } from "../web/cache.js";
 import { SITE_ACT_SCHEME } from "../sites/act/token.js";
 import { mayUseCloudBrowser } from "../sites/gate.js";
 import { siteButton, sitesFor } from "../sites/offer.js";
@@ -109,6 +111,12 @@ export interface ToolEnv {
   allow?: (name: string) => boolean;
   /** Offer the person's signed-in sites (read only: watching a page). Talk's runs, where the bot may use everything they connected. */
   sites?: boolean;
+  /** What a made bot was handed besides the message: its blueprint, and the pages its check read. An address in it may be opened as it stands. */
+  handed?: string;
+  /** Some of that stood behind a sign-in: from the start, addresses are held to the ones it was given (as once their mail is read). */
+  behindSignIn?: boolean;
+  /** Pages are read from the site itself, not from what was kept of them earlier: a run on a schedule, which is there to see what is new. */
+  freshPages?: boolean;
   /** The person's own turn with one of X0's own bots: it may make them a file (run.ts decides). */
   files?: boolean;
   /** The photos sent with this message (or just before it, in Talk): what make_picture changes. */
@@ -421,11 +429,13 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const notConnected: string[] = [];
   // THEIR MAIL AND THE OPEN WEB IN ONE TURN. A message can ask a bot to open an address with the person's own details written into it. So once
   // mail was read, a page is opened only by an address that stood, whole, in what was read (show/links.ts says why that carries nothing out).
-  let mailRead = false;
+  // The same holds for a page only they can see, read by a bot they made (sites/open.ts).
+  let mailRead = env.behindSignIn === true;
   /** The connected apps' own tools: a change there asks once mail was read (connectors/tasks.ts). */
   const fromApps = new Set<string>();
   const addresses = new Seen(1_000);
   addresses.add(env.said);
+  if (env.handed) addresses.add(env.handed);
   const standsIn = (raw: unknown): boolean => {
     const u = typeof raw === "string" ? raw.trim() : "";
     if (addresses.has(u) || addresses.has(u.replace(/\/$/, "")) || addresses.has(`${u}/`)) return true;
@@ -436,14 +446,16 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   const pending: Array<() => Promise<void>> = [];
 
   // ---- the web and research
-  if (bot.skills.web || bot.skills.research || env.lookUp) {
+  const looksAtPages = !!bot.blueprint?.connections.some((c) => c.kind === "page");
+  if (bot.skills.web || bot.skills.research || env.lookUp || looksAtPages) {
     const make = ports.web ?? makeWebTools;
     const region = countryFor(userId, env.tz);
     const web = make({
       userId, ...(region ? { region } : {}), budget: { maxPaise: Math.max(1, env.meter.left()) }, call: env.call as unknown as WebToolDeps["call"], ...(env.gateway ? { gateway: env.gateway } : {}), ...(env.signal ? { signal: env.signal } : {}),
+      ...(env.freshPages ? { cache: new MemoryWebCache() } : {}),
     });
     pending.push(() => web.settled());
-    const want = new Set<string>([...(bot.skills.web || env.lookUp ? ["web_search", "read_page"] : []), ...(bot.skills.research ? ["research"] : [])]);
+    const want = new Set<string>([...(bot.skills.web || env.lookUp ? ["web_search", "read_page"] : looksAtPages ? ["read_page"] : []), ...(bot.skills.research ? ["research"] : [])]);
     for (const t of web.tools) {
       if (!want.has(t.name)) continue;
       defs.push({ ...t });
@@ -720,17 +732,20 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
   }
 
   // ---- the sites they are signed in to: read only (docs/sites.md). Watching a page is the one thing a bot does with one.
-  const sitesNow = env.sites ? ports.sites?.() ?? null : null;
-  if (sitesNow) {
+  // A bot they made has the ones its blueprint names, and only to read: what it does there is its own (blueprint/tools.ts).
+  const everySite = env.sites ? ports.sites?.() ?? null : null;
+  const itsSites = everySite || !bot.blueprint ? null : theseSites(ports.sites?.() ?? null, bot.blueprint.connections.flatMap((c) => (c.kind === "site" ? [c.site] : [])));
+  const sitesNow = everySite ?? itsSites;
+  if (everySite) {
     defs.push(SITE_WATCH_TOOL);
     handlers.set(SITE_WATCH_TOOL.name, async (a) => {
       const url = typeof a.url === "string" ? a.url.trim() : "";
       const label = typeof a.label === "string" ? a.label.trim().slice(0, 80) : "";
       if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(url)) return { content: "site_watch needs the page's full https address.", ok: false };
       try {
-        const w = await sitesNow.watch(userId, url, label || url);
+        const w = await everySite.watch(userId, url, label || url);
         // A sign-in that lives on their phone is read by the phone, when they open Activities there: no news comes by itself.
-        const held = ((await sitesNow.snapshot(userId).catch(() => null))?.logins ?? []).find((l) => l.site === w.site)?.onPhone === true;
+        const held = ((await everySite.snapshot(userId).catch(() => null))?.logins ?? []).find((l) => l.site === w.site)?.onPhone === true;
         return { content: `Now watching "${w.label}" on ${w.site}. Its latest state will show in their Activity${held ? ", read each time they open it on their phone: do not say you will tell them when it changes" : ""}.`, ok: true };
       } catch (err) {
         const m = (err as { message?: unknown } | null)?.message;
@@ -744,7 +759,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       defs.push(connect);
       handlers.set(connect.name, async (a) => {
         const names = Array.isArray(a.sites) ? a.sites.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)) : [];
-        const snap = await sitesNow.snapshot(userId).catch(() => null);
+        const snap = await everySite.snapshot(userId).catch(() => null);
         const { have, offer } = sitesFor({
           names, ...(typeof a.kind === "string" ? { kind: a.kind.slice(0, 60) } : {}), ...(cc ? { cc } : {}),
           signedIn: (snap?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site),
@@ -756,12 +771,12 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       });
     }
     // A made bot acts only where its owner let it (site_act, bots/blueprint/tools.ts).
-    const actOn = sitesNow.act?.bind(sitesNow);
+    const actOn = everySite.act?.bind(everySite);
     if (actOn && !bot.blueprint) {
       defs.push(SITE_DO_TOOL);
       handlers.set(SITE_DO_TOOL.name, async (a) => {
         const want = typeof a.site === "string" ? a.site.slice(0, 120) : "", task = typeof a.task === "string" ? a.task : "";
-        const snap = await sitesNow.snapshot(userId).catch(() => null);
+        const snap = await everySite.snapshot(userId).catch(() => null);
         const login = (snap?.logins ?? []).find((l) => aboutNames(want, { site: l.site, name: l.site }) || namesSite(want.toLowerCase(), l.site));
         if (!login) return { content: `They are not signed in to ${aboutText(want, 60) || "that site"} in X0. Offer it with site_connect.`, ok: false };
         const r = actOn(userId, { site: login.site, task, bot: { slug: "talk", name: bot.name } });
@@ -771,6 +786,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it. It has not been done yet.`, ok: true };
       });
     }
+  }
+  if (sitesNow) {
     defs.push(SITE_PLACES_TOOL);
     handlers.set(SITE_PLACES_TOOL.name, async (a) => {
       const site = typeof a.site === "string" ? a.site.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/^www\./, "") : "";
@@ -821,6 +838,7 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
             const now = await sitesNow.readNow?.(userId, s).catch(() => "none" as const) ?? "none";
             out.push(`${s}: no orders read yet. ${READ_NOW_WORDS[now]}`);
           }
+          if (itsSites && out.length) mailRead = true;
           return { content: out.length ? cut(out.join("\n"), RESULT_MAX) : "They are not signed in to any site in X0 yet. They can add one in their App-environment, under Connected apps.", ok: true };
         } catch {
           return { content: "Couldn't read their orders just now.", ok: false };
@@ -839,9 +857,15 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
 
   // ---- a made bot's blueprint: its own rows, changing itself, steps on a site (src/bots/blueprint)
   if (bot.blueprint && ports.made) {
-    for (const t of madeTools({ port: ports.made, userId, botId: bot.id, blueprint: bot.blueprint, record: env.record, ...(env.tz !== undefined ? { tz: env.tz } : {}) })) {
+    for (const t of madeTools({ port: ports.made, userId, botId: bot.id, blueprint: bot.blueprint, record: env.record, ...(env.tz !== undefined ? { tz: env.tz } : {}), sites: itsSites ?? theseSites(everySite, bot.blueprint.connections.flatMap((c) => (c.kind === "site" ? [c.site] : []))) })) {
       defs.push(t.def);
-      handlers.set(t.def.name, (a) => t.run(a));
+      handlers.set(t.def.name, async (a) => {
+        // A page there is opened only by an address it was given: the site as they see it is no place for a guess.
+        if (t.def.name === "site_open" && a.page && !standsIn(a.page)) return { content: "That address is not one you were given. Use one your owner, site_places or a page you read gave you, whole.", ok: false };
+        const r = await t.run(a);
+        if (r.private) mailRead = true;
+        return r;
+      });
     }
   }
 

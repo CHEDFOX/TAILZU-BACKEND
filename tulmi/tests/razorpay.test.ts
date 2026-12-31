@@ -275,10 +275,11 @@ describe("new prices", () => {
     line("IN:elite:plan_Gone");
     await rzp.syncSubscription(sub({ plan_id: "plan_Gone" }), "subscription.charged");
     line("IN:lite:plan_New1,IN:elite:plan_New2");
-    rz.subs.set("sub_A", sub({ plan_id: "plan_Gone", current_end: now() + 55 * DAY }));
-    const next = await rzp.syncSubscription(sub({ plan_id: "plan_Gone", current_end: now() + 55 * DAY }), "subscription.charged");
+    const end = now() + 55 * DAY;
+    rz.subs.set("sub_A", sub({ plan_id: "plan_Gone", current_end: end }));
+    const next = await rzp.syncSubscription(sub({ plan_id: "plan_Gone", current_end: end }), "subscription.charged");
     expect(next).toMatchObject({ ok: true, userId: USER });
-    expect(Date.parse(String(row().period_end))).toBe((now() + 55 * DAY) * 1000);
+    expect(Date.parse(String(row().period_end))).toBe(end * 1000);
     expect(await ent()).toMatchObject({ product: "elite" });
     // And one whose row was never written, bought on a plan this server's script made.
     db.razorpay_subscriptions.clear();

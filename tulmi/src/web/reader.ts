@@ -45,7 +45,7 @@ import type { Renderer } from "./browser/engine.js";
 import { isCacheable, redactUrl, ttlMinutes, webCache, type CachedPage, type WebCache } from "./cache.js";
 import { WebError } from "./error.js";
 import {
-  contentKind, decodeBody, extract, extractContent, sniffKind,
+  contentKind, decodeBody, everyLink, extract, extractContent, sniffKind,
   type ContentKind, type Extracted, type Heading, type PageLink,
 } from "./extract.js";
 
@@ -82,6 +82,8 @@ export interface ReadOptions {
   section?: string;
   /** "user": a person asked for this page. "index": we are gathering pages ourselves, so robots.txt and politeness apply. */
   purpose?: ReadPurpose;
+  /** Also every link the page has, its menus and footer too (WebPage.menu). Not kept in the cache, so a page answered from there has none. */
+  menu?: boolean;
   /** Runs a page's scripts and hands back the HTML (browser/engine.ts rendererFrom, or whatever layer 8 adds). */
   render?: Renderer;
   /** In place of the guarded egress fetch. Tests only; the size and time limits still apply to it. */
@@ -112,6 +114,8 @@ export interface WebPage {
   text: string;
   headings: Heading[];
   links: PageLink[];
+  /** With `menu` asked for: every link on the page, not only those in what is read. */
+  menu?: PageLink[];
   via: "fetch" | "browser" | "cache";
   /** The text was cut short (by maxChars, or by the reader's own ceiling). */
   truncated: boolean;
@@ -518,6 +522,7 @@ export async function readPage(rawUrl: string, opts: ReadOptions = {}): Promise<
   const body = decodeBody(got.bytes, got.contentType);
   let ex: Extracted = extractContent(body, kind, finalUrl);
   let via: "fetch" | "browser" = "fetch";
+  let menu = opts.menu && kind === "html" ? everyLink(body, finalUrl) : [];
 
   if (kind === "html" && ex.needsBrowser) {
     if (!opts.render) throw new WebError("needs_browser");
@@ -531,6 +536,7 @@ export async function readPage(rawUrl: string, opts: ReadOptions = {}): Promise<
     ex = extract(rendered.html, rendered.finalUrl || finalUrl);
     if (rendered.finalUrl) { try { finalUrl = new URL(rendered.finalUrl).href; } catch { /* keep the fetched address */ } }
     if (rendered.title && !ex.title) ex = { ...ex, title: rendered.title.replace(/\s+/g, " ").trim().slice(0, 300) };
+    if (opts.menu) menu = everyLink(rendered.html, finalUrl);
     via = "browser";
   }
 
@@ -548,7 +554,7 @@ export async function readPage(rawUrl: string, opts: ReadOptions = {}): Promise<
     page.expiresAt = fetchedAt + minutes * 60_000;
     try { await cache.put(page); } catch (err) { console.warn(`[web] cache not written (${(err as Error)?.name})`); }
   }
-  return shape(page, via, shapeOf);
+  return { ...shape(page, via, shapeOf), ...(opts.menu ? { menu } : {}) };
 }
 
 // ------------------------------------------------------------------ in a prompt

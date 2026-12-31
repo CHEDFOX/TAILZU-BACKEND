@@ -26,7 +26,7 @@
  */
 import { knownTzSoon, tzOr } from "../clock/clock.js";
 import { needButton, needOf } from "../botsBots/needs.js";
-import { blueprintWords } from "./blueprint/tools.js";
+import { blueprintWords } from "./blueprint/words.js";
 import { randomUUID } from "node:crypto";
 import { BudgetExceeded, callModel, type GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
@@ -53,7 +53,7 @@ import { abilitiesText } from "../abilities/list.js";
 import { filmsOn } from "../cinema/films.js";
 import { builtinBots, CINEMA_SLUG, KEYBOT_SLUG, LINGO_SLUG, MAIL_SLUG, MEET_SLUG, meetOn, PLAN_SLUG, TRAVEL_SLUG } from "./builtin.js";
 import { builtinBrief } from "./door.js";
-import { computerLinked, momentOf, type MomentDeps } from "./moment.js";
+import { computerLinked, computersAbout, momentOf, type MomentDeps } from "./moment.js";
 import { meetDigest } from "../meet/digest.js";
 import { cinemaDigest } from "../cinema/digest.js";
 import { GMAIL_DEF } from "../connectors/catalog.js";
@@ -155,6 +155,12 @@ export interface RunRequest {
    * job's own run id, and what it is told to do (words X0 wrote) is not remembered as something the person said.
    */
   work?: { runId: string; background: Background };
+  /**
+   * A MADE BOT DOING ONE OF ITS JOBS BY ITSELF (blueprint/jobRun.ts). Nobody asked, so it may not change itself, and a check, which is
+   * handed pages, deletes no rows either. What it finds is written down by the job, not remembered as something said in its chat.
+   * `private`: some of what it was handed stood behind a sign-in. `key`: which job, so it is told how that one is done (blueprint/flow.ts).
+   */
+  job?: { does: "check" | "update"; private: boolean; key?: string };
   /** Needs careful thought (Xobe's router said so): the code tier, which thinks before it writes and is given room to. */
   deep?: boolean;
 }
@@ -173,6 +179,9 @@ const TALK_BOT = "talk";
 const ASKS_ABOUT = /^\s*(?:how(?:'s| is| are| did)|what(?:'s| is| are| did| have)|where|when|is|are|did|has|have|show\s+me\s+(?:my|the))\b/i;
 /** The tools that change a made bot's own page (blueprint/tools.ts). */
 const ROWS_CHANGED: ReadonlySet<string> = new Set(["rows_add", "rows_update", "rows_delete", "bot_change"]);
+/** What no job run by itself may do, and what a check, which reads pages, may not either. */
+const HELD_IN_JOB: ReadonlySet<string> = new Set(["bot_change"]);
+const HELD_IN_CHECK: ReadonlySet<string> = new Set(["bot_change", "rows_delete"]);
 /** What they call the chat they are in. "Talk" is the bot's name inside, and a bot asked who it is said a name the screen never shows. */
 const XOBE = "Xobe";
 /**
@@ -290,6 +299,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const photoIds = ownPhotos.length ? ownPhotos : ctx.photos ?? [];
   const inTalk = r.cards === true && r.everyApp === true && !r.work && r.surface !== "api" && r.surface !== "test";
   const linkedRead = talkOwn && !r.work && (r.surface === "chat" || r.surface === "command") ? computerLinked(r.userId, d.moment).catch(() => false) : Promise.resolve(false);
+  const aboutRead = inTalk && talkOwn && ctx.device && ctx.device !== "desktop" ? computersAbout(r.userId, d.moment) : null;
   // WHAT TALK ITSELF CAN OPEN (talkTools.ts), on a turn of its own thread: the order card and the schedule for whichever bot answers, the
   // rest for Talk's own. A file sent along stays here, so a job about it is not the computer's.
   const tz = tzOr(r.tzOffsetMinutes);
@@ -306,7 +316,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       // Their computer only for a message just sent, which always says from what. An ask picked up by itself once something was connected
       // (botsBots/talkResume.ts) says nothing: the first time may have handed that very job over already.
       ...(talkOwn ? {
-        computer: !!ctx.device && ctx.device !== "desktop" && !files && await linkedRead ? computerTasks() : null,
+        computer: !!ctx.device && ctx.device !== "desktop" && !files && await linkedRead ? { create: (...a) => computerTasks().create(...a), about: await aboutRead } : null,
         join: files || !meetOn() ? null : d.join ?? null,
         errand: files || !take ? null : async (userId: string) => {
           const job = await take(userId, { said: r.message, tz, before: [...ctx.recent].slice(-3).map((t) => t.said) });
@@ -322,6 +332,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       // Through a key, the words are some app's caller's: what is done is never put before its owner as if they had asked in those words.
       bot, userId: r.userId, runId, ...(r.surface !== "api" ? { said: r.work ? r.work.background.said : r.message } : {}), ...(r.projectId ? { projectId: r.projectId } : {}), ports: d.ports, meter, call, ...(d.gateway ? { gateway: d.gateway } : {}),
       ...(r.signal ? { signal: r.signal } : {}), record, ...(r.everyApp ? { sites: true } : {}), ...(cards ? { cards } : {}),
+      ...(r.fresh ? { freshPages: true } : {}),
+      ...(bot.blueprint ? { handed: [blueprintWords(bot.blueprint, r.job?.key), ...(r.attached ?? []).map((a) => a.text)].join("\n") } : {}),
+      ...(r.job ? { allow: (name: string) => !(r.job!.does === "check" ? HELD_IN_CHECK : HELD_IN_JOB).has(name), behindSignIn: r.job.private } : {}),
       ...(r.everyApp && !r.work && bot.ownerId === null && LOOKS_UP.has(bot.slug) ? { lookUp: true } : {}),
       ...(photoIds.length ? { photoIds } : {}), ...(sentMedia.length ? { media: sentMedia } : {}), ...(r.work ? { background: r.work.background } : {}),
       // THE BOOK is private: only the person's own built-in bots, on their own surfaces (never an API caller, a test, or a bot they made),
@@ -376,9 +389,10 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   // XOBE KNOWS WHAT X0 CAN DO (abilities/list.ts): its own bot is told, in every chat of theirs.
   const wantsAbilities = talkOwn && !r.work && remember && (r.everyApp === true || !r.fresh);
   const aboutX0 = wantsAbilities ? d.store.listBots(r.userId).catch(() => []) : null;
-  // How they work (src/portrait), the few lines that matter for this message: their own chat only, as everything kept of them is.
+  // How they work (src/portrait), the few lines that matter for this message: their own chat only, and never a job a
+  // bot does by itself, which reads pages and was asked nothing.
   const readHow = d.portrait ?? portraits()?.reader;
-  const howRead = remember && readHow ? readHow(r.userId, r.message).catch(() => [] as string[]) : Promise.resolve([] as string[]);
+  const howRead = remember && !r.job && readHow ? readHow(r.userId, r.message).catch(() => [] as string[]) : Promise.resolve([] as string[]);
   // What the owner told any of their bots (shared.ts), the few that matter here: only in their own chat, never to an API caller.
   const [mem, shared] = remember
     ? await Promise.all([memoryFor(d.store, r.userId, bot.id).catch(() => ({ facts: [], thread: null })), sharedFacts(r.userId, r.message, { store: d.store, ...d.shared })])
@@ -445,7 +459,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
   const reachWords = `${r.message} ${[...(r.ctx?.recent ?? [])].reverse()[0]?.said ?? ""}`;
   const reach = r.everyApp ? await reachOf(d, r.userId, connected, reachWords, { full: talkOwn, order: inTalk && !!d.orders }).catch(() => null) : null;
   // A made bot's blueprint: its tables, jobs and where it works, so it uses its tools for them (bots/blueprint).
-  const made = bot.blueprint ? blueprintWords(bot.blueprint) : "";
+  const made = bot.blueprint ? [blueprintWords(bot.blueprint, r.job?.key), r.surface === "chat" && !r.job ? await d.ports.made?.made.found(r.userId, { id: bot.id, blueprint: bot.blueprint }, tz).catch(() => "") : ""].filter(Boolean).join("\n") : "";
   const knowledge = [made, voice, know?.text, ...work, trip, lingo, cinema, reach].filter((x): x is string => !!x?.trim()).join("\n\n");
   // The addresses this turn reads: the only ones a drawing may link to or show (show/links.ts). Every tool's result joins them below.
   // `found`: what this turn itself turned up (the message, its files, every tool's result): whether a drawing is worth asking for,
@@ -620,7 +634,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
       { asked: r.message, answer: text, seen: read }).catch(() => null)
     : Promise.resolve(null);
   // What the owner told it, and how the talk is going: beside the drawing, with what the drawing may take kept back.
-  const remembering = remember && !r.work && !r.signal?.aborted
+  const remembering = remember && !r.work && !r.job && !r.signal?.aborted
     ? rememberTurn(
       { store: d.store, call: base, ...(d.gateway ? { gateway: d.gateway } : {}), ...(d.now ? { now: d.now } : {}), ...(d.shared ? { shared: d.shared } : {}) },
       { userId: r.userId, botId: bot.id, said: r.message, answered: text, leftPaise: Math.max(0, meter.left() - (draws ? SHOW_CAP_PAISE : 0)), ...(r.signal ? { signal: r.signal } : {}) },
@@ -658,9 +672,9 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
 }
 
 /** What the bot opened or made (talkTools.ts, tools.ts): kept on the turn and drawn under its words. */
-const opened = (r: ToolRecord): Pick<BotAnswer, "images" | "make" | "order" | "routine" | "errand"> => ({
+const opened = (r: ToolRecord): Pick<BotAnswer, "images" | "make" | "order" | "routine" | "errand" | "computer"> => ({
   ...(r.images.length ? { images: r.images } : {}), ...(r.make ? { make: r.make } : {}), ...(r.order ? { order: r.order.did } : {}),
-  ...(r.routine ? { routine: { token: r.routine.token } } : {}), ...(r.errand ? { errand: r.errand } : {}),
+  ...(r.routine ? { routine: { token: r.routine.token } } : {}), ...(r.errand ? { errand: r.errand } : {}), ...(r.computer ? { computer: r.computer } : {}),
 });
 
 /**

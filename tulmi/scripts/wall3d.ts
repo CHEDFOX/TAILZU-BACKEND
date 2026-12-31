@@ -28,7 +28,7 @@ if (what === "prune") {
   for (const f of await readdir(dir)) if (!looks.has(f.slice(0, 16))) { await rm(path.join(dir, f)); console.log(`gone ${f}`); }
 } else {
   const only = what as "still" | "move";
-  const todo = [...looks].filter(([k], i) => i % of === n - 1 && !existsSync(path.join(dir, `${k}${only === "move" ? "-move" : ""}.webp`)));
+  const todo = [...looks].filter(([k], i) => i % of === n - 1 && !existsSync(path.join(dir, `${k}${only === "move" ? "-loop" : ""}.webp`)));
   const studio = { render: blenderRunner({ bin }), run, script: await readScript(shared), ...(threads ? { threads } : {}) };
   for (const [i, [k, l]] of todo.entries()) {
     const t = Date.now();

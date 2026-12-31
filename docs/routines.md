@@ -40,7 +40,9 @@ Every minute (`startRoutines`) the server finds the routines that are on and due
 
 At most 50 routines a tick, 3 at a time.
 
-**When it goes wrong.** A failed run is kept with why (the bot's own words, such as "Plan Ease has used its budget for today."). **Three failed runs in a row pause it**, with why, and push `routine_failed`. A routine whose bot was deleted pauses at once ("Gym coach was deleted. Pick another bot to turn it back on."). Turning it back on forgets the failures and works out the next run from now.
+**A made bot's job** (docs/made-bots.md) runs its own way (`RoutineBots.job`): a check with nothing new writes nothing in Activity and pushes nothing, and each job says when its owner is told. It is called by the job's name, and changed, paused or deleted here it is changed as the job.
+
+**When it goes wrong.** A failed run is kept with why (the bot's own words, such as "Plan Ease has used its budget for today."). **Three failed runs in a row pause it**, with why, and push `routine_failed`. The day's budget running out is not one of the three: tomorrow there is money again. A routine whose bot was deleted pauses at once ("Gym coach was deleted. Pick another bot to turn it back on."). Turning it back on forgets the failures and works out the next run from now.
 
 Pushes follow "What pings you" (`you/push.ts`): sent; in quiet hours without a sound.
 
@@ -58,7 +60,7 @@ POST   /v1/routines/:id/run                 once now, the schedule unchanged (42
 
 Every route is the signed-in person's own; another person's routine is `404`. Saving checks everything again: the bot exists and is not Xode, the task is 3 to 300 characters, the schedule is valid, the person is under the cap, and the same routine does not exist already.
 
-A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, monthDay? }` in the person's own time; `tz` is their offset in minutes east of UTC (the apps send it with every ask). When their clock changes (summer time, a trip), every routine of theirs moves to the new one and keeps its hour: 8 am stays 8 am (`Routines.clockMoved`, told by `onClock`, docs/clock.md), and a day it has already run on is not run again.
+A schedule is `{ every: "day" | "weekdays" | "week" | "month" | "hours", minute, times?, days?, monthDay?, hours?, mins?, from?, to? }` in the person's own time. `times` is several a day (up to 8). `hours` runs again and again, `hours` (1 to 12) or `mins` (15 to 59) apart, only between `from` and `to` and on `days` when they are given; it starts at `from` each day. A model writes the same thing as `time`, `times`, `month_day`, `hours`, `minutes`, `from`, `to` with "HH:MM" (`readSchedule` takes both); `tz` is their offset in minutes east of UTC (the apps send it with every ask). When their clock changes (summer time, a trip), every routine of theirs moves to the new one and keeps its hour: 8 am stays 8 am (`Routines.clockMoved`, told by `onClock`, docs/clock.md), and a day it has already run on is not run again.
 
 ## 4. On the screen
 
@@ -70,5 +72,5 @@ A schedule is `{ every: "day" | "weekdays" | "week" | "month", minute, days?, mo
 ## 5. Not yet
 
 * **Xode.** A routine for Xode would be a code job on a timer (dependency updates, a nightly check). It needs the job's own approvals and money rules, so it is refused for now ("Xode can't take routines yet").
-* **Events.** "When an invoice email arrives, file it" needs the connected apps to tell us when something new happens (webhooks or polling per app). Xode's PR care already works this way for GitHub (`docs/pr-care.md`).
-* **Editing on the list.** Change the time or bot by saying it again in Ask and deleting the old one.
+* **Events.** "When an invoice email arrives, file it" is a made bot's check today, as often as every 15 minutes. At once needs the connected apps to tell us when something new happens (webhooks). Xode's PR care already works this way for GitHub (`docs/pr-care.md`).
+* **Changing the bot of one that works.** Its page (`bots.routine`) changes what it does and when; who does it is only asked again when its bot was deleted.

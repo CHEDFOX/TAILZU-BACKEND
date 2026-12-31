@@ -30,9 +30,9 @@ import type { SiteCard } from "../../../shared/types/api.js";
 export interface SiteProfile {
   /**
    * THE APP READS THIS SITE. The person signed in inside the app's own site view, and the app reads the site from its own
-   * address: the server's own browser never does (the big shops block a data-centre address), so it never opens a site
-   * for a login like this — the app does, and sends the words (service.ts phoneRead). Such a row MAY also carry the
-   * account's cookies and storage (service.ts keepSession), handed back to the person's own app; it may carry none yet.
+   * address (service.ts phoneRead): the big shops block a data-centre address, so the watches never open it from here. Such a
+   * row MAY also carry the account's cookies and storage (service.ts keepSession), handed back to the person's own app; it may
+   * carry none yet. With them, one thing here does open it, and gives up at the first refusal: a bot they made (open.ts).
    */
   onPhone?: true;
   cookies: unknown[];
@@ -192,6 +192,21 @@ export class SiteStore {
     return fails;
   }
 
+  private readonly away = new Map<string, number>();
+
+  /** Until when this site is left to their own devices, having turned the server away (open.ts); 0 when it is not. */
+  async awayUntil(ownerId: string, site: string): Promise<number> {
+    if (!this.db) return this.away.get(this.key(ownerId, site)) ?? 0;
+    const { data } = await this.db.from("site_profiles").select("away_until").eq("owner_id", ownerId).eq("site", site).maybeSingle();
+    return ms(data?.away_until as string | null | undefined) ?? 0;
+  }
+
+  /** 0: nothing holds it back any more (they signed in afresh). */
+  async setAway(ownerId: string, site: string, until: number): Promise<void> {
+    if (!this.db) { if (until) this.away.set(this.key(ownerId, site), until); else this.away.delete(this.key(ownerId, site)); return; }
+    await this.db.from("site_profiles").update({ away_until: until ? new Date(until).toISOString() : null }).eq("owner_id", ownerId).eq("site", site);
+  }
+
   /** Where their orders are on this site (sites/ordersPage.ts), once found. Only on a login that is there. */
   async setOrdersUrl(ownerId: string, site: string, url: string): Promise<void> {
     if (!this.db) {
@@ -214,7 +229,7 @@ export class SiteStore {
   }
 
   async forgetLogin(ownerId: string, site: string): Promise<void> {
-    if (!this.db) { this.logins.delete(this.key(ownerId, site)); return; }
+    if (!this.db) { this.logins.delete(this.key(ownerId, site)); this.away.delete(this.key(ownerId, site)); return; }
     await this.db.from("site_profiles").delete().eq("owner_id", ownerId).eq("site", site);
   }
 

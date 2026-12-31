@@ -74,6 +74,11 @@ describe("where the screen is off limits", () => {
     expect(sensitiveApp("Chrome: Gmail")).toBe(false);
   });
 
+  it("nor a page that may be one of theirs by its title; a word in the title of something else is not one", () => {
+    for (const t of ["Chase Online - Accounts - Google Chrome", "Chrome: Chase Online", "Patient portal - MyClinic", "HDFC Bank - Login"]) expect(sensitiveApp(t), t).toBe(true);
+    for (const t of ["Wallet for men - Amazon.in - Google Chrome", "Health benefits of tea - Google Search", "Chase Atlantic - Spotify"]) expect(sensitiveApp(t), t).toBe(false);
+  });
+
   it("an off-limits screen or a sensitive app drops BOTH the screen and their own prior text", async () => {
     llm.answers = ["<intent>x</intent><send>Transfer 500 to Priya.</send>"];
     await assist("transfer 500 to priya", {

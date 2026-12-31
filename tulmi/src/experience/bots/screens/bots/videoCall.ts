@@ -1,6 +1,6 @@
 /**
- * A VIDEO CALL WITH XOBE (docs/talk-door.md "Video call"): like calling a friend who knows a lot. Xobe fills the screen, another
- * living creature in another room each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks
+ * A VIDEO CALL WITH XOBE (docs/talk-door.md "Video call"): like calling a friend who knows a lot. Xobe is there in a room, another
+ * living creature in another one each call; the person talks; Xobe answers out loud, and can put steps on the screen while it talks
  * them through something.
  *
  * WHAT THE APP IN PEOPLE'S HANDS CAN DO, AND NO MORE. The call is the live voice conversation Talk already holds (talkVoice.ts: VoiceRealtime,
@@ -59,7 +59,7 @@ export async function loadVideoCall(deps: Pick<BotsDeps, "api">, on: boolean): P
  * copy that was the same object would change with it.
  */
 const hold = (to: "held" | "then", from: "pic" | "next" | "then"): ActionSpec =>
-  setState(P(to), Object.fromEntries((["back", "rest", ...CALL_LOOPS] as const).map((k) => [k, `$state.${P(from)}.${k}`])));
+  setState(P(to), Object.fromEntries((["who", "back", "rest", ...CALL_LOOPS] as const).map((k) => [k, `$state.${P(from)}.${k}`])));
 
 function actions(ctx: BotsCtx): Record<string, ActionSpec> {
   const path = `${VIDEO}/${tzOr(ctx.tzOffsetMinutes)}`;
@@ -100,17 +100,31 @@ export const MOOD_LOOP: Readonly<Record<Mood, CallLoop>> = {
 };
 
 /**
- * XOBE, THE WHOLE SCREEN: a room, and in front of it a living creature on nothing, the loop of what he is doing now (callXobe.ts): another bot and
+ * WHERE HE IS, AND HOW MUCH OF THE SCREEN (shares of its height). The room is the whole screen, and he stands at its foot like somebody
+ * across a table: his face about a third of the way down, clear of the head's row and over the captions, with air all round him.
+ * CALL_TALL is what the pictures are made for (scripts/call3d.ts `size`): changed much, make them again. A Wall bot is photographed whole
+ * (wall/portrait.ts, on its own feet), so it stands over the keys, its face where Xobe's is.
+ */
+export const CALL_TALL = 0.65;
+const OWN_TALL = 0.52, OWN_FOOT = 0.12;
+/** How long the loops of a call are kept open to be read, once: by then each is on the phone, and a loop nobody sees is a loop unpacked for nothing. */
+const AHEAD_MS = 20_000;
+
+/**
+ * XOBE ON THE SCREEN: a room, and in front of it a living creature on nothing, the loop of what he is doing now (callXobe.ts): another bot and
  * another room each call. Before a call it is the pair the server drew (c.pic); from Start on, the one the phone holds (c.held, `hold`).
  *
  * ONE PICTURE WHOSE ADDRESS CHANGES, where the build can work an address out (`expr`): the phone keeps showing the loop it has until the next
  * one is read, so nothing is ever blank. Nothing may lie under him instead: he is on nothing, and it would show round him. Any other
  * build draws the loop that is wanted; those of a call are read ahead, so they are there.
+ *
+ * `own`: the person has a Wall bot, which may be the one on the call, and is placed its own way.
  */
-function xobe(mood: Mood | undefined, bound: boolean): Node[] {
+function xobe(mood: Mood | undefined, bound: boolean, own: boolean): Node[] {
   const fill = { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, width: "100%", height: "100%", borderRadius: 0 };
+  const stands = (tall: number, foot: number) => ({ position: "absolute", left: 0, right: 0, bottom: `${foot * 100}%`, height: `${tall * 100}%`, borderRadius: 0 });
   type What = CallPicture | "back";
-  const image = (source: unknown, style: Record<string, unknown> = fill): Node => ({ type: "Image", props: { contentFit: "cover", radius: 0 }, bind: { source }, style }) as unknown as Node;
+  const image = (source: unknown, style: Record<string, unknown> = fill): Node => ({ type: "Image", props: { contentFit: style === fill ? "cover" : "contain", radius: 0 }, bind: { source }, style }) as unknown as Node;
   const who = `(state.${P("held")} ?? state.${P("pic")})`;
   /** One picture of whoever is on: an address worked out, or, on a build that cannot, the held one's and the drawn one's by turns. */
   const one = (what: What, on?: Condition, style?: Record<string, unknown>): Node[] => (bound
@@ -118,17 +132,25 @@ function xobe(mood: Mood | undefined, bound: boolean): Node[] {
     : (["held", "pic"] as const).map((k) => when({ all: [k === "held" ? { truthy: P("held") } : { falsy: P("held") }, ...(on ? [on] : [])] }, image(P(`${k}.${what}`), style))));
   const says = MOOD_LOOP[mood ?? "talk"];
   const phase = `state.${PHASE}`;
-  const ahead: Node = box(
-    (["listen", "think", "talk"] as const).flatMap((w) => one(w, undefined, { width: 2, height: 2, borderRadius: 0 })),
-    { position: "absolute", left: 0, bottom: 0, opacity: 0.01 },
-  );
-  const now: Node[] = bound
-    ? [image(value(`${who}[${phase} == "listening" ? "listen" : ${phase} == "thinking" ? "think" : ${phase} == "speaking" ? "${says}" : ${phase} == "ended" ? "rest" : "hello"]`))]
+  const ahead: Node = {
+    ...when({ falsy: P("read") }, box(
+      (["listen", "think", "talk"] as const).flatMap((w) => one(w, undefined, { width: 2, height: 2, borderRadius: 0 })),
+      { position: "absolute", left: 0, bottom: 0, opacity: 0.01 },
+    )),
+    on: { onAppear: seq({ kind: "delay", ms: AHEAD_MS } as ActionSpec, setState(P("read"), true)) },
+  } as Node;
+  /** What he is doing now, where whoever it is stands. */
+  const now = (style: Record<string, unknown>): Node[] => (bound
+    ? [image(value(`${who}[${phase} == "listening" ? "listen" : ${phase} == "thinking" ? "think" : ${phase} == "speaking" ? "${says}" : ${phase} == "ended" ? "rest" : "hello"]`), style)]
     : [
-      ...one("hello", { in: [PHASE, ["off", "connecting"]] }), ...one("listen", { eq: [PHASE, "listening"] }),
-      ...one("think", { eq: [PHASE, "thinking"] }), ...one(says, { eq: [PHASE, "speaking"] }), ...one("rest", { eq: [PHASE, "ended"] }),
-    ];
-  return [...one("back"), ahead, ...now];
+      ...one("hello", { in: [PHASE, ["off", "connecting"]] }, style), ...one("listen", { eq: [PHASE, "listening"] }, style),
+      ...one("think", { eq: [PHASE, "thinking"] }, style), ...one(says, { eq: [PHASE, "speaking"] }, style), ...one("rest", { eq: [PHASE, "ended"] }, style),
+    ]);
+  const xo = now(stands(CALL_TALL, 0));
+  if (!own) return [...one("back"), ahead, ...xo];
+  const its: Condition = { any: [{ eq: [P("held.who"), "own"] }, { all: [{ falsy: P("held") }, { eq: [P("pic.who"), "own"] }] }] };
+  const holds = (c: Condition, nodes: Node[]): Node => when(c, box(nodes, { position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }));
+  return [...one("back"), ahead, holds({ not: its }, xo), holds(its, now(stands(OWN_TALL, OWN_FOOT)))];
 }
 
 /**
@@ -257,7 +279,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
     noWake: true, keepAwake: true, title: "Video call", live: [botTopic("talk")], body: [],
     state: { c: {
       phase: "off", said: "", heard: "", rt: {}, blocked: false, shot: null, up: 0, facing: "back", camOk: false, every: CAMERA_EVERY_MS, turning: false,
-      perm: "", snap: false, ccOff: false, pic: now, next,
+      perm: "", snap: false, ccOff: false, read: false, pic: now, next,
     } },
     actions: { ...actions(ctx), cCcOff: cc.turnOff, cCcOn: cc.turnOn },
   });
@@ -265,7 +287,7 @@ function callPage(ctx: BotsCtx, data: VideoCallData | undefined, camera: boolean
     type: "Stack",
     style: { flex: 1, flexDirection: "column", position: "relative", overflow: "hidden", backgroundColor: C.paper },
     children: [
-      ...xobe(v.state === "live" ? v.mood : undefined, kept),
+      ...xobe(v.state === "live" ? v.mood : undefined, kept, !!d.own),
       {
         type: "SafeArea",
         props: { edges: ["top", "bottom"], barStyle: "dark-content" },

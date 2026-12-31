@@ -10,6 +10,7 @@
  */
 
 import { makeAnyPage } from "./bots/makeAny.js";
+import { jobPage } from "./bots/jobPage.js";
 import { madePage } from "./bots/madePage.js";
 import type { MadeView } from "../../../bots/service.js";
 import type { Node, ActionRef } from "../../../../../shared/types/sdui.js";
@@ -867,6 +868,15 @@ export const botsScreens: BotsScreen[] = [
     id: SCREENS.chat,
     load: (ctx, deps) => loadBot(ctx, deps, 30),
     build: (ctx, d) => (!d?.bot ? noBot(ctx) : isOracle(d) ? oraclePage(ctx, d) : chatPage(ctx, d)),
+  }),
+  // One job of a made bot, all of it changeable (screens/bots/jobPage.ts).
+  screen<{ made?: MadeView }>({
+    id: SCREENS.job,
+    load: async (ctx, deps) => ({ made: await deps.api<MadeView>("GET", `/v1/bots/${enc(slugParam(ctx))}/made`).catch(() => undefined) }),
+    build: (ctx, d) => {
+      const slug = slugParam(ctx);
+      return jobPage(ctx, { slug, name: ctx.live.bots.find((b) => b.slug === slug)?.name ?? "Your bot" }, d?.made, String(ctx.params.job ?? "new"));
+    },
   }),
   // Any kind of bot from one sentence (screens/bots/makeAny.ts): describe, at most two questions, made.
   screen({ id: SCREENS.make, build: (ctx) => makeAnyPage(ctx) }),

@@ -1040,6 +1040,34 @@ export function extract(html: string, baseUrl: string): Extracted {
   };
 }
 
+const LINKS_ALL_MAX = 400;
+
+/**
+ * Every link a page has, its menus and its footer too, each address once, with the words it is first given. What is read of a page leaves
+ * those out; what the page leads to is mostly in them.
+ */
+export function everyLink(html: string, baseUrl: string): PageLink[] {
+  const facts: Facts = { title: "", ogTitle: "", lang: "", canonical: "", base: "", scripts: 0, noscript: "", jsonLd: [], nextData: "", body: null };
+  const root = parse(html.length > HTML_MAX ? html.slice(0, HTML_MAX) : html, facts);
+  let base: URL | undefined;
+  try { base = new URL(facts.base || baseUrl, baseUrl); } catch { /* only whole addresses count then */ }
+  const words = (e: El): string => e.kids.map((k) => (k.k === 0 ? k.t : words(k))).join(" ");
+  const out = new Map<string, PageLink>();
+  const go = (e: El): void => {
+    if (e.name === "a" && e.attrs.href && out.size < LINKS_ALL_MAX) {
+      const text = stripInvisible(words(e).trim() || e.attrs["aria-label"] || "").replace(/\s+/g, " ").trim().slice(0, 120);
+      try {
+        const u = new URL(e.attrs.href, base);
+        u.hash = "";
+        if (text && (u.protocol === "https:" || u.protocol === "http:") && !out.has(u.href)) out.set(u.href, { text, url: u.href });
+      } catch { /* not a usable address */ }
+    }
+    for (const k of e.kids) if (k.k === 1) go(k);
+  };
+  go(root);
+  return [...out.values()];
+}
+
 // ----------------------------------------------------------- other kinds
 
 /** What a content type is, as far as reading goes. "sniff": the type says nothing, look at the bytes. */

@@ -43,6 +43,7 @@ export const SCREENS = {
   today: "bots.today",               // DeskToday (the window's Today; the phone draws it in a column)
   notes: "bots.notes",               // DeskNotes (meeting notes; params: q)
   routines: "bots.routines",         // routines: what each bot does on a schedule (screens/routines.ts; no board)
+  job: "bots.job",                   // one job of a made bot: what it does, when, what it looks at, when it tells (screens/bots/jobPage.ts; params: slug, job or "new"; no board)
   routine: "bots.routine",           // one routine changed: what it does and when, in words (screens/routines.ts; params: id; no board)
   note: "bots.note",                 // DeskNote (one meeting's notes; params: id)
   noteSlack: "bots.note.slack",      // the Slack channel their notes go to (screens/noteSlack.ts; no board)

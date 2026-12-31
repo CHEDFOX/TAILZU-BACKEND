@@ -26,12 +26,14 @@ const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
 const { PORTRAIT_READ_PAISE, PORTRAIT_READ_TOKENS } = await import("../src/portrait/read.js");
+const { PICK_CAP_PAISE, PICK_MAX_TOKENS } = await import("../src/bots/blueprint/pages.js");
+const { JUDGE_CAP_PAISE, JUDGE_MAX_TOKENS, THINK_CAP_PAISE, THINK_MAX_TOKENS } = await import("../src/bots/blueprint/think.js");
 const { SHOW_CAP_PAISE } = await import("../src/show/design.js");
 const { WIDGET_DEFAULTS } = await import("../src/widgets/defaults.js") as never as { WIDGET_DEFAULTS?: Record<string, unknown> };
 const defaults = await import("../src/widgets/defaults.js");
 
 type Role = Parameters<typeof compose>[0];
-type Tier = "tiny" | "cheap" | "vision";
+type Tier = "tiny" | "cheap" | "vision" | "code" | "strong" | "review";
 /** A picture is sent beside the words: about what one costs to read, as characters. */
 const PICTURE = 6000;
 
@@ -65,6 +67,10 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a picture's words checked", "cinema_picture_check", "vision", 500, PICTURE_CHECK_CAP_PAISE, PICTURE + 1500],
   ["a bot's answer drawn", "bot_show", "tiny", 600, SHOW_CAP_PAISE, 4000],
   ["a bot's brief", "bot_brief", "tiny", 200, 30, 2500],
+  ["the pages of a site a job looks at", "site_pages", "tiny", PICK_MAX_TOKENS, PICK_CAP_PAISE, 10000],
+  ["a made bot's jobs worked out", "bot_flow", "strong", THINK_MAX_TOKENS, THINK_CAP_PAISE.strong, 45000],
+  ["a made bot's jobs worked out again", "bot_flow", "code", THINK_MAX_TOKENS, THINK_CAP_PAISE.code, 45000],
+  ["a made bot's answer judged", "bot_judge", "review", JUDGE_MAX_TOKENS, JUDGE_CAP_PAISE, 16000],
   ["a job's plan", "errand_plan", "cheap", PLAN_MAX_TOKENS, PLAN_CAP_PAISE, 10000],
   ["the glance's digest line", "widget_digest", "tiny", 60, digestDefault(), 900],
 ];

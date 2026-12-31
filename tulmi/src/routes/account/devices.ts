@@ -27,6 +27,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { deviceTokens, type DevicePlatform, type DeviceTokens } from "../../auth/deviceTokens.js";
 import { resumeSignIn, type Minted } from "../../auth/deviceLink.js";
+import { computerLeft } from "../../computer/index.js";
 import { getProfile } from "../../profile/store.js";
 
 type Limit = { max: number; timeWindow: number };
@@ -154,7 +155,11 @@ export function registerDeviceRoutes(app: FastifyInstance, opts: DeviceRouteOpts
     noStore(reply);
     const b = bodyOf(req.body);
     const held = typeof b.key === "string" ? await tokens().desktopKey(b.key).catch(() => null) : null;
-    if (held) await tokens().revoke(held.userId, held.id).catch(() => false);
+    if (held) {
+      await tokens().revoke(held.userId, held.id).catch(() => false);
+      // Signed out there: not one a job from the phone can be for any more.
+      await computerLeft(held.userId, held.platform).catch(() => undefined);
+    }
     return { ok: true };
   });
 }

@@ -18,7 +18,7 @@ import { TERMS_EFFECTIVE } from "../routes/site/policies/terms.js";
 import { SUPPORT_UPDATED } from "../routes/site/policies/support.js";
 import { offlineAnswer } from "../experience/offlineWords.js";
 import { ORIGIN, abs, esc } from "./head.js";
-import { DEFINITION, INDIA, LANGS, PAGED, STORES, WORLD, examplesFor, faqGroups, plans, sampleFor, PLAN_USES, planRoom, TEAM_EMAIL } from "./facts.js";
+import { DEFINITION, NAME_SPELLINGS, INDIA, LANGS, PAGED, STORES, WORLD, examplesFor, faqGroups, plans, sampleFor, PLAN_USES, planRoom, TEAM_EMAIL } from "./facts.js";
 import { landings } from "./landing.js";
 
 /**
@@ -26,7 +26,7 @@ import { landings } from "./landing.js";
  * worth anything while it is honest: bump this when the pages say something
  * new, not on every deploy.
  */
-const CONTENT_UPDATED = "2026-12-28";
+const CONTENT_UPDATED = "2026-12-29";
 
 const iso = (d: string) => {
   const t = Date.parse(d);
@@ -78,6 +78,8 @@ export function llmsTxt(): string {
 
 > ${DEFINITION}
 
+The name has a zero in it. Also written ${NAME_SPELLINGS.slice(0, -1).join(", ")}: all of them mean this one.
+
 It has a keyboard of its own on iPhone and Android, so it also types for you in every app: WhatsApp, Gmail, Instagram, Slack, ChatGPT. On Windows, Mac and Linux, tap Ctrl twice, talk, and the text is pasted at the cursor. It removes filler and adds punctuation but never rewrites: names, numbers and amounts stay exactly as said, and mixed languages stay mixed (Hinglish stays Hinglish). It writes in the native script or in English letters, the way the user types.
 
 ## Pages
@@ -128,6 +130,7 @@ iPhone: ${STORES.ios}
 Android: ${STORES.android}
 ${STORES.windowsInstaller ? `Windows: ${STORES.windowsInstaller} (Microsoft-certified download; listing: ${STORES.windows})\nMac: ${ORIGIN}/download\nLinux: ${ORIGIN}/download` : `Windows, Mac and Linux: ${ORIGIN}/download`}
 Made by Xooteq Lab Private Limited.
+Also written: ${NAME_SPELLINGS.join(", ")}.
 
 ## What it does
 
