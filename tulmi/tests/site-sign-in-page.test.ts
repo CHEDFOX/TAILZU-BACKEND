@@ -89,6 +89,58 @@ describe.skipIf(!playwright())("on a real page", () => {
     await at(`${HOME}<div style="opacity:0;position:fixed;top:-500px"><input type="password"></div>`); expect((await look()).signIn).toBe(false);
   });
 
+  it("a sign-in as the big apps really draw it: a button that is only a box, a long name for a code, boxes in boxes, a page in a page", async () => {
+    const deep = (inner: string): string => Array(12).fill("<div>").join("") + inner + Array(12).fill("</div>").join("");
+    const shop = Array.from({ length: 20 }, (_, i) => `<a href="/c/${i}">Aisle ${i}</a> `).join("");
+    const pages: Record<string, string> = {
+      ola: `<p>Enter your mobile number</p><p>A 4-digit OTP will be sent on SMS</p><input type="tel"><div style="cursor:pointer">Next</div>`,
+      pizzaHut: `<h1>Hello</h1><label>Mobile number <input type="tel" name="phone"></label><button disabled>Send One Time Password (OTP)</button>`,
+      urbanCompany: `${shop}<section><h2>Enter your phone number</h2><p>We'll send you a text with a verification code.</p>${deep(`<input type="tel" placeholder="Enter your phone number">`)}${deep("<button disabled>Continue</button>")}</section>`,
+      ixigo: `${shop}<section><p>Log in to ixigo</p>${deep(`<input placeholder="Enter Mobile Number">`)}${deep("<button>Continue</button>")}</section>`,
+      ixigoAsItIs: `${shop}<section><p>Log in to ixigo</p><div class="login-form"><div><div><div><div><div><div><input placeholder="Enter Mobile Number"></div></div></div></div></div></div><button disabled>Continue</button></div></section>`,
+      noBroker: `${shop}<div><p>Login/Sign up</p><p>Enter phone to continue</p><input type="tel" placeholder="Enter Mobile Number"><button>Continue</button><p>By clicking Continue, you agree to subscribe to NoBroker services.</p></div>`,
+      magicpin: `${shop}<div><p>Please enter your mobile number</p><div style="color:#ccc">Send OTP</div>${[1, 2, 3, 4, 5].map((d) => `<div style="cursor:pointer">${d}</div>`).join("")}</div>`,
+      apple: `<h1>Your account</h1><iframe src="https://idmsa.shop.example.com/appleauth/auth/signin" width="390" height="400"></iframe>`,
+    };
+    for (const [name, p] of Object.entries(pages)) { await open(); await at(p); expect((await look()).signIn, name).toBe(true); }
+    // Groww's: no box at all, and the button a box that takes a tap.
+    await open();
+    await at(`<h1>Finance for all</h1><div style="cursor:pointer">Continue with Google</div>`, "/login");
+    expect((await look()).signIn).toBe(true);
+  });
+
+  it("a page that only has a box for a number or a mail is not a sign-in", async () => {
+    const deep = (inner: string): string => Array(12).fill("<div>").join("") + inner + Array(12).fill("</div>").join("");
+    const pages: Record<string, string> = {
+      recharge: `<section><h2>Recharge or pay your bill</h2>${deep(`<input type="tel" placeholder="Mobile number">`)}${deep("<button>Proceed</button>")}</section>`,
+      newsletter: `<div><p>Our newsletter, by mail. By continuing you agree.</p><input type="email" placeholder="Email"><button>Submit</button></div>`,
+      theApp: `<section><p>Get the app: we text you a link. One-time link.</p>${deep(`<input type="tel" placeholder="Mobile number">`)}${deep("<button>Continue</button>")}</section>`,
+      codes: `<div><p>Get the best price. Send code to a friend.</p><button>Get code</button></div>`,
+      farApart: `<section>${deep(`<input type="tel" placeholder="Mobile number">`)}<p>${"Fresh things for today. ".repeat(80)}</p>${deep("<button>Continue</button>")}</section>`,
+      google: `<h1>Fresh things</h1><iframe src="https://accounts.google.com/gsi/iframe/select" width="390" height="300"></iframe>`,
+    };
+    for (const [name, p] of Object.entries(pages)) { await open(); await at(p); expect((await look()).signIn, name).toBe(false); }
+  });
+
+  it("goes past 'get our app', takes the little person at the top for the way in, and a clinic's other door only when there is no better", async () => {
+    await open();
+    await at(`<div id="s" style="position:fixed;inset:0;background:#fff"><button>Download app now</button><p onclick="document.getElementById('s').remove()">Continue on Web</p></div><button onclick="document.title='in'">Login</button>`);
+    expect(await find()).toEqual({ clicked: "Continue on Web" });
+    await vi.waitFor(async () => expect(await tab.title()).toBe("in"), { timeout: 5_000, interval: 300 });
+    await at(`<a href="/int" onclick="return false">International Patients Login</a><button class="ProfileIcon" onclick="document.title='mine'"><svg width="24" height="24"></svg></button>`);
+    await find();
+    expect(await tab.title()).toBe("mine");
+    await at(`<a href="/int" onclick="return false">International Patients Login</a>`);
+    expect(await find()).toEqual({ clicked: "International Patients Login" });
+    // Apollo's: the person at the top is a plain box that takes a tap, and says so only to a screen reader. The tap goes to the innermost.
+    await at(`<a href="/int" onclick="return false">International Patients Login</a><ul><li style="cursor:pointer"><div title="Login/SignUp" style="cursor:pointer" onclick="document.title='box'"><span style="display:inline-block;width:24px;height:24px"></span><p style="display:none">Login</p></div></li></ul>`);
+    await find();
+    expect(await tab.title()).toBe("box");
+    // A seller's and an agent's are nobody's who shops there.
+    await at(`<a href="/seller/login">Seller login</a><a href="/agency-login">Agency login</a>`);
+    expect(await find()).toEqual({ clicked: null });
+  });
+
   it("another company's page is the way in, never the site with them in", async () => {
     await open(); html = "<h1>Pick an account</h1>"; await tab.goto("https://sso.other.example.net/x"); expect((await look()).signIn).toBe(true);
     await at(`<h1>Acme</h1><button>Continue with Google</button><button>Continue with SSO</button>`); expect((await look()).signIn).toBe(true);

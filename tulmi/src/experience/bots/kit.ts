@@ -1962,6 +1962,9 @@ export const canSiteSocial = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SO
 /** Whether it may go to another company's: Microsoft's, Okta's, GitHub's (shared/types/sdui.ts SITE_VIEW_SSO). */
 export const canSiteSso = (ctx: BotsCtx): boolean => ctx.can.has(SITE_VIEW_SSO) || ctx.client === "desktop";
 
+/** For a real page on a page that does not scroll (PageOpts.fills): all the room left, past the page's own 20 at the sides. */
+export const EDGE_TO_EDGE = { flex: 1, minHeight: 0, marginHorizontal: -20 } as const;
+
 /**
  * A real site on the phone (SiteView). Signing in: on.onComplete with { site, url } once they are through. Reading:
  * drawn unseen, on.onResult with the page's words once, on.onError if it cannot.

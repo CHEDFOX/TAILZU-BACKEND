@@ -2,6 +2,8 @@
  * ONE PAGE OF A SITE THEY ARE SIGNED IN TO, OPENED AS THEM, FOR A BOT THEY MADE (docs/made-bots.md "Sites").
  *
  *   open(userId, site, url?)   what the page says now: the address given, else their orders page there, else the site's front page
+ *   whole(userId, site, url)   the page itself, for a watch of theirs on a site signed in to in the app (service.ts checkOne); null where
+ *                              only their own devices are let in
  *
  * The manners are the watch's (service.ts), and all of them hold here too: it reads and nothing else; the same page is not opened
  * again before CLOUD_BROWSER_EVERY_MIN, whatever asks (what it said is given again); one page of a site at a time, since each visit
@@ -105,10 +107,22 @@ export class SitePages {
     try { return await run; } finally { if (this.going.get(k) === run) this.going.delete(k); }
   }
 
-  private async visited(userId: string, site: string, url: string): Promise<SitePage> {
+  /** A watched page of a site they signed in to in the app, by this server with the account's session. Never more often than the watch asks. */
+  async whole(userId: string, rawSite: string, url: string): Promise<VisitedPage | null> {
+    const site = siteOf(rawSite), login = await this.store.login(userId, site);
+    if (!this.d.visit || !login?.profile.onPhone || !login.profile.cookies?.length || !url.startsWith("https://") || siteOf(hostOf(url)) !== site || does(url)) return null;
+    const got: VisitedPage[] = [];
+    const k = `${userId}\u0000${site}`, before = this.going.get(k) ?? Promise.resolve();
+    const run = before.catch(() => undefined).then(() => this.visited(userId, site, url, (p) => { got.push(p); }));
+    this.going.set(k, run);
+    try { await run; } catch { return null; } finally { if (this.going.get(k) === run) this.going.delete(k); }
+    return got[0] ?? null;
+  }
+
+  private async visited(userId: string, site: string, url: string, whole?: (page: VisitedPage) => void): Promise<SitePage> {
     const k = `${userId}\u0000${url}`;
     const had = this.held.get(k);
-    if (had && this.now() - had.at < watchLimits().every) return had;
+    if (had && !whole && this.now() - had.at < watchLimits().every) return had;
     // Read again here: the visit before this one may have brought back a newer session, or found it signed out.
     const login = await this.store.login(userId, site);
     if (!login || login.fails >= FAILS_BEFORE_SIGN_IN) return { kind: "signed_out" };
@@ -126,6 +140,7 @@ export class SitePages {
     }
     if (account) await this.keepForAll(userId, site, used, page.state).catch(() => undefined);
     else await this.store.saveLogin(userId, site, { ...(page.state as SiteProfile), ...(used.account ? { account: used.account } : {}) }, login.who).catch(() => undefined);
+    whole?.(page);
     const out = { kind: "page" as const, url: page.finalUrl || url, title: page.title, text: page.text, links: linksOn(page, site), at: this.now() };
     this.held.delete(k);
     this.held.set(k, out);

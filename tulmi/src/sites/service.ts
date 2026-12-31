@@ -46,6 +46,8 @@ export type Visit = (o: VisitOptions) => Promise<VisitedPage>;
 export interface SitesDeps {
   /** The server's own browser. Absent on a server with no Chrome: then only logins held on the phone are read. */
   visit?: Visit;
+  /** A page of a site they signed in to in the app, opened here as them (open.ts whole). Null: only their own devices are let in. */
+  asThem?: (userId: string, site: string, url: string) => Promise<VisitedPage | null>;
   store?: SiteStore;
   accounts?: Accounts;
   read?: ReadDeps;
@@ -412,10 +414,12 @@ export class Sites {
       return { card: null, outcome: "signed_out" };
     }
 
-    // The app reads this one: a watch must not try from here, even with the account's cookies in the row — the big
-    // shops block its address, and a refused visit would count as a sign-out (open.ts, for a made bot, counts none). The app reads these (phoneRead), so the
-    // watch is left as it is, still due for the app, until it does or its time is over (life.ts).
+    // Signed in to in the app. This server looks first, with the account's session and none of their devices on, wherever the site lets a
+    // server in; the big shops do not, and a door shut on it counts as nothing against the sign-in and leaves the site alone for days (open.ts).
+    // Then the app reads it (phoneRead): the watch is left as it is, still due for the app, until it does or its time is over (life.ts).
     if (login.profile.onPhone) {
+      const seen = w.label === ORDERS_LABEL ? null : await this.d.asThem?.(w.ownerId, w.site, w.url).catch(() => null);
+      if (seen) return this.took(w, seen, { fromPhone: true, who: login.who, ordersUrl: ordersPageOf(w.site, login) });
       if (w.label === ORDERS_LABEL) await this.store.setWatchState(w.id, "stopped"); // the phone reads their orders its own way
       else this.phones.set(w.id, this.now());
       return { card: null, outcome: "skipped" };

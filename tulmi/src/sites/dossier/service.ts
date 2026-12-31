@@ -117,7 +117,7 @@ export class SiteDossiers {
   /** What is known of sites, into memory. Never throws: a server with no table yet knows only the catalog. */
   async load(): Promise<void> {
     try {
-      for (const k of await this.store.known()) learnSite(k.site, k);
+      for (const k of await this.store.known()) learnSite(k.site, k, { fromSite: true }); // judged when it was kept
     } catch { /* the catalog's sites are still known */ }
   }
 
@@ -125,6 +125,9 @@ export class SiteDossiers {
   async learnSignIn(site: string, url: string): Promise<void> {
     if (learnSite(site, { signIn: url })) await this.keepKnown(site);
   }
+
+  /** The same, found by this server on the site's own page (signInFind.ts), which has noted it already. */
+  async keepSignIn(site: string): Promise<void> { await this.keepKnown(site); }
 
   private async keepKnown(site: string): Promise<void> {
     const k = knownSite(site);

@@ -75,6 +75,7 @@ import { Panels } from "./sites/panel.js";
 import { cloudBrowserOn, setServerBrowser, siteOf } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
+import { onSignInFound } from "./sites/signInFind.js";
 import { answers } from "./sites/standing.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
@@ -772,7 +773,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
 {
   if (cloudBrowserOn()) {
     const visit = getVisitor();
-    const sites = new Sites({ ...(visit ? { visit } : {}), read: { maxPaise: SITE_READ_PAISE } });
+    const sites = new Sites({ ...(visit ? { visit, asThem: (userId, site, url) => sitePages.whole(userId, site, url) } : {}), read: { maxPaise: SITE_READ_PAISE } });
     // One page of such a site, opened as them, for the bots they made (sites/open.ts, docs/made-bots.md).
     const sitePages = new SitePages(visit ? { visit } : {});
     // What their orders on a food site say about them (src/sites/history, docs/site-portrait.md): learned from the site's own
@@ -884,10 +885,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     };
     const hold = getHolder();
     const panels = hold ? new Panels({ hold }) : undefined;
-    // A browser of its own: sites are signed in to HERE, looked at with the phone off, and their orders pages teach
-    // their order history as the clock reads them (sites/gate.ts serverBrowserOn, sites/service.ts onOrdersPage).
+    // A browser of its own: orders pages teach their order history as the clock reads them (sites/gate.ts serverBrowserOn, service.ts onOrdersPage).
     setServerBrowser(!!visit && !!panels);
     sites.onAccountChange(forgetLearned);
+    onSignInFound((site) => void dossiers.keepSignIn(site));
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),

@@ -8,8 +8,8 @@
  * name. Never wider: an ending many strangers share is not a name anybody owns.
  */
 
-/** Endings of two labels that are nobody's own: "co.in", "gov.uk", "com.au". */
-const SHARED = /^(?:co|com|net|org|gov|govt|ac|edu|edu|gob|gouv|nic|res|or|ne|go|sch|mil|firm|gen|ind|info|web|nom|ltd|plc|me|id|in|my)\.[a-z]{2}$/;
+/** Endings of two labels that are nobody's own: "co.in", "gov.uk", "com.au", and "bank.in", where every Indian bank now is. */
+const SHARED = /^(?:(?:bank|fin)\.in|(?:co|com|net|org|gov|govt|ac|edu|edu|gob|gouv|nic|res|or|ne|go|sch|mil|firm|gen|ind|info|web|nom|ltd|plc|me|id|in|my)\.[a-z]{2})$/;
 /** Places where anybody can have a name of their own. */
 const HOSTING = new Set([
   "github.io", "gitlab.io", "vercel.app", "netlify.app", "herokuapp.com", "web.app", "firebaseapp.com", "pages.dev", "workers.dev", "blogspot.com", "wordpress.com", "myshopify.com",

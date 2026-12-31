@@ -49,10 +49,9 @@ describe("the directory's entries", () => {
     }
   });
 
-  it("leaves out banks, brokers, email and social networks", () => {
-    for (const host of ["hdfcbank.com", "icicibank.com", "sbi.co.in", "chase.com", "zerodha.com", "gmail.com", "google.com", "facebook.com", "instagram.com", "x.com"]) {
-      expect(catalogFor(host), host).toBeUndefined();
-    }
+  it("leaves out banks, brokers, email and social networks: those are found by their name only (site-named.test.ts)", () => {
+    const hosts = new Set(SITE_CATALOG.map((e) => e.host));
+    for (const host of ["hdfc.bank.in", "icici.bank.in", "sbi.bank.in", "chase.com", "zerodha.com", "gmail.com", "google.com", "facebook.com", "instagram.com", "x.com"]) expect(hosts.has(host), host).toBe(false);
   });
 
   it("a streaming service is 'other' to the rest of sites, a pharmacy is ordered from as a shop", () => {

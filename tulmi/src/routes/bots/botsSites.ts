@@ -70,7 +70,9 @@ import type { SitesView } from "../../../../shared/types/api.js";
 import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, siteOf, watchLimits } from "../../sites/gate.js";
 import { needMet } from "../../botsBots/needs.js";
-import { fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { answered, fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
+import { isFront } from "../../sites/known.js";
+import { findSignIn } from "../../sites/signInFind.js";
 import { signInNote } from "../../sites/phone.js";
 import { standingOf } from "../../sites/standing.js";
 import { yoursFirst } from "../../sites/yours.js";
@@ -150,12 +152,14 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const cc = countryParam(query.cc);
     const asked = q.replace(/\s+/g, " ").length >= 2;
     let results: FoundSite[] = asked ? typedSites(q, cc) : [];
-    // The web, only when they pressed Find on a name nothing else answered, and only so often a day.
-    if (web && asked && !results.length && o.webSearch && takeWebFind(user.id, now())) {
-      results = await webSites(q, o.webSearch).catch((err: unknown) => {
+    // The web, only when they pressed Find on a name nothing above IS (a row that is only near it is no answer, and goes under what the web
+    // knows), and only so often a day.
+    if (web && asked && !answered(q, results, cc) && o.webSearch && takeWebFind(user.id, now())) {
+      const found = await webSites(q, o.webSearch, cc ? { country: cc } : {}).catch((err: unknown) => {
         req.log.warn({ err: (err as Error)?.name }, "sites: the web lookup failed");
-        return [];
+        return [] as FoundSite[];
       });
+      results = [...found, ...results.filter((r) => !found.some((f) => f.host === r.host))];
     }
     const logins = await o.sites.logins(user.id), signedIn = new Set(logins.map((l) => l.site));
     // Theirs first, then each address off the directory looked at (yours.ts, standing.ts).
@@ -164,7 +168,8 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
     // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
     const shown = results.slice(0, 8);
-    if (web) await warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 });
+    // And where each one's sign-in is (sites/signInFind.ts), so that Add opens on it.
+    if (web) await Promise.all([warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 }), ...shown.slice(0, 3).filter((e) => e.signIn && isFront(e.host, e.signIn)).map(async (e) => { e.signIn = (await findSignIn(e.host, { waitMs: 1_500 })) ?? e.signIn; })]);
     else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
     // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name". `web` says

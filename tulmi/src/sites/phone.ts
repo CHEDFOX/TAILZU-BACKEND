@@ -103,17 +103,35 @@ const shapeScript = (site: string, fresh = false): string => lean(`(function () 
   var pressable = all("button, a, [role=button], input[type=submit]").filter(visible);
   var out = pressable.some(function (c) { return saysOut(label(c)) || (c.tagName === "A" && outAddress(there(c.href))); });
   var ask = boxes.filter(function (b) { return /^(tel|email)$/.test(kind(b)) || /phone|mobile|e-?mail|user.?(name|id)|log.?in|member.?id|customer.?id|\\bcode\\b/.test(said(b)); });
-  var sends = pressable.filter(function (c) { var l = label(c); return /^(continue|next|(send|get|request) (otp|code)|verify|proceed|submit)\\b/i.test(l) && !/recharge|\\bpay|checkout|cart|shopping|search/i.test(l) || saysIn(l); });
-  // Beside a button that sends it: in the same form or part of the page, and not the newsletter at its foot.
+  function sender(l) { return /^(continue|next|(send|get|request|generate) (me )?((an?|the|my) )?(otp|code|one ?time|verification)|verify|proceed|submit)\\b/i.test(l) && !/recharge|\\bpay|checkout|cart|shopping|search/i.test(l) || saysIn(l); }
+  // Some sites draw their buttons as plain boxes that take a tap (Ola's "Next", Groww's "Continue with Google"): looked through only where there is something to find.
+  function drawn(test) { return all("div,span").filter(function (d) { var t = d.textContent || ""; return t.length > 1 && t.length < 40 && test(label(d)) && visible(d) && getComputedStyle(d).cursor === "pointer"; }); }
+  var sends = pressable.filter(function (c) { return sender(label(c)); });
+  if (ask.length) sends = sends.concat(drawn(sender));
+  // Beside a button that sends it: in the same form or part of the page, and not the newsletter at its foot. Further apart than that (a page built of
+  // boxes in boxes: Urban Company, ixigo), the part that holds them both has to say it is a sign-in.
   var asked = ask.some(function (b) {
     if (b.closest && b.closest("footer,[role=contentinfo]")) return false;
-    var p = b; for (var i = 0; p && i < 7; i++, p = p.parentElement) {
+    var p = b; for (var i = 0; p && i < 24; i++, p = p.parentElement) {
       if (p === document.body && pressable.length > 12) return false;
-      if (sends.some(function (c) { return p.contains(c); })) return !/newsletter|subscribe|notify me/i.test(String(p.innerText || "").slice(0, 600));
+      if (!sends.some(function (c) { return p.contains(c); })) continue;
+      var t = String(p.innerText || "");
+      if (/newsletter|subscribe|notify me/i.test(t.slice(0, 600)) && !/\\blog.?in\\b|\\bsign.?(in|up)\\b|\\botp\\b/i.test(t)) return false;
+      if (i < 7) return true;
+      if (t.length > 1500 || /recharge|pay (your )?bill|download|get the app/i.test(t)) return false;
+      if (/\\botp\\b|one.?time|verification code|\\blog.?in\\b|\\bsign.?in\\b|by (continuing|proceeding)/i.test(t)) return true;
     }
     return false;
   });
-  var others = pressable.some(function (c) { return byOther(label(c)); });
+  // One that draws its own number pad has no box at all (magicpin's): it asks for the number, over a button that sends the code.
+  var pad = !ask.length && all("button, a, [role=button], div, span").some(function (c) { return (c.textContent || "").length < 24 && /^(send|get|request) (an? |the )?(otp|code)$/i.test(label(c)) && visible(c); })
+    && /enter (your |the )?(\\d+.digit )?(mobile|phone)( number)?/i.test(String((document.body && document.body.innerText) || ""));
+  // A sign-in in a page of its own inside this one (Apple's, a newspaper's).
+  var framed = all("iframe").some(function (f) {
+    var at = String(f.src || ""), r = f.getBoundingClientRect();
+    return r.width > 240 && r.height > 220 && visible(f) && !/^https:\\/\\/[^\\/]*(google|gstatic|recaptcha|cloudflare|facebook|hcaptcha|doubleclick)\\./i.test(at) && /^https:\\/\\/(idmsa|id|login|auth|accounts?|signin|sso)\\.|\\/(log-?in|sign-?in|auth)([\\/?#]|$)/i.test(at);
+  });
+  var others = pressable.some(function (c) { return byOther(label(c)); }) || (byWords && !out && drawn(byOther).length > 0);
   var loginLink = !out && pressable.some(function (c) { return saysIn(label(c)) || (c.tagName === "A" && label(c) && inAddress(there(c.href))); });
   // THE WORDS ARE NEVER ENOUGH ON THEIR OWN. An error page at /login says "login" in its address too: Amazon's /ap/signin without its query
   // string is a 404, and a proxy's "upstream request failed" at zomato.com/login passed as a sign-in the first time this ran. A sign-in always
@@ -122,7 +140,7 @@ const shapeScript = (site: string, fresh = false): string => lean(`(function () 
     : /(^|\\.)(accounts\\.google|appleid\\.apple|facebook|login\\.microsoftonline|login\\.live|okta|auth0|onelogin)\\.com$/.test(host);
   var step = /(^|[\\/_.-])(otp|mfa|2fa|totp|verify|verification|challenge|checkpoint|two[-_]?(step|factor)\\w*|recover|sso|saml2?|oauth2?|authorize|callback|consent|approve)([\\/_.-]|$)/i.test(path);
   // A code is asked for beside "Not you? Log out" too; the rest never is.
-  var signIn = away || code || (!out && (password || asked || others || (byWords && boxes.length > 0))) || (out && password && byWords);
+  var signIn = away || code || (!out && (password || asked || pad || others || framed || (byWords && boxes.length > 0))) || (out && password && byWords);
   if (SITE === "facebook.com" && /^\\/(login|checkpoint|two_step_verification|two_factor|recover)/.test(path)) signIn = true;
   if (signIn) { if (!away) { mem.saw = 1; if (!location.search) mem.at = path; } else mem.saw = 1; mem.gone = 0; mem.clear = 0; keep(); }
   else if (mem.saw && (!out || pressable.length < 8)) {
@@ -191,26 +209,40 @@ export const FIND_LOGIN = lean(`(function () {
     var p = c; for (var i = 0; p && p !== document.body && i < 5; i++, p = p.parentElement) if (Array.prototype.some.call(p.querySelectorAll("input[type=password],input[type=tel],input[type=email]"), visible)) return true;
     return false;
   }
-  function best(list) {
-    var top = null, most = 0;
+  // "Login / Register", "Sign in to your account", and not somebody else's: "International Patients Login" is a last resort.
+  function theirs(l) {
+    var w = " " + l.toLowerCase().replace(/\\//g, " ").replace(/\\s+/g, " ") + " "; IN_W.forEach(function (x) { w = w.split(" " + x + " ").join("  "); });
+    return w.replace(/ (register|registration|sign|up|signup|join|create|new|account|a|an|the|your|my|member|members|customer|user|or|and|to|for|now|here|please|with|email|mobile|phone|number|otp)(?= )/g, " ").trim().split(/\\s+/).length < 2;
+  }
+  function best(list, least) {
+    var top = null, most = least || 0;
     list.forEach(function (c) {
       var l = label(c), n = 0, to = c.tagName === "A" ? there(c.href) : "";
-      if (byOther(l) && !/\\bemail\\b/i.test(l) || saysOut(l) || outAddress(to) || !free(c, true) || ofForm(c)) return;
-      if (/^(sign ?in|log ?in)$/i.test(l)) n = 100; else if (saysIn(l)) n = 90 - l.length / 4; else if (l && inAddress(to)) n = 60;
+      if (byOther(l) && !/\\bemail\\b/i.test(l) || saysOut(l) || outAddress(to) || otherDoor(l) || otherDoor(to) || !free(c, true) || ofForm(c)) return;
+      if (/^(sign ?in|log ?in)$/i.test(l)) n = 100; else if (saysIn(l)) n = (theirs(l) ? 90 : 45) - l.length / 4; else if (l && inAddress(to)) n = 60;
       if (n > most) { most = n; top = c; }
     });
     return top;
   }
   var ACCOUNT = /^((my|your) )?(account|profile)$|^(you|me|mein konto|mi cuenta|minha conta|mon compte|il mio account|hesabım|akun|аккаунт)$/i;
   function press(c, ms) { window.__x0going = Date.now(); rest = ms; from = location.href; pressed.push(c); try { c.click(); } catch (e) { return { clicked: null }; } return { clicked: label(c).slice(0, 60) || "sign in" }; }
+  // What an icon with no words says of itself: a little person at the top of a shop is its way in.
+  function icon(c) { var i = c.querySelector("img,svg,i,span"); return [c.id, typeof c.className === "string" ? c.className : "", c.getAttribute("data-testid"), i && (i.getAttribute("alt") || i.getAttribute("src")), i && i.getAttribute("class")].join(" ").replace(/([a-z])([A-Z])/g, "$1 $2"); }
   function look() {
-    var every = all("button, a, [role=button], [role=link], [role=tab]"), seen = every.filter(visible);
-    var pick = best(seen); if (pick) return press(pick, 2500);
+    // And a plain box that takes a tap and says "Login" (Apollo's, Ola's): the innermost, since a tap goes up and not down.
+    var boxy = all("div,span,li,p").filter(function (d) { return d.childElementCount < 4 && (d.textContent || "").length < 40 && !(d.closest && d.closest("a,button,[role=button]")) && saysIn(label(d)) && visible(d) && getComputedStyle(d).cursor === "pointer"; });
+    boxy = boxy.filter(function (d) { return !boxy.some(function (o) { return o !== d && d.contains(o); }); });
+    var every = all("button, a, [role=button], [role=link], [role=tab]").concat(boxy), seen = every.filter(visible);
+    // "Get our app" over the page, with a way past it.
+    var past = every.concat(all("div,span,p").filter(function (d) { return (d.textContent || "").length < 40; })).filter(function (c) { return /^(continue|stay|keep|go) (on|in|to|with|using)( the)?( mobile)? (web|browser|website|site)$/i.test(label(c)) && visible(c) && free(c); })[0]; if (past) return press(past, 700);
+    var pick = best(seen, 50); if (pick) return press(pick, 2500);
     var kept = every.filter(function (c) { return c.tagName === "A" && !visible(c) && /^https:/.test(c.href) && new URL(c.href).hostname.split(".").slice(-2).join(".") === location.hostname.split(".").slice(-2).join("."); });
     pick = best(kept); if (pick && inAddress(there(pick.href))) { window.__x0going = Date.now(); rest = 2500; pressed.push(pick); location.href = pick.href; return { clicked: label(pick).slice(0, 60) || "sign in" }; }
     // A way out on the page: they are in already, and there is nothing to look for.
     if (seen.some(function (c) { return saysOut(label(c)) || (c.tagName === "A" && outAddress(there(c.href))); })) { tries = 99; return { clicked: null }; }
     pick = seen.filter(function (c) { return free(c) && (ACCOUNT.test(label(c)) || (c.tagName === "A" && /^\\/(my-?)?(account|profile)\\/?$/i.test(there(c.href)))); })[0]; if (pick) return press(pick, 900);
+    pick = seen.filter(function (c) { return free(c) && !label(c) && /(^|[^a-z])(user|profile|account|log-?in|sign-?in)([^a-z]|$)/i.test(icon(c)); })[0]; if (pick) return press(pick, 900);
+    pick = best(seen); if (pick) return press(pick, 2500);
     pick = seen.filter(function (c) { return free(c) && /\\b(menu|navigation|hamburger)\\b/i.test([c.getAttribute("aria-label"), c.getAttribute("title"), c.id, typeof c.className === "string" ? c.className : ""].join(" ")); })[0];
     return pick ? press(pick, 600) : { clicked: null };
   }

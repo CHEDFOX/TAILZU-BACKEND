@@ -12,7 +12,7 @@
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../shared/types/sdui.js";
 import {
-  type BotsCtx, C, RADIUS, back, box, button, call, canLive, canSiteSession, canSiteSocial, canSiteSso, canSiteView, col, divider, emptyState, icon, liveView, meta,
+  type BotsCtx, C, EDGE_TO_EDGE, RADIUS, back, box, button, call, canLive, canSiteSession, canSiteSocial, canSiteSso, canSiteView, col, divider, emptyState, icon, liveView, meta,
   listCard, page, row, SCREENS, sectionLabel, seq, siteView, text, title,
 } from "../kit.js";
 import { screen, type BotsScreen } from "../registry.js";
@@ -29,14 +29,15 @@ import { rowLine } from "../../../sites/find.js";
 import { siteIconNode, warmSiteIcons } from "../../../sites/icon.js";
 import { countryOf } from "../../../sites/region.js";
 import { countryName } from "../../../sites/whereabouts.js";
-import { hostOf, serverBrowserOn, siteAllowed, siteOf } from "../../../sites/gate.js";
+import { hostOf, siteAllowed, siteOf } from "../../../sites/gate.js";
 import { FIND_LOGIN, PAGE_SHAPE, pageShape, READ_PAGE } from "../../../sites/phone.js";
 import { panelPage as panelHtml } from "../../../sites/panelHost.js";
 import { oops } from "./keybotParts.js";
 import { field, inputBox, refresh, toast } from "./bots/parts.js";
 import type { DossierGroup } from "./sites/dossier.js";
 import type { DossierView } from "../../../sites/dossier/types.js";
-import { knownSite, signInOf, type SiteCategory } from "../../../sites/known.js";
+import { isFront, signInOf, type SiteCategory } from "../../../sites/known.js";
+import { findSignIn } from "../../../sites/signInFind.js";
 
 /**
  * "Sign in": opens the panel screen at the site's OWN sign-in page where it is known (the catalog's, or where somebody
@@ -154,7 +155,7 @@ function suggestedBlock(sites: readonly SiteEntry[], country?: string): Node | n
       face: faceTile([face]),
       name: nameText(e.name),
       line: lineText(rowLine(e.category, e.host)),
-      connect: connectButton(signInAt(e.signIn)), connected: null,
+      connect: connectButton(signInAt(signInOf(e.host))), connected: null,
     });
   });
   return {
@@ -293,12 +294,16 @@ const SCRIPTS = { shape: PAGE_SHAPE, findLogin: FIND_LOGIN, read: READ_PAGE };
  * Any public site over https (sites/gate.ts siteAllowed): the address comes from the search's Connect or a row's Sign
  * in. Anything else — not https, an IP address, a private name — draws a line, not a browser.
  */
-function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
+/** The site an address is of. A directory site whose own sign-in is at another of its addresses is still that site. */
+function siteAt(asked: string): string {
   const host = hostOf(asked), listed = catalogFor(host);
-  // A directory site whose own sign-in is at another of its addresses is still that site.
-  const site = !host ? "" : listed && hostOf(listed.signIn) === host ? listed.host : siteOf(host);
-  // Its front page, for a site whose sign-in is known by now: that is where to start.
-  const known = site ? knownSite(site)?.signIn : undefined, url = known && asked === `https://${site}/` ? known : asked;
+  return !host ? "" : listed && hostOf(listed.signIn) === host ? listed.host : siteOf(host);
+}
+
+function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
+  const site = siteAt(asked);
+  // Its front page is only where to start when nothing better is known: straight to its sign-in where it is (sites/known.ts signInOf).
+  const url = site && isFront(site, asked) ? signInOf(site) : asked;
   if (!site || !url.startsWith("https://") || !siteAllowed(site)) {
     return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
   }
@@ -311,14 +316,19 @@ function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
     ok: seq(toast(another ? `Another account on ${name} added` : `${name} added`), another ? seq({ kind: "navigateBack" }, refresh) : ctx.params.back ? { kind: "navigateBack" } : { kind: "navigate", screenId: SCREENS.sitePortrait, params: { site }, replace: true } as ActionRef),
     fail: oops("Couldn't save that just now. Try again."),
   });
+  // THE SITE IS THE PAGE: from the back arrow to the foot of the phone and from edge to edge, as a browser would have it. The page itself does
+  // not scroll (`fills`): in one that did, the site was a box of the least height it asked for, with white under it.
+  const phone = ctx.client !== "desktop", at = new URL(url).hostname;
+  // Beside a sign-in at another of its addresses the app takes only the site's bare name for its home.
+  const home = at === site || at === `www.${site}` || siteOf(at) !== site || at.startsWith("m.") ? `https://${at}/` : `https://${site}/`;
   return page(ctx, {
-    title: name,
+    title: name, ...(phone ? { backTitle: name, fills: true, gap: 4 } : {}),
     body: [
       ...(real ? [text(`${site}: ${notIt(real).replace(/^N/, "n")}`, { size: 13, weight: 500, lineHeight: 18 })] : []),
       siteView({
-        mode: "signin", url, home: `${new URL(asked).origin}/`, site,
+        mode: "signin", url, home, site,
         hosts: signInHosts(site, { social: canSiteSocial(ctx), company: canSiteSso(ctx) }), scripts: { ...SCRIPTS, shape: pageShape(site, { fresh: another }) },
-      }, { ctx, onComplete: connected, ...(another ? { account: "new" } : {}), style: { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
+      }, { ctx, onComplete: connected, ...(another ? { account: "new" } : {}), style: phone ? EDGE_TO_EDGE : { flexGrow: 1, minHeight: 560, borderRadius: RADIUS.list } }),
     ],
     back: back(),
   });
@@ -340,12 +350,15 @@ function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
  * A build with no LiveView is told so in a line. Half a sign-in signs nobody in, and a form of ours that collected
  * the password would throw away the whole reason this happens in the browser that keeps the cookie.
  */
-/** Sign in on the phone (its own WebView), or here in the server's browser so the site is looked at with the phone off. */
-const signsInOnPhone = (ctx: BotsCtx): boolean => canSiteView(ctx) && !(serverBrowserOn() && canLive(ctx));
+/**
+ * ON THE PHONE, WHEREVER THE PHONE CAN. From 17 to 31 Dec 2026 a server with a browser of its own took this over (so that a site could be looked
+ * at with the phone off), and everybody was shown a picture of a page in place of the page: small, slow, with half its images refused, the way to
+ * the sign-in left to them, and a sign-in the phone was then never given. The account's session (sites/open.ts, sites/service.ts) is what lets the
+ * server look with the phone off, wherever the site lets a server in. The panel is for a build that has no SiteView.
+ */
+const signsInOnPhone = (ctx: BotsCtx): boolean => canSiteView(ctx);
 
 function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
-  // A build that can hold the sign-in itself does, unless this server has a browser of its own: then it is held here,
-  // so the site can be looked at with the phone off (sites/gate.ts serverBrowserOn).
   if (signsInOnPhone(ctx)) return phoneSignIn(ctx, String(ctx.params.url ?? ""));
   if (!canLive(ctx)) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Not on this phone", body: PANEL_NO_DRAW })], back: back() });
   if (!d || !d.ticket) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
@@ -362,13 +375,13 @@ function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
     // NEVER KEPT. A page with a cache time is written to AsyncStorage, and this one carries the panel's ticket: a
     // live credential has no business on disk, however short its life. `keep: false` makes cacheTtlSeconds 0, so
     // the ticket exists in memory, for as long as the screen is on screen, and nowhere else.
-    keep: false,
+    keep: false, ...(ctx.client !== "desktop" ? { fills: true, gap: 4 } : {}),
     body: [
       liveView({
         html: made.html, origin: made.origin, waitForReady: true,
         title: `Signing in to ${d.site}`,
         loadingText: "Opening…", errorText: PANEL_NO_OPEN, retryText: "Try again",
-      }, { onResult: leave, onError: leave, style: { flexGrow: 1, minHeight: 420 } }),
+      }, { onResult: leave, onError: leave, style: ctx.client !== "desktop" ? EDGE_TO_EDGE : { flexGrow: 1, minHeight: 420 } }),
     ],
     back: back(),
   });
@@ -393,7 +406,12 @@ export const sitesScreens: BotsScreen[] = [
     // The load OPENS the browser. Only for a build that can draw it: otherwise the page below says so, and no real
     // Chrome page is held in the cloud for a phone that would show a blank box.
     // A build with SiteView signs in on the phone, so nothing is opened here for it.
-    load: (ctx, deps) => (!signsInOnPhone(ctx) && canLive(ctx) ? loadPanel(deps, ctx.user?.id, String(ctx.params.url ?? "")) : Promise.resolve(undefined)),
+    load: async (ctx, deps) => {
+      const asked = String(ctx.params.url ?? ""), site = siteAt(asked);
+      // Where its sign-in is, asked of the site now where nobody knows yet (sites/signInFind.ts), so they land on it and not on the front page.
+      if (site && isFront(site, asked) && siteAllowed(site)) await findSignIn(site, { waitMs: 2_500 });
+      return !signsInOnPhone(ctx) && canLive(ctx) ? loadPanel(deps, ctx.user?.id, site && isFront(site, asked) ? signInOf(site) : asked) : undefined;
+    },
     build: (ctx, d) => panelPage(ctx, d),
   }),
 ];

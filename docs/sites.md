@@ -150,11 +150,37 @@ runs nothing as it is typed in):
    is an edit to that file, which is a pull request somebody reads. The catalog also knows each site's orders page,
    which is what the order history needs.
 2. **Any site, by its address.** "myntra.com" or "https://www.zeptonow.com/login" is its own row at once, opened over
-   https exactly as typed. A catalog site typed as its address is the catalog's own row.
-3. **A name we do not know, on Find.** Find (or the return key) looks it up with our web search
-   (`web/search/engine.ts`, "<name> official website"). A result is kept only where its address carries the name
-   ("zepto" finds zeptonow.com), never a site about other sites (an encyclopaedia, a review site, an app store), one
-   row a site, at most three. Held to 30 lookups a person a day; typing never asks the web.
+   https exactly as typed. A catalog site typed as its address is the catalog's own row; its sign-in's address typed
+   whole is opened as typed.
+3. **A name nothing above is, on Find.** Find (or the return key) looks it up with our web search
+   (`web/search/engine.ts`: "<name> official website <their country>" and "<name> login"). It is asked whenever no row
+   IS what they typed (`find.ts` `answered`), and what it finds goes above the rows that are only near it. A result is
+   kept where its address is the name or its first letters, or carries it ("zepto" finds zeptonow.com), or where it is
+   among the first three and its own front page is called by the name; then the row says to read the address. Never a
+   site about other sites (an encyclopaedia, a review site, an app store) unless that is the one asked for, never one
+   that only looks like another; one row a site, at most three: the name itself first, their own country's address before
+   another's. Held to 30 lookups a person a day; typing never asks the web.
+
+### A row that is near it is not it
+
+Until 31 Dec 2026 the web was asked only when there was no row at all, and some row nearly always came: any one word of what was typed was
+enough. Of 209 well-known names typed in India, 74 gave their site first, 37 gave another ("hdfc bank" was PayPal, "gmail" Royal Mail, "jio"
+JioHotstar) and 98 gave nothing, though most were names everybody knows. Now a name of several words is taken together, a word that only
+starts like it no longer counts as it, and a short word is no slip of another ("bata" is not Tata). The same 209 give 207 first and none
+wrong. The two left are an airline that is part of another now, and "x", which is one letter: the search starts at two. A second list, 449
+names of India, the US and the UK written without looking at ours, gave 156 that were not there; most are now, and what is left is closed, has
+nothing to sign in to, or is a part of a site we do have.
+
+### Found by name only
+
+`src/sites/directory/named.ts`: 499 banks, government offices, mail, social networks, work tools, games, news and the rest that a person may
+type the name of. The directory leaves them out on purpose ("The directory" below): X0 has no errand to suggest there. But "add any site" is
+these too. So their name and address are known, and that is all: never in the suggested list, never offered for what they are for, never found
+by a kind word. Every Indian bank is at its `.bank.in` address, where the Reserve Bank had them all move; that ending belongs to nobody
+(`ownName.ts`), so one bank's page is never taken for another's. `scripts/verify-site-directory.ts --named` checks that each answers.
+
+A name under a listed site is that site only where the same owner holds both (`catalog.ts` `under`): mail.google.com is Google's,
+acme.slack.com is Acme's and not Slack.
 
 **Theirs before everybody's** (`src/sites/yours.ts`, 30 Dec 2026). Above those: a site they have already that answers the
 words, their work's own site ("acme" for somebody whose account is confirmed at acme.com; never a mail company's), and their
@@ -171,7 +197,8 @@ nothing about any of them. It still does not. What is said now is said only wher
 (`src/sites/standing.ts`), and only in two cases:
 
 * **It reads as one of ours and is not it.** "amaz0n.in", "swiggy-login.com", "flipkart.com.offers-sale.xyz", a letter from another
-  alphabet, one letter off a long name, a name of ours at an ending it is not kept at. The row says "Not Swiggy, which is
+  alphabet, one letter off a long name, a name of ours at an ending it is not kept at, a bank's name beside one of the words such an
+  address is hung with ("hdfc-kyc.in"). The row says "Not Swiggy, which is
   swiggy.com.", the real one is put above it, and the sign-in page says it again. It can still be added: a small shop is allowed
   a name close to a big one's. One found on the web, not typed, is left out.
 * **Nothing is at the address.** Looked up when it is a whole address (1.2 s at most, ten minutes kept), and only a plain "no such
@@ -614,7 +641,15 @@ blank box is worse than a line saying so. The page's "Not now" closes it, ahead 
 The panel streamed a desktop browser in the cloud to the phone. On real sites it lost twice over: the pages drew at
 a desktop size nobody could touch, and a datacenter address is what shops' bot checks are built to stop. So for a
 build that declares **`SiteView`**, the sign-in and the reading both happen **on the phone**, in a real WebView, and
-the panel is only what an older build gets.
+the panel is only what an older build gets. **Always** (31 Dec 2026): since 17 Dec a server with a browser of its own had
+taken the sign-in back from every phone, so that a site could be looked at with the phone off, and people were shown a
+picture of the page instead of the page: in a small box, half its images refused, on the site's front page with the way
+in left to them. The account's session does that job now (`open.ts`; "What is kept" and docs/errands.md).
+
+**The site is the screen.** Under the back arrow it has everything to the foot of the phone, edge to edge
+(`PageOpts.fills`, `EDGE_TO_EDGE` in `kit.ts`), and the page round it does not scroll; so has the site X0 works on while they
+watch (docs/site-act.md). In a page that scrolled it was only ever as tall as the least it asked for. On Android it gives up
+the room the keyboard takes, so the field they type in stays above it (the iPhone's web view does that itself).
 
 **The sign-in is the site's own page, on their phone.** `bots.site.signin` draws a `SiteView` (shared/types/sdui.ts
 3e) at the catalog's `signIn` address: full size, their own keyboard, the SMS code filling itself in. Unlike
@@ -623,15 +658,36 @@ only to the site and the sign-ins it hands off to ("Where a sign-in goes on" bel
 password, the code, the choice of account. Google refuses sign-ins inside some apps, and Facebook does on Android; the site's
 email or phone sign-in still works there.
 
-**It always lands on the sign-in.** The catalog's address is only a start. The phone looks at the page every two
-seconds (`phone.ts` `PAGE_SHAPE`); if it is not a sign-in, it presses the site's own "Sign in" (`FIND_LOGIN`), and
-failing that tries the site's home once. Checked on real sites in a phone-sized Chromium (21 Nov 2026): Swiggy and
-Flipkart open straight to the form; Blue Dart's home, then its own "Sign in", opens its drawer.
+### Straight to the sign-in
+
+**It starts there.** Nearly every site of the directory used to start on its front page, 1,140 of 1,148, and the way in was found while the
+person looked on. Where a site's own sign-in is (`known.ts` `signInOf`) is now, in this order:
+
+1. the catalog's own word for it, where that is not just the front page;
+2. **the table** (`src/sites/signIns.ts`): found by walking to it on the real site as a phone would, then opened by itself as somebody
+   new, to be sure it is a sign-in without the walk (`scripts/find-sign-ins.ts`). The big shops that shut their door on a server were filled in
+   by hand, and are marked so (163 sites; with 1, 306 of the 1,647 we know by name start on their sign-in, and they are the ones most people
+   have);
+3. **what was learned**: the address the first person's sign-in was at (`site_known.sign_in`);
+4. **what the site itself says, asked then** (`src/sites/signInFind.ts`): on Find, and when a sign-in is opened with nothing known, the server
+   reads the site's front page and takes the link it signs people in by; with no such link, the usual addresses, and only one with somewhere to
+   type. 2.5 seconds at most; it is kept for everybody after. Never a seller's or a partner's door, and never off the name the site's
+   owner holds (`ownSignIn`). What a phone says of a site is held tighter than what the server read there: to the site's own front host.
+
+It is used everywhere a site is picked: the search, the suggested list, "Sign in" again, another account, and a bot's offer.
+
+**And where the start is only a start, it is walked.** The phone looks at the page (`phone.ts` `PAGE_SHAPE`), quickly until there is a sign-in and
+every two seconds after; if it is not one, it presses the site's own "Sign in" (`FIND_LOGIN`), and failing that tries the site's home
+once. A start that is not the front page is first given about four seconds, counted from when it has loaded, to draw its form: many sign-ins
+are empty for a moment, and the app used to leave for the front page in it. One the site says is not there (404) is left at once.
+
+**They see it when it is there.** Over the page, until the sign-in shows, is a quiet cover, "Opening the sign-in page": a front page that
+shifts, opens a menu and turns into another page is nothing to look at, and a finger on it part way stops the walk. Nine seconds at most,
+and less where there is nothing to press; then the page is theirs, as it is (`siteViewCore.ts` `covered`).
 
 `FIND_LOGIN` knows "Sign in" in the languages sites are written in (`src/sites/signInWords.ts`), and where there is no such button it
 looks, in order, for a link whose address is a sign-in's, one kept in a closed menu, their "Account", and the menu itself. "Continue
-with Google" is never pressed for them. **The way there is learned once** (30 Dec 2026): the address the first person's sign-in was at is
-kept for the site (`site_known.sign_in`, `known.ts` `signInOf`), so the next person starts on it, a page and a press sooner. It is a plain
+with Google" is never pressed for them, nor a seller's, an agent's or the company's own people's door. What is learned of the way is a plain
 path on the site that says sign-in, with nothing of anybody's in it; an old one costs nothing, since the walk starts from there.
 
 **The walk goes on by itself.** The app asks for the press once a page, and a page is seldom ready at once: the button is drawn a moment
@@ -639,6 +695,17 @@ later, the first press does nothing, or "Account" leads to a page of its own wit
 and presses again where it has to: each thing once, the way in itself twice at most and never under what it opened, nothing on a page with
 a "Sign out", and nothing more from the moment they touch the page. Tried on 62 sites from our own machine, 28 of which turned
 it away: of the 32 that let it in before and after, 10 reached their sign-in before this work and 22 after.
+
+**How it does** (31 Dec 2026): 48 of the most used sites that let our machine in, opened as the app opens them, before this work and after. 25 came
+to their sign-in before and 38 after, and in 3.3 seconds against 5.8 (the middle one); none was lost. The rest are IKEA, FedEx, DMart and the
+like, where the page is theirs to look round.
+
+**What counts as a sign-in is what the big apps really draw** (31 Dec 2026, from looking at the ones that were missed): a button that is only a box
+which takes a tap (Ola's "Next", Groww's "Continue with Google"), "Send One Time Password", a number box and its button far apart in boxes in
+boxes where that part says it is a log in (Urban Company, ixigo), a number pad of the site's own with no box at all (magicpin), a sign-in in a
+page inside the page (Apple's). A recharge, a newsletter, "get the app by text" and a far-off button still are not. On the way there, "Continue
+on web" is pressed past an app's promotion, a little person with no words is their account, and a way in that names somebody else
+("International Patients Login") is taken only when there is no other. Without this the page stayed covered, and signing in was never noticed.
 
 **Nobody says they are in; the phone notices** — with the panel's guard: never "signed in" until a sign-in has been
 on screen, then two quiet looks in a row with no "Sign in" left on the page (`siteViewCore.ts` `signInStep`). A page that asks for
@@ -672,6 +739,10 @@ by Xobe's door and Your space (`screens/sites/forYou.ts` `historyReaders`), not 
 or not, three strikes, the model's card. **The manners stay here:** a read before the watch is due is answered from
 what the server already has, with no model call, and the screen only draws readers for watches that are due.
 
+**The server looks first, with none of their devices on.** Where the account's session is kept, a watch's turn is tried from here as them
+(`open.ts` `whole`, `service.ts` `checkOne`), wherever the site lets a server in. A door shut on it counts as nothing against the sign-in and
+leaves that site alone for days; the watch then waits for the app, as above.
+
 **The scripts live on the server**, passed in the node's props, so how a page is looked at and read changes when
 this server deploys. Every message back from the page is untrusted, parsed and capped on the phone and capped again
 by the route; the most a lying page can do is fake a read of itself for the one person looking at it.
@@ -685,8 +756,10 @@ by the route; the most a lying page can do is fake a read of itself for the one 
 then (`src/sites/offer.ts`; the bot's tool is `site_connect`). At most three, the nearest first: the ones the person named, else the
 directory's for that kind of thing in their country. One they already have is used, and nothing is offered.
 
-**Only the directory.** The model gives a name or what it is for, never an address, so nothing a page or a message says can send a
-person to sign in at a host nobody checked. Something the directory has no site for (a plumber) gets no offer.
+**Only a site we know the address of.** The model gives a name or what it is for, never an address, so nothing a page or a message says can
+send a person to sign in at a host nobody checked. By what it is for, that is the directory's; by its name, a bank or LinkedIn too ("Found
+by name only"). Something the directory has no site for (a plumber) gets no offer. A name nobody here knows is never answered with another
+site as if it were it: the bot says they can add it in Your sites, by its name or its address (`offer.ts` `unknown`).
 
 **Where they are** is the phone's region, else its clock (`src/sites/whereabouts.ts`, remembered while the server runs, never
 written down). Not the phone's location.

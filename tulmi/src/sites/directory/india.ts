@@ -40,7 +40,7 @@ export const INDIA: readonly SiteEntry[] = [
   e("bookmyshow", "BookMyShow", "bookmyshow.com", "Tickets", ["IN"], 80, { aliases: ["bms", "book my show"], keywords: ["movies", "events"] }),
   e("paytm", "Paytm", "paytm.com", "Bills", ["IN"], 80, { aliases: ["pay tm"], keywords: ["recharge", "upi", "wallet"] }),
   e("phonepe", "PhonePe", "phonepe.com", "Bills", ["IN"], 70, { aliases: ["phone pe"], keywords: ["recharge", "upi"] }),
-  e("jiohotstar", "JioHotstar", "jiohotstar.com", "Streaming", ["IN"], 84, { aliases: ["hotstar", "disney hotstar", "jio cinema", "jiocinema"], keywords: ["cricket", "ipl", "movies", "series"] }),
+  e("jiohotstar", "JioHotstar", "hotstar.com", "Streaming", ["IN"], 84, { aliases: ["hotstar", "disney hotstar", "jio cinema", "jiocinema"], keywords: ["cricket", "ipl", "movies", "series"] }),
   e("sonyliv", "Sony LIV", "sonyliv.com", "Streaming", ["IN"], 54, { aliases: ["sonyliv"] }),
   e("zee5", "ZEE5", "zee5.com", "Streaming", ["IN"], 50, { aliases: ["zee 5", "zee"] }),
   e("delhivery", "Delhivery", "delhivery.com", "Parcels", ["IN"], 60, { keywords: ["courier", "tracking"] }),

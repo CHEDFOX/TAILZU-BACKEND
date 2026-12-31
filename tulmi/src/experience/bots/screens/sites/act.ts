@@ -10,7 +10,7 @@
  * cannot do it yet (SITE_VIEW_ACT) is told how to get it; the window says it runs on the phone.
  */
 import type { ActionRef, Node, ScreenResponse } from "../../../../../../shared/types/sdui.js";
-import { RADIUS, back, button, C, canSiteAct, canSiteSocial, canSiteSso, card, col, emptyState, meta, open, page, row, SCREENS, seq, siteView, text, up, when, call, type BotsCtx } from "../../kit.js";
+import { EDGE_TO_EDGE, RADIUS, back, button, C, canSiteAct, canSiteSocial, canSiteSso, card, col, emptyState, meta, open, page, row, SCREENS, seq, siteView, text, up, when, call, type BotsCtx } from "../../kit.js";
 import { sendField, setState, toast } from "../bots/parts.js";
 import { screen, type BotsScreen } from "../../registry.js";
 import { SITES_API } from "../../sites.js";
@@ -28,7 +28,7 @@ export const actState = (): Record<string, unknown> => ({ act: { ...START }, rep
 
 export const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
-export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title?: string; again: ActionRef; tryNo: number; onComplete?: ActionRef }): Node[] {
+export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title?: string; again: ActionRef; tryNo: number; onComplete?: ActionRef; /** The page does not scroll: the site takes all the room under the card, edge to edge (PageOpts.fills). */ fill?: boolean }): Node[] {
   const { task, token } = o;
   const name = siteName(task.site);
   const say = (body: Record<string, unknown>, line: string): ActionRef => seq(
@@ -37,6 +37,7 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
   );
   const question = text("", { bind: "act.question", size: 15, weight: 500, lineHeight: 21 });
   const wants = (w: ActView["wants"], kids: Node[]): Node => when({ all: [{ eq: ["act.wants", w] }, { falsy: "act.over" }] }, col([question, ...kids], { gap: 10 }));
+  const ownPage = meta(`This is ${name}'s own page, signed in as you. Paying is always yours.`, { size: 12, color: C.idle, lines: 2, ...(o.fill ? {} : { align: "center" }) });
   return [
     card([
       text(`X0 on ${name}`, { size: 11, weight: 600, color: C.meta, tracking: 0.4, lineHeight: 14 }),
@@ -48,6 +49,7 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
       wants("words", [sendField("reply", "reply", "Type your answer", seq(say({ words: "$state.reply" }, "Got it"), setState("reply", "")))]),
       wants("theirs", [button("Done, carry on", say({ go: true }, "Carrying on"), { kind: "secondary", size: "md" })]),
       when({ all: [{ falsy: "act.wants" }, { falsy: "act.over" }] }, row([button("Stop", say({ stop: true }, "Stopping"), { kind: "quiet", size: "md" })])),
+      ...(o.fill ? [ownPage] : []),
       when({ eq: ["act.over", "stopped"] }, row([button("Try again", seq(say({ again: true }, "Starting again"), o.again), { kind: "secondary", size: "md" })])),
     ], { gap: 10 }),
     {
@@ -60,11 +62,11 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
         ctx, ...(task.account ? { account: task.account } : {}), onResult: setState("act", "$event"),
         onError: setState("act", { ...START, line: "I lost the connection to the site. Try again in a moment.", over: "stopped" }),
         ...(o.onComplete ? { onComplete: o.onComplete } : {}),
-        style: { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
+        style: o.fill ? { ...EDGE_TO_EDGE, borderTopWidth: 1, borderColor: C.line } : { flexGrow: 1, minHeight: 600, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" },
       }),
       id: `act-${task.id}-${o.tryNo}`,
     },
-    meta(`This is ${name}'s own page, signed in as you. Paying is always yours.`, { size: 12, color: C.idle, lines: 2, align: "center" }),
+    ...(o.fill ? [] : [ownPage]),
   ];
 }
 
@@ -81,9 +83,9 @@ function actPage(ctx: BotsCtx): ScreenResponse {
   }
   const tryNo = Math.max(0, Math.min(99, Number(ctx.params.r) || 0));
   return page(ctx, {
-    title: `On ${name}`, back: back(), keep: false, state: actState(),
+    title: `On ${name}`, back: back(), keep: false, state: actState(), backTitle: `On ${name}`, fills: true, gap: 10,
     body: actPanel(ctx, {
-      token, task, tryNo, again: up(open(SCREENS.siteAct, { t: token, r: tryNo + 1 })),
+      token, task, tryNo, fill: true, again: up(open(SCREENS.siteAct, { t: token, r: tryNo + 1 })),
       // Done here, and there is more to do on another site: on to it, in this one's place.
       ...(task.next?.length ? { onComplete: up(open(SCREENS.siteAct, { t: "$state.act.next" })) } : {}),
     }),

@@ -11,7 +11,7 @@
 import { lookup } from "node:dns/promises";
 import net from "node:net";
 import { domainToUnicode } from "node:url";
-import { catalogFor, SITE_CATALOG, type SiteEntry } from "./catalog.js";
+import { catalogFor, EVERY_SITE, SITE_CATALOG, type SiteEntry } from "./catalog.js";
 import type { FoundSite } from "./find.js";
 import { ownName } from "./ownName.js";
 
@@ -33,12 +33,15 @@ function oneOff(a: string, b: string): boolean {
   return (la <= 1 && lb <= 1) || (la === 2 && lb === 2 && a[i] === b[y] && a[x] === b[i]);
 }
 
-interface Brand { word: string; e: SiteEntry }
+/** `spelt`: one letter off it is a slip or a trick, not another word ("motion" is not Notion). */
+interface Brand { word: string; e: SiteEntry; spelt: boolean }
 let brands: Brand[] | null = null;
-/** The first word of each site's own address, the best known of those that share it first. */
-const BRANDS = (): Brand[] => (brands ??= [...SITE_CATALOG].sort((a, b) => (b.rank ?? 50) - (a.rank ?? 50)).reduce<Brand[]>((out, e) => {
-  const word = ownName(e.host).split(".")[0]!;
-  if (word.length >= 4 && !out.some((x) => x.word === word)) out.push({ word, e });
+const MONEY = /bank|invest|broker|pay|crypto|card|insur/i;
+/** The first word of each site's own address, the best known of those that share it first. A bank's too: it is what a false address is most often for. */
+const BRANDS = (): Brand[] => (brands ??= [...EVERY_SITE].sort((a, b) => (b.rank ?? 50) - (a.rank ?? 50)).reduce<Brand[]>((out, e) => {
+  const first = ownName(e.host).split(".")[0]!;
+  // "hdfcbank" as much as "hdfc", which is all that is left of a bank's name at ".bank.in".
+  for (const word of e.host.endsWith(".bank.in") && !first.includes("bank") ? [first, `${first}bank`] : [first]) if (word.length >= 4 && !out.some((x) => x.word === word)) out.push({ word, e, spelt: word.length >= 8 || (word.length >= 6 && (SITE_CATALOG.includes(e) || MONEY.test(e.category))) });
   return out;
 }, []));
 
@@ -46,14 +49,14 @@ export function looksLike(host: string): SiteEntry | null {
   const h = host.trim().toLowerCase().replace(/\.$/, "");
   if (!h || catalogFor(h)) return null;
   const own = ownName(h), body = domainToUnicode(own).split(".")[0] ?? "", over = h.slice(0, Math.max(0, h.length - own.length - 1)).split(".").filter(Boolean);
-  if (SITE_CATALOG.some((e) => ownName(e.host) === own)) return null;
+  if (EVERY_SITE.some((e) => ownName(e.host) === own)) return null;
   const parts = body.split("-").filter(Boolean), seen = drawn(body);
-  for (const { word, e } of BRANDS()) {
+  for (const { word, e, spelt } of BRANDS()) {
     // The name itself, somewhere it is seldom found; or its whole address worn in front of somebody else's.
     if (body === word) { if (ODD_ENDING.test(own)) return e; continue; }
     if (over.some((l, i) => l === word && (over[i + 1] !== undefined || word.length >= 6))) return e;
     if (seen === drawn(word)) return e;
-    if (word.length >= 6 && oneOff(body, word)) return e;
+    if (spelt && oneOff(body, word)) return e;
     // Beside one of those words, not beside any: target-practice.com is about practising.
     if (parts.length > 1 && parts.some((p) => p === word || (p.length >= 4 && drawn(p) === drawn(word))) && (ODD_ENDING.test(own) || parts.some((p) => p !== word && new RegExp(`^(?:${HANGS})$`).test(p)))) return e;
     if (word.length >= 5 && new RegExp(`^(?:(?:${HANGS})${word}|${word}(?:${HANGS}))$`).test(body)) return e;

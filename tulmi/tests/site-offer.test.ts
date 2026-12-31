@@ -73,6 +73,15 @@ describe("the tool", () => {
     await b.kit.run(call({ sites: ["Uber"], kind: "cab" }));
     expect(b.env.record.opens).toHaveLength(1);
   });
+  it("offers the very site they named, a bank's or LinkedIn's too, and never another in the place of one it does not know", async () => {
+    const { env, kit: k } = await kit();
+    await k.run(call({ sites: ["LinkedIn"] }));
+    expect(env.record.opens).toEqual([{ label: "Connect LinkedIn", url: "x0-need:site:linkedin.com" }]);
+    const none = await kit();
+    const r = await none.kit.run(call({ sites: ["Zorblatt Stores"] }));
+    expect(r.content).toMatch(/does not know the address of Zorblatt Stores.*Your sites/s);
+    expect(none.env.record.opens).toEqual([]);
+  });
   it("is not there for a run without sites", async () => {
     expect((await kit(false)).kit.defs.some((d) => d.name === "site_connect")).toBe(false);
   });
@@ -81,5 +90,7 @@ describe("the tool", () => {
 it("a button opens that site's own sign-in and comes back; a site no longer listed opens the list", () => {
   const b = siteButton({ host: "swiggy.com", name: "Swiggy" });
   expect(needAction(needOf(b.url)!)).toMatchObject({ params: { url: expect.stringContaining("https://www.swiggy.com"), back: "1" } });
+  // Straight to it, where it is not on the front page.
+  expect(needAction({ kind: "site", ref: "netflix.com" })).toMatchObject({ params: { url: "https://www.netflix.com/login" } });
   expect(JSON.stringify(needAction({ kind: "site", ref: "gone.example" }))).not.toContain("gone.example");
 });

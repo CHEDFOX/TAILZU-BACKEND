@@ -28,6 +28,9 @@ const { readLine, cleanSites, sitesOn, SIGN_IN_AGAIN } = await import("../src/ex
 const { registerSitesRoutes } = await import("../src/routes/bots/botsSites.js");
 const { Sites } = await import("../src/sites/service.js");
 const { SiteStore } = await import("../src/sites/store.js");
+const { setServerBrowser } = await import("../src/sites/gate.js");
+const { resetKnownForTests } = await import("../src/sites/known.js");
+const { setSignInFetchForTests } = await import("../src/sites/signInFind.js");
 const { sitesPass } = await import("../src/sites/clock.js");
 import type { VisitedPage } from "../src/web/browser/types.js";
 
@@ -382,10 +385,10 @@ describe("connected sites, in Connected apps (bots.apps)", () => {
   }
 
   it("each connected site is listed with the apps, with Disconnect, and nothing about checking it", async () => {
-    const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "fabindia.com", usedAt: 1, onPhone: true }] });
+    const d = await apps(PANEL_CAN, { ...VIEW, logins: [{ site: "swiggy.com", usedAt: 1, onPhone: true }, { site: "okhai.com", usedAt: 1, onPhone: true }] });
     expect(lintTree(d.s.root!)).toEqual([]);
     // A site the directory names wears its name; any other its address.
-    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "fabindia.com", "Signed in on all your devices", "Disconnect"]));
+    expect(d.labels).toEqual(expect.arrayContaining(["Connected · 2", "Swiggy", "okhai.com", "Signed in on all your devices", "Disconnect"]));
     expect(d.labels).not.toContain("Behrouz Biryani");
     expect(d.labels).not.toContain("Watch orders");
     const acts = JSON.stringify(d.nodes.flatMap((n) => Object.values(n.on ?? {})));
@@ -503,6 +506,54 @@ describe("signed in on the phone (SiteView)", () => {
     expect(done).toContain('"site":"swiggy.com"');
     expect(done).toContain('"went":"$event"');
     expect(done).not.toMatch(/cookie|storage/i);
+  });
+
+  // From 17 to 31 Dec 2026 a server with a browser of its own took the sign-in back, and every phone was shown a picture of the page, in a box.
+  it("is on the phone whatever this server has: never the panel for a phone that can hold it", async () => {
+    vi.stubEnv("CLOUD_BROWSER", "true");
+    resetConfigForTests();
+    setServerBrowser(true);
+    try {
+      const d = await panel(PHONE_CAN, { "POST /v1/botsapp/bots/sites/panel": OPENED }, "https://www.swiggy.com/auth");
+      expect(d.nodes.filter((n) => n.type === "SiteView")).toHaveLength(1);
+      expect(d.views).toHaveLength(0);
+      expect(d.calls.filter((k) => k.startsWith("POST"))).toEqual([]);
+    } finally { setServerBrowser(false); }
+  });
+
+  it("the site is the screen: nothing round it scrolls, and it has all the room, from edge to edge", async () => {
+    const d = await panel(PHONE_CAN, {}, "https://www.swiggy.com/auth");
+    expect(d.nodes.some((n) => n.type === "Screen")).toBe(false);
+    const sv = d.nodes.find((n) => n.type === "SiteView")!;
+    expect(sv.style).toMatchObject({ flex: 1, minHeight: 0, marginHorizontal: -20 });
+    expect(d.texts).toContain("Swiggy");
+    // Every box it stands in gives it the room on.
+    const holds = d.nodes.filter((n) => n !== sv && JSON.stringify(n).includes('"SiteView"'));
+    expect(holds.length).toBeGreaterThan(0);
+    for (const n of holds) expect(n.style).toMatchObject({ flex: 1 });
+    // The panel, for a build that has nothing better, is as large.
+    const old = await panel(PANEL_CAN, { "POST /v1/botsapp/bots/sites/panel": OPENED });
+    expect(old.nodes.some((n) => n.type === "Screen")).toBe(false);
+    expect(old.views[0]!.style).toMatchObject({ flex: 1, marginHorizontal: -20 });
+  });
+
+  it("starts at the site's own sign-in, with its home to fall back on, though only its front page was asked for", async () => {
+    const at = async (url: string) => (await panel(PHONE_CAN, {}, url)).nodes.find((n) => n.type === "SiteView")!.props as Record<string, unknown>;
+    expect(await at("https://www.netflix.com/")).toMatchObject({ url: "https://www.netflix.com/login", home: "https://www.netflix.com/", site: "netflix.com" });
+    expect(await at("https://netflix.com/")).toMatchObject({ url: "https://www.netflix.com/login" });
+    // At another of its addresses, whose own front page is no way in.
+    expect(await at("https://www.spotify.com/")).toMatchObject({ url: "https://accounts.spotify.com/login", home: "https://spotify.com/", site: "spotify.com" });
+    // What was typed is kept.
+    expect(await at("https://www.netflix.com/in/login")).toMatchObject({ url: "https://www.netflix.com/in/login" });
+  });
+
+  it("one nobody knows the sign-in of is asked of the site first, and they land on it", async () => {
+    resetKnownForTests();
+    setSignInFetchForTests(async (url) => new Response(url.endsWith("/") ? `<a href="https://chumbak.com/account/login">Log in</a>` : "<input type=password>"));
+    try {
+      const d = await panel(PHONE_CAN, {}, "https://chumbak.com/");
+      expect(d.nodes.find((n) => n.type === "SiteView")!.props).toMatchObject({ url: "https://chumbak.com/account/login", home: "https://chumbak.com/", site: "chumbak.com" });
+    } finally { setSignInFetchForTests(null); resetKnownForTests(); }
   });
 
   it("once they are through, the app opens that site's page, so its first reads start at once", async () => {

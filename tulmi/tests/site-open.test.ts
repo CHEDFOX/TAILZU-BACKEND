@@ -70,6 +70,31 @@ describe("a page opened as them", () => {
     expect(kept).toMatchObject({ who: "Asha", fails: 0, profile: { onPhone: true, cookies: [{ value: "fresh", sameSite: "lax" }], storage: [["https://swiggy.com", "k", "new"], ["https://www.swiggy.com", "k", "theirs"]] } });
   });
 
+  it("a page watched on a site they signed in to in the app is read whole, as them, with no device of theirs on", async () => {
+    const r = await rig(async () => page({ finalUrl: "https://swiggy.com/orders" }));
+    const cookies = [{ name: "sid", value: "old", domain: ".swiggy.com", path: "/" }];
+    // No session kept yet: only their phone can.
+    await r.store.saveLogin(U, "swiggy.com", { onPhone: true, cookies: [] } as never, "");
+    expect(await r.pages.whole(U, "swiggy.com", "https://swiggy.com/orders")).toBeNull();
+    await r.store.saveLogin(U, "swiggy.com", { onPhone: true, cookies } as never, "");
+    expect(await r.pages.whole(U, "swiggy.com", "https://swiggy.com/orders")).toMatchObject({ finalUrl: "https://swiggy.com/orders", text: expect.stringContaining("Orders today") });
+    for (const url of ["https://evil.example.com/x", "https://swiggy.com/logout", "http://swiggy.com/orders"]) expect(await r.pages.whole(U, "swiggy.com", url), url).toBeNull();
+    expect(await r.pages.whole(V, "swiggy.com", "https://swiggy.com/orders")).toBeNull();
+    // One made in this server's own browser is read as it always was.
+    expect(await r.pages.whole(U, "example.org", "https://example.org/")).toBeNull();
+    expect(r.seen).toHaveLength(1);
+  });
+
+  it("where the site lets no server in, a watch gets nothing, says nothing against the sign-in, and does not knock again for days", async () => {
+    const r = await rig(async () => page({ finalUrl: "https://swiggy.com/orders", title: "Access Denied", text: "Access Denied" }));
+    await r.store.saveLogin(U, "swiggy.com", { onPhone: true, cookies: [{ name: "sid", value: "old", domain: ".swiggy.com", path: "/" }] } as never, "");
+    expect(await r.pages.whole(U, "swiggy.com", "https://swiggy.com/orders")).toBeNull();
+    r.tick(EVERY + 1);
+    expect(await r.pages.whole(U, "swiggy.com", "https://swiggy.com/orders")).toBeNull();
+    expect(r.seen).toHaveLength(1);
+    expect((await r.store.login(U, "swiggy.com"))!.fails).toBe(0);
+  });
+
   it("a newer session one of their devices kept during the visit stays", async () => {
     const r = await rig(async () => { await r.store.saveSession(U, "swiggy.com", mine("newer") as never); return page({ finalUrl: "https://swiggy.com/", state: { cookies: [{ name: "sid", value: "fresh", domain: "swiggy.com" }] } }); });
     const mine = (value: string) => ({ onPhone: true, cookies: [{ name: "sid", value, domain: "swiggy.com", path: "/" }] });

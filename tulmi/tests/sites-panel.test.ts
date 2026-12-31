@@ -549,8 +549,8 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("any site typed as its address: its own row at once, opened as typed", async () => {
     const { app, get } = await server();
-    const m = await get("fabindia.com");
-    expect(m.results).toEqual([expect.objectContaining({ name: "Fabindia", host: "fabindia.com", signIn: "https://fabindia.com/", checked: false, line: "fabindia.com" })]);
+    const m = await get("okhai.com");
+    expect(m.results).toEqual([expect.objectContaining({ name: "Okhai", host: "okhai.com", signIn: "https://okhai.com/", checked: false, line: "okhai.com" })]);
     expect(m.results[0]).not.toHaveProperty("note");
     // Written any way: a path is kept, http becomes https, the "www." is not what it is kept under.
     expect((await get("http://www.chumbak.com/login")).results[0]).toMatchObject({ host: "chumbak.com", signIn: "https://www.chumbak.com/login" });
@@ -567,23 +567,37 @@ describe("finding a site (GET .../sites/search)", () => {
 
   it("a name we do not know: nothing as it is typed, then its official site from the web on Find", async () => {
     const { app, get, asked } = await server(async () => ({ results: [
-      { title: "Fabindia: Wikipedia", url: "https://en.wikipedia.org/wiki/Fabindia" },
-      { title: "Fabindia Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/fabindia.com" },
-      { title: "Online Shopping for Ethnic Wear & Home Decor - Fabindia", url: "https://www.fabindia.com/" },
-      { title: "Fabindia - Online Shopping App", url: "https://www.fabindia.com/shop/app" },
+      { title: "Okhai: Wikipedia", url: "https://en.wikipedia.org/wiki/Okhai" },
+      { title: "Okhai Reviews | Read Customer Service Reviews", url: "https://www.trustpilot.com/review/okhai.com" },
+      { title: "Online Shopping for Ethnic Wear & Home Decor - Okhai", url: "https://www.okhai.com/" },
+      { title: "Okhai - Online Shopping App", url: "https://www.okhai.com/shop/app" },
       { title: "Cheap kurta sale", url: "https://kurta-deals.example.net/" },
     ] }));
-    const typed = await get("fabindia");
-    expect(typed).toEqual({ q: "fabindia", web: false, results: [] });
+    const typed = await get("okhai");
+    expect(typed).toEqual({ q: "okhai", web: false, results: [] });
     expect(asked).toEqual([]);
-    const found = await get("fabindia", true);
+    const found = await get("okhai", true);
     expect(found.web).toBe(true);
     // One row a site, only where the address carries the name: never the encyclopaedia, the review site or a stranger.
-    expect(found.results).toEqual([expect.objectContaining({ host: "fabindia.com", signIn: "https://www.fabindia.com/", checked: false })]);
+    expect(found.results).toEqual([expect.objectContaining({ host: "okhai.com", signIn: "https://www.okhai.com/", checked: false })]);
     expect(found.results[0]).not.toHaveProperty("note");
     expect(asked).toHaveLength(1);
     // A name the catalog knows never asks the web.
     await get("swiggy", true);
+    expect(asked).toHaveLength(1);
+    await app.close();
+  });
+
+  // "hdfc bank" used to be answered with PayPal and the web never asked: a row that is only near it hid the real site.
+  it("a row that is only near what they typed does not hide the site itself: the web's comes first", async () => {
+    const { app, get, asked } = await server(async () => ({ results: [{ title: "Decathlon Coaching Academy", url: "https://www.decathloncoaching.in/" }] }));
+    const typed = await get("decathlon coaching");
+    expect(typed.results.map((r) => r.host)).not.toContain("decathloncoaching.in");
+    const found = await get("decathlon coaching", true);
+    expect(asked).toHaveLength(1);
+    expect(found.results[0]).toMatchObject({ host: "decathloncoaching.in" });
+    // What it is by name never asks.
+    for (const q of ["netflix", "hdfc bank", "linkedin", "food"]) expect((await get(q, true)).results.length, q).toBeGreaterThan(0);
     expect(asked).toHaveLength(1);
     await app.close();
   });

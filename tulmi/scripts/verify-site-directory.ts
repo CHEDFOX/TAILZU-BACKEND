@@ -1,8 +1,9 @@
 /**
- * CHECKS EVERY ADDRESS IN THE SITE DIRECTORY (src/sites/catalog.ts SITE_CATALOG, src/sites/directory.ts), by hand:
+ * CHECKS EVERY ADDRESS IN THE SITE DIRECTORY (src/sites/catalog.ts SITE_CATALOG, src/sites/directory.ts; directory/named.ts), by hand:
  *
  *   npx tsx scripts/verify-site-directory.ts            every entry
  *   npx tsx scripts/verify-site-directory.ts myntra ola only these ids
+ *   npx tsx scripts/verify-site-directory.ts --named    only the sites found by name alone
  *
  * For each entry it opens the sign-in start (`signIn`) over https with curl, the certificate checked against the
  * system's (or the proxy's) trust, following the site's own redirects, and says:
@@ -22,6 +23,8 @@
  */
 import { execFile } from "node:child_process";
 import { SITE_CATALOG } from "../src/sites/catalog.js";
+import { NAMED_SITES } from "../src/sites/directory/named.js";
+import { COMPANY_HANDOFFS } from "../src/sites/handoffs.js";
 
 const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36";
 const AT_ONCE = Number(process.env.AT_ONCE ?? 8);
@@ -78,7 +81,6 @@ const onSite = (h: string, site: string): boolean => h === site || h.endsWith(`.
  * failure: anything else that ends elsewhere fails.
  */
 const ABROAD: Readonly<Record<string, string>> = {
-  jiohotstar: "hotstar.com",
   caratlane: "caratlane.us",
 };
 
@@ -108,14 +110,15 @@ function check(id: string, host: string, start: string, name: string, cc: string
       }
       let fh = "";
       try { fh = new URL(final).hostname.toLowerCase(); } catch { /* kept empty */ }
-      if (!onSite(fh, host) && !(ABROAD[id] && onSite(fh, ABROAD[id]!))) return done({ id, host, start, code, final, verdict: "elsewhere", why: `ends on ${fh || final}` });
+      // Trello's own sign-in is Atlassian's, Microsoft 365's Microsoft's: where the app lets a sign-in go on, so may this.
+      if (!onSite(fh, host) && !(ABROAD[id] && onSite(fh, ABROAD[id]!)) && !COMPANY_HANDOFFS.some((h) => onSite(fh, h))) return done({ id, host, start, code, final, verdict: "elsewhere", why: `ends on ${fh || final}` });
       done({ id, host, start, code, final, verdict: "ok" });
     });
   });
 }
 
-const only = new Set(process.argv.slice(2));
-const todo = SITE_CATALOG.filter((e) => !only.size || only.has(e.id));
+const only = new Set(process.argv.slice(2).filter((a) => !a.startsWith("--")));
+const todo = [...(process.argv.includes("--named") ? [] : SITE_CATALOG), ...NAMED_SITES].filter((e) => !only.size || only.has(e.id));
 const out: Seen[] = [];
 let next = 0;
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {

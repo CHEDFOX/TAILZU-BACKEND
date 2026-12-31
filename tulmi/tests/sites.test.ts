@@ -68,7 +68,7 @@ describe("the gates", () => {
     expect(siteOf("m.myntra.com")).toBe("myntra.com");
     // A listed site keeps its subdomains (Myntra is in the directory); an unlisted one is kept as it is named.
     expect(siteOf("accounts.myntra.com")).toBe("myntra.com");
-    expect(siteOf("accounts.fabindia.com")).toBe("accounts.fabindia.com");
+    expect(siteOf("accounts.okhai.com")).toBe("accounts.okhai.com");
     expect(siteOf("www.com")).toBe("www.com");
   });
 
@@ -286,6 +286,24 @@ describe("signed in on the phone", () => {
     expect((await sites.checkOne(w)).outcome).toBe("skipped");
     expect(visits).toEqual([]);
     expect((await store.login(U, "swiggy.com"))?.fails).toBe(0);
+  });
+
+  it("is read here as them first, with their phone off, and left to the phone where the site lets no server in", async () => {
+    const m = model(), store = new SiteStore(null), asked: string[] = [];
+    let door: "open" | "shut" = "open", at = 1_000_000;
+    const sites = new Sites({ store, read: m.read, now: () => at, asThem: async (_u, _s, url) => { asked.push(url); return door === "open" ? page({ ...PAGE }) : null; } });
+    await sites.connectedOnPhone(U, "swiggy.com", "Rahul");
+    const w = await sites.watch(U, PAGE.finalUrl, "Dinner");
+    const r = await sites.checkOne(w);
+    expect(r).toMatchObject({ outcome: "read", card: { title: "Behrouz Biryani" } });
+    expect(asked).toEqual([PAGE.finalUrl]);
+    // Still held as the app's.
+    expect((await store.login(U, "swiggy.com"))?.profile).toMatchObject({ onPhone: true });
+    door = "shut"; at += EVERY;
+    expect((await sites.checkOne((await store.watch(w.id))!)).outcome).toBe("skipped");
+    expect((await store.login(U, "swiggy.com"))?.fails).toBe(0);
+    // Still due, for the phone.
+    expect((await store.watch(w.id))!.nextAt ?? 0).toBeLessThanOrEqual(at);
   });
 
   it("turns what the phone read into a card, through the model", async () => {

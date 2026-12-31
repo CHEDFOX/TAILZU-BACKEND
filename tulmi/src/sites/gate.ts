@@ -18,7 +18,7 @@
  * at all, so with no CONNECTOR_TOKEN_KEY this is off however the switches are set.
  */
 import net from "node:net";
-import { catalogHosts } from "./catalog.js";
+import { catalogHosts, under } from "./catalog.js";
 import { getConfig } from "../config.js";
 
 function conf(): { on: boolean; users: string; sites: string; key: string | undefined } {
@@ -113,7 +113,7 @@ export function allowedSites(): string[] {
  */
 export function siteOf(host: string): string {
   const h = host.trim().toLowerCase().replace(/\.$/, "");
-  const hit = allowedSites().filter((a) => h === a || h.endsWith(`.${a}`)).sort((a, b) => b.length - a.length)[0];
+  const hit = allowedSites().filter((a) => under(h, a)).sort((a, b) => b.length - a.length)[0];
   // A site nobody listed is kept under its name without the "www." or "m." in front, so a sign-in at www.myntra.com
   // and a watch on m.myntra.com are the same site. Only with a name left behind it: "www.com" stays as it is.
   return hit ?? h.replace(/^(?:www\d?|m|mobile)\.(?=[^.]+\.[^.]+)/, "");
@@ -132,8 +132,9 @@ export function hostOf(url: string): string {
 
 /** How often the same thing may be looked at, and how many may be watched at once. */
 /**
- * WHETHER THIS SERVER HAS A BROWSER OF ITS OWN for people's sites (server.ts sets it once its Chrome and panels are up).
- * Then a site is signed in to HERE, even from a phone that could hold it, so it is looked at with the phone off.
+ * WHETHER THIS SERVER HAS A BROWSER OF ITS OWN for people's sites (server.ts sets it once its Chrome and panels are up): it learns where
+ * a site's orders are as it reads (service.ts onOrdersPage). Where somebody signs in has nothing to do with it: on their phone, wherever the
+ * phone can (screens/sites.ts signsInOnPhone).
  */
 let serverBrowser = false;
 export function setServerBrowser(on: boolean): void { serverBrowser = on; }

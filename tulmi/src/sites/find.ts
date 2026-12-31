@@ -7,7 +7,8 @@
  *                  row at once, as it is typed, opening that address and nowhere else.
  *   the web        webSites: a name we do not know ("myntra"), looked up when they press Find. Our web search
  *                  (web/search/engine.ts) for its official site, kept only where the address carries the name they typed,
- *                  so "zepto" finds zeptonow.com and never a review of it on somebody else's site.
+ *                  so "zepto" finds zeptonow.com and never a review of it on somebody else's site. Asked whenever nothing
+ *                  above is what they typed (answered): a row that is only near it is no answer.
  *
  * Then what is theirs goes first (yours.ts), and an address off the directory is looked at before it is offered (standing.ts).
  *
@@ -17,12 +18,14 @@
  * Every address is a public name (gate.ts publicHost) opened over https. The server's own browser is held to public
  * addresses again where it dials (web/browser/guard.ts); on the phone, the page is the person's own, as in any browser.
  */
-import { catalogFor, searchSites, type SiteEntry } from "./catalog.js";
+import { catalogFor, isNamed, saysKind, searchSites, usedIn, type SiteEntry } from "./catalog.js";
 import { looksLike } from "./standing.js";
 import { hostOf, publicHost, siteOf } from "./gate.js";
+import { isFront, ownSignIn, signInOf } from "./known.js";
 import { ownName } from "./ownName.js";
 import type { SearchOptions, SearchOutcome } from "../web/search/engine.js";
 import type { SearchPlan } from "../web/search/types.js";
+import { countryName } from "./whereabouts.js";
 
 /** One row of the search's answer. `checked`: one of ours (the catalog and its directory). */
 export interface FoundSite {
@@ -47,7 +50,7 @@ const WEB_MOST = 3;
 export const rowLine = (category: string, host: string): string => (category && category !== "Website" ? `${category} · ${host}` : host);
 
 export const fromCatalog = (e: SiteEntry): FoundSite => ({
-  id: e.id, name: e.name, host: e.host, signIn: e.signIn, category: e.category, checked: true, line: rowLine(e.category, e.host),
+  id: e.id, name: e.name, host: e.host, signIn: signInOf(e.host), category: e.category, checked: true, line: rowLine(e.category, e.host),
 });
 
 /** "myntra.com" → "Myntra"; "zeptonow.com" → "Zeptonow". A name to show over the address when the site gave none. */
@@ -75,9 +78,10 @@ export function addressSite(q: string): FoundSite | null {
   if (!host || !publicHost(host)) return null;
   const entry = catalogFor(host);
   // One company's corner of a service ("acme.slack.com") is its own site, and is opened as it was typed.
-  if (entry && (host === entry.host || ownName(host) !== host)) return fromCatalog(entry);
   u.protocol = "https:";
   u.port = "";
+  // A sign-in's own address, typed whole, is the one they mean, whatever we know of the site.
+  if (entry && (host === entry.host || ownName(host) !== host)) return { ...fromCatalog(entry), ...(ownSignIn(entry.host, u.toString()) && u.pathname !== "/" ? { signIn: u.toString() } : {}) };
   u.hash = "";
   const site = siteOf(host);
   return { id: `site:${site}`, name: nameOfHost(host), host: site, signIn: u.toString(), category: "Website", checked: false, line: site };
@@ -104,6 +108,14 @@ export function carriesName(host: string, q: string): boolean {
   return q.toLowerCase().split(/[^a-z0-9]+/).some((w) => w.length >= 4 && body.includes(w));
 }
 
+const SMALL = new Set(["of", "and", "the", "for", "in", "de", "la", "do", "da", "di"]);
+/** The address IS the name ("linkedin.com" for LinkedIn), or its first letters ("sbi" for State Bank of India, "pw" for Physics Wallah). */
+function isTheName(host: string, q: string): boolean {
+  const body = lettersOf(ownName(siteOf(host)).split(".")[0] ?? ""), words = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const firsts = (ws: string[]): string => ws.map((w) => w[0]).join("");
+  return body === lettersOf(q) || (words.length >= 2 && [firsts(words), firsts(words.filter((w) => !SMALL.has(w)))].some((f) => f.length >= 2 && f === body));
+}
+
 /** A page's title, as a site's name: the part before " - ", " | " or ": " ("Myntra - Online Shopping…" → "Myntra", "Zepto: 10-minute…" → "Zepto"). */
 export function nameFromTitle(title: string, host: string): string {
   const first = title.split(/\s+[-|–—:·•]\s+|\s*\|\s*|:\s+/)[0]?.trim() ?? "";
@@ -124,31 +136,51 @@ export function takeWebFind(userId: string, now: number, cap = WEB_FINDS_DAILY):
 }
 export function resetWebFindsForTests(): void { finds.clear(); }
 
+/** Whether a row is what they typed, and nothing has to be looked up: a kind of site ("food") is answered by any of its sites. The same name in another country is not: theirs may have an address of its own. */
+export const answered = (q: string, rows: readonly FoundSite[], country?: string): boolean =>
+  (rows.length > 0 && saysKind(q)) || rows.some((r) => { const e = r.checked ? catalogFor(r.host) : undefined; return !r.checked || (!!e && isNamed(e, q) && (!country || usedIn(e, country))); });
+
+/** The ending a country's own addresses have. */
+const endingOf = (cc: string): string => (cc.toUpperCase() === "GB" ? ".uk" : `.${cc.toLowerCase()}`);
+
+/** What to say of a site whose own address does not carry the name it was looked up by. */
+const READ_IT = "Read the address before you sign in: it doesn't carry the name.";
+/** The first results are the engine's own idea of the official site; further down it is anybody's page about it. */
+const FIRST_FEW = 3;
+
 /**
- * A NAME WE DO NOT KNOW, LOOKED UP ON THE WEB: its official site, from our web search. A result is kept only when its
- * address carries the name (carriesName), is not a site about other sites (NOT_THE_SITE) and is not one that only looks like
- * another (standing.ts: nobody who asked for a name by its name wants its imitation), one row a site, at most three. Each opens the site's front page, where the site's own sign-in is a tap away.
+ * A NAME WE DO NOT KNOW, LOOKED UP ON THE WEB: its official site, from our web search, for somebody in their country. A result is kept only when
+ * its address carries the name or its first letters, or it is among the first and its own front page is called by it (then the row says to read
+ * the address); is not a site about other sites (NOT_THE_SITE), unless it is the very one that was asked for ("linkedin"); and is not one that
+ * only looks like another (standing.ts: nobody who asked for a name by its name wants its imitation). One row a site, at most three: the name
+ * itself first, their country's own address before another's. Where a result is that site's sign-in page, it starts there.
  */
-export async function webSites(q: string, search: SearchFn, o: { signal?: AbortSignal } = {}): Promise<FoundSite[]> {
+export async function webSites(q: string, search: SearchFn, o: { signal?: AbortSignal; country?: string } = {}): Promise<FoundSite[]> {
   const name = q.trim().replace(/\s+/g, " ").slice(0, 60);
   if (lettersOf(name).length < 2) return [];
-  const plan: SearchPlan = { intent: "general", queries: [`${name} official website`, `${name} login`], sources: [], freshness: "any", confidence: 1 };
-  const out = await search(`${name} official website`, { plan, depth: "quick", limit: 10, ...(o.signal ? { signal: o.signal } : {}) });
-  const seen = new Set<string>();
-  const found: FoundSite[] = [];
-  for (const r of out.results) {
+  const where = o.country ? countryName(o.country) : undefined;
+  const plan: SearchPlan = { intent: "general", queries: [`${name} official website${where ? ` ${where}` : ""}`, `${name} login`], sources: [], freshness: "any", confidence: 1 };
+  const out = await search(plan.queries[0]!, { plan, depth: "standard", limit: 14, ...(o.signal ? { signal: o.signal } : {}) });
+  const found = new Map<string, { row: FoundSite; exact: boolean; here: boolean; at: number }>();
+  out.results.forEach((r, i) => {
     const host = hostOf(r.url);
-    if (!host || !publicHost(host) || aboutOthers(host) || !carriesName(host, name) || looksLike(host)) continue;
-    const entry = catalogFor(host);
-    const site = entry?.host ?? siteOf(host);
-    if (seen.has(site)) continue;
-    seen.add(site);
-    found.push(entry ? fromCatalog(entry) : {
-      id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: `https://${host}/`, category: "Website", checked: false, line: site,
+    if (!host || !publicHost(host) || looksLike(host)) return;
+    const exact = isTheName(host, name), entry = catalogFor(host), site = entry?.host ?? siteOf(host);
+    const had = found.get(site);
+    if (had) { const at = !entry && isFront(site, had.row.signIn) ? ownSignIn(site, r.url) : undefined; if (at) had.row.signIn = at; return; }
+    if (aboutOthers(host) && !exact) return;
+    const called = i < FIRST_FEW && new URL(r.url).pathname.split("/").filter(Boolean).length <= 1 && lettersOf(r.title).startsWith(lettersOf(name));
+    if (!exact && !carriesName(host, name) && !called) return;
+    const start = signInOf(site);
+    found.set(site, {
+      exact, here: !!o.country && host.endsWith(endingOf(o.country)), at: i,
+      row: entry ? fromCatalog(entry) : {
+        id: `site:${site}`, name: nameFromTitle(r.title, host), host: site, signIn: isFront(site, start) ? ownSignIn(site, r.url) ?? `https://${host}/` : start,
+        category: "Website", checked: false, line: site, ...(exact || carriesName(host, name) ? {} : { note: READ_IT }),
+      },
     });
-    if (found.length >= WEB_MOST) break;
-  }
-  return found;
+  });
+  return [...found.values()].sort((a, b) => Number(b.exact) - Number(a.exact) || Number(b.here) - Number(a.here) || a.at - b.at).slice(0, WEB_MOST).map((f) => f.row);
 }
 
 /**
@@ -159,6 +191,6 @@ export async function webSites(q: string, search: SearchFn, o: { signal?: AbortS
 export function typedSites(q: string, country?: string): FoundSite[] {
   const rows = searchSites(q, { ...(country ? { country } : {}) }).map(fromCatalog);
   const addr = addressSite(q);
-  if (addr && !rows.some((r) => r.host === addr.host)) rows.unshift(addr);
-  return rows;
+  // What they typed as an address is theirs, sign-in and all.
+  return addr ? [addr, ...rows.filter((r) => r.host !== addr.host)] : rows;
 }

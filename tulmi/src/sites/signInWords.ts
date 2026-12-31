@@ -3,7 +3,7 @@
  *
  *   SIGN_IN_JS   functions for a script: `label(el)` what a button or link says, `saysIn(l)` it offers a sign-in, `saysOut(l)` it signs
  *                out, `byOther(l)` a sign-in by another company ("Continue with Google"), `inAddress(a)` / `outAddress(a)` a link whose
- *                address is a sign-in's or a sign-out's
+ *                address is a sign-in's or a sign-out's, `otherDoor(s)` one that is a seller's, an agent's or the company's own people's
  *
  * THE ADDRESS COUNTS AS MUCH AS THE WORDS. A link to /login is a sign-in in any language, so the lists only have to help where a site
  * wrote a button with no address on it. A phrase is matched whole ("Member Login", "Login / Register"), never inside another word.
@@ -42,4 +42,5 @@ export const SIGN_IN_JS = `
   function byOther(l) { return l.length <= 60 && /\\b(google|apple|facebook|microsoft|github|linkedin|sso|truecaller|whatsapp|amazon|yahoo)\\b/i.test(l) && (/\\b(continue|sign ?up|register) (with|using)\\b/i.test(l) || has(l, IN_W, IN_R)); }
   function inAddress(a) { return /(^|[\\/_.-])(log-?_?in|sign-?_?in|log-?on|anmelden)([\\/?#_.-]|$)/i.test(a) && !/add|switch|another/i.test(a) && !outAddress(a); }
   function outAddress(a) { return /(log|sign)[-_]?(out|off)/i.test(a); }
+  function otherDoor(s) { return /(^|[^a-z])(sellers?|partners?|merchants?|vendors?|agen(ts?|cy|cies)|employees?|staff|corporate|affiliates?|drivers?|recruiters?|employers?|investors?|careers|developers?)([^a-z]|$)/i.test(s); }
   function there(href) { try { var u = new URL(href, location.href); return u.protocol === "https:" ? u.pathname : ""; } catch (e) { return ""; } }`;

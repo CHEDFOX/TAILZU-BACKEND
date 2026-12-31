@@ -767,14 +767,16 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
       handlers.set(connect.name, async (a) => {
         const names = Array.isArray(a.sites) ? a.sites.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)) : [];
         const snap = await everySite.snapshot(userId).catch(() => null);
-        const { have, offer } = sitesFor({
+        const { have, offer, unknown } = sitesFor({
           names, ...(typeof a.kind === "string" ? { kind: a.kind.slice(0, 60) } : {}), ...(cc ? { cc } : {}),
           signedIn: (snap?.logins ?? []).filter((l) => !l.needsSignIn).map((l) => l.site),
         });
         if (have.length) return { content: `They are already signed in to ${have.map((e) => e.name).join(", ")}: use what X0 knows of it. Nothing was offered.`, ok: true };
-        if (!offer.length) return { content: "No site X0 can sign in to does this. Say so, and help without one as far as you can.", ok: true };
+        // A name of theirs with no address we know: told where any site can be added, never given another in its place as if it were it.
+        const other = unknown?.length ? ` X0 does not know the address of ${unknown.join(", ")}: if that is the one they named, say they can add it in Settings, Your sites, by its name or its address.` : "";
+        if (!offer.length) return { content: `No site X0 can sign in to does this. Say so, and help without one as far as you can.${other}`, ok: true };
         env.record.opens = [...env.record.opens.filter((o) => needOf(o.url)?.kind !== "site"), ...offer.map(siteButton)];
-        return { content: `Buttons to connect ${offer.map((e) => e.name).join(", ")} are under your answer. In one short line say what connecting ${offer.length > 1 ? "one of them" : "it"} is for; X0 carries on by itself after that. It has not been done yet.`, ok: true };
+        return { content: `Buttons to connect ${offer.map((e) => e.name).join(", ")} are under your answer. In one short line say what connecting ${offer.length > 1 ? "one of them" : "it"} is for; X0 carries on by itself after that. It has not been done yet.${other}`, ok: true };
       });
     }
     // A made bot acts only where its owner let it (site_act, bots/blueprint/tools.ts).

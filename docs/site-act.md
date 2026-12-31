@@ -5,6 +5,8 @@ bundle that declares `SiteViewAct` (JavaScript only: an update brings it).
 
 "Cancel my red cap order on Myntra." The bot puts one button under its answer. One tap opens the site on their phone, signed in as them,
 and X0 works it while they watch, until the site itself says it is done.
+The site has all the room under the card that says what X0 is doing, from edge to edge and to the foot of the phone (`screens/sites/act.ts`,
+`EDGE_TO_EDGE` in `kit.ts`): nothing round it scrolls.
 
 ## The loop
 

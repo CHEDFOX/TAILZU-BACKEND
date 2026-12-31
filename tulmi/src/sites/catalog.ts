@@ -2,6 +2,8 @@
  * THE SITES SOMEBODY MAY SIGN IN TO, AND WHERE EACH ONE'S SIGN-IN REALLY IS (docs/sites.md).
  *
  *   SITE_CATALOG     the vetted list: a name, the ways people write it, the host, and the page its sign-in is on
+ *   EVERY_SITE       those, and the ones found by their name only (directory/named.ts): banks, government, mail, social, work
+ *   isNamed(e, q)    whether what was typed is this site's name, and not only something near it
  *   searchSites(q)   the entries that match what was typed, best first
  *   catalogSite(h)   the entry for a host, if it is one of ours
  *   catalogHosts()   every host here, for the gate
@@ -27,8 +29,10 @@
  *   categoryOf(e)       what an entry is for, as sites/known.ts names kinds
  */
 import { DIRECTORY } from "./directory.js";
+import { NAMED_SITES } from "./directory/named.js";
 import { isCategory, type SiteCategory } from "./known.js";
 import { CATEGORY_WORDS } from "./dossier/category.js";
+import { ownName } from "./ownName.js";
 
 export interface SiteEntry {
   /** Stable id, and the key of a row in the store. */
@@ -136,6 +140,12 @@ const KNOWN_IN_FULL: readonly SiteEntry[] = [
  */
 export const SITE_CATALOG: readonly SiteEntry[] = [...KNOWN_IN_FULL, ...DIRECTORY];
 
+/** Those, and the ones known by name alone: found when their name is typed, never suggested and never found by what they are for. */
+export const EVERY_SITE: readonly SiteEntry[] = [...SITE_CATALOG, ...NAMED_SITES];
+const BY_NAME: ReadonlySet<SiteEntry> = new Set(NAMED_SITES);
+/** A host under a site's own. One company's corner of a service everybody shares ("acme.slack.com") is nobody's but its own. */
+export const under = (h: string, host: string): boolean => h === host || (h.endsWith(`.${host}`) && ownName(h) === ownName(host));
+
 const norm = (s: string): string => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ");
 
 /** What a site is for, as the rest of sites knows kinds (known.ts): its category lower-cased, and "other" for "Streaming". */
@@ -152,6 +162,9 @@ export const DIRECTORY_COUNTRIES: ReadonlySet<string> = new Set(SITE_CATALOG.fla
 const everywhere = (e: SiteEntry, cc?: string): boolean => !!e.regions?.includes("*") && !(cc && e.notIn?.includes(cc));
 const listedIn = (e: SiteEntry, cc: string | undefined): boolean => !!cc && !!e.regions?.includes(cc);
 
+/** Whether somebody there uses it: everybody does, or their country is one it is listed for. */
+export const usedIn = (e: SiteEntry, cc?: string): boolean => everywhere(e, cc) || listedIn(e, cc);
+
 /** How much where a site is in demand counts for this person: their country's own, then everybody's, then another country's. */
 function placeBoost(e: SiteEntry, cc: string | undefined): number {
   if (listedIn(e, cc)) return 18;
@@ -165,7 +178,7 @@ function placeBoost(e: SiteEntry, cc: string | undefined): number {
 const FILLER = new Set([
   "a", "an", "the", "my", "me", "i", "to", "for", "on", "in", "at", "of", "and", "near", "app", "apps", "site", "sites", "website", "web",
   "online", "official", "login", "log", "sign", "signin", "account", "open", "connect", "www", "com", "order", "orders", "buy", "book", "get",
-  "pay", "check", "track", "want", "need", "some",
+  "pay", "check", "track", "want", "need", "some", "cheap", "best", "top", "good", "fast", "latest", "nearby", "today", "tonight", "tomorrow", "netbanking", "portal",
 ]);
 
 /** The words a query is made of, lower case, letters and digits only; the filler goes when anything else is left. */
@@ -216,6 +229,8 @@ interface Index {
   keywords: string[];
   kind: SiteCategory;
   label: string;
+  /** Found by its name and nothing else (directory/named.ts). */
+  byName: boolean;
 }
 const lettersOf = (s: string): string => norm(s).replace(/[^a-z0-9]/g, "");
 /**
@@ -223,13 +238,13 @@ const lettersOf = (s: string): string => norm(s).replace(/[^a-z0-9]/g, "");
  * finds the other half-made.
  */
 let index: readonly Index[] | null = null;
-const INDEX = (): readonly Index[] => (index ??= SITE_CATALOG.map((e) => {
+const INDEX = (): readonly Index[] => (index ??= EVERY_SITE.map((e) => {
   const aliases = e.aliases.map(norm);
   return {
     e, name: norm(e.name), nameWords: norm(e.name).split(/[^a-z0-9&+]+/).filter(Boolean), aliases,
     aliasWords: [...new Set(aliases.flatMap((a) => a.split(/[^a-z0-9&+]+/)).filter((w) => w.length >= 2))],
     body: lettersOf(e.host.split(".")[0] ?? e.host),
-    keywords: (e.keywords ?? []).map(norm), kind: categoryOf(e), label: e.category.toLowerCase(),
+    keywords: (e.keywords ?? []).map(norm), kind: categoryOf(e), label: e.category.toLowerCase(), byName: BY_NAME.has(e),
   };
 }));
 
@@ -292,7 +307,8 @@ function wordScore(x: Index, w: string): number {
   if (w.length >= 3 && x.aliases.some((a) => a.startsWith(w))) return generic ? GENERIC : 50;
   if (w.length >= 4 && x.body.includes(w)) return generic ? GENERIC : 46;
   const s = VOCABULARY().has(w) ? 0 : slack(w);
-  if (s && [...x.nameWords, lettersOf(x.name), x.body, ...x.aliasWords].some((n) => n.length >= 4 && editDistance(w, n, s) <= s)) return 44;
+  // A short word is one letter off some name whatever it is ("bata" is not Tata, nor "tira" Jira), and nobody slips on the first letter.
+  if (s && [...x.nameWords, lettersOf(x.name), x.body, ...x.aliasWords].some((n) => n.length >= 4 && (w.length > 5 || n[0] === w[0]) && editDistance(w, n, s) <= s)) return 44;
   // What it sells: a keyword that is the word (40, or 32 for a kind's word: "train" is ixigo's and every rail site's), then a
   // keyword it is one word of ("dog food" is not a food site). A kind's word the site itself is listed under ("cab" for Uber,
   // "train" for IRCTC) is above its kind alone.
@@ -302,6 +318,24 @@ function wordScore(x: Index, w: string): number {
   if (x.label === w || x.label.startsWith(w) && w.length >= 4) return 30;
   if (kinds.has(x.kind) && x.kind !== "other" || kinds.has(x.label)) return 26;
   return 0;
+}
+
+/** Every word of one of its names is in what was typed: "air india booking" is Air India's. */
+const saysName = (x: Index, words: readonly string[]): boolean =>
+  [x.nameWords, ...x.aliases.map((a) => a.split(/[^a-z0-9&+]+/).filter(Boolean))].some((ws) => ws.length > 0 && ws.every((w) => words.includes(w)) && !ws.every((w) => kindsOfWord(w).size > 0));
+
+/**
+ * How well several words match one entry, 0 for not at all. Words are a name together: "hdfc bank" is not a wallet because a wallet is money
+ * too, and "new york times" is not Air New Zealand. So where the entry's own name is not in them, every word has to have to do with it, a
+ * kind's word ("bank", "food") aside; or it is what the first of them asks for ("cricket live score"), and no name at all.
+ */
+function wordsScore(x: Index, words: readonly string[]): number {
+  const each = words.map((w) => wordScore(x, w)), hit = each.filter((v) => v > 0);
+  if (!hit.length) return 0;
+  const best = Math.max(...hit);
+  if (words.length > 1 && !saysName(x, words) && !words.every((w, i) => each[i]! > 0 || kindsOfWord(w).size > 0) && !(best < NAMED && each[0]! > 0)) return 0;
+  if (words.length > 1 && best < NAMED && !each[0] && !kindsOfWord(words[0]!).size) return 0;
+  return best + 8 * (hit.length - 1);
 }
 
 /** The score at and above which a match is a name, not only something the site sells: those are found from any country. */
@@ -349,7 +383,7 @@ export function searchSites(q: string, o: number | SearchOptions = {}): SiteEntr
   if (needle.length < 2) return [];
   if (looksLikeAddress(needle)) {
     const h = addressHost(needle);
-    return h ? SITE_CATALOG.filter((e) => h === e.host || h.endsWith(`.${e.host}`)).slice(0, limit) : [];
+    return h ? EVERY_SITE.filter((e) => under(h, e.host)).slice(0, limit) : [];
   }
   const words = queryWords(needle);
   if (!words.length) return [];
@@ -364,9 +398,10 @@ export function searchSites(q: string, o: number | SearchOptions = {}): SiteEntr
     else if (!kindOnly && x.aliases.includes(needle)) match = 90;
     else if (!kindOnly && (x.name.startsWith(needle) || lettersOf(x.name).startsWith(whole) && whole.length >= 3)) match = 84;
     else {
-      const each = words.map((w) => wordScore(x, w)).filter((v) => v > 0);
-      if (each.length) match = Math.max(...each) + 8 * (each.length - 1);
+      match = wordsScore(x, words);
     }
+    // Known by name alone: found by it, or by the start of it ("bank" is the start of Bank of Baroda), and by nothing it is for.
+    if (x.byName && match < NAMED && !(kindOnly && x.name.startsWith(needle))) continue;
     if (!match) continue;
     // Something it sells, or the kind of site it is, finds a site where this person is, or one everybody uses: a Brazilian
     // pharmacy is no answer to "medicine" in Delhi. Its name finds it from anywhere.
@@ -385,6 +420,21 @@ export function searchSites(q: string, o: number | SearchOptions = {}): SiteEntr
     if (out.length >= limit) break;
   }
   return out;
+}
+
+/** Whether what was typed is a kind of site ("food", "train ticket") and nobody's name. */
+export const saysKind = (q: string): boolean => { const ws = queryWords(q); return ws.length > 0 && ws.every((w) => kindsOfWord(w).size > 0); };
+
+/**
+ * WHETHER WHAT WAS TYPED IS THIS SITE'S NAME: its own, another it goes by, or its address, with the words round it dropped ("open my hdfc
+ * account") and one letter forgiven in a long one. What decides that somebody has been answered, and nothing more has to be looked up: a
+ * row that is only near what they typed is not what they typed.
+ */
+export function isNamed(e: Pick<SiteEntry, "name" | "host" | "aliases">, q: string): boolean {
+  const asked = [...new Set([lettersOf(q), lettersOf(queryWords(q).join(""))])].filter((w) => w.length >= 2);
+  // What it is listed under by its kind ("food" is one of Swiggy's) is not its name.
+  const names = [e.name, e.host, e.host.split(".")[0] ?? "", ...(e.aliases ?? []).filter((a) => !saysKind(a))].map(lettersOf).filter(Boolean);
+  return asked.some((w) => names.some((n) => n === w || (w.length >= 5 && n.length >= 5 && !VOCABULARY().has(w) && editDistance(n, w, 1) <= 1)));
 }
 
 // ------------------------------------------------------------------------------------------------ before anybody types
@@ -419,11 +469,12 @@ export function suggestedSites(country?: string, limit = 12): SiteEntry[] {
   return [...first, ...later].slice(0, limit);
 }
 
-export const catalogSite = (host: string): SiteEntry | undefined => SITE_CATALOG.find((e) => e.host === norm(host));
+export const catalogSite = (host: string): SiteEntry | undefined => EVERY_SITE.find((e) => e.host === norm(host));
 /** The entry a host belongs to, subdomains included ("www.swiggy.com" is Swiggy's). */
 export const catalogFor = (host: string): SiteEntry | undefined => {
   const h = norm(host).replace(/\.$/, "");
-  return SITE_CATALOG.find((e) => h === e.host || h.endsWith(`.${e.host}`));
+  // The longest of those it is under: teams.microsoft.com is Teams', not Microsoft's.
+  return EVERY_SITE.filter((e) => under(h, e.host)).sort((a, b) => b.host.length - a.host.length)[0];
 };
 
-export const catalogHosts = (): string[] => SITE_CATALOG.map((e) => e.host);
+export const catalogHosts = (): string[] => EVERY_SITE.map((e) => e.host);

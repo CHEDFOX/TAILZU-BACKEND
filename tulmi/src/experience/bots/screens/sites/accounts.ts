@@ -8,10 +8,9 @@
  * canSiteSession): on any other the first would be signed out by it.
  */
 import type { ActionRef, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, C, button, call, canLive, canSiteSession, canSiteView, col, listCard, meta, row, SCREENS, sectionLabel, seq, text } from "../../kit.js";
+import { type BotsCtx, C, button, call, canSiteSession, canSiteView, col, listCard, meta, row, SCREENS, sectionLabel, seq, text } from "../../kit.js";
 import { SIGN_IN_AGAIN, SITES_API, accountPath, type SiteAccountView, type SiteLoginView } from "../../sites.js";
 import { catalogFor } from "../../../../sites/catalog.js";
-import { serverBrowserOn } from "../../../../sites/gate.js";
 import { signInOf } from "../../../../sites/known.js";
 import { oops } from "../keybotParts.js";
 import { refresh, toast } from "../bots/parts.js";
@@ -19,7 +18,7 @@ import { refresh, toast } from "../bots/parts.js";
 export const accountsSub = (l: SiteLoginView): string => [l.who, l.accounts ? `${l.accounts.length} accounts` : ""].filter(Boolean).join(" · ");
 
 /** A second sign-in can be held beside the first here: on the device, with a session of its own. */
-const canAdd = (ctx: BotsCtx, l: SiteLoginView): boolean => l.onPhone === true && canSiteView(ctx) && canSiteSession(ctx) && !(serverBrowserOn() && canLive(ctx));
+const canAdd = (ctx: BotsCtx, l: SiteLoginView): boolean => l.onPhone === true && canSiteView(ctx) && canSiteSession(ctx);
 
 function accountRow(site: string, a: SiteAccountView): Node {
   const use = call("POST", `${SITES_API}/account/use`, { site, id: a.id }, { ok: seq(toast(`Using ${a.who}`), refresh), fail: oops("Couldn't switch just now. Try again.") });

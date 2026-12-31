@@ -8,6 +8,7 @@ import { needOf, PAGE_SCHEME, type Need } from "../../../../botsBots/needs.js";
 import { isCard } from "../../../../bots/cards.js";
 import { botCards } from "./botCards.js";
 import { catalogSite } from "../../../../sites/catalog.js";
+import { signInOf } from "../../../../sites/known.js";
 import type { Moves } from "../../../../bots/healthDays.js";
 import { MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, PUSH_BUTTON_CAPABILITY, type ActionSpec, type Condition, type DraftKeepProps, type ActionRef, type Node } from "../../../../../../shared/types/sdui.js";
 import { SENT_ATTACHMENTS, SENT_WORDS, done as momentDone, failed, start as momentStart, streamed, askMoment } from "../../askMoment.js";
@@ -312,7 +313,7 @@ export function needAction(n: Need, label = ""): ActionRef {
     case "app": return n.ref ? open(SCREENS.appConnect, { id: n.ref }) : open(SCREENS.apps);
     case "site": {
       const site = n.ref ? catalogSite(n.ref) : undefined;
-      return site ? open(SCREENS.sitePanel, { url: site.signIn, back: "1" }) : open(SCREENS.sites);
+      return site ? open(SCREENS.sitePanel, { url: signInOf(site.host), back: "1" }) : open(SCREENS.sites);
     }
   }
 }
