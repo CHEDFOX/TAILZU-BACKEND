@@ -10,16 +10,17 @@
  * model says it is and what the words on it say holds. This can only make a step more careful.
  */
 import { deleteSaid, moneySaid } from "../../askDecide/risk.js";
-import type { ActPage, PageThing } from "./page.js";
+import { UNNAMED, type ActPage, type PageThing } from "./page.js";
 import { onSite } from "./token.js";
 
 /** What the model says a step is: looking around, adding (a cart, a wishlist, a filter), changing something of theirs, an order, a payment. */
 export const STEP_KINDS = ["look", "add", "change", "order", "pay"] as const;
 export type StepKind = (typeof STEP_KINDS)[number];
 
-export interface Wanted { do: "press" | "type" | "pick" | "open" | "down" | "up" | "back"; n?: number; text?: string; url?: string; enter?: boolean; is?: StepKind }
+/** `n`: a numbered thing. A press with `text` instead is on words that have no number. */
+export interface Wanted { do: "press" | "type" | "pick" | "open" | "find" | "picture" | "down" | "up" | "back"; n?: number; text?: string; url?: string; enter?: boolean; is?: StepKind }
 
-export type Ruling = { go: true } | { ask: true } | { theirs: "pay" | "order" | "secret" | "account" } | { no: string };
+export type Ruling = { go: true } | { ask: true } | { theirs: "pay" | "order" | "secret" | "file" | "account" } | { no: string };
 
 const PAYS = /\bpay\s*(?:now|securely|bill|rs\.?|inr|[₹$€£]|\d)|^(?:proceed\s+to\s+)?pay(?:\s+(?:with|using|via|by)\b.*)?$|\b(?:make|submit|confirm|complete|continue\s+to|proceed\s+(?:to|with))\s+(?:the\s+)?(?:pay(?:ing)?|payment)\b|\badd\s+(?:money|funds)\b|\btop[\s-]?up\b|\brecharge\s+now\b|\bdonate\b|\bstart\s+(?:my\s+)?(?:membership|subscription|free\s+trial|trial)\b|\bsubscribe\b|\bsend\s+money\b|\btransfer\b/i;
 const ORDERS = /\bplace\s+(?:my\s+|your\s+|the\s+)?order\b|\b(?:confirm|complete|submit|finali[sz]e)\s+(?:my\s+|your\s+|the\s+|and\s+)*(?:order|booking|purchase|ride|reservation|trip)\b|\bconfirm\s+(?:and|&)\s+(?:pay|book|order)\b|\bbook\s+(?:ride|and\s+pay)\b|\bplace\s+bid\b|\bswipe\s+to\b/i;
@@ -32,6 +33,10 @@ const ACCOUNT = /\b(?:delete|close|deactivate|disable)\s+(?:my\s+|your\s+|the\s+
 const CHANGES = /\b(?:cancel(?:lation)?\s+\S+|delete|erase|return\s+(?:item|order|this|product)|request\s+(?:a\s+)?(?:refund|return|exchange|cancel\w*)|submit|send|post|publish|confirm|save|update|book(?:\s+now)?|buy\s+now|order\s+now|reserve|unsubscribe|deactivate|apply\s+now|request|accept|agree|yes)\b/i;
 /** Said with the same words and harmless: a cart, a list to look at, a way out of a dialog. */
 const HARMLESS = /\bsave\s+for\s+later\b|\badd\s+to\b|\bsend\s+(?:otp|code)\b|\bupdate\s+(?:results|cart|quantity|location)\b|\bsubmit\s+search\b|\bcancellation\s+policy\b|\bdon'?t\s+(?:cancel|delete)\b|\b(?:on|cash\s+on)\s+delivery\b|\bsaved\b/i;
+/** What a button that is only a drawing was seen to be, when it takes something away. */
+const TAKES_AWAY = /^(?:trash|bin|remove)$|^icon: .*\b(?:trash|dust\s?bin|bin|delete|remove|cross out)\b/i;
+/** A drawing is told by what its button does ("removes this item"), a button by what to do: read the same way. */
+const plainly = (w: string): string => (w.startsWith("icon: ") ? w.replace(/\b(delete|remove|cancel|send|submit|post|confirm|request|accept|agree|update|place|pay|order|book)s\b/gi, "$1") : w);
 /** An address that does something when it is opened. */
 const DOES = /(?:log|sign)[-_]?out|delete|remove|cancel|unsubscribe|confirm|deactivate|payment|checkout\/(?:pay|place)/i;
 
@@ -39,13 +44,14 @@ const RANK: Record<StepKind, number> = { look: 0, add: 1, change: 2, order: 3, p
 
 /** What the words on a thing say pressing it is. */
 export function kindByWords(label: string, role: string): StepKind | "account" {
-  const w = label.replace(/\s+/g, " ").trim();
+  const w = plainly(label.replace(/\s+/g, " ").trim());
   if (ACCOUNT.test(w)) return "account";
   // Choosing how to pay is not paying: a choice in a list, or cash on delivery.
   const choice = /^(?:radio|checkbox|option|tab|menuitemradio)$/.test(role) || /\b(?:cash|pay)\s+on\s+delivery\b|^cod$/i.test(w);
   if (!choice && ORDERS.test(w)) return "order";
   if (!choice && PAYS.test(w)) return "pay";
   if (choice || HARMLESS.test(w)) return "look";
+  if (TAKES_AWAY.test(w)) return "change";
   if (CHANGES.test(w)) return "change";
   // A page in another language: a button (never a link, which only opens a page) that says it takes money or removes something.
   if (role === "link" || !(NOT_ENGLISH.test(w) || PAYS_ELSEWHERE.test(w))) return "look";
@@ -64,16 +70,22 @@ const facts = (s: string): string[] => [
 ].map((x) => x.toLowerCase());
 
 /** `said`: everything the person has said about this (the task, their answers). `agreed`: they have said yes to the change being made. */
-export function judge(w: Wanted, page: ActPage, site: string, o: { said: string; agreed: boolean; known?: readonly string[] }): Ruling {
+export function judge(w: Wanted, page: ActPage, site: string, o: { said: string; agreed: boolean; known?: readonly string[]; unread?: ReadonlySet<string> }): Ruling {
   if (w.do === "down" || w.do === "up" || w.do === "back") return { go: true };
+  if (w.do === "find") return (w.text ?? "").trim().length > 1 ? { go: true } : { no: "Say which words to find." };
   if (w.do === "open") {
     const url = w.url ?? "";
     if (!onSite(url, site)) return { no: `Only pages on ${site} can be opened.` };
     const shown = page.things.some((t) => t.href === url) || (o.known ?? []).includes(url);
     return DOES.test(url) && !shown ? { no: "That address does something by itself. Get there by pressing what is on the page." } : { go: true };
   }
-  const t: PageThing | undefined = page.things.find((x) => x.n === w.n);
+  // Words with no number are pressed as what they say, and only when the page says them.
+  const bare = w.do === "press" && !w.n && w.text ? w.text.replace(/\s+/g, " ").trim().slice(0, 90) : "";
+  if (bare && !page.text.replace(/\s+/g, " ").toLowerCase().includes(bare.toLowerCase())) return { no: `Nothing on the page says "${bare}".` };
+  const t: PageThing | undefined = bare ? { n: 0, role: "button", label: bare } : page.things.find((x) => x.n === w.n);
   if (!t) return { no: `There is no [${w.n ?? "?"}] on the page now.` };
+  if (w.do === "picture") return { go: true };
+  if (t.kind === "file") return { theirs: "file" };
   if (w.do === "type" || w.do === "pick") {
     if (t.kind === "secret" || t.kind === "code" || t.kind === "card") return { theirs: "secret" };
     const text = w.text ?? "";
@@ -87,6 +99,9 @@ export function judge(w: Wanted, page: ActPage, site: string, o: { said: string;
     return { go: true };
   }
   if (t.href && !onSite(t.href, site)) return { no: `[${t.n}] leaves ${site}.` };
+  // A drawing nobody has read may be anything: it is looked at first, and one that cannot be read is pressed on a yes.
+  if (t.label === UNNAMED && !(t.sig && o.unread?.has(t.sig))) return { no: `[${t.n}] is only a drawing. Look at it with "picture" first.` };
+  if (t.label === UNNAMED) return o.agreed ? { go: true } : { ask: true };
   const words = kindByWords(t.label, t.role);
   if (words === "account") return { theirs: "account" };
   const model = w.is ?? "look";

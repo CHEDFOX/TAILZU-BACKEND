@@ -94,6 +94,7 @@ const { TasteReply } = await import("../src/sites/history/taste/profile.js");
 const { DiscoverReply } = await import("../src/sites/history/taste/discover.js");
 const { FactsReply } = await import("../src/sites/dossier/facts.js");
 const { NextStepReply } = await import("../src/sites/act/decide.js");
+const { PictureReply } = await import("../src/sites/act/picture.js");
 const { CandidatesReply } = await import("../src/sites/research/candidates.js");
 const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { parseLine, parseDraw } = await import("../src/agent/lines.js");
@@ -127,6 +128,8 @@ const PICTURE_ROLES: readonly RoleId[] = ["artifact_vision", "artifact_compare",
   "cinema_edit_words",
   // The watch check's eye on one picture from each 3-second stretch of a person's video.
   "watch_describe",
+  // The eye of X0 on a site: a picture of the page, or a button that is only a drawing.
+  "site_picture",
   // The dubbing spotter's eye on one frame of each shot.
   "dub_spot"];
 
@@ -541,6 +544,10 @@ describe("a known-good answer for each role", () => {
     site_act: {
       text: '{"see":"Their orders. The red cap is the second one, 20 Dec.","say":"Opening the red cap order","do":"press","n":2,"is":"look","about":"Red cap, ₹199, 20 Dec"}',
       reads: (t) => NextStepReply.parse(JSON.parse(t)),
+    },
+    site_picture: {
+      text: '{"says":"Size chart. M: chest 96 cm, length 70 cm. L: chest 104 cm, length 73 cm."}',
+      reads: (t) => PictureReply.parse(JSON.parse(t)),
     },
     site_candidates: {
       text: '{"candidates":[{"name":"Nimbus Desk Lamp, warm white","by":"Nimbus Home","price":"1299","rating":"4.4","ratings":"2310","link":1,"note":"Bestseller"},{"name":"Glowlite Study Lamp","by":"Glowlite","price":"849","rating":"4.1","ratings":"612","link":2}]}',

@@ -88,6 +88,7 @@ const { TasteReply } = await import("../src/sites/history/taste/profile.js");
 const { DiscoverReply } = await import("../src/sites/history/taste/discover.js");
 const { FactsReply } = await import("../src/sites/dossier/facts.js");
 const { NextStepReply } = await import("../src/sites/act/decide.js");
+const { PictureReply } = await import("../src/sites/act/picture.js");
 const { CandidatesReply } = await import("../src/sites/research/candidates.js");
 const { VerdictReply } = await import("../src/sites/research/reviews.js");
 const { PlanSchema: FrontPlanReply } = await import("../src/front/handlers.js");
@@ -448,7 +449,8 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   watch_describe: 835, // 759 measured
   watch_advice: 1199, // 1095 measured
   wall_translate: 732, // 665 measured
-  site_act: 2840, // 2581 measured
+  site_act: 3616, // 3287 measured, with its plan, its notes, and the words and pictures it can look for
+  site_picture: 833, // 757 measured
   lingo_gloss: 560, // 508 measured
   cinema_edit_plan: 3000,
   cinema_song_words: 1000,
@@ -590,6 +592,7 @@ describe("the contracts say what the parsers read", () => {
     ["site_discover", DiscoverReply],
     ["site_facts", FactsReply],
     ["site_act", NextStepReply],
+    ["site_picture", PictureReply],
     ["site_candidates", CandidatesReply],
     ["site_verdict", VerdictReply],
   ];

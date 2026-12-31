@@ -16,7 +16,8 @@ vi.hoisted(() => {
 
 const { openTask, sealTask } = await import("../src/sites/act/token.js");
 const { judge, kindByWords } = await import("../src/sites/act/guard.js");
-const { LOOK, doStep, pageOf } = await import("../src/sites/act/page.js");
+const { LOOK, pageOf } = await import("../src/sites/act/page.js");
+const { doStep } = await import("../src/sites/act/hands.js");
 const { SiteActs, shows } = await import("../src/sites/act/service.js");
 const { stepUser } = await import("../src/sites/act/decide.js");
 import type { ActPage, PageThing } from "../src/sites/act/page.js";

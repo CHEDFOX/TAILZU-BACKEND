@@ -1,6 +1,6 @@
 # X0 doing a thing on a site
 
-Behind `CLOUD_BROWSER`, like the rest of sites. Migration 0155 keeps a run through a restart. Needs `CONNECTOR_TOKEN_KEY` (the task is sealed with it) and, on the phone, a
+Behind `CLOUD_BROWSER`, like the rest of sites. Migration 0155 keeps a run through a restart, and 0156 what worked on a site before. Needs `CONNECTOR_TOKEN_KEY` (the task is sealed with it) and, on the phone, a
 bundle that declares `SiteViewAct` (JavaScript only: an update brings it).
 
 "Cancel my red cap order on Myntra." The bot puts one button under its answer. One tap opens the site on their phone, signed in as them,
@@ -21,7 +21,11 @@ again.
 | Part | Where |
 |---|---|
 | The task: what is wanted, in words, sealed for its owner, six hours | `tulmi/src/sites/act/token.ts` |
-| The look (the page as text, each thing that can be used numbered where it stands) and the steps, as scripts the phone runs | `sites/act/page.ts` |
+| The look: the page as text, each thing that can be used numbered where it stands | `sites/act/page.ts` |
+| The hands: the steps, as scripts the phone runs | `sites/act/hands.ts` |
+| Its notes, held to the page's own figures | `sites/act/notes.ts` |
+| A picture or a drawing, read | `sites/act/picture.ts`, the role `site_picture` |
+| What worked on a site before | `sites/act/ways.ts` (`site_ways`) |
 | One model call a look, the role `site_act`, the page as fenced data | `sites/act/decide.ts`, `principles/roles.ts` |
 | What a step may do | `sites/act/guard.ts` |
 | The run: settling, noticing, waiting, ending | `sites/act/service.ts` |
@@ -35,6 +39,36 @@ again.
 
 Steps are never written in advance. The button is called something else, a drawer opens, the thing is out of stock: only a look at the page
 knows. An earlier version sealed up to twelve steps nobody had checked against a page, and stopped without a word at the first that did not match.
+
+## A whole site, as a person uses one
+
+Measured on 30 Dec 2026: of Reddit's page it was told 30 characters, near the foot of four long pages out of eight it missed most of what was on
+the screen, by the third page it had forgotten the first, and 8 of 20 everyday things worked. Each of those is a page in
+`tests/site-act-human.test.ts` now.
+
+- **What it sees.** Sites built of their own pieces (slots, shadow roots) and frames of the same site are read in place. A long page is told from
+  where the screen is, and only what is told has a number, so there are always numbers where they are looking; what stays on the screen (a header, a
+  bar) is told too, and the headings further down are named. A button is known by its tag, its role, the pointer, or the marks the usual ways of
+  building a page leave on it. A banner with no words is called by where it goes.
+- **What it does.** A tap is a finger down and up, then the click a phone makes of it, and none where the page took the finger itself. Words are
+  typed a letter at a time with their keys, so suggestions come and a box that writes its own spaces does. A date is given as the box takes it,
+  and one that could be two dates is not guessed. A menu that opens when it is pointed at is opened. `find` goes down to words on the page.
+  Words that react and have no number are pressed as what they say.
+- **Pictures.** A picture on its own is numbered and can be read (`picture`): a size chart, a price on a banner. A button that is only a drawing is
+  called by its name in the site's code; one with none is "icon with no name", and **is never pressed before it has been looked at**: a bin is
+  then a change, and waits for a yes. One that cannot be read is pressed on a yes only. The picture comes off the page as it is seen; where the
+  page may not hand it over, it is fetched from its address with nothing of theirs sent along. What a button's drawing means is remembered
+  for that person on that site while the server runs, never for another.
+- **What it remembers.** With its step the model gives a plan (on the first look, and when it changes) and a note of what a later page needs.
+  Both go with every look after. A figure in a note that is not on that page is not kept. An answer may be proved by a note, where nothing was
+  changed: that something went through is only ever shown by the site.
+- **When nothing works.** The first look is thought about longer. After three looks that came to nothing a stronger model is asked, twice in a run at
+  most. A step that missed says why (the page had changed, the thing was gone, 3 of 5 done).
+- **Learning a site.** When a thing was done and the page showed it, the way there is kept: which pages, and what was pressed, never what was typed,
+  and no order's own number. It is told the next time as what worked before. It is one person's own, encrypted, the newest twelve a site, and goes
+  when they sign out or change accounts there.
+
+What stays theirs: choosing a photo or a file (X0 says which, and goes on by itself after), a captcha, dragging, and frames from another company.
 
 ## What is theirs, always
 
@@ -75,4 +109,5 @@ went. Without the table a restart starts it over, as it did before.
 
 ## Not here
 
-The window: it says to open it on the phone. A captcha is the person's to solve. A frame from another site can be seen but not read.
+The window: it says to open it on the phone. A captcha is the person's to solve. A frame from another site can be seen but not read. A menu that
+only the site's styles open under a mouse stays shut: pages made for a phone seldom have one.

@@ -13,15 +13,22 @@
  * then said as unsure). A yes needed: it waits. Theirs to do (a payment, the order itself, a password, a code): it stays on the page and
  * watches, goes on by itself after a sign-in, and says so when the site says the order was placed. Going nowhere: it says what it tried.
  *
+ * WHAT IT REMEMBERS. The way it means to go, and what it noted on the pages it has left (notes.ts): with neither, the third of three prices is
+ * the only one it knows. A picture it asks about is read (picture.ts) and noted. What got a thing done is learned for the next time (ways.ts).
+ *
  * WHAT COMES AFTER. A task can name others to do on other sites (token.ts next). When this one is done, and the page showed it, the view
  * carries the next one, sealed with what this one came to, and the screen opens it by itself.
  *
  * A run lives in this process's memory, by the task's own id, and is kept after each step (keep.ts): after a restart it goes on from where it
  * was, on the page as it is, and a yes that was given and not used yet is asked for again.
  */
-import { BETWEEN_MS, doStep, pageOf, sameness, type ActPage, type DoStep, type PageThing } from "./page.js";
+import { UNNAMED, pageOf, sameness, type ActPage, type PageThing } from "./page.js";
+import { BETWEEN_MS, SCRIPT_MAX, doStep, type DoStep } from "./hands.js";
+import { inNotes, keepNote, noteOf } from "./notes.js";
+import { placeOf, wayOf, type Trod, type Way } from "./ways.js";
+import type { PictureReader } from "./picture.js";
 import { RunKeep } from "./keep.js";
-import { judge, type Wanted } from "./guard.js";
+import { judge, kindByWords, type Wanted } from "./guard.js";
 import { nextStep, type NextStep, type StepAsk } from "./decide.js";
 import { onSite, openTask, sealNext, type SiteTask } from "./token.js";
 import { SiteError } from "../service.js";
@@ -34,6 +41,8 @@ const SETTLE_LOOKS = 5;
 const STILL_MS = 450;
 /** From a step to the look at what it did, and between looks at a page that has not settled; longer where nothing has moved yet. */
 const AFTER_MS = 900, SETTLE_MS = 500, UNMOVED_MS = 1100;
+/** Pictures one run may read, how many looks one is waited for, and how often a stronger model is asked when nothing works. */
+const PICTURES_MAX = 12, PICTURE_LOOKS = 5, AGAIN_MAX = 2, AGAIN_AFTER = 3;
 /** A yes covers the site's own "are you sure" and its forms, for this many steps. */
 const YES_STEPS = 8;
 const RUN_KEEP_MS = 3 * 60 * 60_000, RUNS_MAX = 2000;
@@ -66,7 +75,7 @@ export interface ActReply {
   complete?: boolean;
 }
 
-export interface ActKnown { name: string; facts: string[]; places: string[] }
+export interface ActKnown { name: string; facts: string[]; places: string[]; /** What worked there before, for them. */ ways?: string[] }
 export interface ActDeps {
   next?: (userId: string, q: StepAsk) => Promise<{ step: NextStep; paise: number } | null>;
   /** What X0 knows of them on this site, and the site's own pages. */
@@ -75,6 +84,10 @@ export interface ActDeps {
   signedIn?: (userId: string, site: string) => Promise<void>;
   /** Told once, when it is over: the chat it was asked in hears it. */
   finished?: (t: SiteTask, how: Exclude<ActView["over"], "">, line: string) => Promise<void>;
+  /** What a picture on the page says. None: a picture is said to be one it cannot read. */
+  pictures?: Pick<PictureReader, "read" | "known">;
+  /** A thing was done, and the page showed it: the way there, for the next time. */
+  learn?: (userId: string, site: string, way: Way) => Promise<void>;
   /** Where a run's place is kept (keep.ts). */
   keep?: Pick<RunKeep, "load" | "save" | "drop">;
   now?: () => number;
@@ -93,7 +106,18 @@ interface Run {
   told: string[];
   answers: string[];
   /** The page as it was before the last step, and the step, to know whether it did anything. */
-  before?: { same: string; what: string };
+  before?: { same: string; what: string; at?: string; trod?: string };
+  /** The way it means to go, what it kept from the pages it left, and where it has been. */
+  plan: string;
+  notes: string[];
+  trail: Trod[];
+  /** The picture it is waiting for; those read; the drawings that could not be. */
+  pic?: { sig: string; label: string; button: boolean; looks: number };
+  pics: number;
+  unread: Set<string>;
+  /** Something was changed or added: only the page itself can say that it went through. */
+  changed: boolean;
+  again: number;
   settle: { same: string; looks: number };
   /** The same step on the same page, counted. */
   tried: Map<string, number>;
@@ -102,7 +126,7 @@ interface Run {
   /** What was already pressed under the last yes: the same button again is another thing, and is asked about again. */
   used: Set<string>;
   agreedUntil: number;
-  waiting?: { wants: "yes" | "words" | "theirs"; question: string; why?: "pay" | "order" | "secret" | "account" | "other"; since: number; clear: number; page: string; url: string };
+  waiting?: { wants: "yes" | "words" | "theirs"; question: string; why?: "pay" | "order" | "secret" | "file" | "account" | "other"; since: number; clear: number; page: string; url: string };
   unproven: number;
   down: number;
   line: string;
@@ -111,17 +135,21 @@ interface Run {
 }
 
 /** A run as it is kept, and back. What was agreed to is not: a yes is given once, and to somebody who is there. */
-const kept = (r: Run): Record<string, unknown> => ({ ...r, task: undefined, busy: undefined, known: undefined, tried: [...r.tried].slice(-60), used: [], agreedUntil: 0, yes: r.steps < r.agreedUntil });
+const kept = (r: Run): Record<string, unknown> => ({ ...r, task: undefined, busy: undefined, known: undefined, tried: [...r.tried].slice(-60), unread: [...r.unread], trail: r.trail.slice(-40), pic: undefined, used: [], agreedUntil: 0, yes: r.steps < r.agreedUntil });
 function restored(raw: unknown, task: SiteTask, now: number): Run | null {
   const x = raw as (Partial<Run> & { tried?: unknown; yes?: boolean }) | null;
   if (!x || typeof x !== "object" || typeof x.steps !== "number" || !Array.isArray(x.done) || !Array.isArray(x.told) || !Array.isArray(x.answers)) return null;
-  const { yes, ...rest } = x;
+  const { yes, ...rest } = x, list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []);
   return {
     ...(rest as unknown as Run), task, at: now, busy: false, settle: { same: "", looks: 0 }, used: new Set(), agreedUntil: 0,
+    plan: typeof x.plan === "string" ? x.plan : "", notes: list(x.notes), trail: Array.isArray(x.trail) ? x.trail : [], pics: x.pics ?? 0, unread: new Set(list(x.unread)), changed: x.changed === true || yes === true, again: x.again ?? 0,
     tried: new Map(Array.isArray(x.tried) ? (x.tried as Array<[string, number]>) : []),
     ...(yes ? { done: [...x.done, "they had said yes, and it is not known whether it was done: look first, and ask again before changing anything"] } : {}),
   };
 }
+
+/** What changes something of theirs or adds to it, by its kind: anything but looking. */
+const RANKS: Readonly<Record<string, boolean>> = { look: false, add: true, change: true, order: true, pay: true, account: true };
 
 const cut = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const one = (s: string | null | undefined, n: number): string => cut((s ?? "").replace(/\s+/g, " ").trim(), n);
@@ -169,7 +197,7 @@ export class SiteActs {
     let r = this.runs.get(t.id);
     if (!r) {
       for (const [id, x] of this.runs) if (now - x.at > RUN_KEEP_MS || this.runs.size >= RUNS_MAX) this.runs.delete(id);
-      r = { task: t, at: now, busy: false, steps: 0, paise: 0, done: [], told: [], answers: [], settle: { same: "", looks: 0 }, tried: new Map(), idle: 0, blank: 0, used: new Set(), agreedUntil: 0, unproven: 0, down: 0, line: "Opening the site", over: "", next: "" };
+      r = { task: t, at: now, busy: false, steps: 0, paise: 0, done: [], told: [], answers: [], settle: { same: "", looks: 0 }, plan: "", notes: [], trail: [], pics: 0, unread: new Set(), changed: false, again: 0, tried: new Map(), idle: 0, blank: 0, used: new Set(), agreedUntil: 0, unproven: 0, down: 0, line: "Opening the site", over: "", next: "" };
       this.runs.set(t.id, r);
     }
     r.at = now;
@@ -185,10 +213,12 @@ export class SiteActs {
 
   /** `carry`: what the task after this one needs from here. Undefined: what was done is not sure, and nothing goes on from it. */
   private async end(r: Run, how: Exclude<ActView["over"], "">, line: string, carry?: string): Promise<ActReply> {
+    const sure = carry !== undefined;
     const after = r.task.next?.[0];
     if (after && how !== "stopped" && carry !== undefined) r.next = sealNext(r.task, carry || line, this.now())?.token ?? "";
     r.over = how; r.line = after && !r.next ? `${line} I haven't started on ${after.site}.` : line; delete r.waiting;
     this.save(r);
+    if (how === "done" && sure) { const steps = wayOf(r.trail); if (steps.length) void this.d.learn?.(r.task.userId, r.task.site, { task: r.task.task, steps }).catch(() => undefined); }
     await this.d.finished?.(r.task, how, r.line).catch(() => undefined);
     return this.over(r);
   }
@@ -213,7 +243,34 @@ export class SiteActs {
     } finally { r.busy = false; }
   }
 
-  private async look(r: Run, page: ActPage): Promise<ActReply> {
+  /** The page with the drawings that were read before called what they are. */
+  private named(r: Run, page: ActPage): ActPage {
+    let text = page.text;
+    const things = page.things.map((t) => {
+      const is = t.label === UNNAMED && t.sig ? this.d.pictures?.known(r.task.userId, r.task.site, t.sig) : null;
+      if (!is) return t;
+      text = text.replace(`[${t.n} ${t.role} ${UNNAMED}`, () => `[${t.n} ${t.role} icon: ${is}`);
+      return { ...t, label: `icon: ${is}` };
+    });
+    return { ...page, text, things };
+  }
+
+  /** The picture that was asked for: read once it has come off the page, waited for till then, and given up on in words. */
+  private async pictured(r: Run, page: ActPage): Promise<ActReply> {
+    const p = r.pic!, came = page.pic?.sig === p.sig ? page.pic : undefined;
+    if (!came && (p.looks += 1) < PICTURE_LOOKS) return this.go(r, 700);
+    delete r.pic;
+    const got = came && this.d.pictures ? await this.d.pictures.read(r.task.userId, came, { site: r.task.site, task: r.task.task, label: p.label, button: p.button }).catch(() => null) : null;
+    const name = p.button ? "the button's drawing" : `the picture "${p.label}"`;
+    if (!got) { r.unread.add(p.sig); r.idle += 1; r.done.push(`looked at ${name}: it could not be read`); return this.go(r, 200); }
+    r.paise += got.paise; r.idle = 0;
+    r.done.push(`looked at ${name}: it is told as ${p.button ? `"icon: ${got.says}" now` : `"${one(got.says, 600)}"`}`);
+    if (!p.button) r.notes = keepNote(r.notes, `(picture "${p.label}") ${got.says}`);
+    return this.go(r, 200);
+  }
+
+  private async look(r: Run, seen: ActPage): Promise<ActReply> {
+    const page = this.named(r, seen);
     // Nothing opened yet (a blank page, the phone's own "no connection" page): not a sign-in, and not theirs to do.
     if (!/^https?:/i.test(page.url)) {
       r.blank += 1;
@@ -230,9 +287,11 @@ export class SiteActs {
       if (this.now() - w.since > THEIRS_MS) return this.end(r, "stopped", w.why === "pay" || w.why === "order" ? "It's ready, up to the last step. That one is yours." : "I stopped there. Ask again whenever you like.");
       // A sign-in or a code: on again by itself once the page has let them through, on two looks running. The same after an order
       // button of theirs that only led on: many a cart's "Place order" is the way to the address and the payment.
-      const on = w.why === "secret" ? same !== w.page : w.why === "order" && w.url !== page.url.split(/[?#]/)[0];
+      const on = w.why === "secret" || w.why === "file" ? same !== w.page : w.why === "order" && w.url !== page.url.split(/[?#]/)[0];
       if (on && !page.signIn && !away) { w.clear += 1; if (w.clear < 2) return this.go(r, 1200); if (w.why === "secret") void this.d.signedIn?.(r.task.userId, r.task.site).catch(() => undefined); this.carryOn(r); } else { w.clear = 0; return this.go(r, 1500); }
     }
+
+    if (r.pic) return this.pictured(r, page);
 
     if (page.signIn || away) {
       r.line = "Waiting for you to sign in";
@@ -249,16 +308,21 @@ export class SiteActs {
 
     // WHAT THE LAST STEP DID, told to the model: a press that changed nothing is known to have changed nothing.
     if (r.before) {
-      r.done.push(`${r.before.what}: ${moved ? `the page is now "${one(page.over ?? page.title, 80)}"` : "nothing changed on the page"}`);
-      r.idle = moved ? 0 : r.idle + 1;
+      const now = `the page is now "${one(page.over ?? page.title, 80)}"`;
+      r.done.push(`${r.before.what}: ${page.did ? `${page.did}${moved ? `; ${now}` : ""}` : moved ? now : "nothing changed on the page"}`);
+      r.idle = moved || page.did?.startsWith("found") ? 0 : r.idle + 1;
+      if (moved && r.before.trod) r.trail.push({ at: r.before.at ?? "", did: r.before.trod });
       delete r.before;
       if (r.idle >= 5) return this.end(r, "stopped", `I tried a few ways and the page didn't move. It's below if you want to finish it: ${one(page.title, 60)}.`);
     }
     if (r.steps >= STEPS_MAX || r.paise >= RUN_PAISE) return this.end(r, "stopped", "This is taking more steps than it should, so I stopped. What I've done so far is on the page.");
 
     r.known ??= await (this.d.known?.(r.task.userId, r.task.site) ?? Promise.reject(new Error("none"))).catch(() => ({ name: r.task.site, facts: [], places: [] }));
+    const think = !r.steps && !r.plan ? "plan" as const : r.idle >= AGAIN_AFTER && r.again < AGAIN_MAX ? "again" as const : undefined;
+    if (think === "again") r.again += 1;
     const got = await (this.d.next ?? nextStep)(r.task.userId, {
       site: r.task.site, name: r.known.name, task: r.task.task, facts: r.known.facts, places: r.known.places, done: r.done, answers: r.answers, page,
+      ...(r.plan ? { plan: r.plan } : {}), ...(r.notes.length ? { notes: r.notes } : {}), ...(r.known.ways?.length ? { ways: r.known.ways } : {}), ...(think ? { think } : {}),
       ...(r.task.from ? { from: r.task.from } : {}), ...(r.task.next?.[0] ? { after: `on ${r.task.next[0].site}: ${r.task.next[0].task}` } : {}),
     }).catch(() => null);
     // Stopped or answered while it thought.
@@ -268,6 +332,9 @@ export class SiteActs {
       return r.down >= 3 ? this.end(r, "stopped", "I couldn't think that through just now. Try again in a minute.") : this.go(r, 2500);
     }
     r.down = 0; r.steps += 1; r.paise += got.paise;
+    if (got.step.plan?.trim()) r.plan = one(got.step.plan, 400);
+    const note = noteOf(got.step.note, page);
+    if (note && "note" in note) r.notes = keepNote(r.notes, note.note); else if (note) r.done.push(note.no);
     const out = await this.take(r, page, same, got.step);
     if (!r.over && !r.waiting) this.save(r);
     return out;
@@ -293,7 +360,8 @@ export class SiteActs {
     const about = one(s.about, 220);
     if (s.do === "done") {
       const line = one(s.say, 260) || "Done.";
-      if (shows(page, s.proof ?? "")) return this.end(r, "done", line, one(s.carry, 600));
+      // What was found out may be on a page it has left: its notes, held to that page's own figures, show it. A change shows only on the site.
+      if (shows(page, s.proof ?? "") || (!r.changed && inNotes(r.notes, s.proof ?? ""))) return this.end(r, "done", line, one(s.carry, 600));
       r.unproven += 1;
       if (r.unproven < 3) { r.done.push("said it was done, but the proof is not on this page: copy exact words that are on it, or go to where it shows"); return this.go(r, 300); }
       return this.end(r, "done", `${line} I couldn't see the site confirm it, so check it below.`);
@@ -307,46 +375,61 @@ export class SiteActs {
     if (s.do === "wait") { r.line = say; r.done.push("waited"); r.idle += 1; return r.idle >= 6 ? this.end(r, "stopped", "The page never finished loading.") : this.go(r, 2000); }
 
     const w: Wanted = { do: s.do, ...(s.n ? { n: s.n } : {}), ...(s.text ? { text: s.text.slice(0, 500) } : {}), ...(s.url ? { url: s.url.slice(0, 600) } : {}), ...(s.enter ? { enter: true } : {}), ...(s.is ? { is: s.is } : {}) };
-    const thing = page.things.find((x) => x.n === w.n), labelOf = (x: Wanted): string => page.things.find((y) => y.n === x.n)?.label ?? "";
-    const said = (x: Wanted): string => x.do === "press" ? `pressed "${labelOf(x)}"` : x.do === "type" ? `typed "${x.text ?? ""}" into ${labelOf(x)}` : x.do === "pick" ? `picked "${x.text ?? ""}" in ${labelOf(x)}`
+    if (w.do !== "press") { if (w.do === "find" || w.do === "picture") { delete w.is; delete w.enter; } } else if (w.n) delete w.text;
+    const thing = page.things.find((x) => x.n === w.n), labelOf = (x: Wanted): string => page.things.find((y) => y.n === x.n)?.label ?? (x.do === "press" ? x.text ?? "" : "");
+    const said = (x: Wanted): string => x.do === "press" ? `pressed "${labelOf(x)}"` : x.do === "find" ? `looked for "${x.text ?? ""}" on the page` : x.do === "picture" ? `looked at the picture "${labelOf(x)}"` : x.do === "type" ? `typed "${x.text ?? ""}" into ${labelOf(x)}` : x.do === "pick" ? `picked "${x.text ?? ""}" in ${labelOf(x)}`
       : x.do === "open" ? `opened ${x.url ?? ""}` : x.do === "back" ? "went back" : `scrolled ${x.do}`;
     const what = said(w);
     // A yes covers the one change it was about: that press, and the site's own form or "are you sure" after it. Never the same button twice.
-    const agreed = r.steps <= r.agreedUntil && !r.used.has(thing?.label ?? "");
+    const agreed = r.steps <= r.agreedUntil && !r.used.has(labelOf(w));
     const places = r.known?.places.flatMap((p) => p.match(/https:\/\/\S+/g) ?? []) ?? [];
     const told = [r.task.task, r.task.from ?? "", ...r.answers, ...(r.known?.facts ?? [])].join("\n");
-    const rule = judge(w, page, r.task.site, { said: told, agreed, known: places });
+    const rule = judge(w, page, r.task.site, { said: told, agreed, known: places, unread: r.unread });
     if ("no" in rule) {
       r.done.push(`tried: ${what}. Not done: ${rule.no}`); r.idle += 1;
       return r.idle >= 5 ? this.end(r, "stopped", "I couldn't find a way to do that here. The page is below if you want to finish it.") : this.go(r, 200);
     }
     if ("theirs" in rule) {
       r.line = say;
-      const q = rule.theirs === "pay" ? `The next step is paying${about ? `: ${about}` : ""}. That one is yours. Press "${one(thing?.label, 40)}" on the page when you're happy with it.`
-        : rule.theirs === "order" ? `It's ready${about ? `: ${about}` : ""}. Check it, then press "${one(thing?.label, 40)}" on the page. That one is yours.`
-        : rule.theirs === "secret" ? `Fill in "${one(thing?.label, 40)}" on the page yourself. I never type those. I'll carry on after.`
-        : `"${one(thing?.label, 40)}" is yours to press. I never close an account or change a password.`;
+      const q = rule.theirs === "pay" ? `The next step is paying${about ? `: ${about}` : ""}. That one is yours. Press "${one(labelOf(w), 40)}" on the page when you're happy with it.`
+        : rule.theirs === "order" ? `It's ready${about ? `: ${about}` : ""}. Check it, then press "${one(labelOf(w), 40)}" on the page. That one is yours.`
+        : rule.theirs === "file" ? `Choose the photo or file for "${one(labelOf(w), 40)}" on the page. I'll carry on after.`
+        : rule.theirs === "secret" ? `Fill in "${one(labelOf(w), 40)}" on the page yourself. I never type those. I'll carry on after.`
+        : `"${one(labelOf(w), 40)}" is yours to press. I never close an account or change a password.`;
       return this.wait(r, "theirs", q, page, rule.theirs);
     }
     if ("ask" in rule) {
       r.line = "Before I do this";
-      return this.wait(r, "yes", `${about || r.task.task}\nI'll press "${one(thing?.label, 60)}".`, page);
+      return this.wait(r, "yes", `${about || r.task.task}\nI'll press "${one(labelOf(w), 60)}".`, page);
+    }
+    if (w.do === "picture") {
+      if (!this.d.pictures || r.pics >= PICTURES_MAX) { r.done.push(`tried: ${what}. Not done: no more pictures can be read here. Go by the words`); r.idle += 1; return this.go(r, 200); }
+      r.pics += 1; r.line = say;
+      r.pic = { sig: thing!.sig ?? `n${thing!.n}`, label: one(thing!.label, 60), button: thing!.label === UNNAMED, looks: 0 };
+      return this.go(r, 900, doStep(page.snap, { do: "picture", n: thing!.n, label: thing!.label, sig: r.pic.sig }));
     }
     // The same step on the same page did nothing twice: a third time is not tried.
-    const key = `${same.length}|${flat(page.text).slice(0, 400)}|${w.do}|${thing?.label ?? w.url ?? ""}|${w.n ?? ""}|${w.text ?? ""}`;
+    const key = `${same.length}|${flat(page.text).slice(0, 400)}|${w.do}|${labelOf(w) || w.url || ""}|${w.n ?? ""}|${w.text ?? ""}`;
     const times = (r.tried.get(key) ?? 0) + 1; r.tried.set(key, times);
     if (times > 2 && w.do !== "down" && w.do !== "up") { r.done.push(`tried: ${what}. Not done: it did nothing here twice already. Find another way`); r.idle += 1; return this.go(r, 200); }
 
-    const more = this.follow(page, s, w, (x, t) => "go" in judge(x, page, r.task.site, { said: told, agreed: r.steps <= r.agreedUntil && !r.used.has(t?.label ?? ""), known: places }));
-    for (const x of [w, ...more]) if (r.steps <= r.agreedUntil && x.do === "press" && page.things.find((t) => t.n === x.n)?.role === "button" && "ask" in judge(x, page, r.task.site, { said: "", agreed: false })) r.used.add(labelOf(x));
+    const more = this.follow(page, s, w, (x) => "go" in judge(x, page, r.task.site, { said: told, agreed: r.steps <= r.agreedUntil && !r.used.has(labelOf(x)), known: places, unread: r.unread }));
+    for (const x of [w, ...more]) if (r.steps <= r.agreedUntil && x.do === "press" && (page.things.find((t) => t.n === x.n)?.role ?? "button") === "button" && "ask" in judge(x, page, r.task.site, { said: "", agreed: false, unread: r.unread })) r.used.add(labelOf(x));
     r.line = say;
     if (r.told[r.told.length - 1] !== say) r.told.push(say);
-    r.before = { same, what: [w, ...more].map(said).join(", then ") };
-    const step = (x: Wanted): DoStep => x.do === "press" ? { do: "press", n: x.n!, label: labelOf(x) }
+    const step = (x: Wanted): DoStep => x.do === "press" ? (x.n ? { do: "press", n: x.n, label: labelOf(x) } : { do: "press", text: x.text!, label: labelOf(x) })
+      : x.do === "find" ? { do: "find", text: x.text!.slice(0, 120) }
       : x.do === "type" ? { do: "type", n: x.n!, label: labelOf(x), text: x.text!, ...(x.enter ? { enter: true } : {}) }
       : x.do === "pick" ? { do: "pick", n: x.n!, label: labelOf(x), text: x.text! }
       : x.do === "open" ? { do: "open", url: x.url! } : { do: x.do as "down" | "up" | "back" };
-    return this.go(r, w.do === "down" || w.do === "up" ? 700 : AFTER_MS + more.length * BETWEEN_MS, doStep(page.snap, [w, ...more].map(step)));
+    let run = doStep(page.snap, [w, ...more].map(step));
+    while (run.length > SCRIPT_MAX && more.length) { more.pop(); run = doStep(page.snap, [w, ...more].map(step)); }
+    // Kept for the next time without a word of what was typed.
+    const trod = (x: Wanted): string => (x.do === "type" ? `typed in "${labelOf(x)}"` : x.do === "open" ? `opened ${placeOf(x.url ?? "")}` : said(x));
+    const goes = [w, ...more], moves = goes.some((x) => x.do !== "down" && x.do !== "up" && x.do !== "back" && x.do !== "find");
+    if (goes.some((x) => x.do === "press" && (RANKS[x.is ?? "look"] || RANKS[kindByWords(labelOf(x), page.things.find((t) => t.n === x.n)?.role ?? "button")]))) r.changed = true;
+    r.before = { same, what: goes.map(said).join(", then "), at: placeOf(page.url), ...(moves ? { trod: goes.map(trod).join(", ") } : {}) };
+    return this.go(r, w.do === "down" || w.do === "up" ? 700 : AFTER_MS + more.length * BETWEEN_MS, run);
   }
 
   private carryOn(r: Run): void {

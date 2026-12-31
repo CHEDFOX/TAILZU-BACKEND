@@ -1,19 +1,29 @@
 /**
- * WHAT THE PHONE RUNS ON A PAGE WHILE X0 WORKS THERE (docs/site-act.md; the phone's SiteView in "act" mode).
+ * THE LOOK: WHAT THE PHONE TELLS OF A PAGE WHILE X0 WORKS THERE (docs/site-act.md; the phone's SiteView in "act" mode).
  *
  *   LOOK         the page as somebody looking at it would tell it: its words in order, with everything that can be pressed, typed in or
  *                picked written where it stands and numbered ("Blue shirt ₹499 [12 button Cancel item]"). What is open on top of the
  *                page (a drawer, a dialog) comes first. This is what the model reads
- *   doStep(s)    one thing done to one numbered thing, or several in a row: press, type, pick, scroll. Only on the look it was decided
- *                from: a page that has changed since is looked at again instead
  *   pageOf(raw)  what came back, checked and cut to size: the page wrote it, so nothing in it is trusted
  *
+ * THE WHOLE PAGE, AS IT IS SEEN. Many sites are built of their own pieces, whose words are handed in from outside (slots), or of a frame of
+ * the same site: both are read in place. A long page is told from where the screen is, and only what is told is numbered, so the foot of a page
+ * with a thousand buttons has numbers too. A button that is only a drawing, and a picture that stands alone, are told as such: picture.ts reads them.
+ *
  * NEVER READ: what is typed in a password, a one-time code or a card box. Such a box is named and marked, and its value stays.
+ *
+ * What is done to a page is hands.ts.
  */
 import { lean } from "../signInWords.js";
 
-/** What a numbered thing on the page is. `kind` marks the boxes X0 never types in, and a search box, where return is safe. */
-export interface PageThing { n: number; role: string; label: string; kind?: "secret" | "code" | "card" | "search"; href?: string }
+/** What a button that is only a drawing is called until it has been looked at. */
+export const UNNAMED = "icon with no name";
+
+/**
+ * What a numbered thing on the page is. `kind` marks the boxes X0 never types in, a photo or file to choose, and a search box, where return is
+ * safe. `sig` is there on a thing that is a drawing or a picture: the same one is the same, on this look and the next.
+ */
+export interface PageThing { n: number; role: string; label: string; kind?: "secret" | "code" | "card" | "search" | "file"; href?: string; sig?: string }
 
 export interface ActPage {
   snap: string;
@@ -30,29 +40,66 @@ export interface ActPage {
   /** What the open dialog or drawer says at its top, when there is one. */
   over?: string;
   things: PageThing[];
+  /** What came of the last step, where the page is still the one it was done on: "" when it went as it should. */
+  did?: string;
+  /** The picture asked for (hands.ts picture): itself, or where it is when the page may not hand it over. */
+  pic?: { sig: string; data?: string; src?: string };
 }
 
 const TEXT_MAX = 14_000, THINGS_MAX = 320;
 
 export const LOOK = lean(`(function () {
   var MAX = ${TEXT_MAX}, MOST = ${THINGS_MAX};
-  var els = [], things = [], lines = [], cur = "", curIn = false, curEl = null;
-  function css(el) { try { return getComputedStyle(el); } catch (e) { return null; } }
+  // Every thing found, before any has its number: those told get one at the end, in the order they are told.
+  var els = [], things = [], lines = [], cur = "", curIn = false, OY = 0, OX = 0, nodes = 0, pinned = false, curPin = false, curY = 0;
+  function css(el) { try { return el.ownerDocument.defaultView.getComputedStyle(el); } catch (e) { return null; } }
   function box(el) { try { return el.getBoundingClientRect(); } catch (e) { return { width: 0, height: 0, top: 0, bottom: 0 }; } }
-  function clean(s, n) { return String(s || "").replace(/[\\[\\]]/g, " ").replace(/\\s+/g, " ").trim().slice(0, n); }
+  function clean(s, n) { return String(s || "").replace(/[\\[\\]\\u0001\\u0002]/g, " ").replace(/\\s+/g, " ").trim().slice(0, n); }
   function gone(el, s) { return !s || s.display === "none" || Number(s.opacity) === 0 && s.pointerEvents === "none" || (s.visibility === "hidden" && !el.children.length); }
-  function inView(el) { var r = box(el); return r.bottom > 0 && r.top < innerHeight && r.width > 0; }
-  function flush() { var t = cur.replace(/\\s+/g, " ").trim(); if (t) lines.push({ t: t, v: curIn }); cur = ""; curIn = false; }
-  function add(t, el) { cur += t; if (!curIn && el && inView(el)) curIn = true; }
+  function inView(el) { var r = box(el); return r.bottom + OY > 0 && r.top + OY < innerHeight && r.width > 0; }
+  // The children as they are drawn: a site's own piece shows what is in it, and hands on what was put in it from outside.
+  function kidsOf(el) {
+    if (el.shadowRoot) return el.shadowRoot.childNodes;
+    if (el.tagName === "SLOT" && el.assignedNodes) { var a = el.assignedNodes({ flatten: true }); if (a.length) return a; }
+    return el.childNodes;
+  }
+  // The words in it: its own, and where it has none of its own, those in the pieces it is made of.
+  function words(el, n) {
+    var t = String(el.innerText || "").replace(/\\s+/g, " ").trim(); if (t || !el.querySelector || !(el.shadowRoot || el.tagName === "SLOT" || el.querySelector("slot") || /-/.test(el.innerHTML.slice(0, 4000)))) return t.slice(0, n);
+    var out = "", left = 400;
+    (function go(x) { if (out.length > n || --left < 0) return; if (x.nodeType === 3) { out += x.nodeValue + " "; return; } if (x.nodeType !== 1 || /^(SCRIPT|STYLE|TEMPLATE|SVG|svg)$/.test(x.tagName) || gone(x, css(x))) return; var k = kidsOf(x); for (var i = 0; i < k.length; i++) go(k[i]); })(el);
+    return out.replace(/\\s+/g, " ").trim().slice(0, n);
+  }
+  function holds(el) {
+    if (!el.querySelector) return false; if (el.querySelector(INSIDE)) return true;
+    return Array.prototype.some.call(el.querySelectorAll("slot"), function (x) { return x.assignedElements && x.assignedElements({ flatten: true }).some(function (y) { return y.matches(INSIDE) || y.querySelector(INSIDE); }); });
+  }
+  // A line: its words, whether it is on the screen, how far down it is, and whether it stands still there while the page goes by (a header).
+  function flush() { var t = cur.replace(/\\s+/g, " ").trim(); if (t) lines.push({ t: t, v: curIn, y: curY, pin: curPin }); cur = ""; curIn = false; }
+  function add(t, el) { if (!cur.trim()) { curPin = pinned; curY = el && box(el).top + OY || 0; } cur += t; if (!curIn && el && inView(el)) curIn = true; }
   function nameOf(el) {
-    var a = el.getAttribute("aria-label"); if (a && a.trim()) return clean(a, 100);
+    var a = el.getAttribute("aria-label"), w0 = a && a.trim() ? words(el, 91) : ""; if (a && a.trim()) return w0 && w0.length <= 90 && a.toLowerCase().indexOf(w0.toLowerCase()) < 0 ? clean(a, 100) + ": " + clean(w0, 90) : clean(a, 100);
     var by = el.getAttribute("aria-labelledby");
     if (by) { var said = by.split(/\\s+/).map(function (i) { var x = document.getElementById(i); return x ? x.innerText : ""; }).join(" "); if (said.trim()) return clean(said, 100); }
-    var t = clean(el.innerText, 100); if (t) return t;
+    var t = clean(words(el, 100), 100); if (t) return t;
     var img = el.querySelector && el.querySelector("img[alt], svg title, [aria-label], [title]");
     if (img) { var w = img.getAttribute("alt") || img.getAttribute("aria-label") || img.getAttribute("title") || img.textContent; if (w && w.trim()) return clean(w, 100); }
-    return clean(el.getAttribute("title") || el.getAttribute("data-testid") || el.getAttribute("name") || (typeof el.className === "string" && /(close|cart|search|menu|back|account|profile|heart|wish|plus|minus|delete|edit)/i.exec(el.className) || [])[0] || "", 60);
+    return clean(el.getAttribute("title") || el.getAttribute("data-testid") || el.getAttribute("name") || drawn(el), 60);
   }
+  // What the drawing in it is called in the site's own code ("icon-cart", "#chevron-left").
+  function drawn(el) {
+    var said = [el.id, typeof el.className === "string" ? el.className : "", el.getAttribute("data-icon")];
+    if (el.querySelectorAll) Array.prototype.slice.call(el.querySelectorAll("svg,use,i,span,img"), 0, 6).forEach(function (x) { said.push(x.id, x.getAttribute("class"), x.getAttribute("data-icon"), x.getAttribute("href"), x.getAttribute("xlink:href")); });
+    var m = /(?:^|[^a-z])(close|cross|dismiss|cart|basket|bag|search|magnif|menu|hamburger|back|account|profile|user|heart|wish|favou?rite|plus|minus|delete|trash|remove|edit|pencil|share|filter|sort|download|upload|play|pause|next|prev|settings|gear|home|bell|notification|location|calendar|chat|call|phone|camera|mic|info|help|more|kebab|refresh|copy|send|like|bookmark|chevron[-_]?(?:left|right|up|down)|arrow[-_]?(?:left|right|up|down))/i.exec(said.filter(Boolean).join(" ").replace(/([a-z])([A-Z])/g, "$1 $2"));
+    return m ? m[1].replace(/[-_]/g, " ").toLowerCase() : "";
+  }
+  // The same drawing or picture is told as the same one.
+  function sigOf(el) {
+    var x = el.tagName === "IMG" ? el : el.querySelector && (el.querySelector("svg") || el.querySelector("img")) || el, t = x.tagName === "IMG" ? String(x.currentSrc || x.src).split("?")[0] : /svg/i.test(x.tagName) ? x.outerHTML.replace(/ (class|id|style)="[^"]*"/g, "") : String((css(x) || {}).backgroundImage || "");
+    var h = 5381; for (var i = 0; i < t.length && i < 20000; i++) h = (h * 33 ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + "x" + t.length.toString(36);
+  }
+  function drawing(el) { return !!(el.querySelector && el.querySelector("svg,img,i,canvas")) || /url\\(/.test(String((css(el) || {}).backgroundImage || "")); }
+  function whereabouts(el) { var r = box(el), x = r.left + OX + r.width / 2, y = r.top + OY + r.height / 2; return y < 0 || y > innerHeight ? "" : ", " + (y < innerHeight / 3 ? "top " : y > innerHeight * 2 / 3 ? "bottom " : "middle ") + (x < innerWidth / 3 ? "left" : x > innerWidth * 2 / 3 ? "right" : "centre"); }
   function fieldName(el) {
     var a = el.getAttribute("aria-label") || el.getAttribute("placeholder"); if (a && a.trim()) return clean(a, 100);
     try { if (el.labels && el.labels.length) { var l = clean(el.labels[0].innerText, 100); if (l) return l; } } catch (e) {}
@@ -63,6 +110,7 @@ export const LOOK = lean(`(function () {
   function kindOf(el, name) {
     var ty = (el.getAttribute("type") || "").toLowerCase(), ac = (el.getAttribute("autocomplete") || "").toLowerCase();
     var w = (name + " " + (el.getAttribute("name") || "") + " " + (el.id || "") + " " + (el.getAttribute("placeholder") || "")).toLowerCase();
+    if (ty === "file") return "file";
     if (ty === "password") return /cvv|cvc|card/.test(w) ? "card" : "secret";
     if (el.maxLength === 1 && el.parentElement && (el.parentElement.querySelectorAll("input").length > 3 || el.parentElement.parentElement && el.parentElement.parentElement.querySelectorAll("input[maxlength='1']").length > 3)) return "code";
     if (/one-time-code/.test(ac) || /\\b(otp|one.?time|verification code|security code)\\b/.test(w) && !/cvv/.test(w)) return "code";
@@ -72,9 +120,15 @@ export const LOOK = lean(`(function () {
     return "";
   }
   function note(el, role, label, more) {
-    var n = els.length + 1; els.push(el);
-    var t = { n: n, role: role, label: label }; for (var k in more || {}) if (more[k]) t[k] = more[k];
-    things.push(t); return n;
+    els.push(el);
+    var t = { n: 0, role: role, label: label }; for (var k in more || {}) if (more[k]) t[k] = more[k];
+    things.push(t); return "\\u0001" + (things.length - 1) + "\\u0002";
+  }
+  // Made pressable by the site's code, with nothing on it that says so: the ways the usual ones leave a mark.
+  function wired(el) {
+    if (el.onclick || el.hasAttribute("jsaction") || el.hasAttribute("ng-click") || el.hasAttribute("data-action") || el._vei && el._vei.onClick) return true;
+    try { for (var ks = Object.keys(el), i = 0; i < ks.length; i++) if (ks[i].indexOf("__reactProps") === 0) { var p = el[ks[i]] || {}; return !!(p.onClick || p.onTouchEnd || p.onMouseDown || p.onPointerDown); } } catch (e) {}
+    try { var q = el.ownerDocument.defaultView.jQuery, ev = q && q._data && q._data(el, "events"); return !!(ev && ev.click); } catch (e) { return false; }
   }
   var TAKES = { A: 1, BUTTON: 1, SUMMARY: 1 };
   function pressable(el, s, up) {
@@ -84,19 +138,30 @@ export const LOOK = lean(`(function () {
     if (el.hasAttribute("onclick")) return "button";
     // A site's own buttons are often plain boxes: known by the hand the pointer turns into, first where it begins.
     if (s.cursor === "pointer" && !up && el.tagName !== "LABEL" && el.tagName !== "HTML" && el.tagName !== "BODY") return "button";
+    if (!up && !/^(LABEL|HTML|BODY|MAIN|FORM)$/.test(el.tagName) && (el.getAttribute("tabindex") === "0" || wired(el)) && !holds(el) && words(el, 100).length <= 90) return "button";
     return "";
   }
+  var HOW = { date: ", written as 2027-01-31", month: ", written as 2027-01", time: ", written as 17:30", "datetime-local": ", written as 2027-01-31T17:30" };
   var INSIDE = "a[href],button,input,select,textarea,[role=button],[role=link],[role=checkbox],[role=radio]";
   function walk(node, up, skip) {
-    if (els.length >= MOST) return;
-    if (node.nodeType === 3) { var v = node.nodeValue; if (v && v.trim()) add(v.replace(/[\\[\\]]/g, " "), node.parentElement); return; }
+    if (++nodes > 60000 || els.length > 6000) return;
+    if (node.nodeType === 3) { var v = node.nodeValue; if (v && v.trim()) add(v.replace(/[\\[\\]\\u0001\\u0002]/g, " "), node.parentElement || node.parentNode && node.parentNode.host); return; }
     if (node.nodeType !== 1 || node === skip) return;
     var tag = node.tagName;
     if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|SVG|svg|HEAD|META|LINK)$/.test(tag)) return;
     var s = css(node); if (gone(node, s)) return;
-    if (tag === "IFRAME") { var fr = box(node); if (fr.width > 80 && fr.height > 40) { flush(); add("(a frame from " + clean(String(node.src || "").replace(/^https?:\\/\\//, "").split("/")[0] || "this site", 60) + ", which can't be read)", node); flush(); } return; }
+    if (tag === "IFRAME" || tag === "FRAME") {
+      var fr = box(node), inn = null; if (fr.width < 80 || fr.height < 40) return;
+      flush(); try { inn = node.contentDocument && node.contentDocument.body; } catch (e) {}
+      if (inn && words(inn, 20)) { var ox = OX, oy = OY; OX += fr.left; OY += fr.top; walk(inn, false, skip); OX = ox; OY = oy; flush(); return; }
+      add("(a frame from " + clean(String(node.src || "").replace(/^https?:\\/\\//, "").split("/")[0] || "this site", 60) + ", which can't be read)", node); flush(); return;
+    }
     var block = /^(block|flex|grid|table|list-item|table-row|flow-root)$/.test(s.display) || tag === "BR";
     if (block) flush();
+    var wasPin = pinned; if (s.position === "fixed" || s.position === "sticky") pinned = true;
+    try { inside(node, tag, s, block, up, skip); } finally { pinned = wasPin; }
+  }
+  function inside(node, tag, s, block, up, skip) {
     var r = box(node), off = node.disabled === true || node.getAttribute("aria-disabled") === "true" ? " (off)" : "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || node.isContentEditable && !(node.parentElement && node.parentElement.isContentEditable)) {
       var ty = (node.getAttribute("type") || "").toLowerCase();
@@ -104,27 +169,37 @@ export const LOOK = lean(`(function () {
       if (/^(submit|button|image|reset)$/.test(ty)) { var bl = clean(node.value || node.getAttribute("aria-label") || node.alt, 100); if (r.width > 1) add(" [" + note(node, "button", bl) + " button " + bl + off + "] ", node); return; }
       var name = fieldName(node);
       if (ty === "checkbox" || ty === "radio") { add(" [" + note(node, ty, name) + " " + ty + " " + name + (node.checked ? " (chosen)" : "") + off + "] ", node); return; }
+      if (ty === "file") { add(" [" + note(node, "field", name, { kind: "file" }) + " photo or file to choose " + name + off + "] ", node); return; }
       if (r.width < 2) return;
+      // A box that only opens a choice (a calendar, a list of cities) is pressed, not typed in.
+      if (node.readOnly && tag === "INPUT") { add(" [" + note(node, "button", name) + " button " + name + (node.value ? " = " + clean(node.value, 80) : " (empty)") + ", opens a choice" + off + "] ", node); return; }
       if (tag === "SELECT") {
         var o = Array.prototype.slice.call(node.options || []).slice(0, 25).map(function (x) { return clean(x.text, 40); });
         add(" [" + note(node, "list", name) + " list " + name + " = " + clean(node.selectedIndex >= 0 && node.options[node.selectedIndex] ? node.options[node.selectedIndex].text : "", 40) + " | choices: " + o.join("; ") + off + "] ", node); return;
       }
       var kind = kindOf(node, name), val = kind === "secret" || kind === "code" || kind === "card" ? (node.value ? "(filled)" : "") : clean(node.isContentEditable ? node.innerText : node.value, 80);
-      add(" [" + note(node, "field", name, { kind: kind }) + " " + (kind && kind !== "search" ? kind + " box" : "box") + " " + name + (val ? " = " + val : " (empty)") + off + "] ", node); return;
+      add(" [" + note(node, "field", name, { kind: kind }) + " " + (kind && kind !== "search" ? kind + " box" : "box") + " " + name + (val ? " = " + val : " (empty)") + (HOW[ty] || (ty === "range" ? ", a slider from " + (node.min || 0) + " to " + (node.max || 100) : "")) + off + "] ", node); return;
     }
     var role = r.width > 1 && r.height > 1 ? pressable(node, s, up) : "";
     if (role) {
       var label = nameOf(node), href = tag === "A" && /^https?:/i.test(node.href || "") ? String(node.href).slice(0, 400) : "";
       var on = node.getAttribute("aria-checked") === "true" || node.getAttribute("aria-selected") === "true" || node.getAttribute("aria-pressed") === "true" ? " (chosen)" : "";
-      var whole = String(node.innerText || "").replace(/\\s+/g, " ").trim();
-      if (whole.length <= 90 && !(node.querySelector && node.querySelector(INSIDE))) { if (label) add(" [" + note(node, role, label, { href: href }) + " " + role + " " + label + on + off + "] ", node); if (block) flush(); return; }
+      var whole = words(node, 200), more = { href: href };
+      // A link with no words of its own (a banner), or only "link": said by where it goes.
+      if (href && !whole && (!label || /^(link|image|img|banner|button|icon|picture|logo)$/i.test(label))) { var to = ""; try { to = decodeURIComponent(node.pathname); } catch (e) {} if (to.length > 1) label = clean((label ? label + " " : "") + "to " + to, 80); }
+      // Only a drawing: told as one, and where it is, so it can be looked at before it is pressed.
+      if (!whole && drawing(node) && !(node.getAttribute("aria-label") || node.getAttribute("title"))) { more.sig = sigOf(node); if (!label && r.width >= 12) { add(" [" + note(node, role, "icon with no name", more) + " " + role + " icon with no name" + whereabouts(node) + on + off + "] ", node); if (block) flush(); return; } }
+      if (whole.length <= 90 && !holds(node)) { if (label) add(" [" + note(node, role, label, more) + " " + role + " " + label + on + off + "] ", node); if (block) flush(); return; }
       // A whole card that opens something: numbered at its start, and read through, since it holds more inside.
       add(" [" + note(node, role, label, { href: href }) + " " + role + ", all of this:" + on + off + "] ", node);
       up = true;
     }
     if (/^H[1-4]$/.test(tag)) add("# ", node);
-    if (tag === "IMG") { var alt = clean(node.alt, 60); if (alt && !up) add(" (picture: " + alt + ") ", node); }
-    var kids = node.shadowRoot ? node.shadowRoot.childNodes : node.childNodes;
+    if (tag === "IMG" || tag === "CANVAS") {
+      var alt = clean(node.getAttribute("alt") || node.getAttribute("aria-label"), 60), big = r.width >= 90 && r.height >= 50;
+      if (big && !up) add(" [" + note(node, "picture", alt || "picture with no words", { sig: tag === "IMG" ? sigOf(node) : "" }) + " picture " + (alt || "with no words") + "] ", node); else if (alt && !up) add(" (picture: " + alt + ") ", node);
+    }
+    var kids = kidsOf(node);
     for (var i = 0; i < kids.length; i++) walk(kids[i], up || s.cursor === "pointer", skip);
     if (block) flush();
   }
@@ -135,23 +210,41 @@ export const LOOK = lean(`(function () {
     top = ds[ds.length - 1] || null;
     if (!top) {
       var e = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6);
-      for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { var es = css(e), er = box(e); if (es && es.position === "fixed" && er.height > innerHeight * 0.25 && String(e.innerText || "").trim().length > 10 && !e.contains(document.querySelector("main")) && e.id !== "root" && e.id !== "app") top = e; }
+      for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { var es = css(e), er = box(e); if (es && es.position === "fixed" && er.height > innerHeight * 0.25 && words(e, 40).length > 10 && !e.contains(document.querySelector("main")) && e.id !== "root" && e.id !== "app") top = e; }
     }
   } catch (x) {}
+  // THE NUMBERS, given as it is told: only what is told has one, so a page with a thousand buttons has them where the screen is.
+  var outEls = [], outThings = [];
+  function tell(list, room, most) {
+    var t = "", i = 0; for (; i < list.length && t.length < room; i++) {
+      if (i && outEls.length + (list[i].t.match(/\\u0001/g) || []).length > most) break;
+      t += list[i].t.replace(/\\u0001(\\d+)\\u0002/g, function (_, k) { var x = things[+k]; outEls.push(els[+k]); x.n = outEls.length; outThings.push(x); return x.n; }) + "\\n";
+    }
+    return { t: t, n: i };
+  }
   var over = "", head = "";
-  if (top) { walk(top, false, null); flush(); over = lines.slice(0, 3).map(function (l) { return l.t; }).join(" ").slice(0, 300); head = "OPEN ON TOP OF THE PAGE:\\n" + lines.map(function (l) { return l.t; }).join("\\n").slice(0, 9000) + "\\n\\nTHE PAGE BEHIND IT:\\n"; lines = []; }
+  if (top) { walk(top, false, null); flush(); var o1 = tell(lines, 9000, MOST - 60); over = o1.t.split("\\n").slice(0, 3).join(" ").slice(0, 300); head = "OPEN ON TOP OF THE PAGE:\\n" + o1.t + "\\nTHE PAGE BEHIND IT:\\n"; lines = []; }
   walk(document.body || document.documentElement, false, top); flush();
   // Too long to tell whole: from a little above what is on the screen, on down.
-  var all = lines.map(function (l) { return l.t; }), room = Math.max(1500, (top ? 4000 : MAX) - 200), total = 0, i0 = 0;
-  for (var q = 0; q < all.length; q++) total += all[q].length + 1;
-  if (total > room) { for (q = 0; q < lines.length; q++) if (lines[q].v) { i0 = Math.max(0, q - 12); break; } }
-  var body = "", q2 = i0; for (; q2 < all.length && body.length < room; q2++) body += all[q2] + "\\n";
-  var said = head + (i0 ? "(" + i0 + " lines above, scrolled past)\\n" : "") + body + (q2 < all.length ? "(" + (all.length - q2) + " lines below: scroll down for them)" : "");
+  var room = Math.max(1500, (top ? 4000 : MAX) - 500), total = 0, i0 = 0, many = 0;
+  for (var q = 0; q < lines.length; q++) { total += lines[q].t.length + 1; many += (lines[q].t.match(/\\u0001/g) || []).length; }
+  if (total > room || many + outEls.length > MOST - 30) {
+    // The first line on the screen that goes by with the page; with none (a screen of pictures), the one nearest to it.
+    var at = -1, far = Infinity; for (q = 0; q < lines.length; q++) { if (lines[q].pin) continue; if (lines[q].v) { at = q; break; } if (Math.abs(lines[q].y) < far) { far = Math.abs(lines[q].y); i0 = q; } }
+    i0 = Math.max(0, (at < 0 ? i0 : at) - 12);
+  }
+  var body = tell(lines.slice(i0), room, MOST - 30), q2 = i0 + body.n, on2 = [];
+  var stay = tell(lines.filter(function (l, k) { return l.pin && l.v && (k < i0 || k >= q2); }), 2000, MOST).t; if (stay) head += "ALWAYS ON THE SCREEN:\\n" + stay + "\\n";
+  // What the rest is about, so it is known what there is to go down to.
+  for (q = q2; q < lines.length && on2.length < 10; q++) if (lines[q].t.charAt(0) === "#") on2.push(lines[q].t.replace(/^#\\s*|\\u0001\\d+\\u0002/g, "").replace(/[\\[\\]]/g, "").slice(0, 40));
+  var said = head + (i0 ? "(" + i0 + " lines above, scrolled past)\\n" : "") + body.t + (q2 < lines.length ? "(" + (lines.length - q2) + " lines below: scroll down for them" + (on2.length ? "; further down: " + on2.join(" / ") : "") + ")" : "");
   // A sign-in here is one nothing else can be done past: a password or a code asked for, or the site's own sign-in page with somewhere to type.
   var asks = things.some(function (t) { return t.kind === "secret" || t.kind === "code"; });
   var away = /(^|\\.)(accounts\\.google|appleid\\.apple|facebook)\\.com$/.test(location.hostname);
   var snap = Math.random().toString(36).slice(2, 10);
-  window.__x0look = { snap: snap, els: els };
+  window.__x0look = { snap: snap, els: outEls };
+  // What the last step came to (hands.ts), once: and a picture it was asked for.
+  var did = window.__x0did || null, pic = window.__x0pic || null; if (did && !did.busy) window.__x0did = null; window.__x0pic = null;
   // HOW LONG THE PAGE HAS STOOD STILL, from the first look at it on: one that has is read at once, not looked at twice to see that it has.
   var still = -1;
   try {
@@ -160,92 +253,21 @@ export const LOOK = lean(`(function () {
       new MutationObserver(function () { window.__x0moved.at = Date.now(); }).observe(document, { childList: true, subtree: true, characterData: true });
     } else if (document.readyState === "complete") still = Date.now() - window.__x0moved.at;
   } catch (e4) {}
-  return { snap: snap, url: location.href, title: document.title, loading: document.readyState === "loading", signIn: asks || away || (/log.?in|sign.?in|logon|auth|anmelden/i.test(location.pathname) && things.some(function (t) { return t.role === "field" && t.kind !== "search"; })),
-    text: said.slice(0, MAX + 400), over: over, things: things, still: still };
+  return { snap: snap, url: location.href, title: document.title, loading: document.readyState === "loading" || !!(did && did.busy && Date.now() - did.busy < 15000), signIn: asks || away || (/log.?in|sign.?in|logon|auth|anmelden/i.test(location.pathname) && things.some(function (t) { return t.role === "field" && t.kind !== "search"; })),
+    text: said.slice(0, MAX + 400), over: over, things: outThings, still: still, did: did && !did.busy ? did.why || "" : undefined, pic: pic || undefined };
 })()`);
-
-export type DoStep =
-  | { do: "press"; n: number; label: string }
-  | { do: "type"; n: number; label: string; text: string; enter?: boolean }
-  | { do: "pick"; n: number; label: string; text: string }
-  | { do: "down" | "up" }
-  | { do: "back" }
-  | { do: "open"; url: string };
-
-/** How long a thing is shown before it is touched, and from one of several to the next. */
-const SHOWN_MS = 380;
-export const BETWEEN_MS = 520;
-
-/** One step, or a few, as the script that does it. What it did shows on the next look, so it answers only whether it could. */
-export function doStep(snap: string, s: DoStep | readonly DoStep[]): string {
-  return lean(`(function () {
-  var ALL = ${JSON.stringify(Array.isArray(s) ? s : [s])}, S = ALL[0], SNAP = ${JSON.stringify(snap)};
-  if (S.do === "down" || S.do === "up") {
-    var by = (S.do === "down" ? 1 : -1) * innerHeight * 0.85, was = scrollY, box = null, e = document.elementFromPoint(innerWidth / 2, innerHeight * 0.6);
-    for (; e && e !== document.body && e !== document.documentElement; e = e.parentElement) { var cs = getComputedStyle(e); if (/(auto|scroll)/.test(cs.overflowY) && e.scrollHeight > e.clientHeight + 20) { box = e; break; } }
-    if (box) box.scrollTop += by; else window.scrollBy(0, by);
-    return { ok: true, moved: box ? true : scrollY !== was };
-  }
-  if (S.do === "back") { history.back(); return { ok: true }; }
-  if (S.do === "open") { location.href = S.url; return { ok: true }; }
-  var L = window.__x0look; if (!L || L.snap !== SNAP) return { ok: false, why: "changed" };
-  var first = L.els[S.n - 1]; if (!first || !first.isConnected) return { ok: false, why: "gone" };
-  L.snap = "";
-  // One after another, each on the thing it was decided for. One that is gone by its turn ends it there: the next look says how far it got.
-  function next(i) {
-    if (i >= ALL.length) return;
-    var el = L.els[ALL[i].n - 1]; if (!el || !el.isConnected) return;
-    one(ALL[i], el, function () { setTimeout(function () { next(i + 1); }, ${BETWEEN_MS - SHOWN_MS}); });
-  }
-  function one(S, el, after) {
-  try { el.scrollIntoView({ block: "center", inline: "center" }); } catch (e1) {}
-  // Shown for a moment before it is done, so the person watching sees what is about to be touched.
-  var o = el.style.outline, oo = el.style.outlineOffset; el.style.outline = "3px solid #0A0A0A"; el.style.outlineOffset = "2px";
-  setTimeout(function () { el.style.outline = o; el.style.outlineOffset = oo; try { act(S, el); } catch (e9) {} after(); }, ${SHOWN_MS});
-  }
-  function act(S, el) {
-    if (S.do === "press") {
-      var a = el.closest && el.closest("a[target]"); if (a) a.setAttribute("target", "_self");
-      window.open = function (u) { if (u) location.href = String(u); return null; };
-      var r = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, composed: true, view: window, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: 0 };
-      var hit = document.elementFromPoint(at.clientX, at.clientY), t = hit && el.contains(hit) ? hit : el;
-      function fire(C, k, x) { try { var p = { pointerId: 1, isPrimary: true, pointerType: "touch" }; for (var i in at) p[i] = at[i]; for (var j in x) p[j] = x[j]; t.dispatchEvent(new C(k, p)); } catch (e2) {} }
-      if (window.PointerEvent) fire(PointerEvent, "pointerdown", { buttons: 1 });
-      fire(MouseEvent, "mousedown", { buttons: 1 });
-      try { if (el.focus) el.focus({ preventScroll: true }); } catch (e3) {}
-      if (window.PointerEvent) fire(PointerEvent, "pointerup", { buttons: 0 });
-      fire(MouseEvent, "mouseup", { buttons: 0 });
-      try { t.click ? t.click() : fire(MouseEvent, "click", {}); } catch (e4) {}
-      return;
-    }
-    try { el.focus(); } catch (e5) {}
-    if (S.do === "pick" && el.tagName === "SELECT") {
-      var w = S.text.toLowerCase().replace(/\\s+/g, " ").trim(), os = Array.prototype.slice.call(el.options);
-      var say = function (x) { return x.text.toLowerCase().replace(/\\s+/g, " ").trim(); };
-      var pick = os.filter(function (x) { return say(x) === w; })[0] || os.filter(function (x) { return say(x).indexOf(w) >= 0; })[0];
-      if (pick) { el.value = pick.value; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true })); }
-      return;
-    }
-    if (el.isContentEditable) { document.execCommand("selectAll", false); document.execCommand("insertText", false, S.text); }
-    else {
-      var proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, d = Object.getOwnPropertyDescriptor(proto, "value");
-      if (d && d.set) d.set.call(el, S.text); else el.value = S.text;
-      try { el.dispatchEvent(new InputEvent("input", { bubbles: true, data: S.text, inputType: "insertText" })); } catch (e6) { el.dispatchEvent(new Event("input", { bubbles: true })); }
-      el.dispatchEvent(new Event("change", { bubbles: true }));
-    }
-    if (S.enter) {
-      var k = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true }, go = el.dispatchEvent(new KeyboardEvent("keydown", k));
-      el.dispatchEvent(new KeyboardEvent("keypress", k)); el.dispatchEvent(new KeyboardEvent("keyup", k));
-      if (go && el.form) { try { el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); } catch (e7) {} }
-    }
-  }
-  next(0);
-  return { ok: true };
-})()`);
-}
 
 const str = (v: unknown, n: number): string => (typeof v === "string" ? v.slice(0, n) : "");
-const KINDS = new Set(["secret", "code", "card", "search"]);
+const KINDS = new Set(["secret", "code", "card", "search", "file"]);
+/** The biggest picture taken off a page, as it is sent. */
+const PIC_MAX = 260_000;
+function picOf(v: unknown): ActPage["pic"] {
+  const p = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  if (typeof p.sig !== "string" || !/^[a-z0-9]{1,24}$/.test(p.sig)) return undefined;
+  const data = typeof p.data === "string" && p.data.length <= PIC_MAX && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p.data) ? p.data : "";
+  const src = typeof p.src === "string" && /^https:\/\//i.test(p.src) ? p.src.slice(0, 2000) : "";
+  return { sig: p.sig, ...(data ? { data } : {}), ...(src ? { src } : {}) };
+}
 
 /** What the phone says it saw, or null when it is not a look at all. */
 export function pageOf(raw: unknown): ActPage | null {
@@ -258,12 +280,14 @@ export function pageOf(raw: unknown): ActPage | null {
       n: t.n, role: str(t.role, 20), label: str(t.label, 100),
       ...(typeof t.kind === "string" && KINDS.has(t.kind) ? { kind: t.kind as NonNullable<PageThing["kind"]> } : {}),
       ...(typeof t.href === "string" && t.href ? { href: t.href.slice(0, 400) } : {}),
+      ...(typeof t.sig === "string" && /^[a-z0-9]{1,24}$/.test(t.sig) ? { sig: t.sig } : {}),
     }];
   });
-  const over = str(r.over, 300);
+  const over = str(r.over, 300), pic = picOf(r.pic);
   return {
     snap: r.snap, url: r.url.slice(0, 2000), title: str(r.title, 200), loading: r.loading === true, signIn: r.signIn === true,
     text: r.text.slice(0, TEXT_MAX + 400), ...(over ? { over } : {}), ...(typeof r.still === "number" && r.still >= 0 ? { still: r.still } : {}), things,
+    ...(typeof r.did === "string" ? { did: r.did.replace(/\s+/g, " ").slice(0, 160) } : {}), ...(pic ? { pic } : {}),
   };
 }
 

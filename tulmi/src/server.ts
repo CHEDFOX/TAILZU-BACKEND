@@ -105,6 +105,8 @@ import { searchUrlOf } from "./sites/known.js";
 import { SiteResearch } from "./sites/research/service.js";
 import { SiteActs } from "./sites/act/service.js";
 import { actKnown, actFinished } from "./sites/act/wire.js";
+import { WayKeep } from "./sites/act/ways.js";
+import { PictureReader } from "./sites/act/picture.js";
 import { SITE_ACT_SCHEME, sealTask } from "./sites/act/token.js";
 import { RunKeep } from "./sites/act/keep.js";
 import { SITE_CANDIDATES_PAISE } from "./sites/research/candidates.js";
@@ -839,9 +841,10 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       reviews: { find: webFind, read: webRead, maxPaise: SITE_VERDICT_PAISE },
     });
     // A site's dossier and research go with its history, and with signing out of it; neither failing fails the other.
+    const siteWays = new WayKeep();
     const forgetLearned = async (userId: string, site: string): Promise<void> => {
       sitePages.forget(userId, site);
-      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site)), lookStore().forgetSite(userId, siteOf(site))]);
+      await Promise.allSettled([dossiers.forget(userId, site), research.forget(userId, siteOf(site)), lookStore().forgetSite(userId, siteOf(site)), siteWays.forget(userId, siteOf(site))]);
     };
     // The ways to pay a site showed, as a bot says them.
     const PAY_WORDS: Readonly<Record<PayWay, string>> = {
@@ -896,8 +899,8 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
     // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
     registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
-      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }) }),
-      signedIn: (u, site) => sites.believedAgain(u, site), keep: new RunKeep(),
+      known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }), ways: (u, site) => siteWays.of(u, site) }),
+      signedIn: (u, site) => sites.believedAgain(u, site), keep: new RunKeep(), pictures: new PictureReader(), learn: (u, site, way) => siteWays.learn(u, site, way),
       finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
     }) });
     talkOrders = {
