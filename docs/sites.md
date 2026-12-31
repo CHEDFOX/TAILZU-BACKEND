@@ -750,7 +750,7 @@ site with nothing to sign in to is not opened. An address typed whole, with a pa
 we do not.
 
 **And the phone has the last word.** Where the server was not sure, the phone walks the site under its cover. If no sign-in has shown in fourteen
-seconds, or five after there was nothing more to press, the cover stays and says "No sign-in found on ikea.com", with "Look for it myself"
+seconds, or five after there was nothing more to press, the cover stays and says "No sign-in found on danluu.com", with "Look for it myself"
 under it, since we may have missed one (`siteViewCore.ts` `coverOf`, `SiteNowhere.tsx`). The page goes on being looked at under it, and a sign-in
 that turns up late is shown. A site that will not open says that, with "Try again". Two things are not "none": a check for people ("Verify you are
 human") is theirs to pass, so it is shown (`PAGE_SHAPE` `wall`); and a page with a way out on it and no way in means they are signed in there
