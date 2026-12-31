@@ -68,6 +68,7 @@ export const SCREENS = {
   notify: "bots.notify",             // Notify / DNotify
   privacy: "bots.privacy",           // Privacy / DPrivacy
   youSpace: "bots.you.space",        // Your space: what your bots know about you, in sections (screens/you/space.ts; no board)
+  youPortrait: "bots.you.portrait",  // Your portrait: how they work, line by line, theirs to change (screens/you/portrait.ts; docs/portrait.md; no board)
   youSpaceSection: "bots.you.space.section", // One section of it: its lines and your things (params: id)
   youBook: "bots.you.book",          // Your book: money owed, things lent, dates, promises, kept exact (screens/you/book.ts; no board)
   youBookKind: "bots.you.book.kind", // One kind of it: money by person, the rest as entries (params: kind)

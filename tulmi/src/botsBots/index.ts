@@ -33,6 +33,7 @@ import { PlanTravelling } from "./planTravel.js";
 import { PlanEase, setPlanEase } from "./planEase.js";
 import { webStaySource, type StaySource } from "./stays.js";
 import { TripExtrasReader } from "./tripExtras.js";
+import { portraits } from "../portrait/index.js";
 
 export { BotChat } from "./chat.js";
 export { BotMaker } from "./maker.js";
@@ -92,7 +93,7 @@ export function botsAreaParts(o: {
     shop: o.bots ? new BotShop(o.bots, appName, now) : null,
     usage: new KeyUsage(now),
     spaces: new Spaces(o.bots, now),
-    plan: new PlanDays(reader, null, now, undefined, travel),
+    plan: new PlanDays(reader, null, now, undefined, travel, async (userId) => (await portraits()?.bestHours(userId)) ?? null),
     ease,
     trips,
     tripExtras: new TripExtrasReader({ places, later, trips, source: o.stays !== undefined ? o.stays : webStaySource(), now, ...(o.waitMs !== undefined ? { waitMs: o.waitMs } : {}) }),

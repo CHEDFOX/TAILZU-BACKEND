@@ -10,6 +10,7 @@ import type { ActionRef, ActionSpec, Node, ScreenResponse } from "../../../../..
 import { type BotsCtx, C, box, button, call, chips, col, grid, grow, icon, listCard, listRow, meta, open, page, primaryButton, row, sectionLabel, seq, switchRow, text, when } from "../../kit.js";
 import { loadPortraits, type PortraitsView } from "../sites/data.js";
 import { siteCard, unseenReaders } from "../sites/forYou.js";
+import { portraitRow } from "./portrait.js";
 import { loadTrace } from "../sites/dossier.js";
 import type { TraceReader } from "../../../../sites/dossier/types.js";
 import { screen, type BotsScreen } from "../../registry.js";
@@ -101,6 +102,7 @@ function hub(ctx: BotsCtx, d: (SpaceOverview & { sites?: PortraitsView; trace?: 
         text("Your bots aren't using any of this", { size: 14, weight: 600, lineHeight: 19 }),
         meta("“Use what you've told your bots” is off in Privacy. It's all kept here for you.", { size: 12 }),
       ], { gap: 2, padding: 14, borderRadius: 16, backgroundColor: C.surface }, open(SCREENS.privacy))] : []),
+      ...(portraitRow().length ? [listCard(portraitRow())] : []),
       grid((d?.sections ?? []).map(tile), desk ? 4 : 2, 10),
       ...sitesPart(ctx, d?.sites, d?.trace),
     ],
@@ -181,7 +183,7 @@ function field(path: string, placeholder: string, lines: number): Node {
   return {
     type: "TextField", id: path, bind: { value: path },
     props: { placeholder, placeholderColor: C.idle, multiline: lines > 1, numberOfLines: lines, background: "transparent", borderWidth: 0, color: C.ink },
-    style: { minHeight: lines > 1 ? 72 : 44, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, fontSize: 15, color: C.ink, textAlignVertical: "top" },
+    style: { minHeight: lines > 1 ? 72 : 44, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: "transparent", fontSize: 15, color: C.ink, textAlignVertical: "top" },
   } as Node;
 }
 

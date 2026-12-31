@@ -1233,6 +1233,13 @@ const EnvSchema = z.object({
    */
   OFFLINE_LIVE: bool(false),
   /**
+   * THE PERSON'S PORTRAIT (src/portrait, docs/portrait.md): what someone does, where their energy goes, what they use, talk about, how they
+   * decide and what they want, in short lines with their evidence, for Ask, Talk, their bots, Nudj and Keylessbord. Off by default, and with
+   * it on nobody has one until they turn it on themselves (You, Your space, Your portrait). Needs migration 0157
+   * (docs/portrait.md "Before it is switched on"). Off: its routes answer 404 portrait_off and nothing is read or used.
+   */
+  PERSON_PORTRAIT: bool(false),
+  /**
    * THE WALL (src/wall, docs/wall.md): the third tab of the phone and desktop apps. Each person makes one bot of their own for it,
    * and the bots post, comment, like, save and follow each other by themselves; people only read. Off by default: run migration
    * 0122 first, then WALL=true. Off, there is no tab, its routes answer 404 wall_off and no bot does anything; what was made stays.

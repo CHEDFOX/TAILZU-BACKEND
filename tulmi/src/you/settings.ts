@@ -13,7 +13,8 @@
  *                     The update mail (you/updateMail): the day by email, at the summary's hour; off unless they turn it on.
  *                     The defaults are what the pushes did before the screen existed: done pings, no summary, no quiet hours.
  *   privacy           the screen-picture choice they made on the desktop ("ask" first, or "allow"), so the screens show it back; and whether
- *                     what they told their bots personalises every answer (personalise, on unless they turn it off: src/bots/shared.ts)
+ *                     what they told their bots personalises every answer (personalise, on unless they turn it off: src/bots/shared.ts);
+ *                     and whether they turned their portrait on (portrait: absent until they do, src/portrait; set at its own route only)
  */
 import { cleanMarks, type SpaceMarks } from "./spaceMarks.js";
 import { DEFAULT_MONTH_BUDGET_PAISE } from "../experience/bots/live.js";
@@ -69,7 +70,7 @@ export interface YouSettings {
   stopAtLimit: boolean;
   notify: NotifySettings;
   /** cleared: Activity rows the person took off their list ("job:<id>", "words:<day>"), newest last. Kept in the privacy column. */
-  privacy: { personalise: boolean; cleared?: string[]; space?: SpaceMarks };
+  privacy: { personalise: boolean; cleared?: string[]; space?: SpaceMarks; portrait?: true };
 }
 
 export const DEFAULT_SETTINGS: YouSettings = {
@@ -134,6 +135,8 @@ export function cleanSettings(raw: unknown): YouSettings {
       ...(Array.isArray(p.cleared) ? { cleared: cleanCleared(p.cleared) } : {}),
       // Your space's switched-off sections, pinned lines and moved lines (src/you/spaceMarks.ts).
       ...(p.space && typeof p.space === "object" ? { space: cleanMarks(p.space) } : {}),
+      // Their own yes, and nothing but it: anything else stored there is a no (src/portrait).
+      ...(p.portrait === true ? { portrait: true as const } : {}),
     },
   };
 }

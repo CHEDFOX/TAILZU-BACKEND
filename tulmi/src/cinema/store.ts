@@ -263,7 +263,7 @@ export class SupabaseCinemaStore implements CinemaStore {
     if (error) throw new Error("cinema_films update failed");
   }
   async listFilms(userId: string, limit: number): Promise<Film[]> {
-    const { data, error } = await this.db.from("cinema_films").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(Math.min(100, limit));
+    const { data, error } = await this.db.from("cinema_films").select("*").eq("user_id", userId).order("updated_at", { ascending: false }).limit(Math.min(1_000, limit));
     if (error) throw new Error("cinema_films list failed");
     return (data as FilmRow[]).map(fromRow);
   }
@@ -291,7 +291,7 @@ export class SupabaseCinemaStore implements CinemaStore {
     if (error) throw new Error("cinema_pictures insert failed");
   }
   async listPictures(userId: string, limit: number): Promise<Picture[]> {
-    const { data, error } = await this.db.from("cinema_pictures").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(Math.min(100, limit));
+    const { data, error } = await this.db.from("cinema_pictures").select("*").eq("user_id", userId).order("created_at", { ascending: false }).limit(Math.min(1_000, limit));
     if (error) throw new Error("cinema_pictures list failed");
     return (data as PictureRow[]).map(pictureOf);
   }

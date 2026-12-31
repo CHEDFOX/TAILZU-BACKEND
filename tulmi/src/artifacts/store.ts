@@ -23,7 +23,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../auth/supabase.js";
 import { LIMITS } from "./protocol.js";
 import {
-  ARTIFACT_TYPES, LIST_MAX, VERSIONS_LIST_MAX,
+  ARTIFACT_TYPES, LIST_MAX, VERSIONS_LIST_MAX, WHOLE_LIST_MAX,
   type Artifact, type ArtifactType, type DataEntry, type NewArtifact, type NewVersion, type Scope, type VersionInfo, type VersionRow,
 } from "./types.js";
 import { contentAt, type VersionReader } from "./versions.js";
@@ -109,7 +109,7 @@ export class MemoryArtifactStore implements ArtifactStore {
     return [...this.artifacts.values()]
       .filter((a) => a.userId === userId && (o.projectId === undefined || a.projectId === o.projectId))
       .sort((x, y) => y.updatedAt - x.updatedAt || (x.id < y.id ? -1 : 1))
-      .slice(0, Math.min(o.limit ?? LIST_MAX, LIST_MAX)).map(clone);
+      .slice(0, Math.min(o.limit ?? LIST_MAX, WHOLE_LIST_MAX)).map(clone);
   }
   async countFor(userId: string) { return [...this.artifacts.values()].filter((a) => a.userId === userId).length; }
   async setShare(id: string, s: { shareToken?: string | null; othersCanSave?: boolean }) {
@@ -263,7 +263,7 @@ export class SupabaseArtifactStore implements ArtifactStore {
   async list(userId: string, o: { projectId?: string; limit?: number } = {}) {
     let q = this.sb.from("artifacts").select("*").eq("user_id", userId);
     if (o.projectId !== undefined) q = q.eq("project_id", o.projectId);
-    const rows = ok(await q.order("updated_at", { ascending: false }).limit(Math.min(o.limit ?? LIST_MAX, LIST_MAX)).returns<ArtifactDbRow[]>());
+    const rows = ok(await q.order("updated_at", { ascending: false }).limit(Math.min(o.limit ?? LIST_MAX, WHOLE_LIST_MAX)).returns<ArtifactDbRow[]>());
     return (rows ?? []).map(artifactOf);
   }
   async countFor(userId: string) {

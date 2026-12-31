@@ -32,6 +32,7 @@ import { ENV_HEAD, ENV_NAME, ENV_SAYS, type SiteLoginView } from "../../sites.js
 import { siteIconNode } from "../../../../sites/icon.js";
 import { glyph, G, openUrl, toast, refresh, oops, exportAction, type Settings } from "./parts.js";
 import { type UsageMeter, meterOf, face, youName, signOut } from "./you.js";
+import { portraitOn } from "../../../../portrait/switch.js";
 
 /** A window that draws a stack's `hint` as a small card while the pointer is on it (the app's sdui/nodes.js hintOf). */
 export const HOVER_HINT = "HoverHint";
@@ -152,6 +153,7 @@ function pings(d: SettingsData): Node {
 function yourData(ctx: BotsCtx, d: SettingsData): Node {
   return part("Privacy and your data", [
     line({ label: "Your space", sub: "What your bots know about you", onPress: open(SCREENS.youSpace) }),
+    ...(portraitOn() ? [line({ label: "Your portrait", sub: "How you work, so answers fit you", onPress: open(SCREENS.youPortrait) })] : []),
     line({ label: "Your book", sub: "Money owed, things lent, dates — kept exact", onPress: open(SCREENS.youBook) }),
     // None while Spaces is switched off (kit hasSpaces).
     ...(hasSpaces(ctx) ? [line({ label: "Spaces and chats", sub: "Family and friends", onPress: open(SCREENS.spaces) })] : []),

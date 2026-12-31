@@ -39,6 +39,7 @@ import {
   ACTIVITIES_API, ACTIVITIES_BUSY_API, ACTIVITIES_CODE_API, ACTIVITIES_EMPTY_API, ACTIVITIES_MISSING_API, ACTIVITIES_SHARE_API, ACTIVITIES_SHARE_FREE_API, ACTIVITIES_WHERE_API, ACTIVITY_ONE, ALL_BOTS, APPROVE_CHANGE,
 } from "./activities.js";
 import { MEET_ADMIN, MEET_BOT, MEET_EMPTY, MEET_OVERVIEW, MEET_PAGE_API, MEET_STATES } from "./meet.js";
+import { PORTRAIT, PORTRAIT_ASK, PORTRAIT_HELD, PORTRAIT_KEY, PORTRAIT_MAKING } from "../portrait-data.js";
 
 export type Area = "shell" | "bots" | "you" | "keybot" | "firstrun" | "code" | "codework";
 type Params = Record<string, string | number | boolean>;
@@ -187,6 +188,9 @@ export const SAMPLES: Sample[] = [
   // screens/you/space.ts (data/space-data.ts): no boards of their own
   { id: S.youSpace, area: "you" },
   ...["about", "day", "people", "money", "timeline"].map((id) => ({ id: S.youSpaceSection, area: "you" as const, variant: id, params: { id } })),
+  // Your portrait (screens/you/portrait.ts; portrait-data.ts): no board. Before their yes, being made, whole, and waiting on the other switch.
+  ...Object.entries({ ask: PORTRAIT_ASK, making: PORTRAIT_MAKING, whole: PORTRAIT, held: PORTRAIT_HELD })
+    .map(([variant, v]) => ({ id: S.youPortrait, area: "you" as const, variant, api: { [PORTRAIT_KEY]: v } })),
   { id: S.notify, area: "you", board: "Notify", deskBoard: "DNotify" },
   // What pings you with follow-through's Must not miss (and a real phone call set up, someone who may ring louder).
   { id: S.notify, area: "you", variant: "follow", api: { "GET /v1/you/notify?tz=330": NOTIFY_FOLLOW } },

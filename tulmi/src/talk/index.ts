@@ -160,7 +160,7 @@ export async function talkTurn(i: TalkInput, d: TalkDeps, emit: (e: TalkEvent) =
 
   // 2. Decide, with the person's context and this talk's turns: one call, a follow-up made whole in its goal.
   const [ctx, bots] = await Promise.all([
-    d.context ? d.context.for(d.user, { about: words, ...(i.tz !== undefined ? { tz: i.tz } : {}), now }).catch(() => null) : Promise.resolve(null),
+    d.context ? d.context.for(d.user, { about: words, how: true, ...(i.tz !== undefined ? { tz: i.tz } : {}), now }).catch(() => null) : Promise.resolve(null),
     d.bots ? d.bots().catch(() => []) : Promise.resolve([]),
   ]);
   const input: DecideInput = {

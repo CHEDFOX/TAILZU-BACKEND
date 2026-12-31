@@ -39,6 +39,8 @@ export interface DataDeps {
   connectors: Connectors | null;
   media: MediaService | null;
   store: YouStore;
+  /** Their portrait (src/portrait), as it is kept and as it reads; undefined when they have none. */
+  portrait?: (userId: string) => Promise<Record<string, unknown> | undefined>;
   /** The person's book (src/book), when it is on: their entries go in the download, as they were kept. */
   book?: Book | null;
 }
@@ -98,6 +100,7 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
   });
   // The book: every entry as kept (newest first), money signed in minor units. Left out while BOOK is off.
   const book = d.book ? await read("book", () => d.book!.entries(user.id, { limit: 5000 })) : undefined;
+  const portrait = d.portrait ? await read("portrait", () => d.portrait!(user.id)) : undefined;
   const [profile, personality, bots, projects, jobs, apps, tasks, files, you] = await Promise.all([
     read("profile", () => getProfile(user)),
     read("writing style", () => getPersonality(user)),
@@ -129,6 +132,7 @@ export async function gatherExport(user: AuthedUser, d: DataDeps, now: number): 
     profile, writingStyle: personality, bots, code: { projects, jobs }, connectedApps: apps, tasks, notes, history, files,
     budgetAndSettings: you,
     ...(book?.length ? { book } : {}),
+    ...(portrait ? { portrait } : {}),
     ...(busy?.length ? { calendarBusyTimes: busy } : {}),
     ...(calls?.length ? { videoCalls: calls } : {}),
     ...(missing.length ? { missing } : {}),

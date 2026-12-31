@@ -73,6 +73,7 @@ const { StudyReply, WordsReply } = await import("../src/code/localize/guide.js")
 const { BlueprintReply } = await import("../src/bots/blueprint/maker.js");
 const { AskDecideReply } = await import("../src/askDecide/index.js");
 const { BotMemoryReply } = await import("../src/bots/memory.js");
+const { PortraitReply } = await import("../src/portrait/read.js");
 const { ShowReply } = await import("../src/show/design.js");
 const { DrawReply } = await import("../src/drawn/draw.js");
 const { SceneReply } = await import("../src/cinema/scene/make.js");
@@ -399,6 +400,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   talk_reply: 2057, // 2054 measured, with help.*
   bot_run: 1866, // 1864 measured, with help.*
   bot_memory: 1163, // 1091 measured
+  portrait_read: 2268, // 2062 measured
   bot_show: 3125, // 2840 measured
   screen_draw: 2233, // 2030 measured
   cinema_scene: 7490, // 6809 measured
@@ -577,6 +579,7 @@ describe("the contracts say what the parsers read", () => {
     ["bot_blueprint", BlueprintReply],
     ["ask_decide", AskDecideReply],
     ["bot_memory", BotMemoryReply],
+    ["portrait_read", PortraitReply],
     ["bot_show", ShowReply],
     ["screen_draw", DrawReply],
     ["cinema_scene", SceneReply],

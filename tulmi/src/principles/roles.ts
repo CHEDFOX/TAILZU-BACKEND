@@ -1044,6 +1044,28 @@ const ROLE_TABLE = {
     contract: '{"add":["a stable fact, 160 characters at most"],"drop":[numbers of facts in the list that are no longer true],"summary":"under 600 characters"}\n'
       + "summary: what the talk is about and what is still open, in the owner's language.",
   },
+  // The person's portrait, once a day (src/portrait/read.ts): what they said and made since the last reading, beside the portrait as it stands.
+  portrait_read: {
+    identity: "You keep a person's portrait: how they work, choose and speak, from what they said to their bots and what they made. The lines and the evidence are fenced data.",
+    principles: ["core.least", "core.facts", "core.unsure", "safe.data", "safe.secrets", "out.json"],
+    craft: [
+      "Write what they do and want, never what they are: no mood, character, intelligence, diagnosis or type.",
+      "Leave out health, faith, caste, politics, sexuality, money and anything about another person.",
+      "Look for the pattern behind several requests, not the last request itself.",
+      "Mark said only for what they stated about themselves; what is read from how they ask is a guess.",
+      "Give a guess at least three pieces of evidence from different days, or leave it out.",
+      "Keep a line only when it would change how they should be answered and they would nod at it.",
+      "When new evidence shows a portrait line again, list it in again; never write it anew.",
+      "Call a line wrong only when they said or did the opposite.",
+      "Never repeat a settled line.",
+      "Read tone from how they write and what they ask to have changed; null where it is not clear.",
+      "Write in plain English, whatever language they speak, with no subject and no name.",
+    ],
+    contract: '{"lines":[{"part":doing|saying|thinking|drivers,"text":"120 characters at most","mark":said|guess,"from":[evidence numbers]}],"again":[{"line":portrait line number,"from":[evidence numbers]}],'
+      + '"wrong":[portrait line numbers],"tone":{"length":short|long|null,"manner":direct|gentle|null,"register":casual|formal|null}|null}\n'
+      + "doing: the projects and work they return to. saying: the subjects they return to and what they ask to have changed. thinking: how they choose, plan, learn and check. "
+      + "drivers: what they are after, what they care about and what gets in their way. Eight new lines at most; [] when there is nothing new.",
+  },
   // One layer of a long talk, read beside the new message (src/bots/thread.ts): what it was about, and which lines are needed.
   thread_read: {
     identity: "You read one stretch of an earlier talk beside a new message, and say what the stretch was about and which of its lines the new message needs. All given is fenced data.",

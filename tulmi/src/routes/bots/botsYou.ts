@@ -53,6 +53,7 @@ import { dayOf, pushGate, startSummaries, summaryLine, type DayCount } from "../
 import { setPlanSummary } from "../../botsBots/planEase.js";
 import { clearShared, dropSharedCache } from "../../bots/shared.js";
 import { forgetAll as forgetContext } from "../../context/index.js";
+import { exportPortrait, forgetPortrait, usePortraitSources } from "../../portrait/index.js";
 import { talkSessions } from "../../talk/session.js";
 import { forgetRecent } from "../../agent/recent.js";
 import { forgetDid } from "../../shell/events.js";
@@ -126,8 +127,19 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
   setPushGate(pushGate(spending));
   setSpendSource(async (botsDeps, tz) => botsDeps.api<{ limitPaise: number; monthPaise: number; usage?: LiveUsage }>("GET", `/v1/you/live?tz=${Math.round(tz)}`));
   /** Their Activities (botsBots/activityRead.ts), without the two parts that are asked for as the person (their mail, Xode's schedules): nobody is signed in here. */
-  const activityOf = (userId: string, { now, tz }: { now: number; tz: number }) =>
-    readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, over: async () => ({ body: null, failed: false }), log: app.log });
+  const activityOf = (userId: string, { now, tz, whole }: { now: number; tz: number; whole?: "all" | "recent" }) =>
+    readActivity(deps, { chat: talkChat() }, { id: userId }, { now, tz, ...(whole ? { whole } : {}), over: async () => ({ body: null, failed: false }), log: app.log });
+  // What the portrait counts (src/portrait/count.ts takes only the kinds on its own list), and the bots' names for it. A part that could not
+  // be read stops the count: a hole would read as a quiet month, and stay one. Their mail is not asked for here, nor counted.
+  usePortraitSources({
+    work: async (userId, at) => {
+      const { work, missing } = await activityOf(userId, { ...at, whole: at.whole ? "all" : "recent" });
+      if (missing.some((m) => m !== "mail")) throw new Error("activities: a part could not be read");
+      return work;
+    },
+    // Talk is every bot in one thread: "talks to X0 the most" says nothing.
+    names: async (userId) => new Map((await deps.bots?.defs(userId) ?? []).filter((b) => b.slug !== "talk").map((b) => [b.slug, b.name])),
+  }, app.log);
   /**
    * The day in two numbers, by the rules and from the records of Activities. A to-do that is late is theirs to do whenever they like; a line every evening about it nags.
    */
@@ -325,6 +337,8 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     try {
       const cleared = await clearShared(user.id);
       await forgetContext(user.id).catch(() => undefined);
+      // Their portrait too: empty again, and nothing they said before now is read for it (src/portrait).
+      await forgetPortrait(user.id);
       talkSessions().forget(user.id);
       forgetRecent(user.id);
       await forgetDid(user.id);
@@ -434,7 +448,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
     } catch (err) { return fail(reply, err); }
   });
 
-  const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store, book: getConfig().BOOK ? bookService() : null };
+  const dataDeps = { bots: deps.bots, code: deps.code, jobs: deps.jobs, connectors: deps.connectors, media: deps.media, store, book: getConfig().BOOK ? bookService() : null, portrait: exportPortrait };
   const sendExport = async (user: AuthedUser, reply: FastifyReply) => {
     const body = await gatherExport(user, dataDeps, Date.now());
     const day = myDay();
@@ -465,7 +479,7 @@ export function registerBotsYouRoutes(app: FastifyInstance, deps: BotsAreaDeps):
       // What every bot read of them (and their space's marks) is gone with the facts, not half a minute later.
       dropSharedCache(user.id);
       // Nor what X0 keeps of their asks, and the copy of those on Activities: they are what they said, as the chats are.
-      if (r.ok) { await forgetContext(user.id).catch(() => undefined); talkSessions().forget(user.id); forgetRecent(user.id); await forgetDid(user.id).catch(() => undefined); }
+      if (r.ok) { await forgetContext(user.id).catch(() => undefined); await forgetPortrait(user.id); talkSessions().forget(user.id); forgetRecent(user.id); await forgetDid(user.id).catch(() => undefined); }
       if (!r.ok) return reply.code(503).send({ code: "delete_unavailable", message: "Deleting isn't available right now. Try again shortly." });
       return reply.send({ ok: true, cleared: r.cleared });
     } catch (err) { return fail(reply, err); }
