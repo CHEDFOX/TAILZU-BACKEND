@@ -6,8 +6,9 @@
  *   GET    /v1/botsapp/bots/sites/search?q=&web=1&cc=  -> { q, web, results }  any site (src/sites/find.ts): the directory's by
  *                                                                      name, slip, what it sells or its kind, the country `cc`'s
  *                                                                      first; what was typed as an address; and, with web=1
- *                                                                      (Find), a name looked up on the web. Every row carries
- *                                                                      its host
+ *                                                                      (Find), a name looked up on the web, and each site looked
+ *                                                                      at: its sign-in, or `signIn: ""` and a note that there is
+ *                                                                      none (sites/noWayIn.ts). Every row carries its host
  *   GET    /v1/botsapp/bots/sites/suggested?cc=        -> { cc, results }  the directory's high-demand sites for that country and
  *                                                                      everybody's, before anything is typed (catalog.ts
  *                                                                      suggestedSites), each with its logo
@@ -71,8 +72,7 @@ import { resolveUser, type AuthedUser } from "../../auth/supabase.js";
 import { allowedSites, cloudBrowserOn, hostOf, mayUseCloudBrowser, siteOf, watchLimits } from "../../sites/gate.js";
 import { needMet } from "../../botsBots/needs.js";
 import { answered, fromCatalog, takeWebFind, typedSites, webSites, type FoundSite } from "../../sites/find.js";
-import { isFront } from "../../sites/known.js";
-import { findSignIn } from "../../sites/signInFind.js";
+import { lookedAt } from "../../sites/noWayIn.js";
 import { signInNote } from "../../sites/phone.js";
 import { standingOf } from "../../sites/standing.js";
 import { yoursFirst } from "../../sites/yours.js";
@@ -167,10 +167,11 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     // LOGOS. Every directory site's is a file in this image (icons/, icons/sites/), shown at once and never looked for. Any
     // other site's is looked for: a half-typed address never, and shows its drawn mark; on Find, every row's, and the
     // answer waits a moment for them. Every row carries a face either way: its logo, or its mark (sites/mark.ts).
-    const shown = results.slice(0, 8);
-    // And where each one's sign-in is (sites/signInFind.ts), so that Add opens on it.
-    if (web) await Promise.all([warmSiteIcons(shown.map((e) => e.host), { waitMs: 1_500 }), ...shown.slice(0, 3).filter((e) => e.signIn && isFront(e.host, e.signIn)).map(async (e) => { e.signIn = (await findSignIn(e.host, { waitMs: 1_500 })) ?? e.signIn; })]);
-    else void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
+    // And where each one's sign-in is, so that Add opens on it, or that there is none, so that there is no Add (sites/noWayIn.ts).
+    const first = results.slice(0, 8), looked = lookedAt(first, { look: web, waitMs: 2_500 });
+    if (web) await Promise.all([warmSiteIcons(first.map((e) => e.host), { waitMs: 1_500 }), looked]);
+    const shown = await looked;
+    if (!web) void warmSiteIcons(shown.filter((e) => e.checked).map((e) => e.host));
     // `q` comes back so the screen can tell a search that found nothing from one nobody has run yet. Under two letters
     // nothing is searched, so it comes back empty: typing the first letter is not "Nothing by that name". `web` says
     // whether the web was asked too, so the screen offers Find only where it has not been.

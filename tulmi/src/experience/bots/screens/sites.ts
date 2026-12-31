@@ -37,7 +37,8 @@ import { field, inputBox, refresh, toast } from "./bots/parts.js";
 import type { DossierGroup } from "./sites/dossier.js";
 import type { DossierView } from "../../../sites/dossier/types.js";
 import { isFront, signInOf, type SiteCategory } from "../../../sites/known.js";
-import { findSignIn } from "../../../sites/signInFind.js";
+import { leadsNowhere, nowhereScreen } from "../../../sites/noWayIn.js";
+import { wayIn, wayKnown, type WayIn } from "../../../sites/signInFind.js";
 
 /**
  * "Sign in": opens the panel screen at the site's OWN sign-in page where it is known (the catalog's, or where somebody
@@ -270,7 +271,7 @@ function sitesPage(ctx: BotsCtx, d: SitesLoad): ScreenResponse {
   const cc = countryOf({ ...(ctx.locale ? { locale: ctx.locale } : {}), tzOffsetMinutes: ctx.tzOffsetMinutes });
   const theirs = theirsBlock(ctx, d.logins), have = new Set(d.logins.map((l) => l.site));
   if (canLive(ctx) || canSiteView(ctx)) {
-    const suggested = suggestedBlock(suggestedSites(cc, SUGGESTED).filter((e) => !have.has(e.host)), cc);
+    const suggested = suggestedBlock(suggestedSites(cc, SUGGESTED).filter((e) => !have.has(e.host) && !leadsNowhere(wayKnown(e.host))), cc);
     body.push(...findBlock(ctx, [theirs, suggested].filter((n): n is Node => !!n)));
   }
   // The window has no browser of its own to sign in with yet: it says where to connect one.
@@ -358,8 +359,25 @@ function phoneSignIn(ctx: BotsCtx, asked: string): ScreenResponse {
  */
 const signsInOnPhone = (ctx: BotsCtx): boolean => canSiteView(ctx);
 
-function panelPage(ctx: BotsCtx, d: PanelOpened | undefined): ScreenResponse {
-  if (signsInOnPhone(ctx)) return phoneSignIn(ctx, String(ctx.params.url ?? ""));
+/** What the sign-in screen's load found: where to start, what was made of the site, and the panel, where that is what signs them in. */
+interface SignInStart { url: string; way?: WayIn; panel?: PanelOpened }
+
+/**
+ * NOBODY IS TAKEN TO A SITE THERE IS NO GETTING INTO: no sign-in on it, or no site there at all (sites/signInFind.ts). It is said here, and the
+ * site is not opened.
+ */
+async function signInStart(asked: string): Promise<SignInStart> {
+  const site = siteAt(asked);
+  if (!site || !isFront(site, asked) || !siteAllowed(site)) return { url: asked };
+  const way = await wayIn(site, { waitMs: 2_500 });
+  if (way?.is === "moved") return { url: signInOf(way.to), ...(isFront(way.to, signInOf(way.to)) ? { way: await wayIn(way.to, { waitMs: 1_500 }) } : {}) };
+  return { url: way?.is === "signin" ? way.url : asked, ...(way ? { way } : {}) };
+}
+
+function panelPage(ctx: BotsCtx, start: SignInStart | undefined): ScreenResponse {
+  const { url, way, panel: d } = start ?? { url: String(ctx.params.url ?? "") }, site = siteAt(url);
+  if (leadsNowhere(way)) return page(ctx, { title: "Sign in", body: [emptyState(nowhereScreen(way, catalogFor(site)?.name ?? site, site))], back: back() });
+  if (signsInOnPhone(ctx)) return phoneSignIn(ctx, url);
   if (!canLive(ctx)) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Not on this phone", body: PANEL_NO_DRAW })], back: back() });
   if (!d || !d.ticket) return page(ctx, { title: "Sign in", body: [emptyState({ title: "Couldn't start", body: PANEL_NO_OPEN })], back: back() });
   const made = panelHtml({
@@ -401,16 +419,14 @@ export const sitesScreens: BotsScreen[] = [
     },
     build: (ctx, d) => sitesPage(ctx, d ?? { on: false, logins: [] }),
   }),
-  screen<PanelOpened | undefined>({
+  screen<SignInStart>({
     id: SCREENS.sitePanel,
     // The load OPENS the browser. Only for a build that can draw it: otherwise the page below says so, and no real
     // Chrome page is held in the cloud for a phone that would show a blank box.
     // A build with SiteView signs in on the phone, so nothing is opened here for it.
     load: async (ctx, deps) => {
-      const asked = String(ctx.params.url ?? ""), site = siteAt(asked);
-      // Where its sign-in is, asked of the site now where nobody knows yet (sites/signInFind.ts), so they land on it and not on the front page.
-      if (site && isFront(site, asked) && siteAllowed(site)) await findSignIn(site, { waitMs: 2_500 });
-      return !signsInOnPhone(ctx) && canLive(ctx) ? loadPanel(deps, ctx.user?.id, site && isFront(site, asked) ? signInOf(site) : asked) : undefined;
+      const start = await signInStart(String(ctx.params.url ?? ""));
+      return leadsNowhere(start.way) || signsInOnPhone(ctx) || !canLive(ctx) ? start : { ...start, panel: await loadPanel(deps, ctx.user?.id, start.url) };
     },
     build: (ctx, d) => panelPage(ctx, d),
   }),

@@ -517,7 +517,7 @@ export class BrowserEngine {
    * sign-in page watches for them. A box that jumps to the next digit on each keystroke does nothing at all if the
    * value is simply set.
    */
-  async hold(o: { url: string; state?: SiteState; viewport?: { width: number; height: number }; allow?: RegExp[] }): Promise<HeldPage> {
+  async hold(o: { url: string; state?: SiteState; viewport?: { width: number; height: number }; allow?: RegExp[]; /** Nobody is looking: no pictures of it are made. */ unseen?: boolean }): Promise<HeldPage> {
     let u: URL;
     try { u = new URL(o.url); } catch { throw new BrowserError("bad_url"); }
     if (u.protocol !== "http:" && u.protocol !== "https:") throw new BrowserError("bad_url");
@@ -589,7 +589,7 @@ export class BrowserEngine {
       // It is also better for the person: frames come while the page is loading instead of after it.
       //
       // quality 60 is plenty for reading a form on a phone, and a third of the bytes of 90.
-      await page.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: view.width, maxHeight: view.height, everyNthFrame: 1 });
+      if (!o.unseen) await page.send("Page.startScreencast", { format: "jpeg", quality: 60, maxWidth: view.width, maxHeight: view.height, everyNthFrame: 1 });
 
       // A main document the allowlist refused leaves a page that is there and empty; say so rather than hold a
       // panel open on nothing.
@@ -632,6 +632,11 @@ export class BrowserEngine {
             "Runtime.evaluate", { expression: `(${READ_PAGE})()`, returnByValue: true }, 15_000).catch(() => null);
           const v = r?.result?.value;
           return { finalUrl: v?.url ?? u.href, title: v?.title ?? "", elements: v?.elements ?? [] };
+        },
+        async run(script) {
+          const r = await page.send<{ result?: { value?: unknown }; exceptionDetails?: unknown }>(
+            "Runtime.evaluate", { expression: script, returnByValue: true, awaitPromise: true }, 8_000).catch(() => null);
+          return r && !r.exceptionDetails ? r.result?.value : undefined;
         },
         async state() {
           const after = await page.send<{ cookies?: unknown[] }>("Network.getAllCookies", {}, 10_000).catch(() => ({ cookies: [] }));

@@ -53,6 +53,23 @@ describe.skipIf(!playwright())("on a real page", () => {
   beforeAll(async () => { browser = await playwright()!.chromium.launch(); });
   afterAll(async () => { await browser?.close(); });
 
+  it("a check for people is theirs to pass; one signed in to already says so; and neither is said of a page that only mentions it", async () => {
+    await open();
+    for (const p of ["<h1>shop.example.com</h1><p>Verify you are human by completing the action below.</p>", "<p>Just a moment...</p>", "<p>Press &amp; Hold to confirm you are a human (and not a bot).</p>"]) { await at(p); expect(await look(), p).toMatchObject({ wall: true, signIn: false, inside: false }); }
+    await at(`<p>Fresh things.</p><footer>This site is protected by reCAPTCHA and the Google Privacy Policy applies.</footer>`); expect(await look()).toMatchObject({ wall: false, inside: false });
+    await at(`${HOME}<a href="/logout">Log out</a>`); expect(await look()).toMatchObject({ inside: true, signIn: false });
+    // Another account is being added: being in as the first one is not being through.
+    await open(); await at(`${HOME}<a href="/logout">Log out</a>`); expect((await look(pageShape(SITE, { fresh: true })))?.inside).toBeFalsy();
+    await open(); await at(`${HOME}<a href="/login">Log in</a>`); expect(await look()).toMatchObject({ inside: false, loginLink: true });
+  });
+
+  it("something written about signing in is not pressed, nor taken for a sign-in", async () => {
+    await open(); await at(`${HOME}<a href="/blog/a-login-bug/">A login bug</a>`);
+    expect((await find()).clicked).toBeNull();
+    await open(); await at(`<h1>A login bug</h1><input placeholder="Your comment"><button>Post</button>`, "/blog/a-login-bug/");
+    expect(await look()).toMatchObject({ signIn: false });
+  });
+
   it("a code page is still the sign-in, whatever its boxes and its button are called", async () => {
     const pages = [
       `${digits("tel")}<button>Verify OTP</button>`, `${digits("tel")}<button>Verify &amp; Continue</button>`, `<p>We sent you something</p>${digits("tel")}`, `${digits("text")}<button>Go</button>`,

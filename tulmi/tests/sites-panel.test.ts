@@ -565,6 +565,22 @@ describe("finding a site (GET .../sites/search)", () => {
     await app.close();
   });
 
+  it("on Find the site is looked at first: one for sale has nothing to add and says so; one with a sign-in opens on it", async () => {
+    const { setSignInFetchForTests } = await import("../src/sites/signInFind.js");
+    setSignInFetchForTests(async (url) => {
+      const r = new Response(url.includes("greenleaf") ? "<h1>greenleafcafe.com is for sale</h1>" : `<a href="/account/login">Log in</a>`);
+      Object.defineProperty(r, "url", { value: url });
+      return r;
+    });
+    const { app, get } = await server();
+    try {
+      // Half typed, nothing is asked of anybody.
+      expect((await get("greenleafcafe.com")).results[0]).not.toHaveProperty("note");
+      expect((await get("greenleafcafe.com", true)).results[0]).toMatchObject({ host: "greenleafcafe.com", signIn: "", note: "This address is for sale. There's no site here." });
+      expect((await get("okhai.org", true)).results[0]).toMatchObject({ host: "okhai.org", signIn: "https://okhai.org/account/login" });
+    } finally { setSignInFetchForTests(null); await app.close(); }
+  });
+
   it("a name we do not know: nothing as it is typed, then its official site from the web on Find", async () => {
     const { app, get, asked } = await server(async () => ({ results: [
       { title: "Okhai: Wikipedia", url: "https://en.wikipedia.org/wiki/Okhai" },

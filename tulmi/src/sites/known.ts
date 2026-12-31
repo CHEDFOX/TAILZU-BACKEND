@@ -72,6 +72,13 @@ export function cleanSignIn(site: string, url: unknown): string | undefined {
   return /^(?:\/[a-z0-9_.-]{1,40}){1,5}\/?$/i.test(u.pathname) && /log-?_?in|sign-?_?in|logon|auth|anmelden/i.test(u.pathname) && !/\d{4,}|[a-f0-9]{12,}|log-?_?out|sign-?_?out/i.test(u.pathname) ? u.toString() : undefined;
 }
 
+/**
+ * An address whose path is a sign-in's: one of its steps is the word itself, alone or with a word or two about it ("/login", "/users/sign_in",
+ * "/customer-login.html"), and it is not something written about signing in ("/blog/a-toy-login-server").
+ */
+export const isSignInPath = (path: string): boolean => !/\/(?:blogs?|news|articles?|posts?|stories|help|support|docs?|faqs?|wiki|guides?|tutorials?|topics?|tags?)\/|\/(?:19|20)\d\d\//i.test(path)
+  && path.split("/").some((step) => /^(?:[a-z0-9]{1,14}[-_.])?(?:member|customer|user|client|student|account|web|my|auth|post|do|sso)?(?:log[-_]?in|sign[-_]?in|log[-_]?on|anmelden|inloggen|connexion|accedi)(?:page|form|view|home)?(?:[-_.][a-z0-9]{1,14}){0,2}$/i.test(step));
+
 /** The first name of a host that is there to sign people in: "accounts.zoho.com", "login.upstox.com", "myaccount.nytimes.com". */
 const SIGN_IN_HOST = /^(?:my-?)?(?:accounts?|log-?in|sign-?in|auth|authn|sso|identity|idp?|secure|users?|members?|customers?|passport|profile)$/i;
 
@@ -88,7 +95,7 @@ export function ownSignIn(site: string, url: unknown): string | undefined {
   if (u.protocol !== "https:" || u.username || u.password || u.port || ownName(h) !== ownName(site)) return undefined;
   const at = `${u.origin}${u.pathname}`;
   if (at.length > 160 || /\d{5,}|[a-f0-9]{16,}|(?:log|sign)-?_?(?:out|off)|register|sign-?_?up/i.test(u.pathname) || !/^(?:\/[a-z0-9_.-]{1,60}){0,6}\/?$/i.test(u.pathname)) return undefined;
-  return /log-?_?in|sign-?_?in|log-?on|anmelden|inloggen|connexion|accedi|(?:^|\/)(?:s?auth|sso)(?:\/|$)/i.test(u.pathname) || SIGN_IN_HOST.test(h.split(".")[0]!) ? at : undefined;
+  return isSignInPath(u.pathname) || /(?:^|\/)(?:s?auth|sso)(?:\/|$)/i.test(u.pathname) || SIGN_IN_HOST.test(h.split(".")[0]!) ? at : undefined;
 }
 
 export function knownSite(site: string): KnownSite | undefined {

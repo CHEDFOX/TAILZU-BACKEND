@@ -3,7 +3,8 @@
  *
  *   SIGN_IN_JS   functions for a script: `label(el)` what a button or link says, `saysIn(l)` it offers a sign-in, `saysOut(l)` it signs
  *                out, `byOther(l)` a sign-in by another company ("Continue with Google"), `inAddress(a)` / `outAddress(a)` a link whose
- *                address is a sign-in's or a sign-out's, `otherDoor(s)` one that is a seller's, an agent's or the company's own people's
+ *                address is a sign-in's or a sign-out's, `about(a)` an article's, `otherDoor(s)` one that is a seller's, an agent's, the
+ *                company's own people's, or whoever writes the site's (WordPress's own)
  *
  * THE ADDRESS COUNTS AS MUCH AS THE WORDS. A link to /login is a sign-in in any language, so the lists only have to help where a site
  * wrote a button with no address on it. A phrase is matched whole ("Member Login", "Login / Register"), never inside another word.
@@ -40,7 +41,9 @@ export const SIGN_IN_JS = `
   function saysIn(l) { return l.length > 0 && l.length <= 42 && has(l, IN_W, IN_R) && !has(l, NOT_W); }
   function saysOut(l) { return l.length > 0 && l.length <= 42 && has(l, OUT_W, OUT_R); }
   function byOther(l) { return l.length <= 60 && /\\b(google|apple|facebook|microsoft|github|linkedin|sso|truecaller|whatsapp|amazon|yahoo)\\b/i.test(l) && (/\\b(continue|sign ?up|register) (with|using)\\b/i.test(l) || has(l, IN_W, IN_R)); }
-  function inAddress(a) { return /(^|[\\/_.-])(log-?_?in|sign-?_?in|log-?on|anmelden)([\\/?#_.-]|$)/i.test(a) && !/add|switch|another/i.test(a) && !outAddress(a); }
+  // Something written about signing in ("/blog/a-login-bug") is not a sign-in.
+  function about(a) { return /\\/(blogs?|news|articles?|posts?|stories|help|support|docs?|faqs?|wiki|guides?)\\/|\\/20\\d\\d\\//i.test(a); }
+  function inAddress(a) { return !about(a) && /(^|[\\/_.-])(log-?_?in|sign-?_?in|log-?on|anmelden)([\\/?#_.-]|$)/i.test(a) && !/add|switch|another/i.test(a) && !outAddress(a); }
   function outAddress(a) { return /(log|sign)[-_]?(out|off)/i.test(a); }
-  function otherDoor(s) { return /(^|[^a-z])(sellers?|partners?|merchants?|vendors?|agen(ts?|cy|cies)|employees?|staff|corporate|affiliates?|drivers?|recruiters?|employers?|investors?|careers|developers?)([^a-z]|$)/i.test(s); }
+  function otherDoor(s) { return /(^|[^a-z])(sellers?|partners?|merchants?|vendors?|agen(ts?|cy|cies)|employees?|staff|corporate|affiliates?|drivers?|recruiters?|employers?|investors?|careers|developers?)([^a-z]|$)|wp-(login|admin)/i.test(s); }
   function there(href) { try { var u = new URL(href, location.href); return u.protocol === "https:" ? u.pathname : ""; } catch (e) { return ""; } }`;

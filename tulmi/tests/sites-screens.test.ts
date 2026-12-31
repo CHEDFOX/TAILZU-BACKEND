@@ -556,6 +556,30 @@ describe("signed in on the phone (SiteView)", () => {
     } finally { setSignInFetchForTests(null); resetKnownForTests(); }
   });
 
+  it("one there is no getting into is said to be so, and is not opened, on either kind of build", async () => {
+    resetKnownForTests();
+    const at = async (can: string[], url: string) => { const d = await panel(can, { "POST /v1/botsapp/bots/sites/panel": OPENED }, url); return { opened: d.nodes.some((n) => n.type === "SiteView" || n.type === "LiveView") || d.calls.some((k) => k.startsWith("POST")), texts: d.texts.join(" | ") }; };
+    setSignInFetchForTests(async () => new Response("<h1>chumbak.com is for sale</h1>"));
+    try {
+      for (const can of [PHONE_CAN, PANEL_CAN]) {
+        const sale = await at(can, "https://chumbak.com/"), app = await at(can, "https://www.phonepe.com/");
+        expect(sale.opened).toBe(false); expect(sale.texts).toContain("There's no site here"); expect(sale.texts).toContain("chumbak.com is for sale");
+        expect(app.opened).toBe(false); expect(app.texts).toContain("PhonePe is only in its app");
+      }
+      // An address typed whole is opened as it was typed: they know something we do not.
+      expect((await at(PHONE_CAN, "https://chumbak.com/members/enter")).opened).toBe(true);
+    } finally { setSignInFetchForTests(null); resetKnownForTests(); }
+  });
+
+  it("one that is at another name now opens there", async () => {
+    resetKnownForTests();
+    setSignInFetchForTests(async (url) => { const r = new Response(url.includes("vahdamteas") ? "" : `<a href="/account/login">Log in</a>`); Object.defineProperty(r, "url", { value: "https://www.vahdam.com/" }); return r; });
+    try {
+      const d = await panel(PHONE_CAN, {}, "https://vahdamteas.com/");
+      expect(d.nodes.find((n) => n.type === "SiteView")!.props).toMatchObject({ url: "https://www.vahdam.com/account/login", site: "vahdam.com" });
+    } finally { setSignInFetchForTests(null); resetKnownForTests(); }
+  });
+
   it("once they are through, the app opens that site's page, so its first reads start at once", async () => {
     const d = await panel(PHONE_CAN, {}, "https://www.swiggy.com/auth");
     const done = d.nodes.find((n) => n.type === "SiteView")!.on!.onComplete as { onSuccess: { actions: Array<Record<string, unknown>> } };

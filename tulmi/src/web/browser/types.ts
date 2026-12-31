@@ -135,6 +135,8 @@ export interface HeldPage {
   resize(width: number, height: number): Promise<void>;
   /** Where it is now and what is on it, to tell a sign-in page from the page behind it. */
   look(): Promise<Pick<VisitedPage, "finalUrl" | "title" | "elements">>;
+  /** One of our own scripts run in the page, and what it answered (sites/signInWalk.ts). Undefined where it threw or the page went. Never anything a page wrote. */
+  run(script: string): Promise<unknown>;
   /** The session as it stands. Taken when they are through, and not before. */
   state(): Promise<SiteState>;
   /** Forget everything of one host: used to throw Google's session away and keep the shop's. */

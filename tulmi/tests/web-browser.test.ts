@@ -545,6 +545,21 @@ describe.skipIf(!chromePath)("the headless Chrome engine", () => {
       expect(r.html).toContain("Gone, but with a page.");
     });
 
+    it("a page held with nobody looking runs our script and hands back what it said, on the page it went on to as well", async () => {
+      const page = await engine.hold({ url: pageUrl("/missing"), unseen: true });
+      try {
+        await eventually(async () => String(await page.run("document.body && document.body.innerText")).includes("Gone, but with a page."));
+        expect(await page.run("({ a: 1 + 1, at: location.pathname })")).toEqual({ a: 2, at: "/missing" });
+        expect(await page.run("Promise.resolve('later')")).toBe("later");
+        // One that throws costs its own answer, and nothing else.
+        expect(await page.run("(function () { throw new Error('no'); })()")).toBeUndefined();
+        await page.run('location.href = "/elsewhere"');
+        await eventually(async () => (await page.run("location.pathname")) === "/elsewhere");
+        expect(await page.run("location.pathname")).toBe("/elsewhere");
+      } finally { await page.close(); }
+      expect(await page.run("1")).toBeUndefined();
+    });
+
     it("a page that never answers is a timeout", async () => {
       const t0 = Date.now();
       await expect(engine.render(pageUrl("/hang"), { timeoutMs: 1_500 })).rejects.toMatchObject({ name: "BrowserError", code: "timeout" });

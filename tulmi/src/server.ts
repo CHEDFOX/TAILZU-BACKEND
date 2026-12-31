@@ -75,7 +75,7 @@ import { Panels } from "./sites/panel.js";
 import { cloudBrowserOn, setServerBrowser, siteOf } from "./sites/gate.js";
 import { SITE_READ_PAISE } from "./sites/read.js";
 import { Sites } from "./sites/service.js";
-import { onSignInFound } from "./sites/signInFind.js";
+import { onSignInFound, useSiteWalk } from "./sites/signInFind.js";
 import { answers } from "./sites/standing.js";
 import { getHolder, getVisitor } from "./web/browser/index.js";
 import { registerBotsBotsRoutes } from "./routes/bots/botsBots.js";
@@ -889,6 +889,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     setServerBrowser(!!visit && !!panels);
     sites.onAccountChange(forgetLearned);
     onSignInFound((site) => void dossiers.keepSignIn(site));
+    useSiteWalk(hold);
     sites.onOrdersPage((userId, site, page) => histories.serverRead(userId, site, page));
     registerSitesRoutes(app, botsAreaDeps, {
       sites, ...(panels ? { panels } : {}),

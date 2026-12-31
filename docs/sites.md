@@ -666,13 +666,15 @@ person looked on. Where a site's own sign-in is (`known.ts` `signInOf`) is now, 
 1. the catalog's own word for it, where that is not just the front page;
 2. **the table** (`src/sites/signIns.ts`): found by walking to it on the real site as a phone would, then opened by itself as somebody
    new, to be sure it is a sign-in without the walk (`scripts/find-sign-ins.ts`). The big shops that shut their door on a server were filled in
-   by hand, and are marked so (163 sites; with 1, 306 of the 1,647 we know by name start on their sign-in, and they are the ones most people
+   by hand, and are marked so (165 sites; with 1, 308 of the 1,647 we know by name start on their sign-in, and they are the ones most people
    have);
 3. **what was learned**: the address the first person's sign-in was at (`site_known.sign_in`);
-4. **what the site itself says, asked then** (`src/sites/signInFind.ts`): on Find, and when a sign-in is opened with nothing known, the server
-   reads the site's front page and takes the link it signs people in by; with no such link, the usual addresses, and only one with somewhere to
-   type. 2.5 seconds at most; it is kept for everybody after. Never a seller's or a partner's door, and never off the name the site's
-   owner holds (`ownSignIn`). What a phone says of a site is held tighter than what the server read there: to the site's own front host.
+4. **what the site itself says, asked then** (`src/sites/signInFind.ts` `wayIn`): on Find, and when a sign-in is opened with nothing known, the
+   server reads the site's front page and takes the link it signs people in by; with no such link, the usual addresses, and only one with
+   somewhere to type; and where the page does not say, it goes over the site in a browser ("Any site, looked at first", below). 2.5 seconds at
+   most is waited for it; it goes on, and is kept for everybody after. Never a seller's or a partner's door, nor that of whoever writes the
+   site (`/wp-login.php`), nor something written about signing in (`/blog/a-login-bug`), and never off the name the site's owner holds
+   (`ownSignIn`). What a phone says of a site is held tighter than what the server read there: to the site's own front host.
 
 It is used everywhere a site is picked: the search, the suggested list, "Sign in" again, another account, and a bot's offer.
 
@@ -682,8 +684,8 @@ once. A start that is not the front page is first given about four seconds, coun
 are empty for a moment, and the app used to leave for the front page in it. One the site says is not there (404) is left at once.
 
 **They see it when it is there.** Over the page, until the sign-in shows, is a quiet cover, "Opening the sign-in page": a front page that
-shifts, opens a menu and turns into another page is nothing to look at, and a finger on it part way stops the walk. Nine seconds at most,
-and less where there is nothing to press; then the page is theirs, as it is (`siteViewCore.ts` `covered`).
+shifts, opens a menu and turns into another page is nothing to look at, and a finger on it part way stops the walk (`siteViewCore.ts`
+`coverOf`). What happens where none is found is next.
 
 `FIND_LOGIN` knows "Sign in" in the languages sites are written in (`src/sites/signInWords.ts`), and where there is no such button it
 looks, in order, for a link whose address is a sign-in's, one kept in a closed menu, their "Account", and the menu itself. "Continue
@@ -714,6 +716,53 @@ still a sign-in (`phone.ts` `shapeScript`; every kind is a page in `tests/site-s
 it calls `POST /sites/connected { site }`: **a host name, never a session.** The server keeps the fact
 (`onPhone: true`: the app reads this site; the server's own browser opens it only for a bot they made), under the site's one name (`gate.ts`
 `siteOf`: www.swiggy.com is swiggy.com). The session itself travels separately, by the account's session below.
+
+### Any site, looked at first
+
+Any site can be searched for or typed, and plenty have nothing to sign in to: a blog, a company's brochure, an address that is for sale. They
+used to be offered with an Add like any other, and opened on their front page. Nobody is taken to one now: it is said, and the app stays where
+it is.
+
+**What the server makes of a site** (`signInFind.ts` `wayIn`), before anybody goes there:
+
+- **a sign-in**, and where: Add opens on it;
+- **none**: it was gone over and has no way in. The row says "No sign-in here, so there's nothing to add. Just ask X0 about it.", with no Add;
+- **nothing there** (`pageSays.ts` `nothingIn`): the address is for sale or parked, the site is not open yet, or nobody has put one there. A
+  real site says such things of other things ("Coming soon: linen"), so each counts only on a page with next to nothing else on it;
+- **moved** to another name (twitter.com, which is x.com): the row is the site it is now. The same name in another country is not a move, only
+  where our server happens to be;
+- **not sure**: the person's phone looks.
+
+**"None" is said only of a site seen whole.** A plain read is not enough: of 200 well-known sites, the front page of 6 that have a sign-in never
+speaks of one until its scripts have run. So the server goes over the site in its own browser, as the phone would and with the phone's own two
+scripts (`signInWalk.ts`), one at a time, sixteen seconds at most, as a stranger. It says "none" where the page has drawn itself, with enough on
+it to be a site's, its menu opened, and nothing on it, shown or not, spoke of signing in or of an account for five seconds: no word, no icon
+("User menu"), no address (`id.posten.no`), nothing in what the page carries for its scripts. A page that asks which country they are in, or
+checks for people, or turns a server away says nothing of the site. And it is never said of a site on our own list, which is there because
+people have accounts on it. A server with no browser of its own never says it.
+
+**Only in an app** (`signIns.ts` `APP_ONLY`): PhonePe, CRED and three more have accounts and no way into them on the web. Their row says so,
+they are not in the suggested list, and a bot never offers them (`offer.ts` `shut`). The list is short on purpose: Rapido looked like one of
+them, and its sign-in was at `m.rapido.bike`.
+
+**The sign-in screen says the same** (`noWayIn.ts` `nowhereScreen`), for a site picked without Find: it is looked at as the screen loads, and a
+site with nothing to sign in to is not opened. An address typed whole, with a path of its own, is opened as it was typed: they know something
+we do not.
+
+**And the phone has the last word.** Where the server was not sure, the phone walks the site under its cover. If no sign-in has shown in fourteen
+seconds, or five after there was nothing more to press, the cover stays and says "No sign-in found on ikea.com", with "Look for it myself"
+under it, since we may have missed one (`siteViewCore.ts` `coverOf`, `SiteNowhere.tsx`). The page goes on being looked at under it, and a sign-in
+that turns up late is shown. A site that will not open says that, with "Try again". Two things are not "none": a check for people ("Verify you are
+human") is theirs to pass, so it is shown (`PAGE_SHAPE` `wall`); and a page with a way out on it and no way in means they are signed in there
+already, so it is added (`inside`). An app from before this shows the front page after nine seconds, as it did.
+
+What was made of a site is kept for twelve hours, and two where we were not sure, in memory only; a sign-in found is kept for good.
+
+Tried on 48 sites, half with a sign-in and half without: none with a sign-in was said to have none. Then the walk alone went over 144 sites of our
+own table, which all have one, as if we did not know them. That showed what it took for a site with none: a page that says something broke, one
+with a single button to press first, a person drawn as a bare picture, "member centre" in Chinese. All of those are "not sure" now. Two are left,
+baemin.com and rapido.bike, whose front pages never speak of the sign-in they keep elsewhere; the table knows them, and another site like them
+would be said to have none. Typing the sign-in's whole address opens it all the same.
 
 ### Where a sign-in goes on
 
@@ -760,6 +809,8 @@ directory's for that kind of thing in their country. One they already have is us
 send a person to sign in at a host nobody checked. By what it is for, that is the directory's; by its name, a bank or LinkedIn too ("Found
 by name only"). Something the directory has no site for (a plumber) gets no offer. A name nobody here knows is never answered with another
 site as if it were it: the bot says they can add it in Your sites, by its name or its address (`offer.ts` `unknown`).
+
+One there is no signing in to on the web is never offered; the bot is told, and says so (`offer.ts` `shut`).
 
 **Where they are** is the phone's region, else its clock (`src/sites/whereabouts.ts`, remembered while the server runs, never
 written down). Not the phone's location.

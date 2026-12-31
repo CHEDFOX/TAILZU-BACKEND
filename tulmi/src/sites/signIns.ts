@@ -120,6 +120,7 @@ const WALKED: Readonly<Record<string, string>> = {
   "poshmark.com": "https://poshmark.com/login",
   "primevideo.com": "https://www.primevideo.com/auth-redirect/",
   "quikr.com": "https://www.quikr.com/SignIn",
+  "rapido.bike": "https://m.rapido.bike/verify-phonenumber",
   "rappi.com.co": "https://www.rappi.com.co/login",
   "rappi.com.ec": "https://www.rappi.com.ec/login",
   "rightmove.co.uk": "https://www.rightmove.co.uk/login.html",
@@ -160,6 +161,7 @@ const BY_HAND: Readonly<Record<string, string>> = {
   "bestbuy.com": "https://www.bestbuy.com/identity/global/signin",
   "bigbasket.com": "https://www.bigbasket.com/auth/login/",
   "deliveroo.co.uk": "https://deliveroo.co.uk/login",
+  "dominos.co.in": "https://pizzaonline.dominos.co.in/",
   "ebay.co.uk": "https://signin.ebay.co.uk/signin/",
   "etsy.com": "https://www.etsy.com/signin",
   "expedia.com": "https://www.expedia.com/login",
@@ -177,3 +179,6 @@ const BY_HAND: Readonly<Record<string, string>> = {
 };
 
 export const SIGN_INS: Readonly<Record<string, string>> = { ...WALKED, ...BY_HAND };
+
+/** Whose accounts are only in their own app: their sites were opened and looked over, and there is no way in on them. Somebody asking for one is told so. */
+export const APP_ONLY: ReadonlySet<string> = new Set(["cred.club", "gcash.com", "momo.vn", "ovo.id", "phonepe.com"]);

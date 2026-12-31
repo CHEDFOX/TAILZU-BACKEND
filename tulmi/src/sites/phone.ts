@@ -56,6 +56,8 @@ const SPARSE_MS = 15_000;
  *              sends it, a row of boxes for a code, buttons to go on with another company's account, or an address or title that says so
  *              with somewhere to type; and always on another company's page (Google's account chooser has no box, and is not the site with them in)
  *   loginLink  the page offers a way to sign in ("Login / Register", a link to /login), which a signed-in page does not
+ *   wall       a check for people stands before the site ("Just a moment…", "Verify you are human"), which only they can pass
+ *   inside     there is a way out on it and no way in: they are signed in here already
  *
  * IN THE MIDDLE OF A SIGN-IN NOTHING IS OVER TILL IT IS. The app calls them signed in when a sign-in was on screen and is not any more, and
  * a code page with boxes nobody named, or "approve it on your other phone", used to read as "not any more": the page was closed on them before
@@ -85,7 +87,7 @@ const shapeScript = (site: string, fresh = false): string => lean(`(function () 
   }
   if (!phone && typeof window !== "undefined" && window.__x0going && Date.now() - window.__x0going < ${PRESS_MS} && !all("input[type=password],input[type=tel],input[type=email]").some(visible)) return null;
   var where = (location.href + " " + document.title).toLowerCase();
-  var byWords = /\\b(sign[\\s-]?in|signin|log[\\s-]?in|login|auth|account\\/access)\\b/.test(where) || saysIn(tidy(document.title));
+  var byWords = !about(path) && (/\\b(sign[\\s-]?in|signin|log[\\s-]?in|login|auth|account\\/access)\\b/.test(where) || saysIn(tidy(document.title)));
   function kind(b) { return (b.getAttribute("type") || "text").toLowerCase(); }
   function said(b) {
     var l = ""; try { l = b.labels && b.labels[0] ? b.labels[0].innerText : ""; } catch (e) {}
@@ -163,7 +165,10 @@ const shapeScript = (site: string, fresh = false): string => lean(`(function () 
   }
   // The walk to the sign-in (FIND_LOGIN) is over once one is here.
   if (typeof window !== "undefined") window.__x0asks = signIn;
-  return { url: url, title: document.title, signIn: signIn, loginLink: loginLink };
+  // A CHECK FOR PEOPLE stands before the site: theirs to pass, so the app shows it. INSIDE: a way out and no way in, so they are signed in already.
+  var words = String((document.body && document.body.innerText) || ""), wall = !signIn && words.length < 1000
+    && /just a moment|(verify|confirm|prove)(ing)? (that )?you('| a)re (a |not a )?(human|robot)|are you (a )?(human|robot)|not a robot|press (and|&) hold|security (check|verification)|(solve|complete|enter|type) (the |this |a )?captcha/i.test(document.title + " " + words);
+  return { url: url, title: document.title, signIn: signIn, loginLink: loginLink, wall: wall, inside: !FRESH && out && !signIn && !loginLink };
 })()`);
 
 /** Any site's page, the site not named: what the act's look asks (act/page.ts). */
@@ -218,7 +223,7 @@ export const FIND_LOGIN = lean(`(function () {
     var top = null, most = least || 0;
     list.forEach(function (c) {
       var l = label(c), n = 0, to = c.tagName === "A" ? there(c.href) : "";
-      if (byOther(l) && !/\\bemail\\b/i.test(l) || saysOut(l) || outAddress(to) || otherDoor(l) || otherDoor(to) || !free(c, true) || ofForm(c)) return;
+      if (byOther(l) && !/\\bemail\\b/i.test(l) || saysOut(l) || outAddress(to) || about(to) || otherDoor(l) || otherDoor(to) || !free(c, true) || ofForm(c)) return;
       if (/^(sign ?in|log ?in)$/i.test(l)) n = 100; else if (saysIn(l)) n = (theirs(l) ? 90 : 45) - l.length / 4; else if (l && inAddress(to)) n = 60;
       if (n > most) { most = n; top = c; }
     });

@@ -11,7 +11,7 @@ const { typedSites, fromCatalog } = await import("../src/sites/find.js");
 const { isFront, knownSite, learnSite, ownSignIn, resetKnownForTests, signInOf } = await import("../src/sites/known.js");
 const { ownName } = await import("../src/sites/ownName.js");
 const { SIGN_INS } = await import("../src/sites/signIns.js");
-const { findSignIn, onSignInFound, setSignInFetchForTests, signInFrom } = await import("../src/sites/signInFind.js");
+const { onSignInFound, setSignInFetchForTests, signInFrom, wayIn } = await import("../src/sites/signInFind.js");
 
 const page = (body: string, o: { status?: number; url?: string } = {}) => { const r = new Response(body, { status: o.status ?? 200 }); if (o.url) Object.defineProperty(r, "url", { value: o.url }); return r; };
 
@@ -60,10 +60,18 @@ describe("a sign-in the site itself names", () => {
     expect(at(`<a href="https://seller.shop.example/login">Seller login</a><a href='https://accounts.shop.example/'>Sign in</a>`)).toBe("https://accounts.shop.example/");
     expect(at(`<a href="https://evil.example/login">Sign in</a><a href="javascript:x()">Sign in</a><a href="/careers/login">Careers</a>`)).toBeUndefined();
     expect(at(`<a href="/konto/anmelden">Anmelden</a>`)).toBe("https://www.shop.example/konto/anmelden");
+    // Where its own "Sign in" leads is its sign-in, whatever the address is called.
+    expect(at(`<a href="/my-account/">Log in</a><a href="/orders">Orders</a>`)).toBe("https://www.shop.example/my-account/");
+    expect(at(`<a href="https://dashboard.shop.example/">Sign in</a>`)).toBe("https://dashboard.shop.example/");
+    // Something written about signing in is not, nor is the door of whoever writes the site.
+    expect(at(`<a href="/blog/2021/01/07/a-login-bug/">A login bug</a><a href="/slides/DesigningTools">Slides</a><a href="/help/login">How to log in</a>`)).toBeUndefined();
+    expect(at(`<a href="/wp-login.php">Log in</a>`)).toBeUndefined();
     // A place for accounts that nobody calls a sign-in is not one.
     expect(at(`<a href="https://secure.shop.example/gift-cards">Gift cards</a>`)).toBeUndefined();
   });
 });
+
+const findSignIn = async (site: string, o?: { waitMs: number }) => { const w = await wayIn(site, o); return w?.is === "signin" ? w.url : w; };
 
 describe("asked of the site before anybody is taken there", () => {
   beforeEach(() => { resetKnownForTests(); setSignInFetchForTests(null); onSignInFound(null); });
