@@ -16,6 +16,7 @@ import { z } from "zod";
 import { askJson, cut, fence, type ModelCtx } from "../../code/work/model.js";
 import { nameOf } from "./check.js";
 import type { Verdict } from "./eye.js";
+import { ROOM, roomy } from "./room.js";
 import { CAPS, type Scene } from "./types.js";
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
@@ -164,9 +165,6 @@ export function applyPatch(scene: Scene, patch: Patch): { scene: Scene; notes: s
 
 // ------------------------------------------------------------------ the call
 
-/** What a patch may write. Far less than a whole scene: a patch is a few lines. */
-export const PATCH_TOKENS = 1_800;
-
 const NOTE_CHARS = 90;
 
 /**
@@ -206,14 +204,14 @@ export type Fixed =
  * Ask for the patch. `empty` is an answer that could not be read or changes nothing; the caller falls back, once, to the whole
  * scene. `budget` and `down` are as everywhere in the loop: the money, and no model to ask.
  */
-export async function fixCall(ctx: ModelCtx, o: { user: string; step?: number; purpose?: string; maxTokens?: number }): Promise<Fixed> {
-  const asked = await askJson<z.infer<typeof PatchReply>>(ctx, {
+export async function fixCall(ctx: ModelCtx, o: { user: string; step?: number; purpose?: string }): Promise<Fixed> {
+  const asked = await askJson<z.infer<typeof PatchReply>>(roomy(ctx, { role: "cinema_scene_fix", user: o.user, maxTokens: ROOM.fix.maxTokens }), {
     tier: "code",
     purpose: o.purpose ?? "cinema.fix",
     role: "cinema_scene_fix",
     user: o.user,
     schema: PatchReply,
-    maxTokens: o.maxTokens ?? PATCH_TOKENS,
+    ...ROOM.fix,
     ...(o.step !== undefined ? { step: o.step } : {}),
   });
   if (!asked.ok) return { ok: false, reason: asked.reason === "budget" ? "budget" : "down", paise: 0 };

@@ -85,10 +85,18 @@ export interface BlenderOpts {
   keepWork?: boolean;
   /** How many renders may run at once on this machine. One, unless the box is big and does nothing else. */
   lanes?: number;
+  /** Told what the operator should know: a work folder that cannot be used. */
+  log?: (line: string) => void;
 }
 
 /** The end of the log, which is where the reason is. */
 const tail = (s: string, n = 4_000): string => (s.length > n ? `…${s.slice(-n)}` : s);
+
+/** What the script stopped on, in Python's own last line ("KeyError: 'x'"), for the round that puts it right. No path on this machine is in it. */
+export function pythonError(log: string): string {
+  const lines = log.split("\n").map((l) => l.trim()).filter((l) => /^[A-Za-z_.]*(?:Error|Exception)\b/.test(l));
+  return (lines[lines.length - 1] ?? "").replace(/(?:\/[\w.@-]+){2,}\/?/g, "a file").slice(0, 200);
+}
 
 /** What a render wrote, as the loop wants it: a picture, or the one clip. Only .png and video are pictures: scene.glb and scene.blend sit beside them and are never mistaken for one. */
 async function gather(out: string): Promise<Shot[]> {
@@ -107,19 +115,37 @@ async function gather(out: string): Promise<Shot[]> {
   return shots;
 }
 
+/** The places already said to be closed to us: said once, not on every render. */
+const closed = new Set<string>();
+
+/**
+ * A folder of one render's own, under the place it is told (CINEMA_WORK). That is a path on the machine this runs on, and in a container a
+ * place on the host is not there and may not be made: then the system's temporary place does, because a render in the wrong place is
+ * worth more than none.
+ */
+async function workFolder(told: string | undefined, log?: (line: string) => void): Promise<string> {
+  const here = async (base: string): Promise<string> => { await mkdir(base, { recursive: true }); return mkdtemp(path.join(base, "cinema-")); };
+  if (!told || told === tmpdir()) return here(tmpdir());
+  try { return await here(told); } catch (err) {
+    if (!closed.has(told)) { closed.add(told); log?.(`[cinema/scene] CINEMA_WORK (${told}) cannot be used (${(err as { code?: string }).code ?? "error"}): rendering in ${tmpdir()} instead`); }
+    return here(tmpdir());
+  }
+}
+
 export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => number } {
   const bin = o.bin && o.bin.trim() ? o.bin.trim() : "blender";
   const lanes = new Lanes(o.lanes ?? 1);
   const run = async (job: RenderJob): Promise<RenderOut> => {
     const began = Date.now();
     const done = await lanes.take();
-    const base = o.workDir ?? tmpdir();
-    await mkdir(base, { recursive: true });
-    const work = await mkdtemp(path.join(base, "cinema-"));
-    const out = path.join(work, "out");
-    const scriptPath = path.join(work, "scene.py");
+    let work = "";
     let log = "";
+    // Everything from here is inside the try: a render that cannot even have a folder must still give its lane back, or every render
+    // after it waits for ever.
     try {
+      work = await workFolder(o.workDir, o.log);
+      const out = path.join(work, "out");
+      const scriptPath = path.join(work, "scene.py");
       await mkdir(out, { recursive: true });
       await writeFile(scriptPath, job.script, "utf8");
       await mkdir(path.join(work, "home"), { recursive: true });
@@ -140,6 +166,7 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
       }
       const assets = { ...given, ...(job.assets ?? {}) };
 
+      let late = false, killed: string | null = null;
       const code = await new Promise<number | null>((resolve) => {
         // --disable-autoexec: a file that carries a script (a driver, a handler) is never run by opening it.
         const child = spawn(binaryPath(bin), ["--background", "--factory-startup", "--disable-autoexec", "--python", scriptPath, "--python-exit-code", "9"], {
@@ -150,9 +177,9 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
         const add = (b: Buffer): void => { log = tail(log + b.toString("utf8"), 8_000); };
         child.stdout.on("data", add);
         child.stderr.on("data", add);
-        const killer = setTimeout(() => { try { child.kill("SIGKILL"); } catch { /* it had already gone */ } }, Math.max(5_000, job.timeoutMs));
+        const killer = setTimeout(() => { late = true; try { child.kill("SIGKILL"); } catch { /* it had already gone */ } }, Math.max(5_000, job.timeoutMs));
         child.on("error", (e) => { log = tail(`${log}\n${String(e)}`); clearTimeout(killer); resolve(null); });
-        child.on("close", (c) => { clearTimeout(killer); resolve(c); });
+        child.on("close", (c, signal) => { clearTimeout(killer); killed = signal; resolve(c); });
       });
 
       const shots = await gather(out);
@@ -161,7 +188,11 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
       const exr = job.wantPasses ? await readFile(path.join(out, "passes.exr")).catch(() => undefined) : undefined;
       const ms = Date.now() - began;
       if (!shots.length) {
-        const why = code === null ? `${bin} could not be started` : code === 0 ? "it finished but wrote no picture" : `it stopped with code ${code}`;
+        const said = pythonError(log);
+        const why = late ? `it ran past its ${Math.round(job.timeoutMs / 1000)} seconds`
+          : killed ? `the machine stopped it (${killed}), most likely for memory`
+          : code === null ? `${bin} could not be started`
+          : code === 0 ? "it finished but wrote no picture" : `it stopped with code ${code}${said ? `: ${said}` : ""}`;
         return { ok: false, error: why, ms, log: tail(log) };
       }
       return { ok: true, shots, ...(blend ? { blend } : {}), ...(glb ? { glb } : {}), ...(exr ? { exr } : {}), ms, log: tail(log) };
@@ -169,7 +200,7 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
       return { ok: false, error: String((err as Error)?.message ?? err), ms: Date.now() - began, log: tail(log) };
     } finally {
       done();
-      if (!o.keepWork) await rm(work, { recursive: true, force: true }).catch(() => {});
+      if (work && !o.keepWork) await rm(work, { recursive: true, force: true }).catch(() => {});
     }
   };
   return Object.assign(run, { waiting: () => lanes.waiting });
@@ -180,7 +211,7 @@ export function blenderRunner(o: BlenderOpts = {}): Render & { waiting: () => nu
  * own, with no app anywhere. `ready()` says whether there is a Blender here at all and which one, so a machine that has
  * none can say so instead of failing a job.
  */
-export function renderHere(o: { bin?: string; workDir?: string; lanes?: number } = {}): {
+export function renderHere(o: { bin?: string; workDir?: string; lanes?: number; log?: (line: string) => void } = {}): {
   render: Render;
   ready: () => Promise<{ ok: boolean; version: string | null }>;
   waiting: () => number;
@@ -190,6 +221,7 @@ export function renderHere(o: { bin?: string; workDir?: string; lanes?: number }
     bin,
     ...(o.workDir?.trim() ? { workDir: o.workDir.trim() } : {}),
     ...(o.lanes ? { lanes: o.lanes } : {}),
+    log: o.log ?? ((line) => console.warn(line)),
   });
   return {
     render: runner,

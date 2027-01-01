@@ -26,6 +26,7 @@ import { checkScene, nameOf } from "./check.js";
 import { lookAt, type Verdict } from "./eye.js";
 import { fixCall, applyPatch, fixUser } from "./patch.js";
 import { keep, type Kept, type Render, type RenderJob, type RenderOut } from "./ports.js";
+import { ROOM, roomy } from "./room.js";
 import { scriptFor } from "./script.js";
 import { CAPS, type Material, type Obj, type Scene, type Vec3 } from "./types.js";
 
@@ -219,8 +220,6 @@ export function stageOf(object: Obj, materials: Record<string, unknown>): Record
 
 // ------------------------------------------------------------------ building one
 
-/** What one prop's answer may write: an object with its parts and its materials. */
-const PROP_TOKENS = 3_000;
 /** The most materials one prop may bring: they are prefixed and joined to the scene's own, and the scene's cap is a cap. */
 const PROP_MATERIALS = 6;
 
@@ -302,10 +301,10 @@ export async function buildProp(ctx: ModelCtx, o: {
       }
     }
     if (!got) {
-      const asked: Asked<z.infer<typeof PropReply>> = await askJson<z.infer<typeof PropReply>>(ctx, {
-        tier: "code", purpose: "cinema.prop", role: "cinema_prop", step: n, schema: PropReply, maxTokens: PROP_TOKENS,
-        user: propUser({ ask: o.ask, name: entry.name, what: entry.what, ...(o.note ? { note: o.note } : {}), ...(o.treatment ? { treatment: o.treatment } : {}) })
-          + (n > 1 && raw ? `\n\nYou built this last time:\n<data>\n${fence(JSON.stringify(raw))}\n</data>\n${verdict?.fix ? `The one change to make: ${cut(verdict.fix, 200)}\n` : ""}Answer with the whole thing again, that put right.` : ""),
+      const user: string = propUser({ ask: o.ask, name: entry.name, what: entry.what, ...(o.note ? { note: o.note } : {}), ...(o.treatment ? { treatment: o.treatment } : {}) })
+          + (n > 1 && raw ? `\n\nYou built this last time:\n<data>\n${fence(JSON.stringify(raw))}\n</data>\n${verdict?.fix ? `The one change to make: ${cut(verdict.fix, 200)}\n` : ""}Answer with the whole thing again, that put right.` : "");
+      const asked: Asked<z.infer<typeof PropReply>> = await askJson<z.infer<typeof PropReply>>(roomy(ctx, { role: "cinema_prop", user, maxTokens: ROOM.prop.maxTokens }), {
+        tier: "code", purpose: "cinema.prop", role: "cinema_prop", step: n, schema: PropReply, user, ...ROOM.prop,
       });
       if (!asked.ok) return rendered && good ? finish(n - 1) : drop(asked.reason === "budget" ? "the money ran out" : "no model answered", paise);
       spent(asked.paise);

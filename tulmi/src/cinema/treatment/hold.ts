@@ -13,7 +13,7 @@
 import { charsOf, worstCasePaise } from "../../code/brain/money.js";
 import { DEFAULT_TIERS, tierSettings } from "../../code/brain/tiers.js";
 import { getConfig } from "../../config.js";
-import { compose } from "../../principles/index.js";
+import { compose, type RoleId } from "../../principles/index.js";
 
 function prices(tier: "strong" | "code"): { usdPerMIn: number; usdPerMOut: number; fx: number } {
   try {
@@ -24,9 +24,9 @@ function prices(tier: "strong" | "code"): { usdPerMIn: number; usdPerMOut: numbe
   }
 }
 
-/** The most this call may cost, in paise, rounded up a little so a cap set from it is never a hair under the gateway's own sum. */
-export function holdPaise(o: { tier: "strong" | "code"; maxTokens: number; user: string }): number {
+/** The most this call may cost, in paise, rounded up a little so a cap set from it is never a hair under the gateway's own sum. `role`: the treatment's unless it is said. */
+export function holdPaise(o: { tier: "strong" | "code"; maxTokens: number; user: string; role?: RoleId }): number {
   const p = prices(o.tier);
-  const chars = charsOf(compose("cinema_treatment", [{ role: "user" as const, content: o.user }]));
+  const chars = charsOf(compose(o.role ?? "cinema_treatment", [{ role: "user" as const, content: o.user }]));
   return Math.ceil(worstCasePaise({ chars, maxTokens: o.maxTokens, usdPerMIn: p.usdPerMIn, usdPerMOut: p.usdPerMOut }, p.fx) * 1.02) + 1;
 }

@@ -1117,13 +1117,17 @@ Blender has no window in `--background`: no screen, no X, no desktop session. On
 ```bash
 apt-get install -y blender fonts-dejavu-core   # the fonts are for `text` objects, which are boxes without them
 blender --version                              # what the backend asks before it sends anything here
-# In tulmi/.env:  CINEMA=true  CINEMA_BLENDER=blender  CINEMA_WORK=/var/lib/tulmi/cinema  CINEMA_CAP_PAISE=400
+# In tulmi/.env:  CINEMA=true  CINEMA_BLENDER=blender  CINEMA_WORK=  CINEMA_CAP_PAISE=400
 ```
+
+Leave `CINEMA_WORK` empty when the server runs in Docker, as ours does: it is a path INSIDE the container, which may not make folders like
+`/var/lib/...`. Name one only if it is mounted there and the `node` user may write to it. One that cannot be used is said once in the log, and the
+render uses the temporary place. After a change, `./deploy/making-check.sh scene` builds one with the real models.
 
 What to expect of a box with no graphics card: Eevee cannot run (the script notices and falls to Cycles by itself), a
 480x360 preview takes seconds, and a 1600x1200 frame at 128 samples takes minutes on a few cores. Animation on CPU is
 rarely worth it: four seconds at 24fps is 96 of those frames. Renders run **one at a time** so they do not take the app
-down with them, and each gets a folder of its own under `CINEMA_WORK` that is removed when it ends.
+down with them, and each gets a folder of its own (under `CINEMA_WORK`, if it is set) that is removed when it ends.
 
 Give it room: a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
 render ends. For anything heavier than previews, point the same setup at a machine with a card.

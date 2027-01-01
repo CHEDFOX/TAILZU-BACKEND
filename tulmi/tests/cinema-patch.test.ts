@@ -12,7 +12,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-const { applyPatch, readPatch, isEmpty, fixCall, fixUser, PATCH_TOKENS } = await import("../src/cinema/scene/patch.js");
+const { applyPatch, readPatch, isEmpty, fixCall, fixUser } = await import("../src/cinema/scene/patch.js");
+const { ROOM, THINKING } = await import("../src/cinema/scene/room.js");
 const { checkScene } = await import("../src/cinema/scene/check.js");
 const { sceneUser } = await import("../src/cinema/scene/make.js");
 import type { Scene } from "../src/cinema/scene/types.js";
@@ -186,7 +187,7 @@ describe("asking for one", () => {
     const got = await fixCall(ctx({ set: [{ id: "chair-1", at: [1, 1, 0.46] }] }, seen), { user: "x" });
     expect(got.ok).toBe(true);
     expect(got.paise).toBe(6);
-    expect(seen[0]).toEqual({ maxTokens: PATCH_TOKENS, tier: "code" });
+    expect(seen[0]).toEqual({ maxTokens: ROOM.fix.maxTokens, tier: "code" });
     const none = await fixCall(ctx({}), { user: "x" });
     expect(none).toEqual({ ok: false, reason: "empty", paise: 6 });
     const unreadable = await fixCall(ctx("I moved the chair"), { user: "x" }).catch(() => null);
@@ -221,13 +222,13 @@ describe("what a patch saves, on a realistic 40-object scene", () => {
     expect(tokens(patch)).toBeLessThan(80);
     expect(tokens(whole)).toBeGreaterThan(1_500);
     expect(saved).toBeGreaterThan(20);
-    // what each call is allowed to write (and what the gateway reserves for it before it is made): the answer's cap
-    expect(PATCH_TOKENS).toBeLessThan(7_000 / 3);
+    // what each call is allowed to write, past the room to think that both have: the answer's cap
+    expect(ROOM.fix.maxTokens - THINKING).toBeLessThan((ROOM.scene.maxTokens - THINKING) / 3);
     // what each reads is the same scene, so the saving is all in the answer; the prompt for a patch is the scene plus a short ask
     const whole1 = sceneUser({ ask: "a dining room", assets: [], round: 2, scene, notes: [], verdict: { ok: false, issues: ["x"], fix: "y" } });
     const fix = fixUser({ ask: "a dining room", built: scene, verdict: { ok: false, issues: ["x"], fix: "y" } });
     expect(Math.abs(tokens(whole1) - tokens(fix))).toBeLessThan(120);
     // eslint-disable-next-line no-console
-    console.log(`[patch arithmetic] ${objects} objects: whole scene answer ${whole.length} chars = ${tokens(whole)} tokens; patch ${patch.length} chars = ${tokens(patch)} tokens; ${saved.toFixed(0)}x fewer; answer cap ${PATCH_TOKENS} vs 7000`);
+    console.log(`[patch arithmetic] ${objects} objects: whole scene answer ${whole.length} chars = ${tokens(whole)} tokens; patch ${patch.length} chars = ${tokens(patch)} tokens; ${saved.toFixed(0)}x fewer; answer cap ${ROOM.fix.maxTokens - THINKING} vs ${ROOM.scene.maxTokens - THINKING}`);
   });
 });

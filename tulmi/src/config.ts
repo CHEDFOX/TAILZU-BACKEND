@@ -1118,7 +1118,7 @@ const EnvSchema = z.object({
    * NOTHING yet: the loop is complete on its own, and the bot's own stages, progress and cards come after.
    *
    * CINEMA_BLENDER: the binary on this machine ("blender" on the path by default); none, and this machine renders nothing.
-   * CINEMA_WORK: where a render's folder goes (the system's temporary place by default; a disk with room is better).
+   * CINEMA_WORK: where a render's folder goes (the system's temporary place by default, and when this one cannot be used).
    * CINEMA_CAP_PAISE: the most the models may spend on one creation, over all its rounds.
    *
    * THE FILM HALF (src/cinema, docs/cinema.md): films made shot by shot — a director's script and shot list, a storyboard of stills, each
