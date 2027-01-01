@@ -20,7 +20,7 @@ import { neutral } from "../bots/prompt.js";
 import { dayOf, dayWords, hhmm, minuteOf } from "../calendar/words.js";
 import { cutAt } from "./cut.js";
 import { isOver } from "./next.js";
-import { NOT_THESE, inOrder, type PlanBot } from "./plan.js";
+import { READERS, inOrder, whoIs, type PlanBot } from "./plan.js";
 import type { Errand, Step } from "./types.js";
 
 export const LeadReply = z.object({
@@ -61,7 +61,7 @@ export function leadUser(i: LeadInput): string {
   const { errand: e } = i, day = dayOf(i.now, e.tz), cut = (s: string, n: number): string => neutral(cutAt(s, n));
   return [
     `Now: ${dayWords(day)}, ${day}T${hhmm(minuteOf(i.now, e.tz))}`,
-    `Bots:\n<<<\ntalk: anything, with every app they connected\n${i.bots.filter((b) => b.slug !== "talk" && !NOT_THESE.has(b.slug)).slice(0, 20).map((b) => `${b.slug}: ${neutral(oneLine(b.for, 160))}`).join("\n")}\n>>>`,
+    `Bots:\n<<<\ntalk: anything, with every app they connected\n${i.bots.filter((b) => b.slug !== "talk" && !READERS.has(b.slug)).slice(0, 20).map((b) => `${b.slug}: ${neutral(oneLine(b.for, 160))}`).join("\n")}\n>>>`,
     `Apps they connected: ${i.apps.slice(0, 20).map((a) => neutral(oneLine(a, 40))).join(", ") || "none"}`,
     `They said:\n<<<\n${cut(e.said, 4000)}\n>>>`,
     ...(e.brief ? [`What all its parts share: ${cut(e.brief, 900)}`] : []),
@@ -78,8 +78,8 @@ export function leadUser(i: LeadInput): string {
 const bare = (s: string): string => s.replace(/\b(?:https?:\/\/|www\.)\S+/gi, "").trim().replace(/^[/@]+\s*/, "");
 
 /** Put into `steps` in place, or not at all. */
-export function applyLead(steps: Step[], r: LeadReply, o: { bots: readonly Pick<PlanBot, "slug">[] }): boolean {
-  const known = new Set(["talk", ...o.bots.map((b) => b.slug).filter((s) => !NOT_THESE.has(s))]);
+export function applyLead(steps: Step[], r: LeadReply, o: { bots: ReadonlyArray<{ slug: string; name?: string }> }): boolean {
+  const known = new Set(["talk", ...o.bots.map((b) => b.slug).filter((s) => !READERS.has(s))]);
   const names = new Map<string, string>(), fresh: Step[] = [];
   const has = (id: string): boolean => steps.some((s) => s.id === id);
   for (const m of r.more.slice(0, MORE_MAX)) {
@@ -88,7 +88,8 @@ export function applyLead(steps: Step[], r: LeadReply, o: { bots: readonly Pick<
     let n = 1;
     while (has(`n${n}`) || fresh.some((s) => s.id === `n${n}`)) n++;
     names.set(m.id, `n${n}`);
-    fresh.push({ id: `n${n}`, title: oneLine(m.title, 80), bot: m.bot && known.has(m.bot) ? m.bot : "talk", ask, after: m.after ?? [], does: "look", hint: "", state: "todo", tries: 0 });
+    const bot = m.bot && known.has(m.bot) ? m.bot : "talk";
+    fresh.push({ id: `n${n}`, title: oneLine(m.title, 80), bot, ...whoIs(bot, o.bots), ask, after: m.after ?? [], does: "look", hint: "", state: "todo", tries: 0 });
   }
   const ids = (after: readonly string[], self: string): string[] => [...new Set(after.map((id) => names.get(id) ?? id))].filter((id) => id !== self && (has(id) || fresh.some((s) => s.id === id)));
   for (const s of fresh) s.after = ids(s.after, s.id);
@@ -105,6 +106,7 @@ export function applyLead(steps: Step[], r: LeadReply, o: { bots: readonly Pick<
     const a = again.get(s.id);
     if (!a) continue;
     for (const k of ["began", "result", "needs", "needsAt", "phone", "opens", "order", "images", "unchanged", "tap", "cut", "notBefore", "seen", "work", "made", "queued"] as const) delete s[k];
+    if (a.bot !== s.bot) { delete s.who; Object.assign(s, whoIs(a.bot, o.bots)); }
     Object.assign(s, { state: "todo", bot: a.bot, hint: a.how, after: a.after, redone: (s.redone ?? 0) + 1 });
   }
   // What was given up because of it is to be done again after all.

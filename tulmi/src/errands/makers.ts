@@ -28,6 +28,7 @@ import type { CinemaService } from "../cinema/service.js";
 import type { AgentOrchestrator } from "../code/agent/index.js";
 import { dataBlock } from "../code/agent/context.js";
 import { SPEC_CHARS_MAX, type SpecArtifact } from "../code/agent/types.js";
+import { PART_WORKING } from "../code/team/types.js";
 import { giveFiles, givenWords, unusedGiven } from "../code/given.js";
 import { LARGE_FILE_MAX_BYTES } from "../code/github.js";
 import type { JobRouter } from "../code/jobs/index.js";
@@ -298,7 +299,10 @@ export function createMakers(d: MakersDeps): Makers {
     if (job.state !== "done") {
       const ask = agent?.waiting, waits = job.state !== "waiting_for_you" ? undefined
         : ask?.kind === "question" ? cutAt(ask.question ?? "Xode has a question", 300) : ask?.kind === "budget" ? "Xode has used what one job may spend, and can go on with your OK" : "Xode needs your yes to go on";
-      return { state: "working", work: { line: XODE[agent?.phase ?? ""] ?? "Writing the code", waits } };
+      // A big change is split, and its helpers each build a part (code/team): how far they are.
+      const parts = agent?.phase === "team" ? agent.team?.parts ?? [] : [], at = parts.filter((p) => (PART_WORKING as readonly string[]).includes(p.status)).length, over = parts.filter((p) => p.status === "merged").length;
+      const team = parts.length > 1 ? `${at ? `${at} helper${at === 1 ? "" : "s"} at work, ` : ""}${over} of ${parts.length} parts done` : undefined;
+      return { state: "working", work: { line: team ?? XODE[agent?.phase ?? ""] ?? "Writing the code", waits } };
     }
     if (report?.outcome === "failed" || !(pr || agent?.commits.length)) return { state: "failed", why: said || "Xode changed nothing.", ...(pr ? { partly: true as const, made } : {}) };
     const left = w.on?.given.length ? await unused(c.projects, userId, w.on) : [];

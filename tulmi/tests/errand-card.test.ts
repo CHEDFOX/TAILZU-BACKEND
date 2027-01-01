@@ -16,13 +16,13 @@ async function draw(client: "phone" | "desktop", turns: unknown[], o: object) {
   return { root: s.root as Node, texts: all.filter((n) => n.type === "Text").map((n) => String(n.props?.content)), json: JSON.stringify(s) };
 }
 const me = { id: "a", role: "me", text: "a 3D lamp on my site", at: AT, opens: [], approvals: [], paise: 0 };
-const steps = [{ title: "A picture of it first", state: "done", ref: "idea:p1" }, { title: "The brass lamp", state: "making", line: "Building the shade, 2 of 5", ref: "scene:s1" }, { title: "Put it on the site", state: "todo" }];
+const steps = [{ title: "A picture of it first", state: "done", ref: "idea:p1" }, { title: "The brass lamp", state: "making", who: "Kutt", line: "Building the shade, 2 of 5", ref: "scene:s1" }, { title: "Put it on the site", state: "todo", who: "Xode" }];
 
 describe.each(["phone", "desktop"] as const)("on the %s", (client) => {
   it("says what is being made under its step, and shows the newest thing there is to see", async () => {
     const p = await draw(client, [me, turn("b", "On it.", { errand: "e1" })], { errands: { e1: { id: "e1", title: "The lamp", state: "working", yes: [], steps } }, makes: { "scene:s1": scene(), "idea:p1": { kind: "idea", idea: { state: "there", picture: { id: "p1", url: "/v1/cinema/media/idea?sig=1" } } } } });
     expect(lintTree(p.root)).toEqual([]);
-    for (const t of ["On it.", "The brass lamp", "Building the shade, 2 of 5", "Stop"]) expect(p.texts).toContain(t);
+    for (const t of ["On it.", "The brass lamp", "Kutt · Building the shade, 2 of 5", "Xode", "Stop"]) expect(p.texts).toContain(t);
     expect(p.json).toContain("media/preview");
     expect(p.json).not.toContain("media/idea");
     // A part of a job has no buttons of its own: nothing here begins a second one.

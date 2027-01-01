@@ -22,6 +22,7 @@
 import { randomUUID } from "node:crypto";
 import type { Background, Went } from "../connectors/background.js";
 import type { Answered } from "../connectors/tasks.js";
+import { builtinBot } from "../bots/builtin.js";
 import type { Attached } from "../bots/prompt.js";
 import { needKey, needMatches, needOf, type Need } from "../botsBots/needs.js";
 import type { ChatTurnRow } from "../botsBots/chat.js";
@@ -63,7 +64,7 @@ export interface StepAnswer {
   /** An order got ready: the last tap is theirs. */
   order?: OrderReady;
 }
-export interface StepRun { /** Something to order or buy (plan.ts). */ buys?: Step["buys"]; message: string; attached: Attached[]; tz: number; signal: AbortSignal; runId: string; capPaise: number; background: Background }
+export interface StepRun { /** Something to order or buy (plan.ts). */ buys?: Step["buys"]; message: string; /** The ask alone, for a bot that is asked and not told how to work (plan.ts READERS). */ asked: string; /** The project it is about, when it is Xode's. */ project?: string; attached: Attached[]; tz: number; signal: AbortSignal; runId: string; capPaise: number; background: Background }
 
 export interface ErrandDeps {
   store: ErrandStore;
@@ -104,7 +105,7 @@ export interface ErrandDeps {
 /** What a screen shows of a job. */
 export interface ErrandView {
   id: string; title: string; state: Errand["state"];
-  steps: Array<{ title: string; state: Step["state"]; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true; /** What its maker is doing now. */ line?: string; /** What its maker waits for them to say. */ waits?: true; /** The thing, made or being made, as the thread draws it (botsBots/makeAsk.ts MAKE_REF). */ ref?: string }>;
+  steps: Array<{ title: string; state: Step["state"]; /** Whose work it is, by name. */ who?: string; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true; /** What its maker is doing now. */ line?: string; /** What its maker waits for them to say. */ waits?: true; /** The thing, made or being made, as the thread draws it (botsBots/makeAsk.ts MAKE_REF). */ ref?: string }>;
   /** Changes one tap may say yes to together: none that pays or deletes. */
   yes: string[];
 }
@@ -513,7 +514,7 @@ export class Errands {
       await save();
       const time = AbortSignal.timeout(STEP_MS);
       const a = await this.d.ask(e.userId, s.bot, {
-        ...(s.buys ? { buys: s.buys } : {}), message: askWords(s), attached: handedOn(e, s),
+        ...(s.buys ? { buys: s.buys } : {}), message: askWords(s), asked: s.hint ? `${s.ask}\n\n${s.hint}` : s.ask, ...(s.project ? { project: s.project } : {}), attached: handedOn(e, s),
         tz: e.tz, signal: AbortSignal.any([signal, time]), runId: runIdOf(e, s), capPaise: cap,
         background: {
           does: s.does, said: e.said, outside: s.after.length > 0 || s.hint !== undefined, later: this.now() - Math.max(e.createdAt, ...e.steps.map((x) => x.heardAt ?? 0)) > JUST_MS, goodForMs: YES_MS,
@@ -676,11 +677,14 @@ const needsOf = (s: Step): Need[] => (s.needs ?? []).flatMap((o) => needOf(o.url
 const wants = (s: Step, given: Need): boolean => needsOf(s).some((n) => needMatches(n, given));
 const needAsk = (s: Step): string => s.phone ? `phone:${s.phone}` : `need:${s.id}:${needsOf(s).map(needKey).join()}`;
 
+/** The bot at work on a step, as the person knows it. */
+const whoOf = (s: Step): string | undefined => s.who ?? (s.bot === "talk" ? "Xobe" : builtinBot(s.bot)?.name);
+
 export function viewOf(e: Errand): ErrandView {
   const yes = openCards(e).filter((c) => c.together && e.asked.includes(c.taskId)).map((c) => c.taskId);
   return {
     id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [],
-    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}),
+    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(whoOf(s) ? { who: whoOf(s)! } : {}), ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}),
       ...(s.state === "making" && s.work?.line && !s.work.waits ? { line: s.work.line } : {}), ...(s.state === "making" && s.work?.waits ? { waits: true as const } : {}), ...(s.made?.ref ?? s.work?.ref ? { ref: (s.made?.ref ?? s.work?.ref)! } : {}) })),
   };
 }

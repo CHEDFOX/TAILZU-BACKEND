@@ -47,6 +47,30 @@ describe("a plan with things to make", () => {
   });
 });
 
+describe("every bot works under Xobe", () => {
+  const bots = [{ slug: "code", name: "Xode", for: "code" }, { slug: "oracle", name: "Chamen", for: "astrology" }, { slug: "travel", name: "Nomaz", for: "trips" }, { slug: "my-chef", name: "Chef Anu", for: "food" }];
+  const plan = (steps: R[], more: object = {}) => checkPlan({ job: true, title: "T", steps }, { ...i, bots, ...more });
+  it("asks Xode about a project's code and Chamen for a reading, and only to read", () => {
+    const p = plan([r("a", { bot: "code", does: "look", project: "blog" }), r("b", { bot: "oracle", does: "look" }), r("c", { bot: "oracle", does: "change", after: ["b"] }), r("d", { bot: "my-chef", does: "look" })])!;
+    expect(p.steps.map((s) => [s.bot, s.does, s.project, s.who])).toEqual([["code", "look", "p2", "Xode"], ["oracle", "look", undefined, "Chamen"], ["talk", "change", undefined, undefined], ["my-chef", "look", undefined, "Chef Anu"]]);
+  });
+  it("carries the new bot's name when the lead gives a step to another", () => {
+    const steps = plan([r("a", { bot: "travel", does: "look" }), r("b", { does: "look", after: ["a"] })])!.steps;
+    steps[0]!.state = "failed";
+    expect(applyLead(steps, { see: "", again: [{ id: "a", bot: "my-chef", how: "ask about food", after: [] }], more: [{ id: "x", title: "Look", bot: "travel", ask: "look it up", after: [] }] } as never, { bots })).toBe(true);
+    expect(steps.map((s) => [s.bot, s.who])).toEqual(expect.arrayContaining([["my-chef", "Chef Anu"], ["travel", "Nomaz"], ["talk", undefined]]));
+  });
+  it("changes code only as a thing made, and never guesses the project", () => {
+    expect(plan([r("a", { bot: "travel", does: "look" }), r("b", { bot: "code", does: "change", project: "lamp-shop", after: ["a"] })])!.steps[1]).toMatchObject({ makes: "code", bot: "code", project: "p1" });
+    expect(plan([r("a", { does: "look" }), r("b", { bot: "code", does: "look" })])).toBeNull();
+    expect(plan([r("a", { does: "look" }), r("b", { bot: "code", does: "change", project: "blog" })], { makes: [] })).toBeNull();
+    // With no project there is no Xode to ask.
+    expect(plan([r("a", { does: "look" }), r("b", { bot: "code", does: "look" })], { projects: [] })!.steps[1]!.bot).toBe("talk");
+    expect(planUser({ ...i, bots, projects: [], userId: "u1", apps: [], before: [] })).not.toContain("code: code");
+    expect(planUser({ ...i, bots, makes: [], userId: "u1", apps: [], before: [] })).toMatch(/code: code[\s\S]*oracle: astrology[\s\S]*Their projects/);
+  });
+});
+
 // ------------------------------------------------------------------ the job, with makers that answer as they are told to
 
 const st = (id: string, makes: Makes | null, after: string[] = [], more: Partial<Step> = {}): Step => ({ id, title: `The ${id}`, bot: "talk", ask: `make ${id}`, after, does: makes ? "change" : "look", ...(makes ? { makes } : {}), state: "todo", tries: 0, ...more });
@@ -303,6 +327,9 @@ describe("the makers here", () => {
     const s = { title: "Put the lamp on the site", ask: "put it on the home page", makes: "code" as const };
     const done = (id: string) => { h.jobs[id] = { job: { id, state: "done" }, agent: { phase: "done", commits: ["c"], pr: { number: 1, url: "https://github.com/riya/lamp-shop/pull/1", ready: false }, report: { outcome: "done", text: "Added a lamp." } } }; };
     expect(await m.look("u1", s, { ...b.work, since: 0 })).toMatchObject({ state: "working", work: { line: "Writing the code" } });
+    // A big change is split between Xode's own helpers: the card says how far they are.
+    h.jobs.j1 = { job: { id: "j1", state: "running" }, agent: { phase: "team", commits: [], team: { parts: ["merged", "running", "fixing", "waiting"].map((status) => ({ status })) } } };
+    expect(await m.look("u1", s, { ...b.work, since: 0 })).toMatchObject({ work: { line: "2 helpers at work, 1 of 4 parts done" } });
     // It drew a stand-in: the change names nothing that was given.
     done("j1"); repo.changed = ["src/Home.tsx"]; repo.files.set("src/Home.tsx", { content: "<Box color='gold' />" });
     const again = await m.look("u1", s, { ...b.work, since: 0 }) as { work: any };

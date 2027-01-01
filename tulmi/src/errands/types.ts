@@ -63,6 +63,8 @@ export interface Step {
   title: string;
   /** The bot that does it, by slug. */
   bot: string;
+  /** That bot's name, for the card. */
+  who?: string;
   ask: string;
   /** The steps whose answers it is given. */
   after: string[];
@@ -73,7 +75,7 @@ export interface Step {
   makes?: Makes;
   /** What the steps after it need of what it makes: told to its maker, so the parts fit. */
   gives?: string;
-  /** Xode's: which of their projects. */
+  /** Xode's: which of their projects it changes, or is asked about. */
   project?: string;
   work?: Work;
   made?: Made;

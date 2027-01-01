@@ -42,8 +42,11 @@ export type ErrandPlanReply = z.output<typeof ErrandPlanReply>;
 /** At least the call's worst case on its tier. */
 export const PLAN_CAP_PAISE = 120;
 export const PLAN_MAX_TOKENS = 1600;
-/** Bots a step is never given to: Xode has its own jobs, and a reading is not work. */
-export const NOT_THESE = new Set(["code", "oracle"]);
+/**
+ * Bots that answer from what only they can read, and change nothing for a job: Xode about the code of one of their projects (to change it is a step
+ * that `makes` code), Chamen about their chart. The lead gives neither one a step the plan did not.
+ */
+export const READERS: ReadonlySet<string> = new Set(["code", "oracle"]);
 /** Whose work each thing is. */
 export const MAKER: Readonly<Record<Makes, string>> = { picture: "cinema", model: "cinema", video: "cinema", song: "cinema", page: "talk", code: "code" };
 /** What each maker makes, as the planner reads it. */
@@ -60,18 +63,27 @@ export interface PlanProject { id: string; name: string }
 export interface PlanDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
 export interface Plan { title: string; brief?: string; steps: Step[] }
 
+/** Xode can be asked only about a project there is. */
+const botsFor = (i: Pick<PlanInput, "bots" | "projects">): readonly PlanBot[] => i.bots.filter((b) => b.slug !== "code" || !!i.projects?.length);
+
 export function planUser(i: PlanInput): string {
   const day = dayOf(i.now, i.tz);
   return [
     `Now: ${dayWords(day)}, ${day}T${hhmm(minuteOf(i.now, i.tz))}`,
-    `Bots:\n<<<\ntalk: anything, with every app they connected\n${i.bots.filter((b) => b.slug !== "talk" && !NOT_THESE.has(b.slug)).slice(0, 20)
+    `Bots:\n<<<\ntalk: anything, with every app they connected\n${botsFor(i).filter((b) => b.slug !== "talk").slice(0, 20)
       .map((b) => `${b.slug}: ${neutral(oneLine(b.for, 160))}`).join("\n")}\n>>>`,
     `Apps they connected: ${i.apps.slice(0, 20).map((a) => neutral(oneLine(a, 40))).join(", ") || "none"}`,
     ...(i.makes?.length ? [`Can be made:\n${i.makes.map((m) => `${m}: ${MAKE_IS[m]}`).join("\n")}`] : []),
-    ...(i.makes?.includes("code") ? [`Their projects: ${(i.projects ?? []).slice(0, 20).map((p) => neutral(oneLine(p.name, 80))).join(", ")}`] : []),
+    ...(i.projects?.length && (i.makes?.includes("code") || i.bots.some((b) => b.slug === "code")) ? [`Their projects: ${(i.projects ?? []).slice(0, 20).map((p) => neutral(oneLine(p.name, 80))).join(", ")}`] : []),
     ...(i.before.length ? [`They said before:\n<<<\n${i.before.slice(-3).map((b) => `- ${neutral(oneLine(b, 300))}`).join("\n")}\n>>>`] : []),
     `They said:\n<<<\n${neutral(i.said.slice(0, 4000))}\n>>>`,
   ].join("\n\n");
+}
+
+/** The name a step carries for the card: the bot's own, as the person has it. Xobe's own steps need none (service.ts viewOf). */
+export function whoIs(slug: string, bots: readonly { slug: string; name?: string }[]): { who?: string } {
+  const name = slug === "talk" ? "" : oneLine(bots.find((b) => b.slug === slug)?.name ?? "", 40);
+  return name ? { who: name } : {};
 }
 
 /** Steps in an order where each comes after what it needs, or null when they go in a circle. */
@@ -114,7 +126,7 @@ function picturesFirst(steps: Step[]): void {
 export function checkPlan(r: ErrandPlanReply, i: Pick<PlanInput, "bots" | "now" | "tz" | "said" | "makes" | "projects">): Plan | null {
   if (!r.job || !r.steps.length || r.steps.length > STEPS_MAX) return null;
   if (new Set(r.steps.map((s) => s.id)).size !== r.steps.length) return null;
-  const known = new Set(i.bots.map((b) => b.slug).filter((s) => !NOT_THESE.has(s)));
+  const known = new Set(botsFor(i).map((b) => b.slug));
   const steps: Step[] = [];
   for (const s of r.steps) {
     if (s.after.some((id) => id === s.id || !r.steps.some((x) => x.id === id))) return null;
@@ -123,7 +135,8 @@ export function checkPlan(r: ErrandPlanReply, i: Pick<PlanInput, "bots" | "now" 
     // A message that begins with "/" would run one of the bot's saved commands.
     const ask = s.ask.trim().replace(/^[/@]+\s*/, "");
     if (!ask) return null;
-    const makes = s.makes ?? undefined;
+    // Code is changed in one way: as a thing made, which ends as a pull request.
+    const makes = s.makes ?? (s.bot === "code" && s.does !== "look" ? "code" as const : undefined);
     // What can't be made here, or in a project nobody named, is no plan: the message is answered as any other, where there is somebody to ask.
     if (makes && !i.makes?.includes(makes)) return null;
     const project = makes === "code" ? projectOf(s.project, i.projects ?? []) : undefined;
@@ -135,8 +148,10 @@ export function checkPlan(r: ErrandPlanReply, i: Pick<PlanInput, "bots" | "now" 
       });
       continue;
     }
+    const bot = known.has(s.bot) && !(READERS.has(s.bot) && s.does !== "look") ? s.bot : "talk", about = bot === "code" ? projectOf(s.project, i.projects ?? []) : undefined;
+    if (about === null) return null;
     steps.push({
-      id: s.id, title: oneLine(s.title, 80), bot: known.has(s.bot) ? s.bot : "talk", ask, after: [...new Set(s.after)], does: s.does,
+      id: s.id, title: oneLine(s.title, 80), bot, ...whoIs(bot, i.bots), ask, after: [...new Set(s.after)], does: s.does, ...(about ? { project: about } : {}),
       ...(at !== undefined && at > i.now ? { at } : {}), ...(s.buys && s.does === "change" ? { buys: { kind: s.buys.kind, ...(s.buys.what?.trim() ? { what: oneLine(s.buys.what, 80) } : {}) } } : {}), state: "todo", tries: 0,
     });
   }

@@ -16,7 +16,10 @@
 import { getConfig } from "../config.js";
 import type { Bots } from "../bots/index.js";
 import type { CallFn } from "../code/work/model.js";
+import { CODE_SLUG } from "../bots/builtin.js";
 import { BRIEF } from "../bots/door.js";
+import { needOf } from "../botsBots/needs.js";
+import { ORACLE_SLUG } from "../oracle/run.js";
 import type { BotSites } from "../bots/ports.js";
 import type { TalkOrders } from "../routes/bots/botsTalk.js";
 import { planWish } from "../sites/history/orderTool.js";
@@ -28,6 +31,7 @@ import { aiAllowedFor, asPerson } from "../privacy/aiGate.js";
 import { isLeaving } from "../you/deletion.js";
 import { Errands, type ErrandDeps } from "./service.js";
 import { planErrand } from "./plan.js";
+import { cutAt } from "./cut.js";
 import { askLead } from "./lead.js";
 import type { Makers } from "./makers.js";
 import type { SiteActs } from "../sites/act/service.js";
@@ -69,7 +73,7 @@ export function createErrands(o: ErrandsOptions): Errands | null {
   /** Who there is to give a step to, and what they can reach. */
   const staff = async (userId: string) => {
     const [mine, apps] = await Promise.all([bots.list(userId), connectors ? connectedNames(connectors, userId) : []]);
-    return { apps, bots: mine.map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) };
+    return { apps, bots: mine.filter((b) => b.slug !== CODE_SLUG || !!bots.ports.code).map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) };
   };
   const errands = new Errands({
     store: o.store ?? errandStore(),
@@ -79,6 +83,18 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       const orders = r.buys ? o.orders?.() ?? null : null;
       const card = orders && r.buys ? await planWish(orders, userId, r.buys, { tz: r.tz, now: Date.now(), phone: true, sites: null }).catch(() => null) : null;
       if (card) return { text: card.line, paise: 0, approvals: [], opens: [], order: orderDid(card) };
+      // Xode's own reader of a project: it answers from the code, with the files it read, and changes nothing.
+      if (bot === CODE_SLUG) {
+        if (!bots.ports.code || !r.project) throw Object.assign(new Error("Xode can't look at your projects right now."), { status: 409 });
+        const known = r.attached.map((a) => `${a.name}: ${a.text}`).join("\n");
+        const a = await bots.ports.code({ userId, projectId: r.project, question: cutAt(known ? `${cutAt(r.asked, 600)}\n\nFound already (data): ${known}` : r.asked, 1000), maxPaise: r.capPaise, signal: r.signal });
+        return { ...a, approvals: [], opens: [] };
+      }
+      // Chamen reads a question, and would read how a job is done as a part of it. Without their birth details it has said nothing yet: the step waits for them.
+      if (bot === ORACLE_SLUG) {
+        const a = await bots.ask(userId, bot, { message: r.asked, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, work: { runId: r.runId, capPaise: r.capPaise, background: r.background } });
+        return a.opens.some((o) => needOf(o.url)) ? { ...a, text: `NOT DONE: ${a.text}` } : a;
+      }
       return bots.ask(userId, bot, {
       message: r.message, attached: r.attached, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, everyApp: true,
       ctx: { attachments: [], recent: [], mode: "text" }, work: { runId: r.runId, capPaise: r.capPaise, background: r.background },

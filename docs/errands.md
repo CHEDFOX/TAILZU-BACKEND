@@ -3,9 +3,16 @@
 One agent is in charge and the others work for it: **the lead** gives each step to a bot, every bot reports back to the lead, and only Talk speaks to the person.
 
 ```
-the person  ⇄  Xobe (Talk)  ⇄  the lead  ⇄  bots: travel, plan, talk with their apps, their own bots, X0 on a site on their phone,
-                                                      and the makers: picture, 3D model, video, song, page, Xode (section 8)
+the person  ⇄  Xobe  ⇄  the lead  ⇄  the bots       ⇄  each bot's own agents
+                                      Nomaz              web research, live flights and hotels
+                                      Nudj               calendar, to-dos
+                                      Xode               a reader of the code; a coder, and up to 8 helpers on a big change
+                                      Kutt               picture, 3D builder, film maker, song
+                                      Xobe's own         the site agent, connected apps, the page writer
+                                      Sribbu, Babbl, Keylessbord, Chamen, and the bots they made
 ```
+
+Nobody skips a level: the person hears only Xobe, a bot reports only to the lead, and a bot's agents only to that bot.
 
 "Find a dentist near Indiranagar for Friday, add it to my calendar and email Riya the address" is three things. Talk takes it as one **job**: it answers "On it. I'll tell you when it's done.", does the steps by itself, asks once for everything that needs a yes, and says once what came of it. The person can close the app.
 
@@ -18,6 +25,7 @@ Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (St
 1. **Talk's router** (docs/talk-door.md 6q): in the one call that reads every message it may name `errand`, several different things to do, or one to do in the background and report back on. Everything else is answered as before, and costs nothing more.
 2. **The planner, one call** (`plan.ts`, role `errand_plan`, cheap tier, at most ₹1.20 and 12 seconds): it says whether it is a job, and the steps: who does each, in what order, whether it only looks, changes something or takes something away, and a time when the person said one. A step that is something to order or buy says so (`buys`: food or shopping, and what), so the order card is made from that and no word rule looks for one.
 3. **The code checks the plan**: one to six steps, bots the person really has, no circles, no time in the past. A plan that does not hold is not a job, and the bot answers the message.
+4. **Two bots only read.** Xode can be asked about the code of one of their projects, and Chamen for a reading. Each is asked the question alone. To change code is always a thing made (section 8). With several projects and none named it is not a job: Xobe answers, and can ask which. Chamen without their birth details waits for them, like a step that needs an app.
 
 The same words again within ten minutes are the same job. Five jobs at a time a person.
 
@@ -48,7 +56,7 @@ The plan is made before anything is known. What comes back is read by the lead (
 
 | When | What |
 | --- | --- |
-| It starts | "On it. I'll tell you when it's done.", with the steps on a card and Stop |
+| It starts | "On it. I'll tell you when it's done.", with the steps on a card, the bot at work under each ("Nomaz"), and Stop |
 | Changes need a yes, or a step needs something connected, and nothing else can be done meanwhile | one message and one push for all of them: "Yes to both", or each on its own, and a button for what to connect or to do on a site. Good for a day |
 | It ends | one message and one push: what was done, what was not and why |
 
@@ -97,7 +105,7 @@ Only what this server can make is offered to the planner. One picture or one mod
 3. **The thing itself is handed on, never a description.** A page is given the real files (docs/artifacts.md section 12). In a project they are committed on Xode's branch before it starts, in the folder that kind of project serves files from (`code/given.ts`), and it is told where they are. A page made before is handed over as the design to build.
 4. **A check that it was used.** A page that leaves out a file it was given is refused and written again. Xode's finished branch is read: if nothing names the file, it is sent back once on the same branch. Still missing, the person is told it is only partly done.
 
-**While it is made** the card says what is happening under the step ("Building the shade, 2 of 5") and shows the newest thing there is to see. A server holds nothing meanwhile: a restart carries on from the row. A thing that costs real money to begin (a video, a song, Xode's work) is begun once and never again by itself. When a maker needs the person (a question from Xode), the step says "Needs you".
+**While it is made** the card says who is at work and on what ("Kutt · Building the shade, 2 of 5", "Xode · 2 helpers at work, 1 of 4 parts done") and shows the newest thing there is to see. A server holds nothing meanwhile: a restart carries on from the row. A thing that costs real money to begin (a video, a song, Xode's work) is begun once and never again by itself. When a maker needs the person (a question from Xode), the step says "Needs you".
 
 **At the end**, one message with a link to each thing made. Xode's own notification is not sent: the job tells it. Nothing in a project changes until the person merges the pull request.
 

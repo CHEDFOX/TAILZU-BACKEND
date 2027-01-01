@@ -2,8 +2,8 @@
  * A JOB X0 TOOK ON, AS ITS CARD IN TALK (src/errands): its steps with a mark each, and Stop. While changes wait for a yes and more than one
  * may be said yes to together, one button does. Its answer is a turn of its own, so a job that ended draws only its steps.
  *
- * A step that makes a thing (src/errands/makers.ts) says what its maker is doing under its name, and the newest thing there is to see of the job (the
- * picture, then the model as it is built from it) stands under the steps while it works.
+ * Under each step, while the job works: whose it is ("Nomaz"), and for a thing being made (src/errands/makers.ts) what is being done ("Kutt · Building
+ * the shade, 2 of 5"). The newest thing there is to see of the job (the picture, then the model as it is built from it) stands under the steps.
  */
 import { tzOr } from "../../../../clock/clock.js";
 import type { Node } from "../../../../../../shared/types/sdui.js";
@@ -26,7 +26,7 @@ export function errandCard(ctx: BotsCtx, e: ErrandView, makes?: Record<string, M
   };
   const steps = e.steps.map((s) => row([
     statusMark(!working && (s.state === "todo" || s.state === "making") ? "failed" : s.waits ? "needs" : MARK[s.state], { still: !working }),
-    ((name: Node): Node => (working && s.line ? col([name, meta(s.line, { size: 12.5, lines: 2 })], { gap: 1, flexShrink: 1 }) : name))(
+    ((name: Node): Node => (working && (s.who || s.line) ? col([name, meta([s.who, s.line].filter(Boolean).join(" · "), { size: 12.5, lines: 2 })], { gap: 1, flexShrink: 1 }) : name))(
       text(s.title, { size: 14, lineHeight: 19, style: { flexShrink: 1 }, ...(["done", "doing", "making", "asking", "needs"].includes(s.state) ? {} : { color: C.meta }) })),
     ...(working && s.waits ? [grow(), meta("Needs you", { size: 12 })] : s.at ? [grow(), meta(when(s.at), { size: 12 })] : working && s.state === "asking" ? [grow(), meta("Needs your yes", { size: 12 })] : working && s.state === "needs" ? [grow(), meta(s.tap ? "Needs your tap" : "Needs connecting", { size: 12 })] : []),
   ], { gap: 10, alignItems: "center" }));
