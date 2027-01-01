@@ -23,7 +23,7 @@ import {
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
-import { addBusiness, mailField } from "./mailCards.js";
+import { addBusiness, AT, mailField } from "./mailCards.js";
 import {
   accessOf, bizParam, firstName, listOf, MAIL, type MailAddressView, type MailAnswering, type MailBusinessView, type MailContact, type MailOverview,
   type MailPerson, MODE_WORDS, type RuleView,
@@ -34,7 +34,7 @@ type Deps = Parameters<NonNullable<BotsScreen["load"]>>[1];
 const said = (message: string): ActionSpec => ({ kind: "toast", message, tone: "success" } as ActionSpec);
 const refresh: ActionSpec = { kind: "refresh" };
 const aidParam = (v: unknown): string => (/^[1-9][0-9]{0,11}$/.test(String(v ?? "")) ? String(v) : "");
-const openAddress = (b: string, aid: number): ActionSpec => ({ kind: "navigate", screenId: SCREENS.mailAddress, params: { b, aid: String(aid) } });
+export const openAddress = (b: string, aid: number): ActionSpec => ({ kind: "navigate", screenId: SCREENS.mailAddress, params: { b, aid: String(aid) } });
 export const openAddresses = (b: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.mailAddresses, params: { b } });
 export const openRules = (b: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.mailRules, params: { b } });
 
@@ -44,9 +44,6 @@ function addressLine(a: MailAddressView): string {
   return [a.isPrimary ? "The main address" : `${a.label || "Its"} folder`, MODE_WORDS[a.aiMode] ?? "", a.autoReply?.enabled ? "Auto-reply on" : "",
     who.length ? `${listOf(who)} ${who.length > 1 ? "answer" : "answers"} it` : ""].filter(Boolean).join(" · ");
 }
-
-/** Before an "@" that opens a text: a mark that takes no room, so the apps do not read the text as a label's key. */
-const AT = "\u200B@";
 
 /** A pill to type a word in: the part before the @, or a word beside the business's name. */
 function pillField(path: string, placeholder: string, label: string, o: { email?: boolean; onSubmit?: ActionSpec; grow?: boolean } = {}): Node {
@@ -145,9 +142,11 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
   // The name it sends as, in its two pills; a name written some other way (before the pills) keeps its one field.
   const parts = nameParts(a.displayName ?? "", d.business.name);
   const mode = (m: "draft" | "send" | "off"): ActionSpec => call("PUT", A, { aiMode: m }, { ok: seq(said(`${MODE_WORDS[m]}.`), refresh), fail: toast("Couldn't change that. Try again.") }) as ActionSpec;
+  // A person's own address: theirs alone to answer, under the one name their settings keep, and nothing goes by itself.
+  const personal = !!d.business.personal;
   const save = call("PUT", A, {
     ...(a.isPrimary ? {} : { label: "$state.ma_label" }),
-    ...(parts.whole ? { displayName: "$state.ma_name" } : { nameBefore: `$state.${NAME.before}`, nameAfter: `$state.${NAME.after}` }),
+    ...(personal ? {} : parts.whole ? { displayName: "$state.ma_name" } : { nameBefore: `$state.${NAME.before}`, nameAfter: `$state.${NAME.after}` }),
     autoReplyEnabled: "$state.ma_auto", autoReplySubject: "$state.ma_subject", autoReplyBody: "$state.ma_body", autoReplyDays: "$state.ma_days",
   }, { ok: said("Saved."), fail: toast("Couldn't save it. An auto-reply that is on needs a message.") });
   const remove = call("DELETE", A, undefined, {
@@ -158,7 +157,7 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
   // Who answers it: the owner's (or their admin's) choice among people in their spaces. A tap on a chosen one takes the address back.
   const handlers = (a.handledBy ?? []).map((p) => p.id);
   const people = d.people ?? [];
-  const mine = accessOf(d.business) !== "handler";
+  const mine = accessOf(d.business) !== "handler" && !personal;
   const toggle = (p: MailPerson): ActionSpec => handlers.includes(p.id)
     ? call("DELETE", `${A}/handlers/${p.id}`, undefined, { ok: seq(said(`${firstName(p)} doesn't answer it any more.`), refresh), fail: toast("Couldn't change that. Try again.") }) as ActionSpec
     : call("POST", `${A}/handlers`, { memberId: p.id }, { ok: seq(said(`${firstName(p)} answers it now.`), refresh), fail: toast("Couldn't change that. Try again.") }) as ActionSpec;
@@ -174,14 +173,14 @@ export function addressPage(ctx: BotsCtx, d: AddressData | undefined) {
     back: true, backTitle: a.email, title: a.email, ...(desk ? { maxWidth: 720 } : {}),
     body: [
       ...(a.isPrimary ? [] : [col([label("Folder", "Its mail is filed here, and stays in All mail."), mailField("ma_label", "Support", desk, { label: "the folder's name", capitalize: true })], { gap: 8 })]),
-      col([label("Sends as"), parts.whole ? mailField("ma_name", d.business.name, desk, { label: "the name it sends as", capitalize: true }) : nameAround(d.business.name)], { gap: 8 }),
+      ...(personal ? [] : [col([label("Sends as"), parts.whole ? mailField("ma_name", d.business.name, desk, { label: "the name it sends as", capitalize: true }) : nameAround(d.business.name)], { gap: 8 })]),
       ...answers,
-      col([label("How the AI answers it"), row((["draft", "send", "off"] as const).map((m) => chip(MODE_WORDS[m]!, { selected: a.aiMode === m, onPress: mode(m) })), { gap: 6, flexWrap: "wrap" })], { gap: 8 }),
+      col([label("How the AI answers it"), row((personal ? ["draft", "off"] as const : ["draft", "send", "off"] as const).map((m) => chip(MODE_WORDS[m]!, { selected: a.aiMode === m, onPress: mode(m) })), { gap: 6, flexWrap: "wrap" })], { gap: 8 }),
       col([
-        listCard([switchRow("Auto-reply", "ma_auto", { sub: "A short note back to everyone who writes, even while the AI drafts or a person is away." })]),
+        listCard([switchRow("Auto-reply", "ma_auto", { sub: personal ? "A short note back to everyone who writes, for while you're away." : "A short note back to everyone who writes, even while the AI drafts or a person is away." })]),
         when({ truthy: "ma_auto" }, col([
           mailField("ma_subject", "Subject, like Thanks, we've got your message", desk, { label: "the auto-reply's subject" }),
-          mailField("ma_body", "We usually answer within a working day.", desk, { label: "the auto-reply's message", multiline: true, minHeight: 110 }),
+          mailField("ma_body", personal ? "I'm away until Monday." : "We usually answer within a working day.", desk, { label: "the auto-reply's message", multiline: true, minHeight: 110 }),
           col([meta("Once per sender every", { size: 12 }), chips([{ label: "Day", value: "1" }, { label: "3 days", value: "3" }, { label: "Week", value: "7" }], "ma_days")], { gap: 6 }),
         ], { gap: 10 })),
       ], { gap: 10 }),

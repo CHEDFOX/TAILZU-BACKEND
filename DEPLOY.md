@@ -1253,8 +1253,19 @@ mailbox lives on the mail server Xooteq Mail already runs on this VPS (`/opt/pos
 5. **Add to the privacy policy.** For the mail bot: a business's mail is kept on our mail server in its own mailbox until the business or the
    account is deleted; what the AI reads of a message goes to the model provider to write the reply; nothing of it is logged; a push says
    the business and the kind of message, never its words.
+   For a personal address: the same, and that its name is kept as a hash after it is removed, so nobody else is ever given it.
 6. **Back out:** remove `MAIL_WORKER_URL` from `tulmi/.env` and `./deploy/ship.sh` (the mail bot leaves X0 Bot); then
    `docker compose --profile mail stop mail-worker`. The mailboxes and their mail stay on the mail server.
+7. **Personal mail** (optional; `docs/mail.md` section 2b). Off until a domain is chosen for it: one of ours with no mail on it yet, never
+   the company's own. Put `MAIL_PERSONAL_DOMAIN=<the domain>` in `tulmi/.env`, ship, then open it:
+
+   ```bash
+   ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/ship.sh && docker compose --profile mail exec mail-worker node server/cli.ts personal'
+   ```
+
+   It puts the domain on the mail server and prints the records to add at its DNS, each with its live check. Add them, then run the
+   `docker compose ... personal` part again: with every record in place it says the domain is open, and X0 Bot offers Personal beside Business.
+   To stop offering it, empty the setting and ship: addresses already made keep working, and no new one is made.
 
 
 ### Calls: our own video and audio calls (`SFU_APP_ID`)

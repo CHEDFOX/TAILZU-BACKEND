@@ -207,13 +207,105 @@ describe("Meetings and Notes, one ink pill at the foot of the mail page", () => 
     const taps = walk(menu).map((n) => JSON.stringify(n.on?.onPress ?? null)).filter((t) => t !== "null");
     expect(taps.length).toBeGreaterThan(0);
     for (const t of taps) {
-      expect(t).toContain("Set up your business's email first");
+      expect(t).toContain("Set up your email first");
       expect(t).not.toContain("callEndpoint");
       expect(t).not.toContain('"kind":"navigate"');
     }
     // Where calls are off for a business, a meeting of our own is not offered.
     const off = await build({ overview: { businesses: [BIZ()], waiting: [], today: ZERO } });
     expect(off.texts).not.toContain("Start a meeting");
+  });
+});
+
+describe("a personal address", () => {
+  const OFFER = { businesses: [], waiting: [], today: ZERO, personalDomain: "people.test" };
+  const ME = (o: Record<string, unknown> = {}) => ({
+    id: "me-1", name: "Aanya Rao", domain: "people.test", email: "aanya@people.test", signature: "", ready: true, personal: true,
+    allowance: { spentUsd: 0.05, capUsd: 0.1 }, addresses: [{ ...address(1, "aanya"), email: "aanya@people.test" }], ...o,
+  });
+  const HERE = { "GET /v1/mail/businesses/me-1": { business: ME() }, "GET /v1/mail/businesses/me-1/brief": BRIEF };
+
+  for (const client of ["phone", "desktop"] as const) it(`is offered beside a business's at the start, each opening its own step in place (${client})`, async () => {
+    const p = await build({ overview: OFFER, client });
+    expect(p.lint).toEqual([]);
+    expect(p.texts).toEqual(expect.arrayContaining(["Your email, answered", "Personal", "An address of your own, you@people.test", "Business"]));
+    const tap = (label: string) => p.nodes.find((n) => (n.props as { accessibilityLabel?: string })?.accessibilityLabel === label)!.on?.onPress;
+    expect(tap("Personal")).toEqual({ kind: "setState", path: "mc_me", value: true });
+    expect(tap("Business")).toEqual({ kind: "setState", path: "mc_open", value: true });
+    // Their own name is there already; the domain stands after what they type.
+    expect(p.state).toMatchObject({ mc_me: false, mc_me_name: "Aanya", mc_local: "" });
+    expect(p.fields).toEqual(expect.arrayContaining(["mc_me_name", "mc_local", "mc_name", "mc_domain"]));
+    expect(p.texts).toContain("\u200B@people.test");
+  });
+
+  it("is not offered where there is no such domain", async () => {
+    const p = await build();
+    expect(p.texts).not.toContain("Personal");
+    expect(p.fields).not.toContain("mc_local");
+  });
+
+  it("is made in one step, then opens its own mailbox; a name refused is said in the server's words", async () => {
+    const p = await build({ overview: OFFER });
+    const make = callsOf(p.every()).find((c) => c.path === "/v1/mail/personal")!;
+    expect(make).toMatchObject({ method: "POST", body: { name: "$state.mc_me_name", local: "$state.mc_local" } });
+    expect(JSON.stringify(make.onError)).toContain("$state.lastError.message");
+    // Where the start's box leads once anything is made: a business goes on to its steps, a personal address has none.
+    expect(JSON.stringify(p.card!.on?.onComplete)).toContain('"setup":"1"');
+    const made = await build({ overview: { businesses: [ME()], waiting: [], today: ZERO }, params: { setup: "1" }, api: HERE });
+    expect(made.card).toBeUndefined();
+    expect(made.texts.join(" ")).not.toMatch(/Point .* here/);
+    expect(made.texts).toContain("aanya@people.test");
+  });
+
+  it("made beside a business, the page opens on it and not on the business", async () => {
+    const box = await build({ overview: { ...OFFER, businesses: [BIZ()] }, params: { add: "me" } });
+    // Read from the address of the page, never from its state: the save fetches the page again, and its state starts over.
+    expect(JSON.stringify(box.card!.on?.onComplete)).toContain('"own":"1"');
+    expect(JSON.stringify(box.card!.on?.onComplete)).not.toContain("$state");
+    const page = await build({ overview: { businesses: [BIZ(), ME()], waiting: [], today: ZERO }, params: { own: "1" }, api: HERE });
+    expect(page.texts.join(" ")).toContain("Mail to aanya@people.test comes here");
+  });
+
+  it("beside a business: in the page's menu, opening the same step on the page", async () => {
+    const p = await build({ overview: { ...OFFER, businesses: [BIZ()] } });
+    expect(p.texts).toContain("Add a personal address");
+    expect(p.every()).toContainEqual({ kind: "navigate", screenId: "bots.bot", params: { slug: "mail", add: "me" } });
+    const box = await build({ overview: { ...OFFER, businesses: [BIZ()] }, params: { add: "me" } });
+    expect(box.lint).toEqual([]);
+    expect(box.texts).toContain("Your own address");
+    expect(box.fields).not.toContain("mc_domain");
+    // Once they have one it is not offered again, whatever a link asks for.
+    const has = await build({ overview: { ...OFFER, personalDomain: undefined, businesses: [BIZ(), ME()] }, params: { add: "me" } });
+    expect(has.texts).not.toContain("Add a personal address");
+    expect(has.fields).not.toContain("mc_local");
+  });
+
+  it("its page is a mailbox like the rest, named by its address, with no domain to point", async () => {
+    const p = await build({ overview: { businesses: [ME()], waiting: [], today: ZERO }, api: HERE });
+    expect(p.lint).toEqual([]);
+    expect(p.texts).toEqual(expect.arrayContaining(["aanya@people.test", "All mail"]));
+    expect(p.texts.join(" ")).toContain("Mail to aanya@people.test comes here");
+    expect(p.texts).not.toContain("Domain records");
+    expect(p.texts).not.toContain("Finish setting up");
+  });
+
+  for (const client of ["phone", "desktop"] as const) it(`its settings hold what a person has, and nothing of a business's (${client})`, async () => {
+    const s = await build({ screen: "bots.mail.settings", params: { b: "me-1" }, api: HERE, client });
+    expect(s.lint).toEqual([]);
+    expect(s.texts).toEqual(expect.arrayContaining(["aanya@people.test", "How it answers", "How you write"]));
+    for (const no of ["Addresses", "Company personality", "Domain records", "Rules", "A mail app too", "Set it up again"]) expect(s.texts, no).not.toContain(no);
+    expect(callsOf(s.every()).map((c) => `${c.method} ${c.path}`).sort()).toEqual(["DELETE /v1/mail/businesses/me-1", "PUT /v1/mail/businesses/me-1", "PUT /v1/mail/businesses/me-1"]);
+
+    const v = await build({ screen: "bots.mail.brief", params: { b: "me-1" }, api: HERE, client });
+    expect(v.lint).toEqual([]);
+    expect(v.texts.join(" ")).not.toMatch(/business|company|website/i);
+    expect(callsOf(v.every()).map((c) => `${c.method} ${c.path}`)).toEqual(["PUT /v1/mail/businesses/me-1/brief"]);
+
+    const a = await build({ screen: "bots.mail.address", params: { b: "me-1", aid: "1" }, api: HERE, client });
+    expect(a.lint).toEqual([]);
+    expect(a.texts).toEqual(expect.arrayContaining(["Drafts for you", "AI off", "Auto-reply"]));
+    for (const no of ["Sends by itself", "Sends as", "Who answers it"]) expect(a.texts, no).not.toContain(no);
+    for (const c of callsOf(a.every())) expect(Object.keys(c.body ?? {})).not.toContain("displayName");
   });
 });
 

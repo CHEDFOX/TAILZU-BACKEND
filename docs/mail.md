@@ -7,6 +7,7 @@ for any business (`mail-worker/`, where it came from and what changed: `mail-wor
 
 * [1. How it fits](#1-how-it-fits)
 * [2. A business](#2-a-business)
+* [2b. A person's own address](#2b-a-persons-own-address)
 * [3. How a reply is written](#3-how-a-reply-is-written)
 * [4. The AI and the money](#4-the-ai-and-the-money)
 * [5. What the worker answers](#5-what-the-worker-answers)
@@ -65,6 +66,26 @@ X0 Bot's mail domain (`MAIL_BRAND_DOMAIN`, `mx.mail.x0bot.com`), never the mail 
 the brand's names are A and TXT records at x0bot.com leading to the same server. A domain pointed at the old names still delivers and is
 still shown as found. Each message the business sends carries a Message-ID on its own domain. A mail app on a
 phone or a computer can be added with a password the business sets. A business deleted takes its mailbox and its mail with it.
+
+## 2b. A person's own address
+
+One address a person (`priya@<the domain>`), on a domain of ours that people share, beside any business they have. Which domain is a
+setting (`MAIL_PERSONAL_DOMAIN`); nothing in the code names one. Empty, or not opened yet, personal mail is not offered anywhere.
+
+* **A mailbox like a business's.** The worker keeps it as a business whose domain is the whole address (`mail-worker/server/personal.ts`),
+  marked `personal`, so the mailbox, the drafts, the page and the chat are the same. It is set up the moment it is made: no records, no
+  website to read.
+* **The name.** 3 to 30 letters, numbers, dots or dashes. Ours, staff and role names (`support`, `admin`, `billing`), brands and their
+  look-alikes are refused, and so is a sender's name that reads as one of them. A name is never given to somebody else, even once its
+  address is removed (kept only as a hash); its first owner can take it again. Three names a person, ever.
+* **The AI drafts and never sends.** An address is on Draft or Off. It answers nobody by itself but for the auto-reply the person writes.
+* **Limits**, each a setting: 50 recipients a day (`MAIL_PERSONAL_SENDS`), 10 US cents of AI a day (`MAIL_PERSONAL_DAILY_USD`), 1 GB
+  (`MAIL_PERSONAL_GB`). Removing the address and making another does not start the day again.
+* **Not there**: aliases, sorting rules, the website's personality, a mail app's password, a member who answers it. The worker refuses each.
+* **Private.** A space's admin is not told of it and cannot reach it. A push names the address, not the person.
+* **The domain is opened by hand** (`node server/cli.ts personal`, DEPLOY.md "Mail", step 7): it is put on the mail server, its records are
+  printed with a live check of each, and only when all are in place is it offered. A domain that already has mailboxes on it is refused, so
+  the company's own can never be shared by mistake.
 
 ## 3. How a reply is written
 
@@ -136,7 +157,8 @@ change, write again as asked, send now, stop, throw away), the brief drafted fro
 (`server/inbox.ts`: its folders, a folder's conversations a page at a time, one conversation, archive, delete, spam, read, star, mail sent
 from any address, new or as a reply or a forward, and mail written by the AI), the rules (read as sentences, added, turned on or off,
 removed), the overview (the
-businesses, what waits for a person by priority, the last 24 hours in numbers), the spend per day, and every business of an account at once
+businesses, what waits for a person by priority, the last 24 hours in numbers, and the domain a personal address could be on while they have
+none), a personal address made (`POST /personal`), the spend per day, and every business of an account at once
 (the account was deleted). Errors are `{ code, message }`, the message in words for a person.
 
 The mail server's webhook is `POST /hooks/stalwart`, signed with `MAIL_WEBHOOK_SECRET` (`node server/cli.ts webhook` registers it, beside
@@ -168,6 +190,8 @@ carries no words of the mail, waits at most five seconds and never stops the mai
 | `tulmi/.env` | `STALWART_ADMIN_USER`, `STALWART_ADMIN_SECRET`, `MAIL_DOMAIN`, `VPS_IP` | the mail server's, taken from `/opt/postal/.env` by the script |
 | `tulmi/.env` | `OPENROUTER_API_KEY` | **secret** the server already has: the AI |
 | `tulmi/.env` | `MAIL_MODELS`, `MAIL_DAILY_USD` | optional: the models, best first; one business's daily AI allowance in US dollars |
+| `tulmi/.env` | `MAIL_PERSONAL_DOMAIN` | optional: the domain people's own addresses are on (section 2b). Empty: no personal mail. Never the company's own |
+| `tulmi/.env` | `MAIL_PERSONAL_SENDS`, `MAIL_PERSONAL_DAILY_USD`, `MAIL_PERSONAL_GB` | optional: a personal address's recipients a day (50), AI a day in US dollars (0.1) and room (1 GB) |
 | `tulmi/.env` | `MAIL_BRAND_DOMAIN` | optional: the name the records say (`mail.x0bot.com`: `mx.mail.x0bot.com`, `spf.mail.x0bot.com`) instead of the mail server's own; both made at x0bot.com's DNS first (DEPLOY.md, "Mail", step 4) |
 | `tulmi/.env` | `MAIL_APP_DOMAIN` | optional: the name mail apps connect to, and the optional SRV records; set to the brand's only once the mail server's certificate covers it |
 | the `.env` beside `docker-compose.yml` | `MAIL_STALWART_NETWORK` | optional: the mail server's Docker network, `postal_default` by default |
@@ -205,7 +229,8 @@ in and he catches it, reads who it is from and tucks it away (`m.catch`); in the
 | Whose each business is, and who else reaches it in a space (section 9b) | `tulmi/src/mail/access.ts`, migration 0084 |
 | What the chat knows | `tulmi/src/mail/digest.ts` |
 | The page | `experience/bots/screens/bots/mailPage.ts` (bots.bot with slug "mail") |
-| The set-up cards | `experience/bots/screens/bots/mailCards.ts` |
+| The set-up cards, and a personal address's one step | `experience/bots/screens/bots/mailCards.ts` |
+| A personal address's settings, and how it writes | `experience/bots/screens/bots/mailPersonal.ts` (bots.mail.settings and .brief, for one) |
 | A reply, the records, the company personality, a business's settings | `experience/bots/screens/bots/mailScreens.ts` (bots.mail.reply, .dns, .brief, .settings) |
 | The mailbox: a folder, a conversation, writing | `experience/bots/screens/bots/mailInbox.ts` (bots.mail.inbox, .thread, .compose) |
 | A domain's addresses (aliases) and its rules | `experience/bots/screens/bots/mailAliases.ts` (bots.mail.addresses, .address, .rules) |
@@ -214,7 +239,8 @@ in and he catches it, reads who it is from and tucks it away (`m.catch`); in the
 **Set-up**, one box ON the page, under the head, the postie on his stage across its top and its words changing under him, each step
 kept as it is answered (`mailCards.ts`). Never a card over the page. A person with no business yet sees **the start** (`mailStart`): the
 postie sorting letters, two short lines and Set it up in the middle; a tap opens the same box in place onto the name and the domain (the
-page's state, no new screen), and Cancel closes it. Under the box is the mailbox as it will be, in bare shapes (`mailPage.ts`
+page's state, no new screen), and Cancel closes it. Where personal mail is open the start offers two ways in place of the button: Personal
+(their name and the part before the @, and it is made) or Business. Under the box is the mailbox as it will be, in bare shapes (`mailPage.ts`
 `mailSkeleton`: the search, the folders, a day of mail). Once the business is made the page comes back with it and the box goes on to the
 other steps. Those open **only when asked**: straight after the business, "Finish setting up" on the page of a business not set up yet,
 "Set it up again" in its settings, or "Add a domain" (the first step again). Each carries Later, which leaves the rest for another day.
