@@ -50,11 +50,11 @@ export function worthAsking(steps: readonly Step[]): Step[] {
   return isOver({ steps: [...steps] }) ? [...failed, ...steps.filter((s) => !s.seen && answer(s, steps))] : failed;
 }
 
-export interface LeadInput { userId: string; errand: Pick<Errand, "said" | "title" | "tz" | "steps">; now: number; bots: readonly PlanBot[]; apps: readonly string[] }
+export interface LeadInput { userId: string; errand: Pick<Errand, "said" | "title" | "brief" | "tz" | "steps">; now: number; bots: readonly PlanBot[]; apps: readonly string[] }
 export interface LeadDeps { call?: CallFn; gateway?: GatewayDeps; signal?: AbortSignal }
 
 const HOW: Readonly<Record<Step["state"], string>> = {
-  todo: "not begun", doing: "being done", asking: "waits for their yes", needs: "waits for them", done: "done", failed: "NOT DONE", declined: "they said no, or did not answer", unsure: "may have gone through", skipped: "not begun: what it needed did not happen",
+  todo: "not begun", doing: "being done", making: "being made", asking: "waits for their yes", needs: "waits for them", done: "done", failed: "NOT DONE", declined: "they said no, or did not answer", unsure: "may have gone through", skipped: "not begun: what it needed did not happen",
 };
 
 export function leadUser(i: LeadInput): string {
@@ -64,9 +64,10 @@ export function leadUser(i: LeadInput): string {
     `Bots:\n<<<\ntalk: anything, with every app they connected\n${i.bots.filter((b) => b.slug !== "talk" && !NOT_THESE.has(b.slug)).slice(0, 20).map((b) => `${b.slug}: ${neutral(oneLine(b.for, 160))}`).join("\n")}\n>>>`,
     `Apps they connected: ${i.apps.slice(0, 20).map((a) => neutral(oneLine(a, 40))).join(", ") || "none"}`,
     `They said:\n<<<\n${cut(e.said, 4000)}\n>>>`,
+    ...(e.brief ? [`What all its parts share: ${cut(e.brief, 900)}`] : []),
     "The steps, each with what its bot reported (data):",
     ...e.steps.map((s) => [
-      `[${s.id}] ${neutral(oneLine(s.title, 80))} | bot ${s.bot} | ${s.does} | ${HOW[s.state]}${s.after.length ? ` | after ${s.after.join(", ")}` : ""}${mayAgain(s) ? " | may be given again" : ""}`,
+      `[${s.id}] ${neutral(oneLine(s.title, 80))} | ${s.makes ? `makes a ${s.makes}` : `bot ${s.bot} | ${s.does}`} | ${HOW[s.state]}${s.after.length ? ` | after ${s.after.join(", ")}` : ""}${mayAgain(s) ? " | may be given again" : ""}`,
       `asked: ${cut(oneLine(s.ask, 600), 600)}${s.hint ? ` Then: ${cut(oneLine(s.hint, 300), 300)}` : ""}`,
       ...(s.result ? [`reported:\n<<<\n${cut(s.result, REPORT_MAX)}\n>>>`] : []),
     ].join("\n")),
@@ -93,7 +94,7 @@ export function applyLead(steps: Step[], r: LeadReply, o: { bots: readonly Pick<
   for (const s of fresh) s.after = ids(s.after, s.id);
   const again = new Map<string, { bot: string; how: string; after: string[] }>();
   for (const a of r.again) {
-    const s = steps.find((x) => x.id === a.id), how = bare(a.how).slice(0, 600), bot = a.bot && known.has(a.bot) ? a.bot : s?.bot;
+    const s = steps.find((x) => x.id === a.id), how = bare(a.how).slice(0, 600), bot = a.bot && known.has(a.bot) && !s?.makes ? a.bot : s?.bot;
     if (s && mayAgain(s) && how && bot) again.set(s.id, { bot, how, after: [...new Set([...s.after, ...ids(a.after ?? [], s.id)])] });
   }
   if (!again.size && !fresh.length) return false;
@@ -103,7 +104,7 @@ export function applyLead(steps: Step[], r: LeadReply, o: { bots: readonly Pick<
   for (const s of steps) {
     const a = again.get(s.id);
     if (!a) continue;
-    for (const k of ["began", "result", "needs", "needsAt", "phone", "opens", "order", "images", "unchanged", "tap", "cut", "notBefore", "seen"] as const) delete s[k];
+    for (const k of ["began", "result", "needs", "needsAt", "phone", "opens", "order", "images", "unchanged", "tap", "cut", "notBefore", "seen", "work", "made", "queued"] as const) delete s[k];
     Object.assign(s, { state: "todo", bot: a.bot, hint: a.how, after: a.after, redone: (s.redone ?? 0) + 1 });
   }
   // What was given up because of it is to be done again after all.

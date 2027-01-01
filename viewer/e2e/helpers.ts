@@ -9,7 +9,7 @@ export interface HostApi {
   autoReply: boolean;
   autoResize: boolean;
   replyDelayMs: number;
-  load(artifact: { type: string; content: string; title?: string }, opts?: { id?: string; version?: number; theme?: string; kit?: unknown }): void;
+  load(artifact: { type: string; content: string; title?: string }, opts?: { id?: string; version?: number; theme?: string; kit?: unknown; assets?: unknown }): void;
   stream(content: string, done?: boolean): void;
   selectMode(on: boolean): void;
   waitFor(pred: (m: any, e: any) => boolean, o?: { from?: number; timeout?: number }): Promise<any>;
@@ -37,7 +37,7 @@ export interface Outcome {
 }
 
 /** Send a `load` and wait until the viewer answers with `rendered` or `error`. */
-export async function load(page: Page, artifact: { type: string; content: string; title?: string }, opts: { id?: string; version?: number; theme?: string; kit?: unknown } = {}): Promise<Outcome> {
+export async function load(page: Page, artifact: { type: string; content: string; title?: string }, opts: { id?: string; version?: number; theme?: string; kit?: unknown; assets?: unknown } = {}): Promise<Outcome> {
   const from = await logLength(page);
   await page.evaluate(([a, o]) => window.host.load(a as any, o as any), [artifact, opts] as const);
   return settle(page, from);

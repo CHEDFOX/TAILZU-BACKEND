@@ -57,11 +57,31 @@ export interface ArtifactPayload {
   content: string;
 }
 
+/**
+ * A FILE THAT GOES WITH A PAGE: a 3D model, a picture, a sound another bot made for it. The page names it as `asset:<name>`, wherever an
+ * address goes (`<img src>`, a style's `url()`, `<x0-model src>`), and never an address of ours: the viewer has no network to fetch one with.
+ */
+export interface PageAsset {
+  /** ASSET_NAME: letters, digits, dot, dash and underscore. */
+  name: string;
+  mime: string;
+  /** The bytes, in base64. */
+  data: string;
+}
+/** The same, for whoever holds the viewer and fetches it first: a signed link, good for a day. */
+export interface PageLink { name: string; mime: string; url: string }
+export const ASSET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+/** What a page may be given. Nothing that runs: no script, no markup, no SVG. */
+export const ASSET_MIMES = [
+  "model/gltf-binary", "image/png", "image/jpeg", "image/webp", "image/gif", "audio/mpeg", "audio/mp4", "audio/wav", "audio/ogg", "video/mp4", "video/webm",
+] as const;
+export const MODEL_MIME = "model/gltf-binary";
+
 // ------------------------------------------------------------------ parent → viewer
 
 export type HostMsg =
   /** Show this artifact (first load, or a new version). */
-  | { t: "load"; artifact: ArtifactPayload; theme?: "light" | "dark"; kit?: DesignKitCss }
+  | { t: "load"; artifact: ArtifactPayload; theme?: "light" | "dark"; kit?: DesignKitCss; /** Its files. An html artifact only. */ assets?: PageAsset[] }
   /** The source so far while the bot is still writing it; the viewer re-renders, debounced. */
   | { t: "stream"; content: string; done: boolean }
   /** Point-and-change mode: hovering outlines elements, a click sends `select` and does nothing else. */
@@ -114,4 +134,7 @@ export const LIMITS = {
   askChars: 8000,
   /** Largest `download` payload. */
   downloadBytes: 5 * 1024 * 1024,
+  /** Most files one page has, and how much they may weigh together (their bytes, not their base64). */
+  assets: 8,
+  assetBytes: 12 * 1024 * 1024,
 } as const;

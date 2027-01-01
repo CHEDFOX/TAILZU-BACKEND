@@ -5,7 +5,8 @@
  * This file is the small part that is always loaded: the message loop, the bridge, errors, point-and-change, the renderers for
  * markup that need no libraries. The compiler, React, Mermaid and the rest are imported when a particular artifact needs them.
  */
-import { LIMITS, PROTOCOL_VERSION, type ArtifactPayload, type ArtifactType, type DesignKitCss, type FrameMsg, type HostMsg } from "../../tulmi/src/artifacts/protocol.js";
+import { LIMITS, PROTOCOL_VERSION, type ArtifactPayload, type ArtifactType, type DesignKitCss, type FrameMsg, type HostMsg, type PageAsset } from "../../tulmi/src/artifacts/protocol.js";
+import { readAssets } from "../lib/assets.js";
 import { OPEN_GAP_MS, openableUrl } from "../lib/links.js";
 import { originAllowed, parseOrigins } from "../lib/origins.js";
 import { utf8Length } from "../lib/text.js";
@@ -116,6 +117,8 @@ function disposeAll(): void {
 interface Session {
   artifact: ArtifactPayload;
   kit: DesignKitCss | undefined;
+  /** The files that go with it. Kept over a new version that names none, as a change is sent without them. */
+  assets: readonly PageAsset[];
   theme: "light" | "dark";
   final: boolean;
   /** Changes with every `load`: a render that began under an older one is over. */
@@ -190,7 +193,7 @@ async function renderOnce(): Promise<void> {
     return;
   }
   try {
-    await rendererFor(s.artifact.type).render({ src: s.artifact.content, final: s.final, artifact: s.artifact, theme: s.theme, kit: s.kit, t0, isStale: stale });
+    await rendererFor(s.artifact.type).render({ src: s.artifact.content, final: s.final, artifact: s.artifact, theme: s.theme, kit: s.kit, assets: s.assets, t0, isStale: stale });
     if (!stale()) post({ t: "rendered", version: s.artifact.version, ms: Math.round(performance.now() - t0) });
   } catch (e) {
     if (stale()) return;
@@ -226,7 +229,8 @@ function onLoad(m: Record<string, unknown>, at: number): void {
   reporter.reset();
   const theme = m.theme === "dark" || m.theme === "light" ? m.theme : session?.theme ?? (systemDark ? "dark" : "light");
   const kit = isObj(m.kit) && typeof m.kit.css === "string" ? (m.kit as unknown as DesignKitCss) : undefined;
-  session = { artifact, kit, theme, final: true, gen: ++gen };
+  const assets = Array.isArray(m.assets) ? readAssets(m.assets) : same ? session!.assets : [];
+  session = { artifact, kit, assets, theme, final: true, gen: ++gen };
   applyTheme(document, theme);
   installKit(document, kit);
   if (tooBig(artifact.content)) {

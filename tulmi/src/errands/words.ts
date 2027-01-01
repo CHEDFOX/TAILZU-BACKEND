@@ -13,6 +13,12 @@ export function askingWords(e: Errand, n: number, short: readonly Step[] = [], t
   return [yes, tap, connect || (tap ? "" : (e.steps.some((s) => s.state === "done") ? "The rest that could be done is done." : "I'll carry on from there."))].filter(Boolean).join(" ");
 }
 
+/** A maker that waits for them, and where they answer it. */
+export const waitWords = (s: Step): string => {
+  const why = (s.work?.waits ?? "").trim().replace(/[.]+$/, "");
+  return `“${s.title}” needs you before it can go on: ${why}${/[?!]$/.test(why) ? "" : "."} Answer below and I'll carry on by myself.`;
+};
+
 /**
  * How a step's answer says it ended: "NOT DONE: ..." and "ALREADY: ..." are what askWords asks it to begin with. Its words without them.
  * Without either word, what went through decides (service.ts).
@@ -27,8 +33,8 @@ export const wentThrough = (s: Step): boolean => s.state === "done" && !s.unchan
 
 function lead(e: Errand): string {
   const done = e.steps.filter(wentThrough).length;
-  const taps = e.steps.some((s) => s.opens?.length || s.order);
-  if (done === e.steps.length) return taps ? `“${e.title}” is ready. The last tap is yours, below.` : `Done: ${e.title}.`;
+  const taps = e.steps.some((s) => s.opens?.length || s.order), pull = e.steps.some((s) => s.makes === "code" && wentThrough(s));
+  if (done === e.steps.length) return taps ? `“${e.title}” is ready. The last tap is yours, below.` : pull ? `“${e.title}” is ready. Nothing in your project changes until you merge it.` : `Done: ${e.title}.`;
   return done ? `I did part of “${e.title}”, not all of it.` : `I couldn't do “${e.title}”.`;
 }
 

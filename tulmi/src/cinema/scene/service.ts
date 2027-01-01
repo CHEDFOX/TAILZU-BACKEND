@@ -210,6 +210,14 @@ export class SceneService {
     return key && this.d.blobs ? this.d.blobs.get(key).catch(() => null) : null;
   }
 
+  /** The render of a finished creation, as its page shows it: what stands for the model where the model cannot be shown. */
+  async stillOf(userId: string, id: string): Promise<{ bytes: Buffer; mime: string } | null> {
+    const r = await this.d.store.get(userId, id).catch(() => null);
+    const key = r?.kept.final ?? r?.kept.preview;
+    const bytes = key && this.d.blobs ? await this.d.blobs.get(key).catch(() => null) : null;
+    return bytes ? { bytes, mime: bytes[0] === 0x89 ? "image/png" : bytes[0] === 0xff ? "image/jpeg" : "image/webp" } : null;
+  }
+
   /** Their own models and images (things.ts), or null where no library is set up. */
   get things(): Things | null { return this.d.things ?? null; }
 }

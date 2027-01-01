@@ -9,6 +9,8 @@
  *   2. the project's kit is read (kit.ts; the cache makes it free when the brain has not moved) and locate() says where
  *      in the project it would go (code/work/locate.ts)
  *   3. a work branch is made (code/projects.ts createWorkBranch) and a job on it, driven by the agent loop
+ *      The files the design was given (a 3D model, a picture: files.ts) are committed to that branch first, so the job builds with the
+ *      thing itself and not with its description (code/given.ts)
  *   4. the job's TASK says what is to be built, where, in the project's style, and carries a short view of the design; the
  *      job's STATE carries the whole design as the SPEC (code/agent/types.ts SpecArtifact) and the place found, so:
  *        - the model is shown the design as the thing to match, every turn, beside the project's kit (agent/context.ts)
@@ -27,7 +29,8 @@ import { SPEC_CHARS_MAX, type SpecArtifact } from "../code/agent/types.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { JobRouter } from "../code/jobs/router.js";
 import type { CodeJob } from "../code/jobs/types.js";
-import { assertAccess, createWorkBranch, ownProject, type ProjectDeps } from "../code/projects.js";
+import { giveFiles, givenWords, tooHeavy } from "../code/given.js";
+import { assertAccess, createWorkBranch, ownProject, workspace, type ProjectDeps } from "../code/projects.js";
 import { locate, type LocateBrain, type Located } from "../code/work/locate.js";
 import type { CallFn } from "../code/work/model.js";
 import { designKit, type KitBrain, type KitDeps } from "./kit.js";
@@ -180,9 +183,15 @@ export async function buildFromArtifact(d: BuildDeps, userId: string, artifactId
     content: truncated ? view.content.slice(0, SPEC_CHARS_MAX) : view.content, ...(truncated ? { truncated } : {}),
     kit: kit.prompt, target, approvedAt: (o.now ?? Date.now)(),
   };
-  const task = buildTask({ title: spec.title, type: spec.type, version, target, kit: kit.prompt, content: spec.content });
+  let task = buildTask({ title: spec.title, type: spec.type, version, target, kit: kit.prompt, content: spec.content });
 
+  const files = view.artifact.type === "html" ? await d.service.files?.read(view.artifact) ?? [] : [], heavy = tooHeavy(files)[0];
+  if (heavy) throw new ArtifactError("too_large", `${heavy.name} is over 8 MB, which is more than I can put in a project.`);
   const { branch } = await createWorkBranch(d.projects, userId, project.id, `build ${spec.title}`, o.from ? { from: o.from } : {});
+  if (files.length) {
+    const placed = await giveFiles(await workspace(d.projects, userId, project.id, branch, { attended: false }), files);
+    task += `\n\n${givenWords(placed)}\nIn the design, ${placed.map((p, i) => `\`asset:${files[i]!.name}\` is ${p.path}`).join(", ")}; its <x0-model> tag is the design viewer's own and is not in this project.`;
+  }
   const job = await d.jobs.createJob(userId, project.id, branch, task, o.budgetPaise, { agent: true });
   // The whole task goes into the agent's state (the job keeps its first characters), with the design and the place found.
   const made = await d.agent.enqueue(job.id, task, { spec, located, ...(o.from ? { folder: true } : {}) });

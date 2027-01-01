@@ -14,6 +14,7 @@
  *   tools.ts     artifact_create, artifact_update, artifact_rewrite: the bot's tools, for any bot
  *   kitparse.ts  the readers that turn a project's files into design tokens
  *   kit.ts       designKit (the project's look, cached per head) and componentArtifact (a component shown in place)
+ *   files.ts     the files a page was given (a 3D model, a picture another bot made), kept in the bucket beside it
  *   build.ts     "build it": an approved artifact becomes a Xode job whose spec it is; the compare seam (CompareHook)
  *   pixels.ts    a PNG reader and the cheap gate (small grids of lightness and colour), in pure TypeScript
  *   shothost.ts  the host page an artifact's screenshot is taken of (it frames the viewer, posts load, marks #done)
@@ -24,14 +25,23 @@
  * dependencies as arguments, so the tests drive it against a fake model and the memory twin.
  */
 import { getConfig } from "../config.js";
+import { blobStoreFromConfig, type BlobStore } from "../media/blob.js";
+import { PageFiles } from "./files.js";
 import { ArtifactService, type ServiceOptions } from "./service.js";
 import { ArtifactDataShotStore, type ShotStore } from "./shots.js";
 import { artifactStore } from "./store.js";
+import { LIST_MAX } from "./types.js";
 
 export * from "./types.js";
 export { ArtifactService } from "./service.js";
 export type { Access } from "./service.js";
 export { deleteViewerData } from "./store.js";
+
+/** Every file their pages were given, out of the bucket: the pages themselves go with the account. */
+export async function forgetPageFiles(userId: string): Promise<void> {
+  const store = artifactStore(), files = new PageFiles(store, blobStoreFromConfig());
+  if (files.can()) for (const a of await store.list(userId, { limit: LIST_MAX })) await files.drop(a);
+}
 export type { ShotStore } from "./shots.js";
 
 /** What the server holds while artifacts are on. */
@@ -46,15 +56,15 @@ export interface Artifacts {
 /**
  * The artifact core, or null while ARTIFACTS is off. `o` is for tests and for a server that wants its own store or model door.
  */
-export function createArtifacts(o: Partial<ServiceOptions> & { force?: boolean } = {}): Artifacts | null {
+export function createArtifacts(o: Partial<ServiceOptions> & { force?: boolean; /** Where pages' files are kept: the bucket, unless given. */ blobs?: BlobStore | null } = {}): Artifacts | null {
   const cfg = getConfig();
   if (!cfg.ARTIFACTS && !o.force) return null;
-  const { force: _force, ...rest } = o;
+  const { force: _force, blobs, ...rest } = o;
   void _force;
   const store = rest.store ?? artifactStore();
   return {
     service: new ArtifactService({
-      store, dailyPaise: cfg.ARTIFACT_DAILY_PAISE, askDailyPaise: cfg.ARTIFACT_ASK_DAILY_PAISE, ...rest,
+      store, files: new PageFiles(store, blobs === undefined ? blobStoreFromConfig() : blobs), dailyPaise: cfg.ARTIFACT_DAILY_PAISE, askDailyPaise: cfg.ARTIFACT_ASK_DAILY_PAISE, ...rest,
     }),
     shots: new ArtifactDataShotStore(store),
     shotSecret: cfg.ARTIFACT_SHOT_SECRET || cfg.CODE_JOBS_SECRET || null,

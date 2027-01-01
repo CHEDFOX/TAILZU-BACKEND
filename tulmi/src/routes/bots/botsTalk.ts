@@ -276,7 +276,8 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
       const sent = turns.slice(-TURNS).flatMap((t) => (t.did?.computer ? [t.did.computer] : [])).slice(-4);
       const computers = sent.length ? await computerTasks().cards(s.user.id, sent).catch(() => undefined) : undefined;
-      const refs = turns.flatMap((t) => (t.did?.make ? [t.did.make] : []));
+      // What is being made for a job is drawn on its card as it comes (errandCard.ts).
+      const refs = [...Object.values(errands ?? {}).flatMap((e) => (e.state === "working" ? e.steps.flatMap((x) => x.ref ?? []) : [])), ...turns.flatMap((t) => (t.did?.make ? [t.did.make] : []))];
       const seen = refs.length ? await parts.makes?.()?.views(s.user.id, refs).catch(() => undefined) : undefined;
       const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v.kind === "scene" ? { ...v, scene: sceneView(v.scene) } : v])) : undefined;
       return reply.send({ ...(errands ? { errands } : {}), ...(computers ? { computers } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });

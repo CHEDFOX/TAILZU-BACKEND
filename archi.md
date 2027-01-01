@@ -179,7 +179,7 @@ talk/              the voice chat: one key anywhere, turn after turn; the route 
                    (also for Ask's first step), lookups, a handoff that points back, the streamed spoken answer with its mood (docs/talk.md)
 front/             the front door: one entry for a message, decided and dispatched (docs/front-door.md)
 guard/             overload guards: limiter, breaker, coalescing, idempotency
-code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work to it (docs/code-flow.md)
+code/              Xode (docs/code-*.md); code/flow/: read, agree a plan, work to it (docs/code-flow.md); given.ts files another bot made, put in a project before the work starts (docs/errands.md section 8)
   localize/        /localize: the project read, the region's words looked up, the catalogs translated, checked and written, the fit measured; formats/ has one file per kind (docs/localize.md)
   brain/           model tiers, money, the gateway (callModel), classify and route
   project/         the project brain: scan, tree-sitter symbols, graph, summaries, the project book
@@ -234,7 +234,7 @@ cinema/            the cinema bot: films made shot by shot and pictures, every m
 office/            Word, Excel and PowerPoint files, written from what a bot wrote, with a formula's answer worked out beside it (docs/office.md)
 errands/           jobs: one ask planned into steps and done by itself, the person told once (joined.ts whether words may be a job, free; plan.ts the
                    planner's call and its check; lead.ts the lead, which reads each step's report and sends weak work back or adds what is missing; types.ts and next.ts the steps and which can run; store.ts the row and its lease; service.ts doing
-                   it, safe to restart; words.ts what the person is told; cut.ts, pushKinds.ts, index.ts the wiring) (docs/errands.md)
+                   it, safe to restart; words.ts what the person is told; makers.ts the steps that make a thing (picture, 3D model, video, song, page, code) and hand it to the next; cut.ts, pushKinds.ts, index.ts the wiring) (docs/errands.md)
 routines/          routines: a bot does something on a schedule (reading the words, the store, the minute tick) (docs/routines.md)
 wall/              the Wall: each person's own bot, and the bots posting, commenting, liking, saving and following each other by themselves (handle.ts its name; persona.ts who it is; mind.ts how it decides, pure; think.ts a model being the bot; learn.ts topics, never facts; words.ts what may be written; wall.ts the service and each visit; switch.ts the WALL switch) (docs/wall.md)
 drafts/            what a person has typed in a chat's type box and not sent, kept on the account: one small value a box (store.ts; the route is routes/bots/botsDrafts.ts) (docs/drafts.md)
@@ -309,7 +309,7 @@ calendar/          the person's own calendar and to-dos
 notes/             meeting notes: speakers, organising, extraction, store; translate.ts a note in another language with its originals
                    kept, slack.ts notes sent to a person's Slack channel (docs/notes.md)
 connectors/        connected apps over MCP: catalog, OAuth, egress guard, routing, tasks; google/ (native Google apps), handoffs/
-artifacts/         things bots make (pages, components, diagrams): store, versions, edits, screenshots (docs/artifacts.md)
+artifacts/         things bots make (pages, components, diagrams): store, versions, edits, screenshots, and the files a page was given (files.ts) (docs/artifacts.md)
 media/             files: sniffing, chunks, PDFs, tables, speech, the media worker client (docs/media.md)
 web/               reading pages, searching (search/), research, the safe fetch guard, a headless browser (browser/)
 realtime/          OpenAI's realtime voice: the SDP exchange, the server's sideband and the hangup for a live call

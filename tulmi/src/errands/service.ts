@@ -10,6 +10,9 @@
  * SAFE TO RESTART AT ANY MOMENT. Every step is saved before it begins and after it ends. One that was only looking when the server stopped
  * is done again; one that had begun to change something never is: it is said to be unsure, or, when it had left a card, waits on the card.
  *
+ * A THING TO BE MADE goes to its maker (makers.ts) and not to a bot: begun, then looked at every few seconds with the job let go of in between, so a
+ * model that takes half an hour holds nothing up. The steps after it are given the thing itself.
+ *
  * ONE IN CHARGE. Every bot reports to the lead (lead.ts), never to the person: what failed is given again another way or to another bot before
  * anything is given up, and Talk alone tells the person, once.
  *
@@ -27,7 +30,8 @@ import { isOver, nextTime, skipUnmet, startable } from "./next.js";
 import type { PlanInput, Plan } from "./plan.js";
 import type { ErrandStore } from "./store.js";
 import { LEAD_CAP_PAISE, REVIEWS_MAX, applyLead, worthAsking, type LeadInput, type LeadReply } from "./lead.js";
-import { askWords, askingWords, endOf, endWords, wentThrough } from "./words.js";
+import { MAKE_MS, MakerBusy, ONCE, type Hand, type Makers } from "./makers.js";
+import { askWords, askingWords, endOf, endWords, waitWords, wentThrough } from "./words.js";
 import { cutAt } from "./cut.js";
 import { countedBy } from "../usage/cost.js";
 import { RESULT_KEPT, type Card, type Errand, type Link, type OrderReady, type Step } from "./types.js";
@@ -46,6 +50,9 @@ const LIVE_MAX = 5;
 const SAME_MS = 10 * MIN;
 const STEP_MIN_PAISE = 60;
 const STEP_MAX_PAISE = 600;
+/** How often a maker at work is looked at, how long one that is busy is asked again, and after how long that is enough. */
+export const MAKE_LOOK_MS = 8_000;
+const BUSY_MS = 30_000, BUSY_MOST_MS = 2 * 60 * MIN;
 
 /** One run of a bot, as the bots platform answers it (bots/service.ts ask). */
 export interface StepAnswer {
@@ -64,6 +71,10 @@ export interface ErrandDeps {
   plan(i: Pick<PlanInput, "userId" | "said" | "now" | "tz" | "before">): Promise<{ plan: Plan | null; paise: number }>;
   /** The lead's word on what came back (lead.ts). None: the plan is all there is. */
   lead?(i: Omit<LeadInput, "bots" | "apps">, signal: AbortSignal): Promise<{ reply: LeadReply | null; paise: number; bots: LeadInput["bots"] }>;
+  /** Who makes the things a step may make (makers.ts). None: no step makes any, as the planner is then offered none. */
+  makers?: Makers;
+  /** Tests look sooner. */
+  lookEveryMs?: number;
   /** What is done on a site on their phone (sites/act): which task a button opens, or null for any other, and how that came out; null while it has not. */
   phone?: {
     task(userId: string, url: string): string | null;
@@ -93,7 +104,7 @@ export interface ErrandDeps {
 /** What a screen shows of a job. */
 export interface ErrandView {
   id: string; title: string; state: Errand["state"];
-  steps: Array<{ title: string; state: Step["state"]; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true }>;
+  steps: Array<{ title: string; state: Step["state"]; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true; /** What its maker is doing now. */ line?: string; /** What its maker waits for them to say. */ waits?: true; /** The thing, made or being made, as the thread draws it (botsBots/makeAsk.ts MAKE_REF). */ ref?: string }>;
   /** Changes one tap may say yes to together: none that pays or deletes. */
   yes: string[];
 }
@@ -132,7 +143,7 @@ export class Errands {
       this.d.spending.record(userId, "tailzu", paise);
       if (!plan?.steps.length) return null;
       const e: Errand = {
-        id: randomUUID(), userId, said, state: "working", title: plan.title, tz: i.tz, steps: plan.steps, budgetPaise: this.d.budgetPaise, spentPaise: paise, asked: [],
+        id: randomUUID(), userId, said, state: "working", title: plan.title, ...(plan.brief ? { brief: plan.brief } : {}), tz: i.tz, steps: plan.steps, budgetPaise: this.d.budgetPaise, spentPaise: paise, asked: [],
         // Begun by `start`, once the person has been told; by the tick should that never come.
         epoch: 0, holder: null, heldUntil: null, nextAt: this.now() + 20_000, createdAt: this.now(), updatedAt: this.now(),
       };
@@ -151,6 +162,11 @@ export class Errands {
     return Object.fromEntries(got.filter((e): e is Errand => !!e).map((e) => [e.id, viewOf(e)]));
   }
 
+  /** Whether a maker's own work, by its id there, is a part of a job of theirs that is going: the job then tells of it, and nobody else has to. */
+  async making(userId: string, work: string): Promise<boolean> {
+    return (await this.d.store.list(userId, 20)).some((e) => e.state === "working" && e.steps.some((s) => s.work?.id === work));
+  }
+
   async stop(userId: string, id: string): Promise<boolean> {
     const e = await this.d.store.stop(userId, id, this.now());
     if (!e) return false;
@@ -159,6 +175,7 @@ export class Errands {
     const open = e.steps.flatMap((s) => (s.cards ?? []).filter((c) => !c.end));
     for (const s of e.steps) if (s.state === "doing") open.push(...(await this.d.cards?.left(userId, runIdOf(e, s)).catch(() => []) ?? []).map(cardOf));
     for (const id of new Set(open.map((c) => c.taskId))) await this.d.cards?.standing(userId, id, true).catch(() => undefined);
+    for (const s of e.steps) if (s.state === "making" && s.work) await this.d.makers?.stop(userId, s.work).catch(() => undefined);
     this.d.publish(userId);
     return true;
   }
@@ -273,18 +290,21 @@ export class Errands {
         slot.again = false;
         if (await this.settleCards(e)) await save();
         if (await this.settleNeeds(e)) await save();
+        if (await this.settleMakes(e)) await save();
         if (await this.review(e, signal)) await save();
         skipUnmet(e.steps);
         for (const s of startable(e, this.now())) {
-          const work = this.step(e, s, signal, save).finally(() => { going.delete(s.id); });
+          const work = (s.makes ? this.make(e, s, signal, save) : this.step(e, s, signal, save)).finally(() => { going.delete(s.id); });
           going.set(s.id, work);
         }
-        if (going.size) { await Promise.race(going.values()); continue; }
+        const making = e.steps.some((s) => s.state === "making"), look = this.d.lookEveryMs ?? MAKE_LOOK_MS;
+        // What is being made is looked at while the others work, too.
+        if (going.size) { await Promise.race([...going.values(), ...(making ? [new Promise<void>((f) => { setTimeout(f, look).unref?.(); })] : [])]); continue; }
         if (startable(e, this.now()).length) continue;
         if (isOver(e)) { await this.finish(e, save); return; }
         await this.askOnce(e, save);
         if (slot.again) continue;
-        nextAt = Math.min(nextTime(e) ?? Infinity, openCards(e).length || short(e).length ? this.now() + LOOK_AGAIN_MS : Infinity);
+        nextAt = Math.min(nextTime(e) ?? Infinity, openCards(e).length || short(e).length ? this.now() + LOOK_AGAIN_MS : Infinity, making ? this.now() + look : Infinity);
         if (!Number.isFinite(nextAt)) nextAt = this.now() + MIN;
         break;
       }
@@ -394,6 +414,90 @@ export class Errands {
     return moved;
   }
 
+  // ---------------------------------------------------------------- what is made
+
+  /** Given to its maker. What it may cost is its maker's to hold (makers.ts); their month is asked here, as before every step. */
+  private async make(e: Errand, s: Step, signal: AbortSignal, save: () => Promise<void>): Promise<void> {
+    const makes = s.makes!;
+    s.state = "doing";
+    s.tries += 1;
+    delete s.notBefore;
+    if (ONCE.has(makes)) s.began = true;
+    await save();
+    try {
+      if (!this.d.makers) throw Object.assign(new Error("That can't be made here any more."), { status: 409, closed: true });
+      await this.d.spending.gate(e.userId);
+      const b = await this.d.makers.begin({
+        userId: e.userId, key: `${e.id}:${s.id}`, makes, title: s.title, ask: s.ask, ...(e.brief ? { brief: e.brief } : {}), ...(s.gives ? { gives: s.gives } : {}), ...(s.hint ? { hint: s.hint } : {}),
+        ...(s.project ? { project: s.project } : {}), hands: handsOf(e, s), into: e.steps.filter((x) => x.makes && x.after.includes(s.id)).map((x) => x.makes!), signal: AbortSignal.any([signal, AbortSignal.timeout(MAKE_MS.page)]),
+      });
+      delete s.queued;
+      if ("made" in b) { s.state = "done"; s.made = b.made; s.result = cutAt(b.text, RESULT_KEPT); }
+      else {
+        s.state = "making";
+        s.work = { ...b.work, since: this.now() };
+        // Stopped while it was being begun: nobody else knows of it yet.
+        if (signal.aborted && signal.reason !== "crash") await this.d.makers.stop(e.userId, s.work).catch(() => undefined);
+      }
+    } catch (err) {
+      if (signal.aborted) return;
+      delete s.began;
+      this.notMade(s, err as { status?: number; closed?: boolean; message?: string });
+    }
+    if (!signal.aborted) await save();
+  }
+
+  private notMade(s: Step, err: { status?: number; closed?: boolean; message?: string }): void {
+    if (err instanceof MakerBusy) {
+      s.queued ??= this.now();
+      s.tries -= 1;
+      if (this.now() - s.queued >= BUSY_MOST_MS) { s.state = "failed"; s.result = "Something else of yours was being made the whole time. Ask again once it's done."; return; }
+      s.state = "todo"; s.notBefore = this.now() + BUSY_MS;
+      return;
+    }
+    const refused = typeof err.status === "number" && err.status >= 400 && err.status < 500;
+    if (!refused) { this.wentWrong(s, err); return; }
+    // Its own refusals are written for a person. A limit or a yes that is missing stands whatever the lead says; anything else may be asked another way.
+    s.state = "failed";
+    s.result = cutAt(err.message ?? "", 300);
+    if (err.closed || [401, 402, 403, 429].includes(err.status!)) s.closed = true;
+  }
+
+  /** How what is being made stands. True when there is something to write down, or to show. */
+  private async settleMakes(e: Errand): Promise<boolean> {
+    const making = e.steps.filter((s) => s.state === "making" && s.work);
+    const seen = await Promise.all(making.map((s) => this.d.makers?.look(e.userId, s, s.work!).catch(() => null) ?? null));
+    let moved = false;
+    making.forEach((s, i) => {
+      const was = s.work!, now = seen[i];
+      if (!now || now.state === "working") {
+        // One that waits for them has the day a yes has.
+        if (this.now() - was.since >= Math.max(MAKE_MS[s.makes!], was.waits ? YES_MS : 0)) {
+          void this.d.makers?.stop(e.userId, was).catch(() => undefined);
+          s.state = "failed"; s.result = "It was taking far too long, so I stopped waiting for it.";
+          delete s.work; moved = true;
+        } else if (now?.work) {
+          const next = { ...was, ...now.work };
+          if (next.id !== was.id || next.line !== was.line || next.mark !== was.mark || next.waits !== was.waits) { s.work = next; moved = true; }
+        }
+        return;
+      }
+      moved = true;
+      delete s.work;
+      if (now.state === "lost") {
+        // Nothing is left going, so it may be begun again, whatever it is.
+        delete s.began;
+        if (s.tries >= TRIES) { s.state = "failed"; s.result = "It kept being interrupted."; } else s.state = "todo";
+        return;
+      }
+      if (now.made) s.made = now.made;
+      s.state = now.state;
+      s.result = cutAt(now.state === "done" ? now.text : now.why, RESULT_KEPT);
+      if (now.state === "failed" && now.partly) s.partly = true;
+    });
+    return moved;
+  }
+
   private async step(e: Errand, s: Step, signal: AbortSignal, save: () => Promise<void>): Promise<void> {
     const left = e.budgetPaise - e.spentPaise;
     if (left < STEP_MIN_PAISE) { s.state = "failed"; s.closed = true; s.result = "The job had grown too big, so I stopped here."; return save(); }
@@ -482,6 +586,15 @@ export class Errands {
 
   /** Every change that waits, and everything to connect, that was not asked about: in one turn. */
   private async askOnce(e: Errand, save: () => Promise<void>): Promise<void> {
+    // A maker with a question: Xode's job or a storyboard, whose own card is where it is answered. The maker then goes on by itself.
+    for (const s of e.steps.filter((x) => x.state === "making" && x.work?.waits)) {
+      const w = s.work!, key = `wait:${w.id}:${w.waits}`.slice(0, 200);
+      if (e.asked.includes(key)) continue;
+      await this.d.note(e.userId, waitWords(s), { did: w.on ? { job: w.id } : w.ref ? { make: w.ref, told: "1" } : { errand: e.id } });
+      e.asked.push(key);
+      await save();
+      await this.d.push(e.userId, "errand_needs", `${e.id}:${e.asked.length}`, e.title).catch(() => undefined);
+    }
     const cards = openCards(e).filter((c) => !e.asked.includes(c.taskId)).slice(0, 6);
     // One thing to connect at a time, as its choices are one row of buttons; the steps that wait for the same are asked about together.
     const unasked = short(e).filter((s) => !e.asked.includes(needAsk(s))), waiting = unasked.filter((s) => !s.phone), taps = unasked.filter((s) => s.phone).slice(0, 3);
@@ -503,13 +616,17 @@ export class Errands {
   /** Told first, then closed: cut off in between, the person hears it twice rather than never. The push's key makes that one push. */
   private async finish(e: Errand, save: () => Promise<void>): Promise<void> {
     await save();
-    const links = e.steps.flatMap((s) => s.opens ?? []);
+    const links = e.steps.flatMap((s) => [...(s.opens ?? []), ...(s.made?.link ? [s.made.link] : [])]);
     const pay = links.find((o) => upiOf(o.url));
-    const images = e.steps.flatMap((s) => s.images ?? []).slice(0, 4);
-    const did = { ...(pay ? { upi: pay.url } : {}), ...e.steps.find((s) => s.order)?.order };
+    // What was made and nothing else was built on is shown with the words; what went into something is seen there.
+    const shown = e.steps.filter((s) => s.made?.ref && !e.steps.some((x) => x.makes && x.state === "done" && x.after.includes(s.id)));
+    const images = [...e.steps.flatMap((s) => s.images ?? []), ...shown.filter((s) => s.makes === "picture").map((s) => ({ id: s.made!.id, type: s.made!.type ?? "image/png" }))].slice(0, 4);
+    const [first, ...rest] = shown.filter((s) => s.makes !== "picture");
+    const did = { ...(pay ? { upi: pay.url } : {}), ...e.steps.find((s) => s.order)?.order, ...(first ? { make: first.made!.ref!, told: "1" } : {}) };
     await this.d.note(e.userId, endWords(e), {
       ...(links.length ? { opens: links.filter((o) => !upiOf(o.url)).slice(0, 6) } : {}), ...(Object.keys(did).length ? { did } : {}), ...(images.length ? { images } : {}), paise: e.spentPaise,
     });
+    for (const s of rest) await this.d.note(e.userId, s.title, { did: { make: s.made!.ref!, told: "1" } });
     e.state = "done";
     await save();
     await this.d.push(e.userId, e.steps.some(wentThrough) ? "errand_done" : "errand_failed", e.id, e.title).catch(() => undefined);
@@ -523,6 +640,9 @@ function handedOn(e: Errand, s: Step): Attached[] {
   const rest = all.slice(3);
   return [...all.slice(0, 3), { name: "The other steps", kind: "text", text: rest.map((x) => `${x.name}: ${cutAt(x.text, Math.floor(3200 / rest.length))}`).join("\n\n") }];
 }
+
+/** What the steps before it came to, for a maker: the things themselves, and the words of those that only found something. */
+const handsOf = (e: Errand, s: Step): Hand[] => s.after.map((id) => e.steps.find((x) => x.id === id)!).map((x) => ({ title: x.title, ...(x.result && !x.made ? { text: x.result } : {}), ...(x.made ? { made: x.made } : {}) }));
 
 /** Each change it asked about, once. */
 function addCards(s: Step, cards: readonly Card[]): void {
@@ -560,6 +680,7 @@ export function viewOf(e: Errand): ErrandView {
   const yes = openCards(e).filter((c) => c.together && e.asked.includes(c.taskId)).map((c) => c.taskId);
   return {
     id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [],
-    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}) })),
+    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}),
+      ...(s.state === "making" && s.work?.line && !s.work.waits ? { line: s.work.line } : {}), ...(s.state === "making" && s.work?.waits ? { waits: true as const } : {}), ...(s.made?.ref ?? s.work?.ref ? { ref: (s.made?.ref ?? s.work?.ref)! } : {}) })),
   };
 }

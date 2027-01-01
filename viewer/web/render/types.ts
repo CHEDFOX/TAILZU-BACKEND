@@ -1,4 +1,4 @@
-import type { ArtifactPayload, DesignKitCss } from "../../../tulmi/src/artifacts/protocol.js";
+import type { ArtifactPayload, DesignKitCss, PageAsset } from "../../../tulmi/src/artifacts/protocol.js";
 import type { Reporter } from "../errors.js";
 import type { InstrumentCtx } from "../instrument.js";
 
@@ -25,6 +25,8 @@ export interface RenderInput {
   artifact: ArtifactPayload;
   theme: "light" | "dark";
   kit: DesignKitCss | undefined;
+  /** The files that go with it (lib/assets.ts). */
+  assets: readonly PageAsset[];
   /** performance.now() when the message that asked for this render arrived. */
   t0: number;
   isStale(): boolean;

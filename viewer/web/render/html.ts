@@ -1,3 +1,5 @@
+import type { PageAsset } from "../../../tulmi/src/artifacts/protocol.js";
+import { modelsIn, withAssets } from "../../lib/assets.js";
 import { cdnLib } from "../../lib/cdn.js";
 import { prepareHtml } from "../../lib/markup.js";
 import { lineColAt, lineStarts } from "../../lib/text.js";
@@ -27,6 +29,7 @@ interface FrameData {
   tailwind: { url: string } | null;
   scripts: unknown[];
   handlers: unknown[];
+  models?: readonly PageAsset[];
 }
 
 /** JSON that is safe inside a <script> element. */
@@ -96,7 +99,7 @@ export function createHtmlRenderer(page: Page): Renderer {
       }
       reveal(f);
     }
-    streamFrame.contentWindow?.postMessage({ tz: 1, k: "morph", html: prepareHtml(i.src, { streaming: true }).html }, "*");
+    streamFrame.contentWindow?.postMessage({ tz: 1, k: "morph", html: withAssets(prepareHtml(i.src, { streaming: true }).html, i.assets) }, "*");
   }
 
   async function full(i: RenderInput): Promise<void> {
@@ -109,11 +112,11 @@ export function createHtmlRenderer(page: Page): Renderer {
       afterDoctype: importMap(),
       atEnd: ({ scripts, handlers }) => {
         const wantsTailwind = !!i.kit?.tailwind || looksLikeTailwind(i.src) || scripts.some((s) => s.src !== null && cdnLib(s.src) === "tailwind");
-        const data: FrameData = { mode: "page", theme: i.theme, kit: i.kit, select: page.instrument.select.on, tailwind: wantsTailwind ? { url: tailwindUrl() } : null, scripts, handlers };
+        const data: FrameData = { mode: "page", theme: i.theme, kit: i.kit, select: page.instrument.select.on, tailwind: wantsTailwind ? { url: tailwindUrl() } : null, scripts, handlers, models: modelsIn(i.assets) };
         return dataBlock(data) + bootstrap();
       },
     });
-    const f = mount(p.html);
+    const f = mount(withAssets(p.html, i.assets));
     const done = expect(f, "done", FRAME_WAIT_MS);
     await done;
     await nextFrame(window);

@@ -26,10 +26,11 @@ import { callModel, type GatewayDeps } from "../code/brain/gateway.js";
 import { inRequestSpend } from "../code/brain/spend.js";
 import type { CallFn } from "../code/work/model.js";
 import { forModel } from "../code/work/model.js";
+import { checkFiles, filesBlock, unknownIn, unusedIn, type PageFile, type PageFiles } from "./files.js";
 import { EditEngine, FixBook, contentOf, type Docs, type FixOutcome, type ViewerError } from "./edit.js";
 import { Limiter, SpendMeter } from "./limits.js";
 import { ArtifactModel } from "./model.js";
-import { LIMITS, type ArtifactType, type DesignKitCss } from "./protocol.js";
+import { LIMITS, type ArtifactType, type DesignKitCss, type PageAsset, type PageLink } from "./protocol.js";
 import { newShareToken, type ArtifactStore } from "./store.js";
 import {
   ARTIFACTS_PER_PERSON, ARTIFACT_TYPES, CAP_PAISE, CONTENT_CACHE, KEY_MAX, TITLE_MAX, ArtifactError,
@@ -55,6 +56,8 @@ export interface ServiceOptions {
   askDailyPaise?: number;
   /** Rate limits (hits per minute) per person or link. */
   rates?: Partial<Record<"data" | "ask" | "edit" | "errors", number>>;
+  /** Where the files pages are given are kept (files.ts); absent: pages have none. */
+  files?: PageFiles | null;
 }
 
 /** What opening an artifact gives: its head or the version asked for, and the project's look when it has one. */
@@ -74,6 +77,8 @@ export interface SharedView {
   content: string;
   othersCanSave: boolean;
   kit?: DesignKitCss;
+  /** The files that go with it (files.ts): fetch each and send it to the viewer as an asset. */
+  files?: PageLink[];
 }
 
 /** Who is at the door of an artifact's saved data or its `ask`. */
@@ -100,9 +105,12 @@ export class ArtifactService implements Docs {
   private readonly log: ArtifactLog | undefined;
   private readonly limiters: Record<"data" | "ask" | "edit" | "errors", Limiter>;
   private readonly cache = new Map<string, string>();
+  /** The files pages were given (files.ts), or null where pages have none. */
+  readonly files: PageFiles | null;
 
   constructor(o: ServiceOptions) {
     this.store = o.store;
+    this.files = o.files ?? null;
     this.call = o.call;
     this.gateway = o.gateway;
     this.now = o.now ?? Date.now;
@@ -189,6 +197,22 @@ export class ArtifactService implements Docs {
     return { artifact, version: v, content: await this.contentOf(artifact.id, v), ...(kit ? { kit } : {}) };
   }
 
+  /** The files a page of theirs was given, by signed links, for an app or a browser that opens it. */
+  async links(a: Pick<Artifact, "id" | "userId" | "type">): Promise<PageLink[]> {
+    return a.type === "html" && this.files ? this.files.links(a) : [];
+  }
+
+  /** What such a link opens. The link's signature is checked by the route; here, that the page is still there and still has it. */
+  async file(id: string, file: string): Promise<{ bytes: Buffer; mime: string } | null> {
+    const a = await this.store.get(id);
+    return a && this.files ? this.files.one(a, file) : null;
+  }
+
+  /** The same files, bytes and all, as the viewer is sent them: for a picture taken of the page here. Its text alone never needs them. */
+  async assets(a: Pick<Artifact, "id" | "userId" | "type">): Promise<PageAsset[]> {
+    return a.type === "html" && this.files ? this.files.open(a) : [];
+  }
+
   async list(userId: string, o: { projectId?: string; limit?: number } = {}): Promise<Artifact[]> {
     return this.store.list(userId, o);
   }
@@ -269,6 +293,7 @@ export class ArtifactService implements Docs {
 
   async remove(userId: string, id: string): Promise<void> {
     const a = await this.own(userId, id);
+    await this.files?.drop(a);
     await this.store.delete(a.id);
     for (const k of [...this.cache.keys()]) if (k.startsWith(`${a.id}@`)) this.cache.delete(k);
   }
@@ -308,9 +333,9 @@ export class ArtifactService implements Docs {
   async shared(token: string): Promise<SharedView> {
     const a = typeof token === "string" && token.length >= 16 && token.length <= 100 ? await this.store.getByToken(token) : null;
     if (!a) throw new ArtifactError("not_shared", "That link doesn't open anything.");
-    const kit = await this.kitCss(a);
+    const [kit, files] = await Promise.all([this.kitCss(a), this.links(a).catch(() => [])]);
     return {
-      id: a.id, type: a.type, title: a.title, version: a.headVersion, content: await this.contentOf(a.id, a.headVersion), othersCanSave: a.othersCanSave, ...(kit ? { kit } : {}),
+      ...(files.length ? { files } : {}), id: a.id, type: a.type, title: a.title, version: a.headVersion, content: await this.contentOf(a.id, a.headVersion), othersCanSave: a.othersCanSave, ...(kit ? { kit } : {}),
     };
   }
 
@@ -405,7 +430,12 @@ export class ArtifactService implements Docs {
     const request = typeof o.request === "string" ? o.request.trim() : "";
     if (request.length < 3) throw new ArtifactError("bad_request", "Say what to make.");
     if (request.length > 8000) throw new ArtifactError("too_large", "The request is over 8,000 characters.");
-    const type: ArtifactType = o.type && ARTIFACT_TYPES.includes(o.type) ? o.type : "html";
+    // A page with files is an html page: that is the one kind the viewer puts files in.
+    const files = o.files ?? [], type: ArtifactType = files.length ? "html" : o.type && ARTIFACT_TYPES.includes(o.type) ? o.type : "html";
+    if (files.length) {
+      if (!this.files?.can()) throw new ArtifactError("not_configured", "There is nowhere to keep a page's files on this server yet.");
+      checkFiles(files);
+    }
     this.rate("edit", userId);
     // How hard it is, read by the tiny model (the words alone when it is down): it picks the tier. What it costs is counted.
     let classifierPaise = 0;
@@ -421,7 +451,7 @@ export class ArtifactService implements Docs {
     const ran = await this.model.run<string>({
       userId, tier, purpose: "artifact.generate", role: "artifact_make", kit: o.kit ?? "", ...(o.image ? { image: o.image } : {}),
       artifact: `<artifact type="${type}">\n${forType}\n</artifact>${o.context ? `\n<surroundings>\n${o.context}\n</surroundings>` : ""}`,
-      instruction: `Make it: ${forModel(request)}`,
+      instruction: `${files.length ? `${filesBlock(files)}\n` : ""}Make it: ${forModel(request)}`,
       maxTokens: tier === "strong" ? 12000 : 6000,
       // Sized from what is being made: a page or a component is long, a diagram or a drawing is not. The floor above is what it always had.
       wantTokens: (tier === "strong" ? 2 : 1) * MAKE_TOKENS[type],
@@ -429,12 +459,21 @@ export class ArtifactService implements Docs {
       accept: (text) => {
         const content = contentOf(text, type);
         const checked = validateArtifact({ type, content });
-        return checked.ok ? { ok: true, value: content } : { ok: false, reason: checked.errors.join(" ") };
+        if (!checked.ok) return { ok: false, reason: checked.errors.join(" ") };
+        // What was made for it is on it, and nothing it was never given: read here, so a page that left the model out is written again at once.
+        const left = unusedIn(content, files), made = unknownIn(content, files);
+        if (left.length) return { ok: false, reason: `The page never shows ${left.map((n) => `asset:${n}`).join(", ")}, which was made for it.` };
+        if (made.length) return { ok: false, reason: `There is no ${made.slice(0, 3).map((n) => `asset:${n}`).join(", ")}. ${files.length ? `The page's files are ${files.map((f) => `asset:${f.name}`).join(", ")}.` : "This page has no files."}` };
+        return { ok: true, value: content };
       },
     });
     const made = await this.create(userId, {
       type, title: o.title ?? titleOf(request), content: ran.value, projectId: o.projectId ?? null, madeBy: "bot", note: o.note ?? cut(request, 100),
     });
+    if (files.length) {
+      // A page whose files could not be kept would open on gaps: it is not left behind.
+      try { await this.files!.keep(made.artifact, files); } catch (err) { await this.remove(userId, made.artifact.id).catch(() => undefined); throw err; }
+    }
     const paise = ran.paise + classifierPaise;
     await this.store.addSpend(made.artifact.id, paise);
     return {
@@ -448,6 +487,8 @@ export class ArtifactService implements Docs {
 /** What `generate` is asked for. */
 export interface GenerateOptions {
   request: string; type?: ArtifactType; title?: string; projectId?: string; kit?: string; context?: string; signal?: AbortSignal; image?: string; note?: string;
+  /** Files made for it, which it must show (files.ts): it is then an html page. */
+  files?: readonly PageFile[];
 }
 
 // ------------------------------------------------------------------ prompts and small things

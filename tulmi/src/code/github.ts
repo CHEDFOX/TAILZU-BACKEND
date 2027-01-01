@@ -521,7 +521,8 @@ export function commitTreeEntries(files: CommitFile[]): Array<Record<string, unk
     if (f.encoding === "base64") {
       if (!f.content || f.content.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.content)) throw new ConnectorError("bad_request", `${path} is not valid base64.`);
       const bytes = (f.content.length / 4) * 3 - (f.content.endsWith("==") ? 2 : f.content.endsWith("=") ? 1 : 0);
-      if (bytes > FILE_MAX_BYTES) throw new ConnectorError("too_large", `${path} is over 1 MB, which is more than I write.`);
+      // `large` is asked for by name here too: a 3D model made for the project (code/given.ts).
+      if (bytes > (f.large ? LARGE_FILE_MAX_BYTES : FILE_MAX_BYTES)) throw new ConnectorError("too_large", `${path} is over ${f.large ? "8" : "1"} MB, which is more than I write.`);
       // Not a tree entry yet: commitWith writes the blob and replaces this with its sha.
       return { path, mode: "100644", type: "blob", base64: f.content };
     }

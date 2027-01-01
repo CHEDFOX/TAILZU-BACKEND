@@ -164,7 +164,7 @@ export const PLAN_BOX_TOOL: ToolDef = {
 
 export const ERRAND_TOOL: ToolDef = {
   name: "errand",
-  description: "Take on what they asked as a job done in the background, and tell them once when it is done. For several different things to do, one leading to another, or when they ask to be told once it is done. Not for a question or one thing you can do now.",
+  description: "Take on what they asked as a job done in the background, and tell them once when it is done. For several different things to do, one leading to another, for a thing to be made and put into something else (a 3D model or a picture into a page, a site or an app), or when they ask to be told once it is done. Not for a question or one thing you can do now.",
   parameters: { type: "object", additionalProperties: false, properties: {} },
 };
 

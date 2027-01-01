@@ -27,6 +27,20 @@ declare module "@tz/react-host" {
   export const unmount: typeof import("./react-host.js").unmount;
 }
 
+declare module "@tz/model" {
+  export const defineModel: typeof import("./model.js").defineModel;
+  export const openModel: typeof import("./model.js").openModel;
+}
+
+// three ships no types of its own, and the one file that uses it (web/model.ts) uses a handful of its names.
+declare module "three" {
+  const ns: any;
+  export = ns;
+}
+declare module "three/addons/loaders/GLTFLoader.js" { export const GLTFLoader: any; }
+declare module "three/addons/controls/OrbitControls.js" { export const OrbitControls: any; }
+declare module "three/addons/environments/RoomEnvironment.js" { export const RoomEnvironment: any; }
+
 declare module "mermaid" {
   const mermaid: {
     initialize(config: Record<string, unknown>): void;

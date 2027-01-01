@@ -3,7 +3,8 @@
 One agent is in charge and the others work for it: **the lead** gives each step to a bot, every bot reports back to the lead, and only Talk speaks to the person.
 
 ```
-the person  ⇄  Xobe (Talk)  ⇄  the lead  ⇄  bots: travel, plan, talk with their apps, their own bots, X0 on a site on their phone
+the person  ⇄  Xobe (Talk)  ⇄  the lead  ⇄  bots: travel, plan, talk with their apps, their own bots, X0 on a site on their phone,
+                                                      and the makers: picture, 3D model, video, song, page, Xode (section 8)
 ```
 
 "Find a dentist near Indiranagar for Friday, add it to my calendar and email Riya the address" is three things. Talk takes it as one **job**: it answers "On it. I'll tell you when it's done.", does the steps by itself, asks once for everything that needs a yes, and says once what came of it. The person can close the app.
@@ -71,6 +72,35 @@ Each step has at most ₹6 and the job `ERRAND_PAISE` in all. It is counted in t
 
 ## 7. Not yet
 
-- Not tried with real models or on a real database. Try it on one account first.
+- Not tried with real models or on a real database, the makers included. Try it on one account first.
 - It reaches what the bots reach. Mail and messages are still drafts the person sends, unless an app that sends is connected.
 - A time ("on Friday morning") holds; "when the price drops" does not. That is a watched page.
+
+## 8. Things made together
+
+"Make a 3D lamp and put it on my shop's home page" needs a picture, a model and Xode, each using what the one before made. A step may say what it `makes`, and then a **maker** does it, not a bot (`makers.ts`).
+
+| Makes | Who | How long |
+| --- | --- | --- |
+| `picture` | the picture models (docs/cinema.md) | within the step |
+| `model` | the 3D studio: built in Blender from its picture | looked at every 8 seconds |
+| `video`, `song` | Kutt | the same |
+| `page` | the artifact writer (docs/artifacts.md) | within the step |
+| `code` | Xode, in one of their projects, ending as a pull request | the same as a model |
+
+Only what this server can make is offered to the planner. One picture or one model alone is not a job: it goes to its own card in the chat.
+
+**Four things keep the parts fitting:**
+
+1. **One brief.** The planner writes what all parts share (names, look, colours, tone) and, for each thing, what the next step needs of it. Every maker is told both.
+2. **The picture first.** A 3D model always gets a picture step before it. The code puts it there, whatever the plan said.
+3. **The thing itself is handed on, never a description.** A page is given the real files (docs/artifacts.md section 12). In a project they are committed on Xode's branch before it starts, in the folder that kind of project serves files from (`code/given.ts`), and it is told where they are. A page made before is handed over as the design to build.
+4. **A check that it was used.** A page that leaves out a file it was given is refused and written again. Xode's finished branch is read: if nothing names the file, it is sent back once on the same branch. Still missing, the person is told it is only partly done.
+
+**While it is made** the card says what is happening under the step ("Building the shade, 2 of 5") and shows the newest thing there is to see. A server holds nothing meanwhile: a restart carries on from the row. A thing that costs real money to begin (a video, a song, Xode's work) is begun once and never again by itself. When a maker needs the person (a question from Xode), the step says "Needs you".
+
+**At the end**, one message with a link to each thing made. Xode's own notification is not sent: the job tells it. Nothing in a project changes until the person merges the pull request.
+
+**If a part fails**, the lead may have it made another way (section 2). What needed it is not built around a gap.
+
+**Limits.** A page carries 12 MB of files and a project 8 MB a file. A model heavier than that is stood in for by its picture, and the job says so.

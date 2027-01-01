@@ -3,6 +3,7 @@
  *
  *   plan.ts       the message into steps (role errand_plan)
  *   lead.ts       the one in charge: reads what each bot reported, and gives again what failed (role errand_lead)
+ *   makers.ts     who makes a thing a job needs (a picture, a 3D model, a clip, a song, a page, a change in a project), and hands it on as itself
  *   next.ts       what may go now, side by side or one at a time
  *   service.ts    Errands: take, drive, ask once, tell once, stop
  *   store.ts      the table (migration 0145)
@@ -28,6 +29,7 @@ import { isLeaving } from "../you/deletion.js";
 import { Errands, type ErrandDeps } from "./service.js";
 import { planErrand } from "./plan.js";
 import { askLead } from "./lead.js";
+import type { Makers } from "./makers.js";
 import type { SiteActs } from "../sites/act/service.js";
 import { SITE_ACT_SCHEME, openTask } from "../sites/act/token.js";
 import { errandStore, type ErrandStore } from "./store.js";
@@ -49,6 +51,8 @@ export interface ErrandsOptions {
   sites?: () => BotSites | null;
   /** What is done on a site on their phone, built after this too. */
   acts?: () => Pick<SiteActs, "ended"> | null;
+  /** Who makes things for a job (makers.ts createMakers). */
+  makers?: Makers | null;
   push: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
   publish: (userId: string, topics: string[]) => void;
   store?: ErrandStore;
@@ -86,8 +90,8 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       return null;
     },
     plan: async (i) => {
-      const all = await staff(i.userId);
-      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, ...all }));
+      const [all, can] = await Promise.all([staff(i.userId), o.makers?.can(i.userId).catch(() => null)]);
+      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, ...all, ...can }));
     },
     lead: async (i, signal) => {
       const all = await staff(i.userId);
@@ -97,6 +101,8 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       task: (userId, url) => (o.acts?.() && url.startsWith(SITE_ACT_SCHEME) ? openTask(url.slice(SITE_ACT_SCHEME.length), userId)?.id ?? null : null),
       ended: async (userId, task) => (await o.acts?.()?.ended(userId, task)) ?? null,
     },
+    // Made as the person's own ask, like every step: their AI yes holds it.
+    ...(o.makers ? { makers: { ...o.makers, begin: (x) => asPerson(x.userId, () => o.makers!.begin(x)), look: (u, s, w) => asPerson(u, () => o.makers!.look(u, s, w)) } } : {}),
     cards: tasks ? {
       standing: (userId, taskId, drop) => tasks.standing(userId, taskId, drop),
       approve: (userId, taskId) => tasks.approve(userId, taskId),

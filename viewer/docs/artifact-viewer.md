@@ -158,6 +158,10 @@ classic script appended last) does what the browser would have done:
   replaced by the vendored build under the usual global (`d3`, `THREE`, Tailwind's runtime). `<script type="text/babel">` is a clear
   compile error (use a `react` artifact). `<meta http-equiv="refresh">` and `<base>` are dropped. A fragment gets a doctype so it is laid
   out in standards mode.
+- **Files** (`load.assets`, html only: `{name, mime, data}`, base64, at most 8 and 12 MB together): `asset:<name>` in an `src`, a `poster` or a
+  style's `url()` becomes the file's data (`lib/assets.ts`), and the positions of the elements stay those of the source. A 3D model is
+  `<x0-model src="asset:lamp.glb" alt="…" poster="asset:lamp.png" spin>` (`web/model.ts`): lit, fitted to its box, turned by a drag, drawn only
+  while it is on screen; `data-state` is `drawn` or `failed`, and a failed one shows its poster or its words. three is fetched only when a page has one.
 - The page's scripts run after the real `DOMContentLoaded`, so the viewer fires `DOMContentLoaded` (and `load`, if it has already
   happened) once they have all run, for the listeners they added.
 
@@ -232,6 +236,8 @@ await tailzu.storage.list("no");                         // keys that start with
 await tailzu.storage.delete("notes");
 const answer = await tailzu.ask("Summarise this");       // ≤ 8000 chars; the bot's text; metered by the app
 await tailzu.download("report.csv", "text/csv", csv);    // string | Blob | ArrayBuffer | typed array, ≤ 5 MB
+await tailzu.model("lamp.glb");                          // { scene, animations }, for a three scene of the page's own (html, a file it was given)
+await tailzu.file("lamp.glb");                           // its bytes, an ArrayBuffer
 ```
 
 `LIMITS` are enforced in the viewer first (a violation rejects the promise **and** sends an `error` of kind `limit`); the key count is

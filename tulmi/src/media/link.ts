@@ -13,6 +13,11 @@
  *   madeIdOf(url)                 the file such a link is to, or null
  *   freshLink(userId, url)        a kept turn's link made new for its owner; any other link as it is
  *
+ * AND A FILE OF A PAGE (src/artifacts/files.ts: the 3D model it shows), signed for the page and the file. It names no person: a shared page is
+ * opened by anyone with its link, and says nothing of whose it is:
+ *
+ *   pageFileUrl(place) / verifyPageFile(place, exp, sig)      place: "<page id>/<the file's own name in the bucket>"
+ *
  * Made fresh each time a screen is drawn or a file is sent, so a link that has expired is simply drawn again.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -86,5 +91,20 @@ export function verifyFilePicture(o: { userId: string; id: string; exp: unknown;
   if (exp < (o.now ?? Date.now())) return false;
   const want = Buffer.from(sigOf(o.secret ?? secret(), o.userId, o.id, exp, what));
   const got = Buffer.from(o.sig);
+  return want.length === got.length && timingSafeEqual(want, got);
+}
+
+export const PAGE_FILE_PATH = "/v1/artifacts/files/";
+const PAGE_PLACE = /^[0-9a-f-]{36}\/[0-9a-f]{16}-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/i;
+const pageSig = (s: string, place: string, exp: number): string => createHmac("sha256", s).update(`x0-page-file-v1\n${place}\n${exp}`).digest("base64url").slice(0, 43);
+
+export function pageFileUrl(place: string, o: { ttlMs?: number; now?: number; secret?: string } = {}): string {
+  const exp = stableExp(o.now ?? Date.now(), o.ttlMs ?? PICTURE_TTL_MS);
+  return `${publicOrigin()}${PAGE_FILE_PATH}${place}?exp=${exp}&sig=${pageSig(o.secret ?? secret(), place, exp)}`;
+}
+
+export function verifyPageFile(place: string, exp: unknown, sig: unknown, o: { now?: number; secret?: string } = {}): boolean {
+  if (!PAGE_PLACE.test(place) || typeof exp !== "string" || typeof sig !== "string" || !/^\d{10,16}$/.test(exp) || Number(exp) < (o.now ?? Date.now())) return false;
+  const want = Buffer.from(pageSig(o.secret ?? secret(), place, Number(exp))), got = Buffer.from(sig);
   return want.length === got.length && timingSafeEqual(want, got);
 }

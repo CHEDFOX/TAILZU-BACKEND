@@ -77,9 +77,13 @@ function runHost(html: string) {
     addEventListener: (t: string, f: (e: unknown) => void) => { (listeners[t] ??= []).push(f); },
   };
   const document = { getElementById: () => ({ contentWindow: viewer, addEventListener: (t: string, f: () => void) => { (frameListeners[t] ??= []).push(f); } }) };
-  runInNewContext(js, { window: win, document, setTimeout: (f: () => void) => { timers.push(f); return 0; }, JSON, String, Math });
+  const asked = new Map<string, (ok: boolean) => void>();
+  const fetch = (url: string) => new Promise((done) => { const name = /([^/]+)\?/.exec(url)![1]!; asked.set(name, (ok) => done({ ok, blob: async () => name })); });
+  class FileReader { result = ""; onload = () => {}; readAsDataURL(b: string) { this.result = `data:x;base64,${Buffer.from(b).toString("base64")}`; this.onload(); } }
+  const land = async (name: string, ok = true) => { asked.get(name)!(ok); await new Promise((r) => setTimeout(r, 0)); };
+  runInNewContext(js, { window: win, document, fetch, FileReader, setTimeout: (f: () => void) => { timers.push(f); return 0; }, JSON, String, Math });
   const fromViewer = (data: unknown, source: unknown = viewer) => listeners.message!.forEach((f) => f({ source, data }));
-  return { down, up, fromViewer, win, timers, frameLoad: () => frameListeners.load!.forEach((f) => f()) };
+  return { down, up, fromViewer, win, timers, land, frameLoad: () => frameListeners.load!.forEach((f) => f()) };
 }
 
 describe("the live artifact: the host page", () => {
@@ -130,7 +134,19 @@ describe("the live artifact: the host page", () => {
     expect(h.up).toHaveLength(4);
   });
 
-  it("says it failed when the viewer never starts, or is sent somewhere else", () => {
+  it("says it failed when the viewer never starts, or is sent somewhere else", async () => {
+    // Its files come first, and a page held too long for one opens without it, then again with it. One that is gone is not waited for.
+    const files = ["lamp.glb", "lamp.png", "gone.png"].map((name) => ({ name, mime: "image/png", url: `https://api.example/v1/artifacts/files/a/${name}?sig=1` }));
+    const f = runHost(liveHostHtml({ viewerUrl: VIEWER, artifact: { ...ARTIFACT, type: "html" }, files }));
+    const loads = () => f.down.filter((m) => (m as { t: string }).t === "load").map((m) => ((m as { assets?: Array<{ name: string; data: string }> }).assets ?? []).map((a) => `${a.name}:${a.data}`));
+    f.fromViewer({ t: "ready" });
+    await f.land("gone.png", false); await f.land("lamp.png");
+    expect(loads()).toEqual([]);
+    f.timers.forEach((t) => t());
+    expect(loads()).toEqual([["lamp.png:bGFtcC5wbmc="]]);
+    await f.land("lamp.glb");
+    expect(loads()[1]).toEqual(["lamp.png:bGFtcC5wbmc=", "lamp.glb:bGFtcC5nbGI="]);
+    expect(f.up.filter((m) => (m as { t: string }).t === "failed")).toEqual([]);
     const slow = runHost(liveHostHtml({ viewerUrl: VIEWER, artifact: ARTIFACT }));
     slow.timers.forEach((f) => f());
     expect(slow.up).toEqual([{ t: "failed", message: "The preview did not start." }]);

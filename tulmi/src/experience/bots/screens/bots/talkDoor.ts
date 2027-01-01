@@ -401,7 +401,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`chat.say`, the box's own send), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; computer?: ComputerTaskCard | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean; stage?: DrawnStage | undefined; mark: string }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; computer?: ComputerTaskCard | undefined; make?: ReturnType<typeof makeCard> | undefined; makes?: TalkData["makes"]; newestMade?: boolean; stage?: DrawnStage | undefined; mark: string }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -441,7 +441,8 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
   const answer = [
     byLine(ctx, t),
     // A thing made or changed says what it is with itself: "On it." has done its work once it is there.
-    ...(o.make?.replaces ? [] : words),
+    // How a job went is said beside what it made (src/errands).
+    ...(o.make?.replaces && !t.did?.told ? [] : words),
     ...(o.make?.nodes ?? []),
     ...(t.images?.length ? [madePictures(ctx, t.images, o.newestMade === true)] : []),
     ...drawn,
@@ -458,7 +459,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
     // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
     // Once something is open under it, that stands for what was pressed to open it. A card just pressed gives way to one line at once.
     ...pressed(t.id, o.mark, turnActions(ctx, o.stage ? { ...t, opens: [] } : t, { make: begin }), o.stage ? [] : [workingLine("Opening…")]),
-    ...(o.errand ? [errandCard(ctx, o.errand)] : []),
+    ...(o.errand ? [errandCard(ctx, o.errand, o.makes)] : []),
     ...(o.computer ? computerCard(o.computer) : []),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
   ];
@@ -539,7 +540,7 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
       ...(cards.has(t.id) ? { make: cards.get(t.id) } : {}), ...(t.id === lastMade ? { newestMade: true } : {}),
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
-      ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
+      ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand], ...(d.makes ? { makes: d.makes } : {}) } : {}),
       ...(t.did?.computer && d.computers?.[t.did.computer] ? { computer: d.computers[t.did.computer] } : {}),
     }));
   });
@@ -581,7 +582,8 @@ function madeCardsOf(ctx: BotsCtx, d: TalkData): Map<string, ReturnType<typeof m
   const say = (words: string): ActionRef => free(outAt(ctx, d), sendWords(ctx, words, { newest: newestOf(d) }));
   return new Map(turns.flatMap((t) => (t.did?.make && lastOf.get(t.did.make) === t.id ? [[t.id, makeCard(ctx, t.did.make, d.makes?.[t.did.make], {
     // A question is there to be tapped only while nothing has been said since.
-    newest: newest.get(thing(t.did.make)) === t.id && (thing(t.did.make) !== "ask" || t.id === last), color: t.by?.color ?? C.ink, say, at: { turn: t.id, mark },
+    newest: newest.get(thing(t.did.make)) === t.id && (thing(t.did.make) !== "ask" || t.id === last), color: t.by?.color ?? C.ink, say, // Made by a job, it was begun from no card here: changing it is asked for in words.
+    ...(t.did.told ? {} : { at: { turn: t.id, mark } }),
     ...(madeFrom(t) ? { from: madeFrom(t)! } : {}),
   })] as const] : [])));
 }

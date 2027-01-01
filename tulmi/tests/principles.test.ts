@@ -421,7 +421,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   site_pages: 848, // 771 measured
   bot_flow: 3463, // 3148 measured
   bot_judge: 820, // 746 measured
-  errand_plan: 1819, // 1653 measured
+  errand_plan: 2663, // 2421 measured (it plans what is made for a job, and how the parts fit, too: src/errands/makers.ts)
   errand_lead: 1768, // 1607 measured
   wall_persona: 1440, // 1309 measured
   wall_learn: 938, // 852 measured

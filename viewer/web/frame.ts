@@ -14,10 +14,11 @@
  *
  * The page's data (kit, theme, scripts, handlers) is in <script type="application/json" id="tz-data">.
  */
-import type { DesignKitCss, FrameMsg } from "../../tulmi/src/artifacts/protocol.js";
+import type { DesignKitCss, FrameMsg, PageAsset } from "../../tulmi/src/artifacts/protocol.js";
 import type { HtmlHandler, HtmlScript } from "../lib/markup.js";
 import { createBridge } from "./bridge.js";
 import { createReporter } from "./errors.js";
+import { createFiles } from "./files.js";
 import { runPage, watchAddedHandlers } from "./frame-run.js";
 import { instrument, watchHeight, type SelectState } from "./instrument.js";
 import { applyTheme, installKit } from "./kit.js";
@@ -33,14 +34,20 @@ interface FrameData {
   tailwind: { url: string } | null;
   scripts: HtmlScript[];
   handlers: HtmlHandler[];
+  /** Its 3D models; its pictures are already in the markup (lib/assets.ts). */
+  models?: PageAsset[];
 }
+
+/** A model is waited for this long before the page is shown without it. */
+const MODEL_WAIT_MS = 5000;
 
 const toShell = (m: object): void => parent.postMessage({ tz: 1, ...m }, "*");
 const post = (msg: FrameMsg): void => toShell({ k: "up", msg });
 
 const data = JSON.parse(document.getElementById("tz-data")!.textContent!) as FrameData;
 const reporter = createReporter(post);
-const bridge = createBridge(post, (message) => reporter.report("limit", message));
+const files = createFiles(data.models ?? []);
+const bridge = createBridge(post, (message) => reporter.report("limit", message), data.models?.length ? files : null);
 const select: SelectState = { on: data.select };
 const showOverlay = makeOverlay(document);
 
@@ -106,6 +113,7 @@ async function main(): Promise<void> {
   // The page's own scripts ran after the real DOMContentLoaded: give the listeners they added the event they were waiting for.
   document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
   if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
+  await files.ready(MODEL_WAIT_MS).catch((e) => reporter.reportError(e));
   toShell({ k: "done" });
 }
 void main().catch((e) => {

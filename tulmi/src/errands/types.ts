@@ -1,10 +1,12 @@
 /** WHAT A JOB DONE BY ITSELF IS MADE OF (docs/errands.md). */
 import type { TurnDid } from "../botsBots/chat.js";
+import type { PlacedFile } from "../code/given.js";
 import type { Does } from "../connectors/background.js";
 
 /**
  *   todo      not begun, or to be tried again (`notBefore`)
  *   doing     a run is on it
+ *   making    a maker has it (makers.ts): a 3D model, a film, a song or Xode's work, looked at every few seconds while the rest goes on
  *   asking    it set changes waiting for the person's yes (`cards`)
  *   needs     it cannot begin until the person signs in to a site or connects an app (`needs`: any one of them); it then goes on by itself.
  *             Or it is got ready to be done on a site on their phone (`phone`): one tap on its button, and it says itself how it went
@@ -14,11 +16,47 @@ import type { Does } from "../connectors/background.js";
  *   unsure    it was interrupted after it began to change something: never done again by itself
  *   skipped   what it needed did not happen
  */
-export type StepState = "todo" | "doing" | "asking" | "needs" | "done" | "failed" | "declined" | "unsure" | "skipped";
+export type StepState = "todo" | "doing" | "making" | "asking" | "needs" | "done" | "failed" | "declined" | "unsure" | "skipped";
 
 export interface Card { taskId: string; connector: string; preview: string; end?: "ok" | "failed" | "denied" | "expired"; /** One tap may say yes to it with others: it neither pays nor deletes. */ together?: true }
 export interface Link { label: string; url: string }
 export type OrderReady = Pick<TurnDid, "order" | "orderWait" | "research">;
+
+/** What a step can make (makers.ts): a thing with its own file or page, which the steps after it are given as it is. */
+export const MAKES = ["picture", "model", "video", "song", "page", "code"] as const;
+export type Makes = (typeof MAKES)[number];
+
+/** A thing that was made: where it is kept, and how the chat draws it (botsBots/makeAsk.ts MAKE_REF). */
+export interface Made {
+  kind: Makes;
+  id: string;
+  /** A short name for its file, without an ending: "lamp". */
+  name: string;
+  /** What it shows, in a few words, for whoever is handed it. */
+  about: string;
+  ref?: string;
+  /** A picture's own type, as a turn draws it. */
+  type?: string;
+  /** Where it is opened: a page, a pull request. */
+  link?: Link;
+}
+
+/** A maker at work on a step: how it is found again, by any server. */
+export interface Work {
+  id: string;
+  since: number;
+  /** What it is doing, in its own words: "Building the shade, 2 of 5". */
+  line?: string;
+  ref?: string;
+  /** Changes when there is more to see, so the card is drawn again. */
+  mark?: string;
+  /** It waits for the person, and says for what. */
+  waits?: string;
+  /** Xode's: the project and branch, the files put there, and whether it was sent back once for leaving one out. */
+  on?: { project: string; branch: string; given: PlacedFile[]; again?: true };
+  /** What had to be done another way, for the report. */
+  notes?: string[];
+}
 
 export interface Step {
   id: string;
@@ -31,6 +69,16 @@ export interface Step {
   does: Does;
   /** Food or a thing to buy, as the planner understood it: its card is got ready (sites/history/orderTool.ts), and the last tap is theirs. */
   buys?: { kind: "food" | "shopping"; what?: string };
+  /** It makes a thing, by the one who makes such things; `bot` is then only whose work it is. */
+  makes?: Makes;
+  /** What the steps after it need of what it makes: told to its maker, so the parts fit. */
+  gives?: string;
+  /** Xode's: which of their projects. */
+  project?: string;
+  work?: Work;
+  made?: Made;
+  /** Since when its maker was busy with something else. */
+  queued?: number;
   /** Not before this time, when they said one. */
   at?: number;
   state: StepState;
@@ -79,6 +127,8 @@ export interface Errand {
   said: string;
   state: "working" | "done" | "stopped";
   title: string;
+  /** What every part of it shares (names, look, tone, sizes), as the planner settled it: each maker is told the same. */
+  brief?: string;
   tz: number;
   steps: Step[];
   budgetPaise: number;

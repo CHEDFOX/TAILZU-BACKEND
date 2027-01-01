@@ -32,7 +32,7 @@ import { frameOf, shotWindow, SPOT_SECONDS, spotAt, toneSeconds } from "./cut.js
 import { animaticOf, blankShot, cannotMake, prints, refresh, shotOf, stepKey, steps, type Step } from "./flow.js";
 import { IMAGE_CRAFT, stillModel, stillResolution, type CatalogImageModel } from "./imageModels.js";
 import { packOf, type Pack } from "./handoff/pack.js";
-import { castKey, filmKey, isCinemaKey, pictureKey, signMedia, signPack } from "./media.js";
+import { castKey, filmKey, isCinemaKey, pictureKey, signMedia, signPack, typeOfKey } from "./media.js";
 import type { CatalogModel, JobModel } from "./models.js";
 import { makePicture, meanOf, readAsk, treatmentMode, understandPicture } from "./pictures.js";
 import { propose, type Proposal } from "./propose.js";
@@ -778,6 +778,13 @@ export class CinemaService {
     if (!p) return null;
     const bytes = await this.d.blobs.get(p.key);
     return bytes ? { key: p.key, bytes, mime: p.type, words: p.words } : null;
+  }
+
+  /** One of their finished films, whole, for what it is put into (src/errands/makers.ts). */
+  async filmFile(userId: string, id: string): Promise<{ bytes: Buffer; mime: string } | null> {
+    const key = (await this.d.store.getFilm(userId, id))?.cut.video;
+    const bytes = key ? await this.d.blobs.get(key) : null;
+    return key && bytes ? { bytes, mime: typeOfKey(key) } : null;
   }
 
   async deletePicture(userId: string, id: string): Promise<void> {

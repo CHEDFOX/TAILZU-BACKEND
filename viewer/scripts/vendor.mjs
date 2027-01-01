@@ -218,6 +218,19 @@ emit(
   await bundle(`export * from "three/examples/jsm/controls/OrbitControls.js";`, ["three"]),
   ["three/addons/controls/OrbitControls.js", "three/examples/jsm/controls/OrbitControls.js"],
 );
+// What opens a 3D model (web/model.ts, and a page that builds its own scene round one), and the plain room it is lit by.
+emit(
+  `three-gltf-loader@${three}`,
+  "js",
+  await bundle(`export * from "three/examples/jsm/loaders/GLTFLoader.js";`, ["three"]),
+  ["three/addons/loaders/GLTFLoader.js", "three/examples/jsm/loaders/GLTFLoader.js"],
+);
+emit(
+  `three-room@${three}`,
+  "js",
+  await bundle(`export * from "three/examples/jsm/environments/RoomEnvironment.js";`, ["three"]),
+  ["three/addons/environments/RoomEnvironment.js", "three/examples/jsm/environments/RoomEnvironment.js"],
+);
 
 // The viewer's own tools: the compiler and Tailwind's browser runtime (a classic script, not a module).
 const sucrase = version("sucrase");

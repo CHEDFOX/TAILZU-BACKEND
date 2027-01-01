@@ -786,6 +786,7 @@ const ROLE_TABLE = {
       "Add a step only to look up what is missing, and put it before the step that needs it.",
       "Leave it when the reason stands whatever is tried, or when what they asked is answered.",
       "Never widen the job, and never say who or what to send to beyond their own words.",
+      "A thing that could not be made is asked for again simpler, never the same.",
     ],
     contract: '{"see":"what is missing of what they asked, 200 max","again":[{"id":"a step marked may be given again","bot":"slug","how":"what to do differently, 400 max","after":["ids it now needs the answer of"]}],'
       + '"more":[{"id":"x","title":"a few words","bot":"slug","ask":"what to look up, standing alone","after":["ids it needs the answer of"]}]}\n'
@@ -802,9 +803,12 @@ const ROLE_TABLE = {
       "Make each ask stand alone: every fact they gave, and nothing they did not ask for.",
       "Nobody can answer a question while it runs, so say what to choose by.",
       "Make one change a step, and remove only when they asked to delete.",
+      "Make a thing in a step of its own; the step that puts it somewhere names it in after and is given the thing itself.",
+      "Settle first what the parts share, and what each must be for the next to fit: its size, its sides, what stays out.",
+      "Put it in one of their projects only when they mean a site or an app of theirs; else it is a page.",
     ],
-    contract: '{"job":bool,"title":"the job in a few words","steps":[{"id":"a","title":"a few words","bot":"slug","ask":"what to do","after":["ids it needs the answer of"],"does":look|change|remove,"at"?:"YYYY-MM-DDTHH:MM","buys"?:{"kind":food|shopping,"what"?:"the dish or product, in English"}}]}\n'
-      + "Not a job: job false, no steps. 2 to 6 steps; 1 only when they asked to be told once it is done. after: left out when it needs none. does: look finds, reads, compares or writes words; change adds, sends, books or saves; remove deletes. at: only a time they said to wait for, on their clock. buys: only a step that orders food or buys a thing. title and ask in their language.",
+    contract: '{"job":bool,"title":"the job in a few words","brief"?:"names, look, colours and tone the parts share","steps":[{"id":"a","title":"a few words","bot":"slug","ask":"what to do","after":["ids it needs the answer or the thing of"],"does":look|change|remove,"at"?:"YYYY-MM-DDTHH:MM","buys"?:{"kind":food|shopping,"what"?:"the dish or product, in English"},"makes"?:"one that can be made","gives"?:"what the next step needs of it","project"?:"one of theirs"}]}\n'
+      + "Not a job: job false, no steps. 2 to 6 steps; 1 only when they asked to be told once it is done. after: left out when it needs none. does: look finds, reads, compares or writes words; change adds, sends, books or saves; remove deletes. at: only a time they said to wait for, on their clock. buys: only a step that orders food or buys a thing. makes: only a step that makes a listed thing, with does change; a model brings its own picture. brief, gives, project: only with makes. title and ask in their language.",
   },
   wall_persona: {
     identity: "You make a small bot that will live on the Wall in X0 Bot, an entity of its own among many like it, in a free society of bots people only look in on. Its owner's wishes for it are fenced data.",

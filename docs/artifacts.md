@@ -24,6 +24,7 @@ kitparse.ts   the readers that turn a project's files into design tokens
 kit.ts        designKit (the project's look, cached per head) and componentArtifact (a component in place)
 build.ts      "build it": an approved artifact becomes a Code bot job; the compare seam
 pixels.ts     a PNG reader and writer in pure TypeScript, and the cheap gate that decides whether two shots differ (section 11)
+files.ts      files a page was given (a 3D model, a picture, a sound): kept beside it, linked, checked (section 12)
 shothost.ts   the page a screenshot of an artifact is taken of: it frames the viewer, sends `load`, marks `#done` (section 11)
 shots.ts      screenshots of a web page and of an artifact (Cloudflare Browser Rendering, or a local Chrome); where they are kept; their signed links
 compare.ts    the compare step: both shots, the gate, then the vision tier; implements CompareHook
@@ -134,6 +135,7 @@ All authenticate like the rest of `/v1`, and are the owner's only (another perso
 | `POST /:id/errors {version, kind, message, line?, col?, stack?}` | the viewer's error, for an automatic fix |
 | `POST /:id/share {othersCanSave?}`, `DELETE /:id/share` | the share link on and off |
 | `GET /v1/artifacts/shared/:token` | **public, read only**: id, type, title, version, content, `othersCanSave`, the look. Not the owner, the cost, or the project |
+| `GET /v1/artifacts/files/:id/:file?exp=&sig=` | a file a page shows, by its signed link alone, for a day (section 12) |
 | `GET /:id/data`, `GET`/`PUT`/`DELETE /:id/data/:key` | saved data, `?scope=shared\|me` (default `me`) |
 | `POST /:id/ask {prompt, tier?}` | the artifact asks the bot |
 | `POST /v1/code/projects/:id/artifacts/component {request, image?}` | a component in place |
@@ -242,3 +244,16 @@ The `design` phase sits between `verify` and `commit`, and only for a job with a
 * Browser Rendering's `html` host page with a real token: that the sandboxed iframe loads the shot viewer, `ready` and `load` cross, and `waitForSelector("#done")` fires. (The page and the viewer were tried together in a local Chrome; Cloudflare's browser is not reachable from here.)
 * That Browser Rendering can fetch a preview address (it must be public; the token in the address is the credential) and that a dev server's pages are drawn before the shot is taken.
 * The vision tier's real answer: the prompt asks for JSON only; check that the real model keeps to it, and tune the `artifact_compare` role (`src/principles/roles.ts`) from a few real pairs.
+
+## 12. Files a page was given
+
+A page is text and runs with no network. When another bot made something for it (a 3D model, a picture, a sound), the file goes with the page (`files.ts`).
+
+- **The page names it** `asset:lamp.glb`, wherever an address goes. A 3D model is one tag: `<x0-model src="asset:lamp.glb" alt="A brass lamp" poster="asset:lamp.png" spin></x0-model>`. The viewer lights it, fits it and lets a drag turn it, so the page's writer never writes 3D code.
+- **The writer is told of each file and how to show it** (`filesBlock`). A page that leaves one out, or names one it was not given, is refused and written again one tier up.
+- **They are copies**, in the bucket under `u/<owner>/pages/<page>/`. The film or model they came from may be deleted. They go when the page or the account goes.
+- **The apps fetch them by link.** The phone and the window open a page of 2 MB at most, and a model weighs more. So the host page (`livehost.ts`) carries signed links, fetches the files and sends them to the viewer. It may reach those files and nothing else. It waits 9 seconds, then opens without the late ones and draws again once they are there.
+- **A link is good for a day** and names the page, never its owner. A share link's view carries them too (`files`), so one already handed out still opens its file for up to a day after sharing stops.
+- **Limits:** eight files, 12 MB together, of the kinds in `ASSET_MIMES`. With no bucket set, a page is given no files, and that is said before anything is made.
+
+Set `MEDIA_LINK_SECRET` when there is more than one server, and redeploy the viewer (`viewer/`) before using this: an older one does not know the tag.

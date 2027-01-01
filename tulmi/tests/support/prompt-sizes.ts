@@ -91,8 +91,8 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   site_pages: 771, // the pages of a site a job looks at: new, so its first size is its "before"
   bot_flow: 3148, // how a made bot does each of its jobs, and the judge of one: new, so their first sizes are their "before"
   bot_judge: 746,
-  // A job's plan (src/errands/plan.ts): new, so its first measured size is its own "before".
-  errand_plan: 2000,
+  // A job's plan (src/errands/plan.ts): new, so its first measured size is its own "before"; measured again when it began to plan things made.
+  errand_plan: 2421,
   // What came back from its steps, read by the one in charge (src/errands/lead.ts): new as well.
   errand_lead: 1782,
   wall_persona: 1500,

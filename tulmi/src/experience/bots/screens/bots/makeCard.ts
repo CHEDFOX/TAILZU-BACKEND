@@ -154,6 +154,13 @@ function seen(ctx: BotsCtx, url: string, label: string, h = isDesk(ctx) ? 360 : 
   }, openMedia({ url: abs(url), name: `${label.slice(0, 60) || "Picture"}.png`, mime: "image/png" })), label || "Open the picture");
 }
 
+/** What there is to see of a part of a job so far (errandCard.ts): its picture, and nothing to press but the picture itself. */
+export function partSeen(ctx: BotsCtx, v: MakeShown | undefined, name: string): Node | null {
+  const s = v?.kind === "scene" ? cleanScene(v.scene) : null;
+  const url = v?.kind === "idea" ? v.idea.picture?.url : v?.kind === "film" ? v.film.poster : s ? s.picture ?? s.preview : undefined;
+  return url ? seen(ctx, url, plain(name).slice(0, 60), 220) : null;
+}
+
 /** ITS PICTURE FIRST: being drawn, then there with one yes to build it, or another picture. */
 function ideaCard(ctx: BotsCtx, v: IdeaView, o: Made): Node[] {
   const drawing = (life: string): Node[] => inFrame(ctx, o.from ?? { kind: "scene", aspect: "1:1" }, { color: o.color, life }, "Drawing your idea…");

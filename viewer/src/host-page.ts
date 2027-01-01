@@ -27,7 +27,7 @@ const SCRIPT = String.raw`
     send: function (msg) { out(msg); frame.contentWindow.postMessage(msg, '*'); },
     load: function (artifact, opts) {
       opts = opts || {};
-      h.send({ t: 'load', artifact: { id: opts.id || 'a1', version: opts.version || 1, type: artifact.type, title: artifact.title || 'Test', content: artifact.content }, theme: opts.theme, kit: opts.kit });
+      h.send({ t: 'load', artifact: { id: opts.id || 'a1', version: opts.version || 1, type: artifact.type, title: artifact.title || 'Test', content: artifact.content }, theme: opts.theme, kit: opts.kit, assets: opts.assets });
     },
     stream: function (content, done) { h.send({ t: 'stream', content: content, done: !!done }); },
     selectMode: function (on) { h.send({ t: 'select-mode', on: !!on }); },
