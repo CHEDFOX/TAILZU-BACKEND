@@ -15,7 +15,7 @@
  *   DELETE /v1/cinema/films/:id                      the film and its files -> { ok: true }
  *   POST   /v1/cinema/films/:id/cast/:key            keep a person of the film in their cast -> { character }
  *   DELETE /v1/cinema/cast/:key                      -> { ok: true }
- *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier?, aspect?, session?, for3d? } -> 201 { picture }
+ *   POST   /v1/cinema/pictures                       { words, photos?: [{ data (base64), type }], tier?, aspect?, session?, for3d?, later? } -> 201 { picture }; later: 202 { id }
  *                                                     `aspect`: the shape they chose (else the one read from the words); `session`: made in that talk
  *   DELETE /v1/cinema/pictures/:id                   -> { ok: true }
  * The same bot's 3D (src/cinema/scene, docs/cinema-3d.md) — a scene built as data, rendered by Blender here:
@@ -63,7 +63,6 @@ import { filmOfPackKey, MEDIA_PATH, ownerOfKey, PACK_PATH, signMedia, typeOfKey,
 import type { Pack } from "../../cinema/handoff/pack.js";
 import { zipStream, type ZipEntry } from "../../cinema/handoff/zip.js";
 import { CinemaError, type CinemaService } from "../../cinema/service.js";
-import type { SceneRecord } from "../../cinema/scene/store.js";
 import type { SceneService } from "../../cinema/scene/service.js";
 import type { AssetRecord } from "../../cinema/scene/assets.js";
 import { ThingError, type Things } from "../../cinema/scene/things.js";
@@ -73,7 +72,8 @@ import { requireAdmin } from "../../control/index.js";
 import { enforceQuota } from "../../usage/metering.js";
 import { asksOutcome, WatchError, type WatchCheck, type WatchRow } from "../../cinema/watch/index.js";
 import { getConfig } from "../../config.js";
-import { readOf } from "../../cinema/scene/treat.js";
+import { pictureIdOf, sceneView } from "../../cinema/scene/view.js";
+export { pictureIdOf };
 import { dubOn, subsOn } from "../../cinema/switches.js";
 import { DubError, LANGUAGES, DUB_STEPS, languageOf, type DubRow, type DubService } from "../../cinema/dub/index.js";
 import { SubError, SUB_STEPS, type SubRow, type SubtitleService } from "../../cinema/subs/index.js";
@@ -151,8 +151,6 @@ export const subView = (r: SubRow) => {
 
 const BASE = "/v1/cinema";
 
-/** The picture id in one of their picture keys (media.ts pictureKey: u/<user>/cinema/pictures/<id>.<ext>), or null. */
-export const pictureIdOf = (key: string): string | null => /\/cinema\/pictures\/([A-Za-z0-9_-]{1,64})\.[a-z0-9]+$/.exec(key)?.[1] ?? null;
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 const PHOTO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
@@ -316,7 +314,9 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
       photos.push({ url: `data:${type};base64,${data}`, type });
     }
     if (!(await allowed(got.user, reply))) return reply;
-    try { return send(reply, { picture: await got.s.picture(got.user.id, { words: str(b.words), photos, tier: str(b.tier), ...(str(b.aspect) ? { aspect: str(b.aspect) } : {}), ...(str(b.session) ? { session: str(b.session) } : {}), ...(b.for3d === true ? { for3d: true } : {}) }) }, 201); } catch (err) { return fail(reply, err); }
+    const ask = { words: str(b.words), photos, tier: str(b.tier), ...(str(b.aspect) ? { aspect: str(b.aspect) } : {}), ...(str(b.session) ? { session: str(b.session) } : {}), ...(b.for3d === true ? { for3d: true } : {}) };
+    // `later`: its id now, and the picture under it when it is drawn (the chat shows it on its way).
+    try { return b.later === true ? send(reply, await got.s.startPicture(got.user.id, ask), 202) : send(reply, { picture: await got.s.picture(got.user.id, ask) }, 201); } catch (err) { return fail(reply, err); }
   });
 
   app.delete(`${BASE}/pictures/:id`, rl, async (req, reply) => {
@@ -329,26 +329,6 @@ export function registerCinemaRoutes(app: FastifyInstance, deps: CinemaRouteDeps
   // A creation is a thing a person made and comes back to, not a job: the row is written before the loop starts, the
   // loop runs for a minute or two in the background, and the phone asks again. `render` says whether this machine has a
   // Blender at all, so a build with none can say so instead of offering a button that fails.
-  const sceneView = (r: SceneRecord): Record<string, unknown> => ({
-    id: r.id, creation: r.creation, version: r.version, ask: r.ask, status: r.status, why: r.why,
-    rounds: r.rounds, objects: r.objects, mime: r.mime, error: r.error, at: r.createdAt,
-    // Only the keys that were kept, each as a signed link of ours and never the bucket's own address.
-    ...(r.status === "working" && r.kept.stage ? { stage: r.kept.stage } : {}),
-    ...(r.kept.preview ? { preview: signMedia(r.kept.preview) } : {}),
-    ...(r.kept.final ? { picture: signMedia(r.kept.final) } : {}),
-    ...(r.kept.script ? { script: signMedia(r.kept.script) } : {}),
-    ...(r.kept.blend ? { blend: signMedia(r.kept.blend) } : {}),
-    // The model to take away (one binary glTF), the same way as the script.
-    ...(r.kept.glb ? { glb: signMedia(r.kept.glb) } : {}),
-    // The passes for compositing (one multilayer EXR), only when they were asked for.
-    ...(r.kept.exr ? { exr: signMedia(r.kept.exr) } : {}),
-    // The other angles of it, and the picture of the idea it was built from.
-    ...(r.kept.views?.length ? { views: r.kept.views.map((k) => signMedia(k)) } : {}),
-    ...(r.refKey ? { reference: signMedia(r.refKey), ...(pictureIdOf(r.refKey) ? { from: pictureIdOf(r.refKey) } : {}) } : {}),
-    // How it was read before it was made, in words a person reads (treatment/tell.ts), and what of it may not show.
-    ...(readOf(r.kept.treatment) ? { read: readOf(r.kept.treatment) } : {}),
-    ...(r.status !== "working" && r.kept.missed?.length ? { missed: r.kept.missed } : {}),
-  });
   const scenesOn = async (req: FastifyRequest, reply: FastifyReply): Promise<{ user: AuthedUser; s: SceneService } | null> => {
     const got = await begin(req, reply);
     if (!got) return null;

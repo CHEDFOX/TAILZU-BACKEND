@@ -234,6 +234,14 @@ export function oraclePage(ctx: BotsCtx, d: OraclePageData) {
   const cards = oracleCards(ctx, d, { color: look.color, ...(canMoments(ctx) ? { avatar: c.avatar, moment: botMoment(ctx, c.moment, "once") } : {}) });
   const stageLook = { color: look.color, ...(canMoments(ctx) ? { avatar: c.avatar } : {}) };
   const people = circle && known ? [peopleCard(ctx, circle, stageLook), addCards(ctx, stageLook)] : [];
+  // Opened in Xobe's chat (inChat.ts) for the one thing an answer was short of: their birth details, or the person they named.
+  if (ctx.inChat) {
+    const adding = !cards.length && ctx.params.add === "1" && people.length > 0;
+    return page(ctx, {
+      title: adding ? "Add someone" : "Your birth details", body: adding ? [people[1]!] : cards.length ? cards : [text("Chamen has what it needs. Ask away.", { size: 15, lineHeight: 21 })],
+      state: { ...peopleState(randomUUID()), ...(adding ? { [PP.add]: true, [PP.name]: typeof ctx.params.name === "string" ? ctx.params.name.slice(0, 60) : "" } : {}), ...(cards.length ? cardsState(ctx, d) : {}) },
+    });
+  }
   const rowCards = [
     stage(ctx, look.color, { asked: turns.length > 0, known: !!known, who: active?.name ?? "You" }),
     ...(known && d.today ? [todayCard(ctx, d.today, { folded: turns.length > 0 })] : []),

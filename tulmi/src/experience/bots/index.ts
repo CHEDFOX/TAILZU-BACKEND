@@ -17,6 +17,7 @@ import { fitLongWords } from "./fit.js";
 import type { NavigationShell, ScreenResponse, TabGlyph } from "../../../../shared/types/sdui.js";
 import { BOTS_KIT_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { comingSoon, type BotsCtx, type Client } from "./kit.js";
+import { setStageDrawer } from "./inChat.js";
 import { drawScreen, drawnOn } from "../../drawn/draw.js";
 import { loadLive, type BotsDeps, type BotsLive } from "./live.js";
 import { isBotsScreen, type BotsScreen } from "./registry.js";
@@ -297,6 +298,17 @@ async function drawLoaded(def: BotsScreen, ctx: BotsCtx, data: unknown): Promise
   }
   return withLiveTopics(made, ctx.params);
 }
+
+/** A screen opened inside Xobe's chat (inChat.ts): its own load and its own builder, drawn as a part of Talk's page. */
+setStageDrawer(async (ctx, deps, screenId, params) => {
+  const def = BOTS_SCREENS.get(screenId);
+  if (!def) return null;
+  const live = ctx.liveLater ? await ctx.liveLater : ctx.live;
+  const at = { ...ctx, screenId, params: params as BotsCtx["params"], live, inChat: true } as BotsCtx;
+  delete at.liveLater;
+  const data = def.load ? await def.load(at, deps).catch(() => undefined) : undefined;
+  return statingGestures(await def.build(at, data));
+});
 
 /** How many times a page is made smaller before it goes without its blocks. */
 const SHRINKS_MAX = 4;

@@ -1107,7 +1107,7 @@ if (cinema) {
       return { id: p.id, type: p.type, note: p.note ?? null };
     },
   };
-  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn });
+  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn }, scenes);
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
   // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,

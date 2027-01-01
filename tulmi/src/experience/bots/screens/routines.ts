@@ -45,14 +45,16 @@ export const isRoutineToken = (v: unknown): v is string => typeof v === "string"
  * Ask's answer for words about a schedule: the routine to save. `asked` is what they said, for Change. The bot picked is chosen; with
  * none, Save asks them to pick one.
  */
-export function routineCard(ctx: BotsCtx, token: string, asked: string): Node[] {
+export function routineCard(ctx: BotsCtx, token: string, asked: string, o: { /** In Xobe's chat: saved where it is, with no page after. */ here?: boolean } = {}): Node[] {
   const d = openDraft(token);
   if (!d) return [];
   const tz = ctx.tzOffsetMinutes, now = ctx.live.now;
   const choices = choicesOf(ctx);
   const next = nextWords(nextRun(d.schedule, tz, now), tz, now);
+  // Each card says for itself that it was saved.
+  const kept = `rkept_${token.replace(/[^A-Za-z0-9]/g, "").slice(-12)}`;
   const save = call("POST", ROUTINES_PATH, { token, bot: "$state.rbot", tz }, {
-    ok: seq(toast("Routine saved"), { kind: "navigate", screenId: SCREENS.routines, replace: true }),
+    ok: o.here ? { kind: "setState", path: kept, value: true } as ActionRef : seq(toast("Routine saved"), { kind: "navigate", screenId: SCREENS.routines, replace: true }),
     fail: toast("Couldn't save it. You may have it already, or have the most routines there can be.", "error"),
   });
   return [
@@ -62,15 +64,18 @@ export function routineCard(ctx: BotsCtx, token: string, asked: string): Node[] 
       text(d.task, { size: 16, lineHeight: 23 }),
       meta(`First run: ${next}`, { size: 13 }),
     ], { gap: 8, padding: 18, borderRadius: RADIUS.card, borderWidth: 1, borderColor: C.line }),
-    col([
-      sectionLabel("Who does it"),
-      chips(choices.map((c) => ({ label: c.name, value: c.slug })), "rbot"),
-    ], { gap: 10 }),
-    notice("It asks you before it sends, deletes or pays for anything. The answer comes as a notification."),
-    row([
-      secondaryButton("Change", open(SCREENS.ask, { message: asked })),
-      primaryButton("Save routine", { kind: "condition", if: { falsy: "rbot" }, then: toast("Pick the bot that does it"), else: save }),
-    ], { gap: 10, justifyContent: "flex-end" }),
+    ...(o.here ? [when({ truthy: kept }, text("Saved. It runs on its own from now on.", { size: 15, weight: 500, lineHeight: 20 }))] : []),
+    ...[
+      col([
+        sectionLabel("Who does it"),
+        chips(choices.map((c) => ({ label: c.name, value: c.slug })), "rbot"),
+      ], { gap: 10 }),
+      notice("It asks you before it sends, deletes or pays for anything. The answer comes as a notification."),
+      row([
+        secondaryButton("Change", open(SCREENS.ask, { message: asked })),
+        primaryButton("Save routine", { kind: "condition", if: { falsy: "rbot" }, then: toast("Pick the bot that does it"), else: save }),
+      ], { gap: 10, justifyContent: "flex-end" }),
+    ].map((n) => (o.here ? when({ falsy: kept }, n) : n)),
   ];
 }
 

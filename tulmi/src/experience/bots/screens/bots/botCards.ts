@@ -1,15 +1,15 @@
 /**
  * THE CARDS A BOT LEAVES IN A CHAT FOR ITS OWN FLOW (bots/cards.ts): what they say, and the screen each opens.
  *
- *   botCards(ctx, opens) -> Node[]
+ *   botCards(ctx, opens, here?) -> Node[]
  *
  * Drawn wherever a turn's links are (parts.ts turnActions): Xobe's thread, a bot's own chat, on both clients. The card says what it
- * is and one thing to press; the flow itself (a lesson, its marking, its end) stays on its own screens, so it is one flow however
- * it was reached.
+ * is and one thing to press; the flow itself (a lesson, its marking, its end) is one flow however it was reached. In Xobe's thread it
+ * opens under the card instead of on a page (inChat.ts): `here` says so, with how a thing to make is drawn and begun there.
  */
 import type { Node } from "../../../../../../shared/types/sdui.js";
 import type { ActionSpec } from "../../../../../../shared/types/sdui.js";
-import { cardOf, type BotCard, type GoCard } from "../../../../bots/cards.js";
+import { cardOf, type BotCard, type GoCard, type MakeCard } from "../../../../bots/cards.js";
 import {
   type BotsCtx, botRoute, C, call, card, col, icon, meta, open, primaryButton, quietButton, row, SCREENS, secondaryButton, seq, text, when,
 } from "../../kit.js";
@@ -23,8 +23,24 @@ const ACT = "/v1/widgets/act";
 const setState = (path: string, value: unknown): ActionSpec => ({ kind: "setState", path, value }) as ActionSpec;
 const CARDS_MOST = 4;
 
-export function botCards(ctx: BotsCtx, opens: ReadonlyArray<{ url: string }>): Node[] {
-  return opens.map((o) => cardOf(o.url)).filter((c): c is BotCard => !!c).slice(0, CARDS_MOST).map((c) => one(ctx, c));
+/** In Xobe's thread: what stands for a thing to make there (makeCard.ts startCard; nothing, once it was begun). */
+export interface CardsHere { make?: (c: MakeCard) => Node[] }
+
+export function botCards(ctx: BotsCtx, opens: ReadonlyArray<{ url: string }>, here: CardsHere = {}): Node[] {
+  return opens.map((o) => cardOf(o.url)).filter((c): c is BotCard => !!c).slice(0, CARDS_MOST)
+    .flatMap((c) => (c.k === "make" && here.make ? here.make(c) : [one(ctx, c.k === "go" && here.make ? { ...c, title: askedHere(c) } : c)]));
+}
+
+/** A card for a bot's page says, in the thread, what pressing it does there: the page's own question is asked (inChat.ts askedFor). */
+function askedHere(c: GoCard): string {
+  switch (c.to) {
+    case "plan": return "Show my week";
+    case "mail": return "Show what's new in my mail";
+    case "meetings": return "Show my meetings";
+    case "cinema": return "Show what I've made";
+    case "bot": return c.title.replace(/^Open /, "Ask ");
+    default: return c.title;
+  }
 }
 
 /** The screen each way opens. */

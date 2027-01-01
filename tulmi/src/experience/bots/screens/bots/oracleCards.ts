@@ -108,7 +108,7 @@ function cardField(path: string, placeholder: string, desk: boolean, o: { label:
 export function oracleCards(ctx: BotsCtx, d: OracleCardsData, look: { color: string; avatar?: string; moment?: Record<string, unknown> }): Node[] {
   if (!cardsDue(ctx, d)) return [];
   const desk = ctx.client === "desktop";
-  const living = canMove(ctx);
+  const living = canMove(ctx) && !ctx.inChat;
   // Over the page, so what went wrong is a line in the card (cardSays.ts).
   const says = cardSays("oc_said");
   const you = needsYou(d.about);

@@ -45,11 +45,11 @@ export function approvePay(ctx: BotsCtx, link: string) {
   const slug = String(ctx.params.bot ?? "tailzu");
   const who = nameOf(ctx, slug);
   // Once out, it is out: pressed again on a slow line it would be a second payment under Earlier.
-  const paid: ActionRef = { kind: "condition", if: { falsy: "sent" }, then: seq({ kind: "setState", path: "sent", value: true }, call("POST", "/v1/shell/receipts", { upi: u.link, bot: slug, title: u.note || `Payment to ${u.name}` }, {
-    ok: seq(toast("Receipt saved to Activities"), toTab("activity"), { kind: "setState", path: "sent", value: false }),
-    fail: seq({ kind: "setState", path: "sent", value: false }, toast("Couldn't save the receipt. Try again.", "error")),
+  const paid: ActionRef = { kind: "condition", if: { falsy: "ap_sent" }, then: seq({ kind: "setState", path: "ap_sent", value: true }, call("POST", "/v1/shell/receipts", { upi: u.link, bot: slug, title: u.note || `Payment to ${u.name}` }, {
+    ok: seq(toast("Receipt saved to Activities"), toTab("activity"), { kind: "setState", path: "ap_sent", value: false }),
+    fail: seq({ kind: "setState", path: "ap_sent", value: false }, toast("Couldn't save the receipt. Try again.", "error")),
   })) };
-  const wait = when({ truthy: "sent" }, row([meta("One moment…", { size: 14, lineHeight: 19 })], { minHeight: 44, justifyContent: "center" }));
+  const wait = when({ truthy: "ap_sent" }, row([meta("One moment…", { size: 14, lineHeight: 19 })], { minHeight: 44, justifyContent: "center" }));
   const openUpi = seq({ kind: "openUrl", url: u.link, external: true }, { kind: "setState", path: "opened", value: true });
   const lines: Array<[string, Node]> = [
     ["Paying", verbatim(text(atText(u.name), { size: 14, lineHeight: 19, color: C.meta, align: "right", style: { flexShrink: 1 } }))],
@@ -66,7 +66,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
     const day = `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}`;
     const name = firstName(ctx);
     return page(ctx, {
-      title: "Approve", gap: 18, maxWidth: 1100, state: { opened: false, sent: false },
+      title: "Approve", gap: 18, maxWidth: 1100, state: { opened: false, ap_sent: false },
       body: [
         approveTop(ctx, slug, "needs"),
         row([blip("needs", 84), col([saying(title(""), payQuestion(u)), verbatim(meta(`${u.vpa}${u.note ? ` · ${u.note}` : ""}`, { size: 14, lineHeight: 19 }))], { gap: 6, flexShrink: 1 })], { gap: 18 }),
@@ -97,7 +97,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
                 .map((s, i) => row([stepDot(i + 1), saying(text("", { size: 13, lineHeight: 18, style: { flexShrink: 1 } }), [s])], { gap: 10 })),
             ], { gap: 9 }),
             row([statusMark("waiting"), meta("Waiting for you · then tell us you paid")], { gap: 8 }),
-            row([secondaryButton("Not now", back(), { size: "md" }), when({ falsy: "sent" }, quietButton("I've paid", paid, { size: "md" })), wait], { gap: 12, flexWrap: "wrap" }),
+            row([secondaryButton("Not now", back(), { size: "md" }), when({ falsy: "ap_sent" }, quietButton("I've paid", paid, { size: "md" })), wait], { gap: 12, flexWrap: "wrap" }),
           ], { flexGrow: 1, flexBasis: 0, minWidth: 0, gap: 14, padding: 18, borderRadius: 18, borderWidth: 1, borderColor: C.line }),
         ], { gap: 20, alignItems: "flex-start" }),
         row([icon("lock", { size: 16, color: C.grey70 }), text(fine, { size: 13, color: C.grey70, lineHeight: 18 })], { gap: 8 }),
@@ -106,7 +106,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
   }
 
   return page(ctx, {
-    title: "Approve", gap: 14, state: { opened: false, sent: false },
+    title: "Approve", gap: 14, state: { opened: false, ap_sent: false },
     body: [
       approveTop(ctx, slug, "needs"),
       blip("needs", 140),
@@ -120,7 +120,7 @@ export function approvePay(ctx: BotsCtx, link: string) {
     ],
     footer: [
       primaryButton("Open UPI to pay", openUpi, { wide: true }),
-      when({ all: [{ truthy: "opened" }, { falsy: "sent" }] }, secondaryButton("I've paid", paid, { wide: true })), wait,
+      when({ all: [{ truthy: "opened" }, { falsy: "ap_sent" }] }, secondaryButton("I've paid", paid, { wide: true })), wait,
       when({ falsy: "opened" }, secondaryButton("Not now", back(), { wide: true })),
       meta(fine, { align: "center" }),
     ],

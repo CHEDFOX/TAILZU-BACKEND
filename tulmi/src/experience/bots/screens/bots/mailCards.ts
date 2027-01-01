@@ -136,7 +136,7 @@ type Look = { color: string; avatar?: string; moment?: Record<string, unknown> }
 /** Step 1, the business: made, then the page again with it (the rest of the set-up is built from it). */
 function businessStep(ctx: BotsCtx, d: MailData, o: { when: Condition; cancel: ActionRef }): Node {
   const desk = ctx.client === "desktop";
-  const living = canMove(ctx);
+  const living = canMove(ctx) && !ctx.inChat;
   const make: ActionSpec = {
     kind: "condition", if: { all: [{ truthy: MC.name }, { truthy: MC.domain }] },
     then: seq(setState(MC.busy, true), call("POST", `${MAIL}/businesses`, { name: `$state.${MC.name}`, domain: `$state.${MC.domain}` }, {
@@ -180,7 +180,7 @@ export function mailStart(ctx: BotsCtx, d: MailData, look: Look): Node[] {
  */
 export function mailCards(ctx: BotsCtx, d: MailData, look: Look): Node[] {
   if (!mailCardsDue(ctx, d)) return [];
-  const living = canMove(ctx);
+  const living = canMove(ctx) && !ctx.inChat;
   const first = needsBusiness(ctx, d);
   const b: MailBusinessView | undefined = first ? undefined : shownBusiness(ctx, d.overview);
 
@@ -278,7 +278,7 @@ function frame(ctx: BotsCtx, steps: Node[], o: { look: Look; done: Condition; bu
     { minHeight: 40, paddingHorizontal: 16, alignItems: "center" }, o.later), "Set this up later")], { marginBottom: -14, paddingTop: 2 }))] : [];
   // In the window the box is as wide as the page, and a form that wide is a phone's stretched: its steps keep to a column in the middle.
   if (ctx.client === "desktop") steps = steps.map((st) => ({ ...st, style: { ...(st.style ?? {}), width: "100%", maxWidth: 460, alignSelf: "center" } }));
-  if (canMove(ctx)) {
+  if (canMove(ctx) && !ctx.inChat) {
     return [botCard([...later, ...steps, doneLine], {
       kind: "custom", color: o.look.color, stageHeight: STAGE, label: "The mail bot",
       ...(o.look.avatar ? { avatar: o.look.avatar } : {}), ...(o.look.moment ?? {}),

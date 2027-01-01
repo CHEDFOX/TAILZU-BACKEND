@@ -475,6 +475,21 @@ export class BotChat {
     await this.sessions.touch(userId, session, role === "me" ? said : "");
   }
 
+  /** One of a bot's own turns in this thread, as it is kept; null for one that is not theirs. */
+  async botTurn(userId: string, slug: string, id: string): Promise<ChatTurn | null> {
+    const row = UUID.test(id) ? (await this.turns.select({ id, user_id: userId, bot: slug.toLowerCase() }, { limit: 1 }))[0] : undefined;
+    return row?.role === "bot" ? turnOf(row) : null;
+  }
+
+  /** What a turn's card became once it was pressed: the thing being made, drawn on that same turn (makeAsk.ts readRef). */
+  async setMake(userId: string, slug: string, id: string, make: string): Promise<boolean> {
+    if (!UUID.test(id) || !readRef(make)) return false;
+    const match = { id, user_id: userId, bot: slug.toLowerCase() };
+    const row = (await this.turns.select(match, { limit: 1 }))[0];
+    if (row?.role !== "bot") return false;
+    return (await this.turns.update(match, { extra: { ...row.extra, did: { ...(row.extra?.did ?? {}), make } } })) > 0;
+  }
+
   async clear(userId: string, slug: string): Promise<number> {
     return this.turns.remove({ user_id: userId, bot: slug.toLowerCase() });
   }

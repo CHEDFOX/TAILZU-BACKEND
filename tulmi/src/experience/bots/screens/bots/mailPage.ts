@@ -239,6 +239,13 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const who = b ? accessLine(b) : undefined;
   const postieAt = (moment: string, mode: "once" | "loop") => ({ color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, moment, mode) } : {}) });
   const cards = mailCards(ctx, m, postieAt("m.catch", "once"));
+  // Opened in Xobe's chat (inChat.ts) to be set up: its steps alone, and nothing of the mailbox.
+  if (ctx.inChat) {
+    return page(ctx, {
+      title: "Your business's email", state: mailCardsState(ctx, m),
+      body: m.down ? [notice("The mail service couldn't be reached just now. Try again in a moment.", { mark: "close" })] : cards.length ? cards : !b ? mailStart(ctx, m, postieAt("m.sort", "loop")) : [text(`${b.domain} is set up. Ask me about your mail any time.`, { size: 15, lineHeight: 21 })],
+    });
+  }
   const body: Node[] = [head, ...(o.tabs ?? []), ...(b && !m.down ? switcher(ctx, b, list, m.folders) : []), ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
 
   if (m.down) {

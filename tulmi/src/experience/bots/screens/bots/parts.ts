@@ -6,7 +6,7 @@ import { SITE_ACT_SCHEME } from "../../../../sites/act/token.js";
 import { CONNECT_GITHUB_URL_OLD } from "../../../../front/types.js";
 import { needOf, PAGE_SCHEME, type Need } from "../../../../botsBots/needs.js";
 import { isCard } from "../../../../bots/cards.js";
-import { botCards } from "./botCards.js";
+import { botCards, type CardsHere } from "./botCards.js";
 import { catalogSite } from "../../../../sites/catalog.js";
 import { signInOf } from "../../../../sites/known.js";
 import type { Moves } from "../../../../bots/healthDays.js";
@@ -319,7 +319,7 @@ export function needAction(n: Need, label = ""): ActionRef {
 }
 
 /** What a bot turn leaves to do: the changes waiting for the person's yes (still waiting), and the links to finish in another app. */
-export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">): Node[] {
+export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">, o: CardsHere = {}): Node[] {
   const out: Node[] = [];
   for (const a of t.approvals ?? []) {
     const need = ctx.live.needs.find((n) => n.id === `task:${a.taskId}`);
@@ -331,7 +331,7 @@ export function turnActions(ctx: BotsCtx, t: Pick<Turn, "approvals" | "opens">):
     out.push(row(need.choices.map((c) => button(c.label, c.action, { kind: c.kind, size: "md" })), { gap: 8, flexWrap: "wrap" }));
   }
   // The way into a bot's own flow, as its card (bots/cards.ts): first, since it is what the words are about.
-  out.push(...botCards(ctx, t.opens ?? []));
+  out.push(...botCards(ctx, t.opens ?? [], o));
   const links = (t.opens ?? []).filter((o) => !isCard(o.url));
   // A thing to do on a site (sites/act/token.ts) opens the screen where X0 does it; any other link opens the app it is for.
   // What the answer needs first (botsBots/needs.ts: GitHub, birth details, a mail address, an app) opens the screen that gives it.
@@ -514,6 +514,8 @@ export const canSlash = (ctx: BotsCtx): boolean => ctx.can.has(MENTION_FIELD_COM
 
 export function chatBar(ctx: BotsCtx, slug: string, name: string, placeholder?: string, then?: ActionRef,
   o: { commands?: ReadonlyArray<{ name: string; line?: string }>; commandsTitle?: string } = {}): Node {
+  // In Xobe's chat there is one box to type in, and it is the chat's.
+  if (ctx.inChat) return col([]);
   const up = canUpload(ctx);
   // WHAT IS ON THE MESSAGE IS INSIDE THE BOX, on the phone (ask.ts boxFiles): a picture as itself with its cross, a file with its
   // name, one on its way with how far it is. A window that says BoxFiles has the same row; any other window keeps its chip above

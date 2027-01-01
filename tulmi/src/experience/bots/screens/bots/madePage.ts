@@ -184,7 +184,8 @@ export function madePage(ctx: BotsCtx, bot: MadePageBot, v: MadeView, linked: Ar
     ...(knownPart(bot, v) ? [knownPart(bot, v)!] : []),
     ...(foundPart(v) ? [foundPart(v)!] : []),
     wherePart(ctx, bot, v, linked),
-    button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true }),
+    // In Xobe's chat it is asked right there, by name.
+    ...(ctx.inChat ? [] : [button(`Ask ${bot.name}`, open(SCREENS.chat, { slug: bot.slug }), { kind: "primary", size: "lg", wide: true })]),
     row([button("Rules and settings", open(SCREENS.edit, { slug: bot.slug }), { kind: "quiet", size: "md" })], { justifyContent: "center" }),
   ];
   // Drawn again once its jobs are worked out.

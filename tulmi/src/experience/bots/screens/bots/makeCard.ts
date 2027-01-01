@@ -3,6 +3,7 @@
  *
  *   working    one line saying what is being done; a video being filmed shows the director at work in its own frame
  *   there      the thing itself: a picture (a tap opens it to change), a video that plays where it is, a song with its play button
+ *   3D         its picture drawn in the frame, then one yes to build it, then the thing itself from every side with its files, all on one turn
  *   missing    the one question worth asking first, as shapes to tap; typing or saying the answer does the same
  *
  * Only the newest turn of a thing carries buttons, Edit, Save and Reuse, and a longer video's one yes before it is filmed. An older turn shows the version it
@@ -10,30 +11,39 @@
  */
 import type { ActionRef, ActionSpec, Node } from "../../../../../../shared/types/sdui.js";
 import { readRef, SHAPE_CHOICES } from "../../../../botsBots/makeAsk.js";
-import type { MakeView } from "../../../../cinema/make.js";
+import type { MakeCard } from "../../../../bots/cards.js";
+import type { IdeaView, MakeView } from "../../../../cinema/make.js";
+import type { Aspect } from "../../../../cinema/types.js";
 import type { FilmMade } from "../../../../cinema/service.js";
 import { editOn } from "../../../../cinema/switches.js";
 import { video } from "../../../sdui2/build.js";
-import { type BotsCtx, box, button, call, col, hasBlock, icon, labelled, meta, notice, picture, primaryButton, quietButton, row, text, C } from "../../kit.js";
+import { verbatim } from "../../../verbatim.js";
+import { GO, press, pressed, workingLine as onIt } from "../../inChat.js";
+import { type BotsCtx, box, button, call, card, col, hasBlock, icon, labelled, meta, notice, picture, primaryButton, quietButton, row, text, C } from "../../kit.js";
 import { openMedia } from "../media.js";
 import { toast } from "../firstRun/parts.js";
 import { abs, type EditView, editThis, mediaOf, openEdit, plain, saveIt, workingLine } from "./cinemaEdit.js";
+import { cleanScene, sceneLine, type SceneView } from "./cinema3dData.js";
 import { frameBox, makingFrame, momentFor } from "./cinemaMaking.js";
+import { mailField } from "./mailCards.js";
 import { statusLine } from "./cinemaScreens.js";
-import { isDesk, refresh } from "./parts.js";
+import { isDesk, refresh, setState } from "./parts.js";
 import { reuse } from "./reuse.js";
 
-export type MakeShown = MakeView<EditView>;
+/** What the thread is given to draw: an edit and a creation as the apps read them (routes/bots/botsTalk.ts). */
+export type MakeShown = MakeView<EditView, unknown>;
 /** How tall a picture or a video stands in the talk. */
 const TALL = 320;
 
-export function makeCard(ctx: BotsCtx, ref: string, view: MakeShown | undefined, o: { newest: boolean; color: string; say: (words: string) => ActionRef }): { nodes: Node[]; v2: boolean; replaces: boolean } {
+export function makeCard(ctx: BotsCtx, ref: string, view: MakeShown | undefined, o: { newest: boolean; color: string; say: (words: string) => ActionRef; /** The card it was begun from, and where it is pressed. */ from?: MakeCard; at?: At }): { nodes: Node[]; v2: boolean; replaces: boolean } {
   const r = readRef(ref);
   const none = { nodes: [], v2: false, replaces: false };
   if (!r) return none;
   if ("ask" in r) return { ...none, nodes: o.newest && r.ask === "shape" ? [shapes(o.say)] : [] };
   if (!view) return none;
   if (view.kind === "film") return filmCard(ctx, view.film, o);
+  if (view.kind === "idea") return { ...none, nodes: ideaCard(ctx, view.idea, o) };
+  if (view.kind === "scene") { const s = cleanScene(view.scene); return { ...none, nodes: s ? sceneCard(ctx, s, o) : [] }; }
   if (!("edit" in r)) return none;
   const e = view.edit;
   const there = e.versions.find((x) => x.n === r.n);
@@ -108,4 +118,100 @@ function filmCard(ctx: BotsCtx, m: FilmMade, o: { newest: boolean; color: string
       ], { gap: 8 })] : []),
     ],
   };
+}
+
+// ===================================================================== begun from its card, on that card's turn (POST /v1/botsapp/talk/make)
+
+/** The turn a thing is on, and the mark of the page it is pressed on (inChat.ts press). */
+export interface At { turn: string; mark: string }
+const keyOf = (at: At): string => `make:${at.turn}`;
+const doing = (at: At, what: "start" | "another" | "build" | "change", words?: string, begun?: ActionSpec): ActionSpec =>
+  press(keyOf(at), at.mark, { path: "/v1/botsapp/talk/make", body: { turn: at.turn, do: what, ...(words ? { words } : {}) }, ...(begun ? { begun } : {}) });
+
+/** The frame it is made in, with the bot at work in it, and one line: what is seen from the very press, and until the thing is there. */
+function inFrame(ctx: BotsCtx, c: { kind: MakeCard["kind"]; aspect: string } | undefined, o: { color: string; life: string }, line: string): Node[] {
+  const { w, h } = frameBox((c?.aspect ?? "1:1") as Aspect, isDesk(ctx) ? 420 : 340, TALL);
+  return [makingFrame(ctx, { color: o.color, life: o.life, moment: c?.kind === "film" ? "c.script" : "c.sketch", w, h }), onIt(line)];
+}
+
+/** What the cinema bot understood they want made, ready to start: one press, and the making takes the card's place at once. */
+export function startCard(ctx: BotsCtx, c: MakeCard, o: At & { color: string }): Node {
+  const film = c.kind === "film";
+  return col(pressed(keyOf(o), o.mark, [card([
+    meta(film ? `A film · ${c.seconds}s · ${c.aspect}` : "In 3D, from a picture of it first", { size: 13 }),
+    verbatim(text(c.concept, { size: 15, lineHeight: 21 })),
+    primaryButton(film ? "Start the film" : "Start with its picture", doing(o, "start")),
+    meta(film ? "It's made right here. To change it, just say so." : "You see the picture here before anything is built.", { size: 12 }),
+  ], { gap: 10 })], [col(inFrame(ctx, c, { color: o.color, life: keyOf(o) }, film ? "Writing your script…" : "Drawing your idea…"), { gap: 10 })]), { gap: 10 });
+}
+
+type Made = { color: string; from?: MakeCard; at?: At };
+
+/** A picture, whole in its frame on grey; a tap opens it to save or share. */
+function seen(ctx: BotsCtx, url: string, label: string, h = isDesk(ctx) ? 360 : 300): Node {
+  return labelled(box([{ type: "Image", props: { source: { url: abs(url) }, contentFit: "contain", radius: 0, accessibilityLabel: label }, style: { width: "100%", height: "100%" } } as Node], {
+    width: "100%", maxWidth: 420, height: h, borderRadius: 18, overflow: "hidden", backgroundColor: C.surface,
+  }, openMedia({ url: abs(url), name: `${label.slice(0, 60) || "Picture"}.png`, mime: "image/png" })), label || "Open the picture");
+}
+
+/** ITS PICTURE FIRST: being drawn, then there with one yes to build it, or another picture. */
+function ideaCard(ctx: BotsCtx, v: IdeaView, o: Made): Node[] {
+  const drawing = (life: string): Node[] => inFrame(ctx, o.from ?? { kind: "scene", aspect: "1:1" }, { color: o.color, life }, "Drawing your idea…");
+  if (v.state === "drawing") return drawing(o.at ? keyOf(o.at) : "idea");
+  const at = o.at;
+  if (v.state === "stopped" || !v.picture) {
+    const why = notice(v.error ?? "That picture stopped on its way.", { mark: "close" });
+    return at ? pressed(keyOf(at), at.mark, [why, row([primaryButton("Try again", doing(at, "another"), { size: "md" })])], [col(drawing(keyOf(at)), { gap: 10 })]) : [why];
+  }
+  const pic = seen(ctx, v.picture.url, plain(v.picture.words).slice(0, 80));
+  if (!at) return [pic];
+  const words = `${keyOf(at)}@${at.mark}`;
+  // Which of the two was pressed: building keeps the picture on show, another picture puts the frame in its place.
+  const redraw = { all: [{ eq: [GO, words] }, { eq: ["mk_do", "another"] }] } as never;
+  const go = (what: "build" | "another"): ActionSpec => ({ kind: "sequence", actions: [setState("mk_do", what), doing(at, what)] } as ActionSpec);
+  return [
+    { ...pic, visibleIf: { not: redraw } } as Node,
+    { ...col(drawing(keyOf(at)), { gap: 10 }), visibleIf: redraw } as Node,
+    ...pressed(keyOf(at), at.mark, [
+      text("Build it in 3D?", { size: 15, weight: 500, lineHeight: 20 }),
+      row([primaryButton("Build it in 3D", go("build"), { size: "md" }), quietButton("Another picture", go("another"), { size: "md" })], { gap: 8, flexWrap: "wrap", alignItems: "center" }),
+    ], [{ ...onIt("Building it in 3D…"), visibleIf: { eq: ["mk_do", "build"] } } as Node].map((n) => box([n]))),
+  ];
+}
+
+/** BUILT FROM IT: the latest look and the step it is on while it builds; then the thing from every side, its files, and a change in their words. */
+function sceneCard(ctx: BotsCtx, s: SceneView, o: Made): Node[] {
+  const at = o.at, name = plain(s.ask).slice(0, 60) || "Your 3D";
+  const shot = s.picture ?? s.preview ?? s.reference;
+  if (s.status === "working") {
+    return [
+      ...(shot ? [seen(ctx, shot, name)] : inFrame(ctx, o.from, { color: o.color, life: at ? keyOf(at) : s.id }, "").slice(0, 1)),
+      col([onIt(sceneLine(s)), meta("A few minutes in all. Each look is checked against your picture. You can leave; it stays here.", { size: 12.5, lines: 3 })], { gap: 4 }),
+    ];
+  }
+  const again = at ? (what: Node[], wait: string): Node[] => pressed(keyOf(at), at.mark, what, [onIt(wait)]) : (): Node[] => [];
+  if (s.status === "failed") {
+    return [
+      ...(shot ? [seen(ctx, shot, name)] : []),
+      notice("It couldn't be finished this time.", { mark: "close" }),
+      ...again(at ? [row([primaryButton("Try again", doing(at, "change"), { size: "md" })])] : [], "Starting again…"),
+    ];
+  }
+  const sides = (s.views ?? []).slice(0, 4), size = isDesk(ctx) ? 96 : 76;
+  const files: Array<[string, string | undefined]> = [["3D model (GLB)", s.glb], ["Blender file", s.blend], ["Blender script", s.script], ["Passes (EXR)", s.exr]];
+  const keep = files.filter((f): f is [string, string] => !!f[1]);
+  // Each creation in the thread has its own box. It is emptied once the change is begun: one refused leaves the words there.
+  const say = `mk_say_${(at?.turn ?? "").replace(/[^A-Za-z0-9]/g, "")}`;
+  const change: ActionSpec | null = at ? ({
+    kind: "condition", if: { truthy: say },
+    then: doing(at, "change", `$state.${say}`, setState(say, "")),
+    else: toast("Say what to change first."),
+  } as ActionSpec) : null;
+  return [
+    ...(shot ? [seen(ctx, shot, name)] : []),
+    ...(sides.length ? [row(sides.map((u, i) => labelled(box([picture(abs(u), size, size, { radius: 12, fit: "contain", background: C.surface })], {}, openMedia({ url: abs(u), name: `${name} · side ${i + 1}.png`, mime: "image/png" })), `Side ${i + 1}`)), { gap: 8, flexWrap: "wrap" })] : []),
+    ...(s.missed?.length ? [meta(`It may not show: ${s.missed.join("; ")}.`, { size: 12, lines: 4 })] : []),
+    ...(keep.length ? [row(keep.map(([label, url]) => button(label, { kind: "openUrl", url: abs(url), external: true } as ActionSpec, { kind: "secondary", size: "md" })), { gap: 8, flexWrap: "wrap" })] : []),
+    ...again(change ? [col([mailField(say, "Say what to change", isDesk(ctx), { label: "the change", onSubmit: change }), row([button("Change it", change, { kind: "secondary", size: "md" })])], { gap: 8 })] : [], "Making that change…"),
+  ];
 }

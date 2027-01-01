@@ -258,6 +258,9 @@ const UNDER_VIDEO = underMap(CRAFT);
 const UNDER_IMAGE = underMap(IMAGE_CRAFT);
 const dayOf = (ms: number): number => Math.floor(ms / 86_400_000);
 
+/** The most pictures on their way (or that went wrong) remembered at once, everybody's together. */
+const DRAWING_MOST = 2_000;
+
 export class CinemaService {
   private readonly now: () => number;
   private readonly id: () => string;
@@ -668,13 +671,47 @@ export class CinemaService {
     return f ? filmMade(f) : null;
   }
 
-  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean; /** One of their files whose look this picture has (cinema/recipes). */ like?: string }): Promise<PictureView> {
+  /**
+   * A PICTURE BEGUN NOW AND LOOKED AT LATER (Xobe's chat, which shows it being drawn: cinema/make.ts): its id at once, the picture under that id
+   * when it is there, said as this bot's news. What can be refused is refused here; what goes wrong after is kept beside the id for a while
+   * (`drawn`). A restart forgets one on its way: it reads as gone, and the chat offers it again.
+   */
+  async startPicture(userId: string, o: Omit<Parameters<CinemaService["picture"]>[1], "id">): Promise<{ id: string }> {
+    await this.mayDraw(userId, o.words);
+    const id = this.id();
+    this.drawing.set(id, { userId, error: null });
+    if (this.drawing.size > DRAWING_MOST) this.drawing.delete(this.drawing.keys().next().value as string);
+    void this.picture(userId, { ...o, id })
+      .then(() => { this.drawing.delete(id); })
+      .catch((err) => {
+        // Its own refusals are written for a person; anything else is said as one line.
+        this.drawing.set(id, { userId, error: err instanceof CinemaError ? err.message : "That picture didn't come out. Try again." });
+        this.d.live(userId);
+      });
+    return { id };
+  }
+
+  /** Where a picture begun so is: being drawn, there, or what went wrong. Null: nothing of theirs by that id. */
+  async drawn(userId: string, id: string): Promise<{ state: "drawing" } | { state: "failed"; error: string } | { state: "there"; picture: PictureView } | null> {
+    const on = this.drawing.get(id);
+    if (on?.userId === userId) return on.error ? { state: "failed", error: on.error } : { state: "drawing" };
+    const p = await this.d.store.getPicture(userId, id);
+    return p ? { state: "there", picture: publicPicture(p, signMedia(p.key)) } : null;
+  }
+  private readonly drawing = new Map<string, { userId: string; error: string | null }>();
+
+  /** What a picture is refused for before anything is spent. */
+  private async mayDraw(userId: string, said: string): Promise<void> {
+    if (said.trim().length < 2) throw new CinemaError(400, "Say what the picture should show.", "bad_request");
+    await this.consent(userId);
+    if (this.spentToday(userId) >= this.d.dailyPaise) throw new CinemaError(429, "Today's films and pictures are used up. It starts again tomorrow, or see the plans.", "cinema_day");
+  }
+
+  async picture(userId: string, o: { words: string; photos?: { url: string; type: string }[]; tier?: string; aspect?: string; session?: string | null; for3d?: boolean; /** One of their files whose look this picture has (cinema/recipes). */ like?: string; /** The id it is kept under, given already (startPicture). */ id?: string }): Promise<PictureView> {
     const words = o.words.trim();
     // Sessions are ours (uuids); anything that is not even shaped like an id is dropped, and the picture is made without one.
     const session = /^[A-Za-z0-9_-]{1,64}$/.test(o.session ?? "") ? o.session : null;
-    if (words.length < 2) throw new CinemaError(400, "Say what the picture should show.", "bad_request");
-    await this.consent(userId);
-    if (this.spentToday(userId) >= this.d.dailyPaise) throw new CinemaError(429, "Today's films and pictures are used up. It starts again tomorrow, or see the plans.", "cinema_day");
+    await this.mayDraw(userId, words);
     const tier = (TIERS as readonly string[]).includes(o.tier ?? "") ? (o.tier as Tier) : "standard";
     const cast = await this.d.store.cast(userId);
     const photos = (o.photos ?? []).slice(0, 4);
@@ -712,7 +749,7 @@ export class CinemaService {
     this.d.charge(userId, total);
     const paise = usdToPaise(total, this.d.fx);
     this.addDay(userId, paise);
-    const id = this.id();
+    const id = o.id ?? this.id();
     const key = pictureKey(userId, id, out.type);
     await this.d.blobs.put(key, out.bytes, out.type);
     const p: Picture = { id, ownerId: userId, words, kind, model: out.model, key, type: out.type, paise, note: out.note, ...(session ? { session } : {}), ...(treatment ? { treatment, missed: out.missed } : {}), createdAt: this.now() };

@@ -146,7 +146,7 @@ const BY = `ui.${INTO}.progress`;
 
 /** A phone that gets the vertical reel: it has the gesture and the motion blocks, and said how tall it is. */
 export const canReel = (ctx: BotsCtx, pages = 0): boolean => pages + 1 <= MAX_REEL_FACES &&
-  !isDesk(ctx) && !!ctx.viewport && ctx.viewport.height >= 480 && hasBlock(ctx, "gesture") && hasBlock(ctx, "motion");
+  !ctx.inChat && !isDesk(ctx) && !!ctx.viewport && ctx.viewport.height >= 480 && hasBlock(ctx, "gesture") && hasBlock(ctx, "motion");
 
 /** Keys for a value that peaks at `at` (1 there, `low` one step either side), inside 0..1, in order. */
 function peak(at: number, step: number, low: number, near = step): Array<[number, number]> {

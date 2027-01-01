@@ -116,6 +116,11 @@ export interface BotsCtx {
     split?: { top: (top: Node[]) => Node[]; body: (body: Node[]) => Node[] };
   };
   /**
+   * This page is being drawn inside Xobe's chat, under the answer that led to it (inChat.ts): page() gives back its body and its buttons
+   * alone, with no head, no bar and no box to type in, since the chat has its own. A screen asks it only to leave out what the chat has.
+   */
+  inChat?: boolean;
+  /**
    * False while Spaces is switched off (SPACES_ENABLED, botsBots/spacesSwitch.ts): no screen shows a way into it (hasSpaces). Absent
    * is on, so a test's ctx draws Spaces as it always did.
    */
@@ -1631,6 +1636,7 @@ function pullBotOf(ctx: BotsCtx, o: NonNullable<PageOpts["pullBot"]>): PullBotSp
 
 /** A page for whichever client is asking: phonePage or deskPage. Most screens need only this. */
 export function page(ctx: BotsCtx, o: PageOpts): ScreenResponse {
+  if (ctx.inChat) return inChatPage(ctx, o);
   const w = ctx.wrap;
   const state = w ? { ...(w.state ?? {}), ...(o.state ?? {}) } : o.state;
   if (o.top?.length && ctx.client !== "desktop") {
@@ -1674,6 +1680,34 @@ function wakeOf(ctx: BotsCtx, o: PageOpts): WakeSpec | undefined {
   if (ctx.client !== "phone" || o.noWake || o.keepAwake || !canRealtimeCall(ctx)) return undefined;
   try { if (!talkRealtimeFor(ctx.user?.id)) return undefined; } catch { return undefined; }
   return { path: "/v1/botsapp/talk/wake", onWake: toTab("talk"), statePath: "wakeState" };
+}
+
+/** A page as the chat draws it (BotsCtx.inChat): what is on it, in a column. What fills a page of its own (a site, a live view) stands this tall. */
+const IN_CHAT_TALL = 540;
+function inChatPage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
+  const stand = (n: Node): Node => {
+    const kids = n.children?.length ? { children: n.children.map(stand) } : {};
+    if ((n.type !== SITE_VIEW_COMPONENT && n.type !== LIVE_VIEW_COMPONENT) || (n.style as Style | undefined)?.height !== undefined) return { ...n, ...kids };
+    return { ...n, ...kids, style: { height: IN_CHAT_TALL, borderRadius: RADIUS.list, borderWidth: 1, borderColor: C.line, overflow: "hidden" } };
+  };
+  // Its name and its way back stand over it already: the head's row goes, and the same words again at the top of what is on it.
+  const name = (n: Node): boolean => n.type === "Text" && !!o.title && n.props?.content === o.title;
+  const presses = (n: Node): boolean => !!n.on || (n.children ?? []).some(presses);
+  // The bot's face beside its name goes with the name, where there is nothing in the row to press.
+  const named = (n: Node): boolean => name(n) || (!!n.children?.some(name) && (n.style as Style | undefined)?.flexDirection === "row" && !presses(n))
+    || (n.children?.[0]?.props as { accessibilityLabel?: unknown } | undefined)?.accessibilityLabel === "Back";
+  const without = (n: Node, deep: number): Node => (n.on || !n.children?.length || deep > 4 ? n : { ...n, children: n.children.filter((c) => !named(c)).map((c) => without(c, deep + 1)) });
+  const unnamed = (ns: Node[]): Node[] => {
+    const [first, ...rest] = ns.filter((n) => !named(n));
+    if (!first) return [];
+    const top = without(first, 0);
+    return top.children?.length === 0 && first.children?.length ? rest : [top, ...rest];
+  };
+  return {
+    schemaVersion: SDUI_SCHEMA_VERSION, screenId: ctx.screenId, ...(o.title ? { title: o.title } : {}),
+    state: { ...(o.state ?? {}) }, ...(o.actions ? { actions: o.actions } : {}), ...(o.live?.length ? { liveTopics: o.live } : {}),
+    root: col([...(o.top ?? []), ...unnamed(o.body), ...(o.footer ?? [])].map(stand), { gap: Math.min(o.gap ?? 16, 16) }),
+  } as ScreenResponse;
 }
 
 const MOTIONS = ["enter", "exit", "loop", "drive", "layout"];

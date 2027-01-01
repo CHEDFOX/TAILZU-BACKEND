@@ -174,10 +174,10 @@ a model, never read as a bot — and it starts a new chat, as the head's balloon
 | Share and Report | `answerShare` (`parts.ts`) | App Review 1.2 and 4.7.1 |
 
 So a "bot interface" appears in the chat only where the answer needs one, and only as big as it needs, because the
-model picks the blocks and the renderer gives them all one look. **A card is small on purpose**: a job's whole progress,
-a trip, a day's plan belong on their own pages, and the card is the way there.
+model picks the blocks and the renderer gives them all one look. **A card is small on purpose**, and what it opens, opens under
+it, in the chat (section 3d).
 
-**The way there is a card any bot can leave** (`bots/cards.ts`, 26 Dec): a link among the answer's `opens` whose address
+**What is left to do is a card any bot can leave** (`bots/cards.ts`, 26 Dec): a link among the answer's `opens` whose address
 is the card itself (`x0-card:`), so every road that carries links carries it and every chat that draws links draws it
 (`screens/bots/botCards.ts`). It is read as data: places and actions are lists of ours, and anything else is no card.
 
@@ -186,7 +186,7 @@ is the card itself (`x0-card:`), so every road that carries links carries it and
 | Babbl | how something is said, a word kept, a due word used | the lesson, a new language, the word with Play ([lingo.md](lingo.md) 8c) |
 | Nudj | what its page's one box understands: a wait, a bill, the notes, a day, a family ask, a pasted notice (`botsBots/planTalk.ts`), before any model | Undo, Ask, Check and add, Open your Plan |
 | Nomaz | the trip kept and added to (`trip_save`, `botsBots/tripTool.ts`), and read back each turn; links it opened here are on the trip page too | Trip to Goa |
-| Kutt | the idea read from the talk while it answers (`cinema/propose.ts`) | Start the film, or start in 3D; subtitles, dubbing and the watch check open their pages |
+| Kutt | the idea read from the talk while it answers (`cinema/propose.ts`) | Start the film, or start in 3D with its picture first; subtitles, dubbing and the watch check open under the answer |
 | Sribbu | goes into a call (`meet/ask.ts`: only when the message is plainly that, now) | the meeting, the meetings, the mail |
 | Keylessbord | writes in their own voice (`personality/voice.ts`); the newest answer reaches it whole, so "make it shorter" is about all of it | none: the words are the answer |
 | Chamen | what was drawn, thrown or kept is said under the reading | the first two of "Go deeper" |
@@ -348,13 +348,45 @@ seconds", "undo". It all happens in the thread. No form, no settings, no other p
 3. **Started at once** (`cinema/make.ts`). A video up to 15 seconds is filmed straight through; a longer one shows its storyboard first and
    waits for one yes. The turn keeps a mark (`did.make`), and the thread draws it as it stands (`screens/bots/makeCard.ts`).
 4. **There**: the thing itself, with Edit and Save under the newest. An older turn keeps the version it made, so scrolling back is the
-   history. A tap opens the edit screen (docs/edit.md): the thing, one box, three quick changes.
+   history. A tap opens the edit screen under it (docs/edit.md): the thing, one box, three quick changes, and Edit by hand for the whole screen.
 
 5. **Again**: Reuse beside Save keeps it as a recipe (docs/recipes.md). "Make my festival poster again, for Holi" then makes it by its name: the
    router (`make_recipe`, 0.75 sure too) and the tool of the same name are told the recipes there are, and only when there are any.
 
 Refusals (today's limit, still on the last change) are said as the answer. With the cinema bot or the edit desk off, the words go through the
 door as before.
+
+### 3d. Everything happens in the chat, and a press shows at once (1 Jan)
+
+A card in the thread used to open a page, after a wait that showed nothing, so people pressed again. Now nothing pressed in the thread leaves it.
+
+1. **The press is shown by the app, not the server** (`experience/bots/inChat.ts press`, `once`). It writes what was pressed into the page's state,
+   then sends. The button turns to "One moment…" or its card to "Opening…", and a second press does nothing. What was pressed is kept with the
+   page's **mark** (`talkMark`, a hash of what presses change): the page that comes back with the work on it has another mark, so the pressed look ends
+   by itself. A failure gives the button back and says the server's own reason. With no news after four seconds, the page is asked for.
+2. **What a card opens, opens under it** (`stays`, `stageNode`). The screen is the one its own page has, drawn with `ctx.inChat`: its body, without the
+   page's head, its name, or a second box to type in. Back, close and "again" are steps in it. The screens that do are a list (`IN_CHAT`), and the
+   route refuses any other.
+3. **A bot's page is never opened from the thread.** "Open your Plan" is now "Show my week", and asks that here (`askedFor`).
+4. **What is open is kept by the server** (`botsBots/talkStage.ts`), one thing for each person, in memory, for half a day. So the quiet reload that brings
+   a message brings it too. A step that listens to no news (a lesson, a site being worked on) is not read again under the person. One that could not be read says to pull, and is. While one is open the
+   thread keeps its first turn, because a phone keeps a part of a page by its place.
+5. **A step never starts one of the chat's own state names** (`StayOpts.keeps`): what is typed and not sent, and its files, stay.
+
+**A thing in 3D starts with its picture**, on the turn that offered it: the idea drawn first, then "Build it in 3D" or "Another", then the thing with its
+sides, its files and a box to change it. `POST /v1/botsapp/talk/make { turn, do, words? }` reads what to make from the kept turn, goes through the cinema's
+own doors (so its limits and its refusals are the same), and keeps what came of it on that turn (`did.make` `idea:` and `scene:`).
+
+**What still leaves the chat, on purpose**: editing by hand (the whole screen to draw on), the settings, a payment app, a sign-in on another site (GitHub,
+Google), and any link to the web.
+
+| | |
+|---|---|
+| a press, a step, what may open here | `tulmi/src/experience/bots/inChat.ts` |
+| what is open | `tulmi/src/botsBots/talkStage.ts` |
+| the routes | `tulmi/src/routes/bots/botsTalk.ts` (`/talk/make`, `/talk/stage`) |
+| the 3D cards | `tulmi/src/experience/bots/screens/bots/makeCard.ts`, `tulmi/src/cinema/scene/view.ts` |
+| tests | `tulmi/tests/in-chat.test.ts` |
 
 ## 4. Xobe is the one door: nothing to pick
 

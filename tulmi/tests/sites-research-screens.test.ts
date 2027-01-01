@@ -122,8 +122,11 @@ describe("under the words in Talk's thread", () => {
     const r = await draw({ ...talk(asked), [`GET ${API}/research/res1`]: run("reviewing") });
     expect(r.texts).toEqual(expect.arrayContaining(["Reading what buyers say about the top picks.", "Show my picks"]));
     expect(r.views).toEqual([]);
-    const press = r.nodes.find((n) => n.on?.onPress && (n.on.onPress as { path?: string }).path?.endsWith("/review"));
-    expect(press!.on!.onPress).toMatchObject({ method: "POST", path: `${API}/research/res1/review`, onSuccess: { kind: "refresh" }, onError: { kind: "refresh" } });
+    // Pressed once (inChat.ts once): what was pressed is written first, then the same ask goes out, and the page is read again after it.
+    const press = JSON.stringify(r.nodes.find((n) => JSON.stringify(n.on?.onPress ?? {}).includes("/review"))!.on!.onPress);
+    expect(press).toContain(`"method":"POST","path":"${API}/research/res1/review"`);
+    expect(press.indexOf('"path":"stageGo"')).toBeLessThan(press.indexOf("/review"));
+    for (const after of ["onSuccess", "onError"]) expect(press.slice(press.indexOf(`"${after}"`))).toContain('{"kind":"refresh"}');
   });
 
   it("asking: nothing under the words, which asked the question", async () => {
