@@ -13,6 +13,7 @@ process.env.OPENROUTER_API_KEY = "k";
 process.env.GROQ_API_KEY = "k";
 process.env.STT_PROVIDER = "groq";
 process.env.DEV_SKIP_AUTH = "true";
+process.env.MEDIA_DIR = "/tmp/tailzu-test-media";
 process.env.NODE_ENV = "test";
 
 const seen = vi.hoisted(() => ({ said: "", answers: [] as string[], heard: [] as Array<{ prompt?: string; language?: string }>, calls: [] as string[] }));
