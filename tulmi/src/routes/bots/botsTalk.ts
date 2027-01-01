@@ -102,7 +102,7 @@ export type TalkPictures = PicturePort;
 /** Who answers with a picture: the cinema bot, as itself. */
 const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinema").color };
 /** Talk itself, for a job it took on (src/errands) and for what goes to the computer. */
-const OWN_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
+const OWN_BY: TurnBy = { slug: TALK_SLUG, name: "Xobe", color: botLook(TALK_SLUG).color };
 
 /** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
 const TOLD_CHARS = 500;

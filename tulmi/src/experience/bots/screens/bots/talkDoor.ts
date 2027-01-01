@@ -372,11 +372,14 @@ function slashList(ctx: BotsCtx): Array<{ slug: string; name: string; color: str
   return slashBots(ctx.live.bots).map((b) => ({ slug: b.slug, name: b.name, color: b.color, kind: botKind(b.slug) }));
 }
 
+/** Who gave an answer, by the name shown. A turn keeps the name it was given under, and Xobe's own were once kept as "Talk". */
+const answeredBy = (t: ChatTurn): string | undefined => (t.by?.slug === "talk" ? "Xobe" : t.by?.name);
+
 /** The one line under an answer that says who gave it: its bot's own head, its name, the time. */
 function byLine(ctx: BotsCtx, t: ChatTurn): Node {
   // A turn says who answered (`by`); one that does not is Xobe's own.
   const slug = t.by?.slug ?? "tailzu";
-  const name = t.by?.name ?? nameOf(ctx, slug);
+  const name = answeredBy(t) ?? nameOf(ctx, slug);
   // A BotFaces phone: the bot is its face (in the colour the answer kept) and the time; the name stays in the label only.
   if (botFacesOn(ctx)) {
     return labelled(row([
@@ -451,7 +454,7 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
     ...(o.errand ? [errandCard(ctx, o.errand)] : []),
     ...(o.computer ? computerCard(o.computer) : []),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
-    answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
+    answerShare(ctx, slug, t as Turn, answeredBy(t) ?? slug),
   ], { gap: 10 });
 }
 

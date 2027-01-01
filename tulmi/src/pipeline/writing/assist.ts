@@ -119,7 +119,7 @@ export async function assist(
   opts: CleanupOptions & WriterExtras = {},
 ): Promise<string> {
   if (!input.trim()) return "";
-  const { said, context, toAnAi, letters, field, told, userContent } = writerRequest(input, opts);
+  const { said, context, toAnAi, allTheirs, letters, field, told, userContent } = writerRequest(input, opts);
   /** One answer: the text, and what of theirs it answers. `before` is what the first answer said of that, for a second that says nothing. */
   const write = async (after: Array<{ role: "assistant" | "user"; content: string }> = [], before = { asked: "", piece: false }) => {
     const res = await complete({
@@ -133,12 +133,12 @@ export async function assist(
     const a = readAnswer(res.choices[0]?.message?.content ?? "");
     // In an AI's box what they say is their prompt: nothing there is a piece this keyboard was asked for.
     const answer = { text: stripFenceTags(a.text).trim(), asked: a.asked || before.asked, piece: !toAnAi && (a.piece || before.piece) };
-    const heard = heardAs(said, answer);
+    const heard = allTheirs ? { message: said.trim(), asked: "", language: false, piece: false } : heardAs(said, answer);
     const piece = heard.piece && !toAnAi;
     return { text: piece ? answer.text : withoutEcho(answer.text, heard.asked), heard: { ...heard, piece }, answer };
   };
   const slipOf = (w: Awaited<ReturnType<typeof write>>): Slip | null =>
-    slipIn(w.heard.message, w.text, { language: w.heard.language, instructed: !!w.heard.asked, piece: w.heard.piece, toAnAi, field, letters });
+    slipIn(w.heard.message, w.text, { language: w.heard.language, instructed: !!w.heard.asked, piece: w.heard.piece, toAnAi, allTheirs, field, letters });
   let wrote = await write();
   // CHECKED, AND ASKED ONCE MORE WHEN IT BROKE A RULE (see slipIn). Once: a
   // rule the model breaks twice in a row is not won by a third ask, and every

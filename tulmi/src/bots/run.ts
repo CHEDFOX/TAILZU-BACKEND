@@ -182,8 +182,6 @@ const ROWS_CHANGED: ReadonlySet<string> = new Set(["rows_add", "rows_update", "r
 /** What no job run by itself may do, and what a check, which reads pages, may not either. */
 const HELD_IN_JOB: ReadonlySet<string> = new Set(["bot_change"]);
 const HELD_IN_CHECK: ReadonlySet<string> = new Set(["bot_change", "rows_delete"]);
-/** What they call the chat they are in. "Talk" is the bot's name inside, and a bot asked who it is said a name the screen never shows. */
-const XOBE = "Xobe";
 /**
  * TWO BOTS THAT LOSE ANSWERS FOR WANT OF A LOOK. Their own pages need no web, but in Talk the picker sends Nudj "plan Saturday around
  * the new film" and Keylessbord "write a post about the new limits": a plan that cannot check and a post from memory. There they get
@@ -507,7 +505,7 @@ async function runBotRequest(d: RunDeps, asked: RunRequest): Promise<BotAnswer> 
     abilities = `${text}${!computer ? "" : has("computer_task") ? "\n- A job for their computer: hand it over with computer_task, and say only what that answers." : "\n- A job for their computer is not yours to hand over in this answer: never say one was done or sent."}`;
   }
   const user = botUserMessage({
-    bot: { ...bot, ...(talkOwn && r.everyApp ? { name: XOBE } : {}), skills: bot.skills }, ...(moment.length ? { moment } : {}), ...(abilities ? { abilities } : {}), ...(look.length ? { look } : {}),
+    bot, ...(moment.length ? { moment } : {}), ...(abilities ? { abilities } : {}), ...(look.length ? { look } : {}),
     ...(facts.length ? { facts } : {}), ...(how.length ? { portrait: how } : {}), ...(mem.thread?.summary ? { summary: mem.thread.summary } : {}), ...(earlier?.text ? { earlier: earlier.text } : {}),
     ...(knowledge ? { knowledge } : {}), ...(r.attached?.length ? { attached: r.attached, attachedChars: fileRoom(r.attached.length, r.capPaise) } : {}), ...(history.length ? { history } : {}), ...(tools.notConnected.length ? { notConnected: tools.notConnected } : {}),
     ...(r.tzOffsetMinutes !== undefined ? { tzOffsetMinutes: r.tzOffsetMinutes } : {}),

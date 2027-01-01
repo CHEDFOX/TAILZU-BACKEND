@@ -12,6 +12,7 @@
  * Nothing here reads data. The state paths are fixed so the parts fit together on any screen: up, sent, voice, level,
  * micBlocked, micAsk, playing.
  */
+import { CHAT_TAKE } from "../../pipeline/compose.js";
 import type { ActionRef, ActionSpec, Condition, Node, UploadPick } from "../../../../shared/types/sdui.js";
 import { AUDIO_PLAY_CAPABILITY, FILE_UPLOAD_CAPABILITY, VOICE_RECORD_CAPABILITY } from "../../../../shared/types/sdui.js";
 import { box, C, card, col, icon, labelled, meta, primaryButton, row, seq, statusMark, text, when, whenEq, type BotsCtx } from "./kit.js";
@@ -139,11 +140,12 @@ export function uploadChip(list: string, o: { wide?: boolean; onRemove?: ActionR
 
 /**
  * The mic: start listening, or (while it listens) stop and write the words into `field`, after what is there. `done`
- * runs with the words in. Refused for good: `micBlocked` (the notice offers Settings).
+ * runs with the words in. Refused for good: `micBlocked` (the notice offers Settings). Every box it writes into is said
+ * to Xobe or a bot, and the recording says so (CHAT_TAKE): what they said is kept, not rewritten as a message to somebody.
  */
 export function listenAction(field: string, done?: ActionRef): ActionSpec {
   return {
-    kind: "recordVoice", assignTo: field, statePath: "voice", levelTo: "level", append: true, maxSeconds: 120,
+    kind: "recordVoice", assignTo: field, statePath: "voice", levelTo: "level", append: true, maxSeconds: 120, language: CHAT_TAKE,
     ...(done ? { onDone: done } : {}),
     onError: toastError("$event"),
     onBlocked: { kind: "setState", path: "micBlocked", value: true },

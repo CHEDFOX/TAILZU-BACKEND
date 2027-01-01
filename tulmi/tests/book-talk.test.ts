@@ -38,7 +38,7 @@ describe("the book in Talk", () => {
     it("keeps \"Rahul owes me 500\" with no bot asked, on the thread as Talk's", async () => {
       const t = await served({ model });
       const bot = await t.say("Rahul owes me 500", LENT);
-      expect(bot).toMatchObject({ text: "Kept: Rahul owes you ₹500. In all, Rahul owes you ₹500.", by: { slug: "talk", name: "Talk" } });
+      expect(bot).toMatchObject({ text: "Kept: Rahul owes you ₹500. In all, Rahul owes you ₹500.", by: { slug: "talk", name: "Xobe" } });
       expect((await t.turns()).map((x) => x.role)).toEqual(["me", "bot"]);
       expect(await t.book.balances(ALICE)).toMatchObject([{ person: "Rahul", currency: "INR", owed: 50000 }]);
       expect(await t.book.entries(ALICE, {})).toMatchObject([{ by: "talk", way: "lent" }]);

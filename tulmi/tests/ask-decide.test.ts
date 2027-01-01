@@ -87,8 +87,8 @@ describe("the meaning is the model's, in any language", () => {
     expect(made.bot).toBeUndefined();
   });
 
-  const THEIRS = [{ slug: "code", name: "Xode" }, { slug: "talk", name: "Talk" }, { slug: "plan", name: "Nudj" }, { slug: "b_91x", name: "Money Ji" }];
-  it.each([["Xode", "code"], ["xode.", "code"], ["@Nudj", "plan"], ["PLAN", "plan"], ["Xobe", "talk"], ["money  ji", "b_91x"]])("a bot the model calls %s is found by the name shown or its slug", async (bot, slug) => {
+  const THEIRS = [{ slug: "code", name: "Xode" }, { slug: "talk", name: "Xobe" }, { slug: "plan", name: "Nudj" }, { slug: "b_91x", name: "Money Ji" }];
+  it.each([["Xode", "code"], ["xode.", "code"], ["@Nudj", "plan"], ["PLAN", "plan"], ["Xobe", "talk"], ["Talk", "talk"], ["money  ji", "b_91x"]])("a bot the model calls %s is found by the name shown or its slug", async (bot, slug) => {
     const d = await decideAsk({ words: "look into this for me", field: null, bots: THEIRS }, ME, { call: model({ cheap: [{ do: "bot", bot, sure: 0.9 }] }).call });
     expect(d).toMatchObject({ do: "bot", bot: { slug } });
   });
@@ -100,7 +100,7 @@ describe("the meaning is the model's, in any language", () => {
   it.each(NAMED)("spoken to by name, the model has the names to tell it by, and says whose it is: %s", async (words, _kind, slug) => {
     const m = model({ cheap: [{ do: "bot", bot: slug, sure: 0.9 }] });
     expect(await decideAsk({ words, field: null, bots: THEIRS }, ME, { call: m.call })).toMatchObject({ do: "bot", bot: { slug }, goal: words, reasons: ["model:cheap"] });
-    expect(m.seen[0]!.user).toContain("- code: Xode\n- talk: Talk, also called Xobe\n- plan: Nudj\n- b_91x: Money Ji");
+    expect(m.seen[0]!.user).toContain("- code: Xode\n- talk: Xobe\n- plan: Nudj\n- b_91x: Money Ji");
   });
 
   it.each(NAMED)("a bot's name at the front changes nothing the model said: %s", async (words, kind) => {
@@ -308,7 +308,7 @@ describe("the prompt and the body", () => {
   });
 
   it("names Talk's bot as people do", () => {
-    expect(decideUser({ words: "hi", bots: [{ slug: "talk", name: "Talk" }] })).toContain("- talk: Talk, also called Xobe");
+    expect(decideUser({ words: "hi", bots: [{ slug: "talk", name: "Xobe" }] })).toContain("- talk: Xobe");
   });
 
   it("keeps the body to what it may hold", () => {

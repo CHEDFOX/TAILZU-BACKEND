@@ -194,7 +194,7 @@ export function decideUser(i: DecideInput): string {
   const last = i.context?.turns ? [] : (i.last ?? []).slice(-3);
   if (last.length) parts.push(fenced("Last asks, oldest first", last.map((t) => `- ${t.did}${t.to ? ` to ${neutral(oneLine(t.to, 60))}` : ""}: ${neutral(oneLine(t.said, 200))}`).join("\n")));
   const bots = (i.bots ?? []).slice(0, 12);
-  if (bots.length) parts.push(fenced("Their bots", bots.map((b) => `- ${b.slug}: ${neutral(oneLine(b.name, 40))}${b.slug === TALK_SLUG ? ", also called Xobe" : ""}${b.purpose ? `. ${neutral(oneLine(b.purpose, 120))}` : ""}`).join("\n")));
+  if (bots.length) parts.push(fenced("Their bots", bots.map((b) => `- ${b.slug}: ${neutral(oneLine(b.name, 40))}${b.purpose ? `. ${neutral(oneLine(b.purpose, 120))}` : ""}`).join("\n")));
   const talk = i.talk?.trim();
   if (talk) parts.push(fenced("This talk so far, oldest first", neutral(talk.slice(0, TALK_MAX))));
   parts.push(fenced("Said", neutral(forModel(oneLine(i.words, WORDS_MAX)))));
@@ -300,10 +300,10 @@ async function decideOnce(i: DecideInput, userId: string, d: DecideDeps): Promis
   return out;
 }
 
-/** Their general chat, by its slug, and the name everyone knows it by (it is listed as Talk). */
+/** Their general chat, by its slug: listed as Xobe, and "Talk" still means it. */
 const TALK_SLUG = "talk";
 const plainName = (s: string): string => s.normalize("NFKC").trim().replace(/^@+/, "").replace(/[\p{P}\s]+$/gu, "").replace(/\s+/g, " ").toLowerCase();
-const namesOf = (b: AskBotLite): string[] => [plainName(b.name), ...(b.slug === TALK_SLUG ? ["xobe"] : [])].filter(Boolean);
+const namesOf = (b: AskBotLite): string[] => [plainName(b.name), ...(b.slug === TALK_SLUG ? ["xobe", "talk"] : [])].filter(Boolean);
 
 /** The bot the model named: by its slug, or by the name shown, which is what a person says and a model repeats. */
 function botNamed(said: string | null | undefined, bots: readonly AskBotLite[]): AskBotLite | undefined {

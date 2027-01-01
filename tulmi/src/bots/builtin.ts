@@ -128,9 +128,9 @@ const DEFS: readonly BotDef[] = [
     // would have put a bot's face on the app's own voice. Not `chat` either: that is a live route segment under the
     // bots area, the very thing RESERVED_SLUGS exists to keep clear.
     //
-    // `talk` is free of both, and the NAME is a working one: the bots are to be named together, and until BOTS is
-    // switched on there is no history keyed to this slug, so renaming it costs nothing. After that it does.
-    id: "talk", ownerId: null, slug: "talk", name: "Talk", colour: "slate",
+    // `talk` is free of both. The SLUG stays (threads are keyed to it); the NAME is the one on the tab, Xobe, because it
+    // is shown: the line while an answer is on its way says it ("Xobe · Thinking…", live/askStream.ts).
+    id: "talk", ownerId: null, slug: "talk", name: "Xobe", colour: "slate",
     purpose: PURPOSE.talk,
     principles: [
       "Answer what was actually asked, in the language it was asked in.",
