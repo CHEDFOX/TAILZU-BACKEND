@@ -11,7 +11,7 @@
 import { getConfig } from "../../../config.js";
 import { siteShell } from "./shell.js";
 import { crumbsLd, pageLd } from "../../../seo/head.js";
-export const PRIVACY_POLICY_EFFECTIVE = "November 14, 2026";
+export const PRIVACY_POLICY_EFFECTIVE = "January 1, 2027";
 
 /** Whether mail can be read here (GMAIL_READ): the page says what is so on this server, read once as it starts. */
 const mail = ((): boolean => { try { return getConfig().GMAIL_READ; } catch { return false; } })();
