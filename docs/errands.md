@@ -1,5 +1,11 @@
 # Jobs: one ask, done by itself, told once
 
+One agent is in charge and the others work for it: **the lead** gives each step to a bot, every bot reports back to the lead, and only Talk speaks to the person.
+
+```
+the person  ⇄  Xobe (Talk)  ⇄  the lead  ⇄  bots: travel, plan, talk with their apps, their own bots, X0 on a site on their phone
+```
+
 "Find a dentist near Indiranagar for Friday, add it to my calendar and email Riya the address" is three things. Talk takes it as one **job**: it answers "On it. I'll tell you when it's done.", does the steps by itself, asks once for everything that needs a yes, and says once what came of it. The person can close the app.
 
 Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (Stop, Yes to all), `tulmi/src/experience/bots/screens/bots/errandCard.ts` (the card in Talk), `tulmi/src/connectors/background.ts` (what a call may do with nobody watching). Migration: `tulmi/supabase/migrations/0145_errands.sql`.
@@ -14,29 +20,40 @@ Code: `tulmi/src/errands/` (the feature), `tulmi/src/routes/bots/errands.ts` (St
 
 The same words again within ten minutes are the same job. Five jobs at a time a person.
 
-## 2. Doing it
+## 2. The lead
+
+The plan is made before anything is known. What comes back is read by the lead (`lead.ts`, role `errand_lead`, the code tier, at most ₹1.60 a time).
+
+- **Only when there is something to decide**, so a job that goes well costs no more: a step could not be done, or an answer found by looking is about to be given to the person.
+- **What it may do:** give a failed step again another way, or to another bot; and look up what was missing first. What was to follow waits for that instead of being given up.
+- **It ends.** Three times a job, twice a step, nine steps in all, inside the job's budget. With no model to ask, the job ends as it stands.
+- **It can choose no change.** It reads what other people wrote (a mail, a page), which the planner never does. So a step it adds only looks; a step given again keeps the ask and the kind the person's own words gave it, and then counts as handed outside words (section 5); no address in its words is passed on.
+- **Never again:** what may have gone through, what was partly done, what the person said no to, and what was refused because their month is spent.
+
+## 3. Doing it
 
 - Steps that only look run up to three side by side. Changes run one at a time.
 - A step is given what the steps before it found, as data and never as instructions.
 - A step has six minutes and three tries, then it has failed and the job says so. What was built on it is not done.
 - **A step that could not be done is not done.** The bot begins with "NOT DONE:" and why, or "ALREADY:" when there was nothing to do. A change where nothing went through and that says neither counts as not done. What was to follow is left, and the person is told which step stopped it and what was missing.
 - **A step that needs a site or an app connected waits for it** ("Needs connecting" on the card). The person is asked once, together with any yeses, with a button for each one that would do (docs/sites.md "Offered inside an ask"). Once it is connected the job goes on by itself. It waits a day at most, and never asks for the same one twice.
+- **A step done on a site** (docs/site-act.md) is a worker like the others. The person is asked once, with its button ("Needs your tap" on the card). They tap, X0 does it there, and the run reports to the job (`reported`), which goes on with what came of it; the chat is told once, by the job. What the site did not show is "not sure", and nothing is built on it. A run that ended where this server did not hear it is found at the next look, every five minutes. It waits a day, and so does its button.
 - A step whose last tap is the person's (an order to place, a mail to send) stops the changes after it: "“Order dinner” still needs your tap. Ask me once that's done."
 - The job is a row. A server drives it under a lease (90 seconds, renewed), so two servers never do the same one, and one that stops is taken over by the next tick (every 10 seconds).
 
 **Never twice.** A change is written down before it begins. A job cut off after that never does it again by itself: it says it is not sure, and to check. A call that timed out is the same, and is not tried again in that step. A change an app refused is said as not done, and what was to follow it is not done either.
 
-## 3. What the person is told
+## 4. What the person is told
 
 | When | What |
 | --- | --- |
 | It starts | "On it. I'll tell you when it's done.", with the steps on a card and Stop |
-| Changes need a yes, or a step needs something connected, and nothing else can be done meanwhile | one message and one push for all of them: "Yes to both", or each on its own, and a button for what to connect. Good for a day |
+| Changes need a yes, or a step needs something connected, and nothing else can be done meanwhile | one message and one push for all of them: "Yes to both", or each on its own, and a button for what to connect or to do on a site. Good for a day |
 | It ends | one message and one push: what was done, what was not and why |
 
 Nothing in between. In quiet hours the push arrives without a sound. A yes carries on from the next step.
 
-## 4. With nobody watching
+## 5. With nobody watching
 
 A yes to one kind of change is remembered (`connectors/tasks.ts`), which is right while the person is there. A job is held to more:
 
@@ -48,11 +65,11 @@ A yes to one kind of change is remembered (`connectors/tasks.ts`), which is righ
 - **Google's apps are used only within an hour of the ask or of a yes.** The privacy policy (11.2) promises they are never reached on a schedule. A step that waited for Friday says so instead.
 - Taking back the yes to AI stops every job.
 
-## 5. Money
+## 6. Money
 
 Each step has at most ₹6 and the job `ERRAND_PAISE` in all. It is counted in the person's spending like any other work, but not against a bot's daily chat allowance.
 
-## 6. Not yet
+## 7. Not yet
 
 - Not tried with real models or on a real database. Try it on one account first.
 - It reaches what the bots reach. Mail and messages are still drafts the person sends, unless an app that sends is connected.

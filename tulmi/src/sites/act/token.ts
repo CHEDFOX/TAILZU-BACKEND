@@ -40,6 +40,8 @@ const FROM_MAX = 1200;
 /** The longest sealed one there can be: every part at its longest, in a script of three bytes a letter. */
 export const TOKEN_MAX = 18_000;
 const TTL_MS = 6 * 60 * 60_000;
+/** One a job made (src/errands) waits for its tap as long as the job does: a day, and the run itself. */
+const WAITS_MS = 30 * 60 * 60_000;
 
 /** The address a bot's answer carries for its button; turnActions (screens/bots/parts.ts) opens the task's screen with it. */
 export const SITE_ACT_SCHEME = "x0-act:";
@@ -58,7 +60,7 @@ export function onSite(url: string, site: string): boolean {
 
 const accountOf = (v: unknown): { account?: string } => (typeof v === "string" && /^[0-9a-f-]{36}$/.test(v) ? { account: v } : {});
 
-export function sealTask(o: { userId: string; site: string; task: string; url?: string; bot?: { slug: string; name: string }; id?: string; now?: number; account?: string; next?: readonly NextTask[]; from?: string }):
+export function sealTask(o: { userId: string; site: string; task: string; url?: string; bot?: { slug: string; name: string }; id?: string; now?: number; account?: string; next?: readonly NextTask[]; from?: string; /** Made by a job, with nobody there to tap it at once. */ waits?: boolean }):
   { ok: true; token: string; task: SiteTask } | { ok: false; error: string } {
   const k = key();
   if (!k) return { ok: false, error: "Doing things on a site isn't set up on this server." };
@@ -72,7 +74,7 @@ export function sealTask(o: { userId: string; site: string; task: string; url?: 
     ...(o.url && onSite(o.url, site) ? { url: o.url.slice(0, 600) } : {}),
     ...accountOf(o.account), ...(next.length ? { next } : {}), ...(o.from ? { from: clean(o.from, FROM_MAX) } : {}),
     ...(o.bot ? { bot: { slug: clean(o.bot.slug, 60), name: clean(o.bot.name, 60) } } : {}),
-    exp: (o.now ?? Date.now()) + TTL_MS,
+    exp: (o.now ?? Date.now()) + (o.waits ? WAITS_MS : TTL_MS),
   };
   const body = Buffer.from(JSON.stringify(t), "utf8").toString("base64url");
   return { ok: true, token: `${body}.${sig(body, k)}`, task: t };

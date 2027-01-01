@@ -77,11 +77,12 @@ describe("what it remembers", () => {
     expect(end.view.line).toMatch(/couldn't see the site confirm/);
   });
 
-  it("the way is chosen on the first look; when nothing works for a while a stronger model is asked, twice at most", async () => {
+  it("the way is chosen on the first look; when nothing works it is thought about harder, then by a stronger model, three times at most", async () => {
     const r = rig((_q, n) => ({ do: "press", n: (n % 9) + 1, is: "look", plan: "p" }));
     const p = page("/x", "Nothing here moves at all", Array.from({ length: 9 }, (_, i) => ({ label: `Tab ${i}` })));
     for (let i = 0; i < 12; i++) { const x = await r.see({ ...p, snap: `s${++snap}` }); if (x.over) break; }
-    expect(r.asked.map((q) => q.think ?? "-")).toEqual(["plan", "-", "-", "again", "again"]);
+    // Five looks that came to nothing, then once more from the front page (which here is the same page), with the stronger model first.
+    expect(r.asked.map((q) => q.think ?? "-")).toEqual(["plan", "-", "hard", "again", "again", "again", "hard", "hard", "hard"]);
     const calls: Array<{ tier: string; reasoning?: string }> = [];
     const call = (async (i: any) => { calls.push({ tier: i.tier, reasoning: i.reasoning }); if (i.tier === "strong") throw new Error("down"); return { json: { see: "", say: "x", do: "down" }, paise: 1, model: "m" }; }) as never;
     expect(await nextStep("u1", r.asked[3]!, { call })).toMatchObject({ step: { do: "down" } });

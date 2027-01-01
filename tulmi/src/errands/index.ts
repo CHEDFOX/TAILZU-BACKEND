@@ -2,6 +2,7 @@
  * JOBS X0 DOES BY ITSELF (docs/errands.md).
  *
  *   plan.ts       the message into steps (role errand_plan)
+ *   lead.ts       the one in charge: reads what each bot reported, and gives again what failed (role errand_lead)
  *   next.ts       what may go now, side by side or one at a time
  *   service.ts    Errands: take, drive, ask once, tell once, stop
  *   store.ts      the table (migration 0145)
@@ -26,6 +27,9 @@ import { aiAllowedFor, asPerson } from "../privacy/aiGate.js";
 import { isLeaving } from "../you/deletion.js";
 import { Errands, type ErrandDeps } from "./service.js";
 import { planErrand } from "./plan.js";
+import { askLead } from "./lead.js";
+import type { SiteActs } from "../sites/act/service.js";
+import { SITE_ACT_SCHEME, openTask } from "../sites/act/token.js";
 import { errandStore, type ErrandStore } from "./store.js";
 
 export { Errands } from "./service.js";
@@ -43,6 +47,8 @@ export interface ErrandsOptions {
   /** Talk's orders and the person's sites, asked for at each step: the server builds them after this. */
   orders?: () => TalkOrders | null;
   sites?: () => BotSites | null;
+  /** What is done on a site on their phone, built after this too. */
+  acts?: () => Pick<SiteActs, "ended"> | null;
   push: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
   publish: (userId: string, topics: string[]) => void;
   store?: ErrandStore;
@@ -56,6 +62,11 @@ export function createErrands(o: ErrandsOptions): Errands | null {
   const { bots, chat, connectors } = o;
   if (!c.ERRANDS || !bots || !chat) return null;
   const tasks = connectors?.tasks ?? null;
+  /** Who there is to give a step to, and what they can reach. */
+  const staff = async (userId: string) => {
+    const [mine, apps] = await Promise.all([bots.list(userId), connectors ? connectedNames(connectors, userId) : []]);
+    return { apps, bots: mine.map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) };
+  };
   const errands = new Errands({
     store: o.store ?? errandStore(),
     // Everything a step does is the person's, so what they allowed (their AI yes, their month) holds it as if they had asked just now.
@@ -75,11 +86,16 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       return null;
     },
     plan: async (i) => {
-      const [mine, apps] = await Promise.all([
-        bots.list(i.userId),
-        connectors ? connectedNames(connectors, i.userId) : [],
-      ]);
-      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, apps, bots: mine.map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) }));
+      const all = await staff(i.userId);
+      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, ...all }));
+    },
+    lead: async (i, signal) => {
+      const all = await staff(i.userId);
+      return { ...(await asPerson(i.userId, () => askLead({ ...(o.call ? { call: o.call } : {}), signal }, { ...i, ...all }))), bots: all.bots };
+    },
+    phone: {
+      task: (userId, url) => (o.acts?.() && url.startsWith(SITE_ACT_SCHEME) ? openTask(url.slice(SITE_ACT_SCHEME.length), userId)?.id ?? null : null),
+      ended: async (userId, task) => (await o.acts?.()?.ended(userId, task)) ?? null,
     },
     cards: tasks ? {
       standing: (userId, taskId, drop) => tasks.standing(userId, taskId, drop),

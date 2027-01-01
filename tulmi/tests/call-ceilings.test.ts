@@ -25,6 +25,7 @@ const { PLAN_CAP_PAISE: EDIT_PLAN_CAP_PAISE, REWORD_CAP_PAISE } = await import("
 const { RECIPE_CHANGE_CAP_PAISE, RECIPE_READ_CAP_PAISE } = await import("../src/cinema/recipes/ask.js");
 const { PICTURE_READ_CAP_PAISE, PICTURE_CHECK_CAP_PAISE } = await import("../src/cinema/pictures.js");
 const { PLAN_CAP_PAISE, PLAN_MAX_TOKENS } = await import("../src/errands/plan.js");
+const { LEAD_CAP_PAISE, LEAD_MAX_TOKENS } = await import("../src/errands/lead.js");
 const { PORTRAIT_READ_PAISE, PORTRAIT_READ_TOKENS } = await import("../src/portrait/read.js");
 const { PICK_CAP_PAISE, PICK_MAX_TOKENS } = await import("../src/bots/blueprint/pages.js");
 const { JUDGE_CAP_PAISE, JUDGE_MAX_TOKENS, THINK_CAP_PAISE, THINK_MAX_TOKENS } = await import("../src/bots/blueprint/think.js");
@@ -71,6 +72,7 @@ const SITES: Array<[string, Role, Tier, number, number, number]> = [
   ["a made bot's jobs worked out", "bot_flow", "strong", THINK_MAX_TOKENS, THINK_CAP_PAISE.strong, 45000],
   ["a made bot's jobs worked out again", "bot_flow", "code", THINK_MAX_TOKENS, THINK_CAP_PAISE.code, 45000],
   ["a made bot's answer judged", "bot_judge", "review", JUDGE_MAX_TOKENS, JUDGE_CAP_PAISE, 16000],
+  ["what came back from a job's steps", "errand_lead", "code", LEAD_MAX_TOKENS, LEAD_CAP_PAISE, 20000],
   ["a job's plan", "errand_plan", "cheap", PLAN_MAX_TOKENS, PLAN_CAP_PAISE, 10000],
   ["the glance's digest line", "widget_digest", "tiny", 60, digestDefault(), 900],
 ];

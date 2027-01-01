@@ -4,10 +4,14 @@
  *   take       a message that is a job becomes one, kept before anybody is told "On it"; null leaves it to be answered as any other
  *   tick       every few seconds: the jobs that are due, each driven by one server at a time (store.ts claim)
  *   answered   the person's yes or no to a change it asked about, from any screen: the job goes on from there
+ *   reported   what was done on a site, on their phone, has ended: the step it was for takes it as its answer, and the job goes on
  *   stop       the person stops it: what is running is cut off and what it asked is put away
  *
  * SAFE TO RESTART AT ANY MOMENT. Every step is saved before it begins and after it ends. One that was only looking when the server stopped
  * is done again; one that had begun to change something never is: it is said to be unsure, or, when it had left a card, waits on the card.
+ *
+ * ONE IN CHARGE. Every bot reports to the lead (lead.ts), never to the person: what failed is given again another way or to another bot before
+ * anything is given up, and Talk alone tells the person, once.
  *
  * QUIET. While anything can still move, nothing is asked. Then every change that waits is asked about in one turn with one notification,
  * and the end is one turn with one notification.
@@ -22,6 +26,7 @@ import { upiOf } from "../shell/parse.js";
 import { isOver, nextTime, skipUnmet, startable } from "./next.js";
 import type { PlanInput, Plan } from "./plan.js";
 import type { ErrandStore } from "./store.js";
+import { LEAD_CAP_PAISE, REVIEWS_MAX, applyLead, worthAsking, type LeadInput, type LeadReply } from "./lead.js";
 import { askWords, askingWords, endOf, endWords, wentThrough } from "./words.js";
 import { cutAt } from "./cut.js";
 import { countedBy } from "../usage/cost.js";
@@ -57,6 +62,13 @@ export interface ErrandDeps {
   store: ErrandStore;
   ask(userId: string, bot: string, run: StepRun): Promise<StepAnswer>;
   plan(i: Pick<PlanInput, "userId" | "said" | "now" | "tz" | "before">): Promise<{ plan: Plan | null; paise: number }>;
+  /** The lead's word on what came back (lead.ts). None: the plan is all there is. */
+  lead?(i: Omit<LeadInput, "bots" | "apps">, signal: AbortSignal): Promise<{ reply: LeadReply | null; paise: number; bots: LeadInput["bots"] }>;
+  /** What is done on a site on their phone (sites/act): which task a button opens, or null for any other, and how that came out; null while it has not. */
+  phone?: {
+    task(userId: string, url: string): string | null;
+    ended(userId: string, task: string): Promise<{ how: "done" | "stopped" | "placed"; line: string; sure: boolean; changed: boolean; no: boolean } | null>;
+  };
   /** The connected apps' cards (connectors/tasks.ts), or null with no apps. */
   cards: {
     standing(userId: string, taskId: string, drop?: boolean): Promise<"waiting" | "running" | Answered["outcome"]>;
@@ -81,7 +93,7 @@ export interface ErrandDeps {
 /** What a screen shows of a job. */
 export interface ErrandView {
   id: string; title: string; state: Errand["state"];
-  steps: Array<{ title: string; state: Step["state"]; at?: number }>;
+  steps: Array<{ title: string; state: Step["state"]; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true }>;
   /** Changes one tap may say yes to together: none that pays or deletes. */
   yes: string[];
 }
@@ -189,6 +201,16 @@ export class Errands {
     return true;
   }
 
+  /** A task on a site ended (sites/act). True when it was a job's: the job tells the person, and nobody else has to. */
+  async reported(userId: string, task: string): Promise<boolean> {
+    const id = task.replace(/~\d$/, "");
+    const e = (await this.d.store.list(userId, 20)).find((x) => x.state === "working" && x.steps.some((s) => s.state === "needs" && s.phone === id));
+    if (!e) return false;
+    await this.d.store.wake(userId, e.id, this.now());
+    this.start(e);
+    return true;
+  }
+
   // ---------------------------------------------------------------- doing it
 
   async tick(): Promise<void> {
@@ -251,6 +273,7 @@ export class Errands {
         slot.again = false;
         if (await this.settleCards(e)) await save();
         if (await this.settleNeeds(e)) await save();
+        if (await this.review(e, signal)) await save();
         skipUnmet(e.steps);
         for (const s of startable(e, this.now())) {
           const work = this.step(e, s, signal, save).finally(() => { going.delete(s.id); });
@@ -325,10 +348,36 @@ export class Errands {
     return moved;
   }
 
+  /** What came back, read by the lead: once for each report there is something to decide about. True when the job is to be written down. */
+  private async review(e: Errand, signal: AbortSignal): Promise<boolean> {
+    const read = this.d.lead && (e.reviews ?? 0) < REVIEWS_MAX && e.budgetPaise - e.spentPaise >= LEAD_CAP_PAISE + STEP_MIN_PAISE ? worthAsking(e.steps) : [];
+    if (!read.length) return false;
+    for (const s of read) s.seen = true;
+    e.reviews = (e.reviews ?? 0) + 1;
+    try {
+      await this.d.spending.gate(e.userId);
+      const { reply, paise, bots } = await countedBy(e.userId, "tailzu", (r) => r.paise, () => this.d.lead!({ userId: e.userId, errand: e, now: this.now() }, signal));
+      this.d.spending.record(e.userId, "tailzu", paise);
+      e.spentPaise += paise;
+      if (reply && !signal.aborted) applyLead(e.steps, reply, { bots });
+    } catch (err) {
+      // With nobody to ask, the job ends as it stands.
+      this.d.log?.warn({ err: (err as Error)?.message, errand: e.id }, "errands: no lead");
+    }
+    return true;
+  }
+
   /** The steps that waited for something to be connected: it is there now, or the day is up. */
   private async settleNeeds(e: Errand): Promise<boolean> {
     let moved = false;
     for (const s of short(e)) {
+      if (s.phone) {
+        const end = await this.d.phone?.ended(e.userId, s.phone).catch(() => null);
+        if (end) cameOut(s, end, this.now());
+        else if (this.now() - (s.needsAt ?? 0) >= YES_MS) { s.state = "declined"; delete s.result; } else continue;
+        moved = true;
+        continue;
+      }
       const needs = needsOf(s);
       const gave = this.gave.get(e.userId) ?? [];
       const has = await Promise.all(needs.map(async (n) => gave.some((g) => needMatches(n, g)) || await this.d.has?.(e.userId, n).catch(() => null) === true));
@@ -347,7 +396,7 @@ export class Errands {
 
   private async step(e: Errand, s: Step, signal: AbortSignal, save: () => Promise<void>): Promise<void> {
     const left = e.budgetPaise - e.spentPaise;
-    if (left < STEP_MIN_PAISE) { s.state = "failed"; s.result = "The job had grown too big, so I stopped here."; return save(); }
+    if (left < STEP_MIN_PAISE) { s.state = "failed"; s.closed = true; s.result = "The job had grown too big, so I stopped here."; return save(); }
     s.state = "doing";
     s.tries += 1;
     delete s.notBefore;
@@ -363,7 +412,7 @@ export class Errands {
         ...(s.buys ? { buys: s.buys } : {}), message: askWords(s), attached: handedOn(e, s),
         tz: e.tz, signal: AbortSignal.any([signal, time]), runId: runIdOf(e, s), capPaise: cap,
         background: {
-          does: s.does, said: e.said, outside: s.after.length > 0, later: this.now() - Math.max(e.createdAt, ...e.steps.map((x) => x.heardAt ?? 0)) > JUST_MS, goodForMs: YES_MS,
+          does: s.does, said: e.said, outside: s.after.length > 0 || s.hint !== undefined, later: this.now() - Math.max(e.createdAt, ...e.steps.map((x) => x.heardAt ?? 0)) > JUST_MS, goodForMs: YES_MS,
           begin: async () => {
             // One that may have gone through is never tried again in the same breath: it could happen twice.
             if (came.has("unclear")) throw new Error("unclear");
@@ -384,6 +433,8 @@ export class Errands {
       s.result = cutAt(end.text, RESULT_KEPT);
       // What it needs first is kept apart from what is ready for their tap.
       const needs = a.opens.filter((o) => needOf(o.url));
+      // What is to be done on a site, on their phone: waited for, and it says itself how it went.
+      const act = a.approvals.length || a.order ? undefined : a.opens.find((o) => this.d.phone?.task(e.userId, o.url));
       const opens = a.opens.filter((o) => !needOf(o.url));
       if (opens.length) s.opens = opens.slice(0, 6);
       if (a.order) s.order = a.order;
@@ -399,6 +450,11 @@ export class Errands {
         const nothing = s.does !== "look" && !through && !s.opens && !s.order;
         const fresh = needs.filter((o) => !s.waited?.includes(needKey(needOf(o.url)!))).slice(0, 3);
         if (came.has("unclear") && !through) s.state = "unsure";
+        // To change something it always waits on that; an answer that was found all the same does not (bots/tools.ts site_do says which to say).
+        else if (act && (end.how === "cant" || (s.does !== "look" && end.how !== "already"))) {
+          Object.assign(s, { state: "needs", phone: this.d.phone!.task(e.userId, act.url)!, needs: [act], needsAt: this.now(), opens: opens.filter((o) => o !== act) });
+          besides(s, came);
+        }
         // It did not happen, for want of a site or an app: it waits for that, and goes on by itself.
         else if ((nothing || end.how === "cant") && !through && !came.has("refused") && fresh.length) { s.state = "needs"; s.needs = fresh; s.needsAt = this.now(); }
         // It did not happen, so neither does what was to follow it. Only "it is so already" is no failure.
@@ -417,7 +473,7 @@ export class Errands {
     if (s.began) { s.state = "unsure"; return; }
     const refused = typeof err.status === "number" && err.status >= 400 && err.status < 500;
     // Its own refusals are written for a person. "Busy" is the one that passes by itself, and is no fault of the step's.
-    if (refused && err.code !== "overloaded") { s.state = "failed"; s.result = cutAt(err.message ?? "", 300); return; }
+    if (refused && err.code !== "overloaded") { s.state = "failed"; s.closed = true; s.result = cutAt(err.message ?? "", 300); return; }
     if (refused && s.tries < 20) { s.state = "todo"; s.notBefore = this.now() + 5 * MIN; return; }
     if (s.tries >= TRIES) { s.state = "failed"; s.result = "I tried three times and it didn't work."; return; }
     s.state = "todo";
@@ -428,15 +484,18 @@ export class Errands {
   private async askOnce(e: Errand, save: () => Promise<void>): Promise<void> {
     const cards = openCards(e).filter((c) => !e.asked.includes(c.taskId)).slice(0, 6);
     // One thing to connect at a time, as its choices are one row of buttons; the steps that wait for the same are asked about together.
-    const waiting = short(e).filter((s) => !e.asked.includes(needAsk(s)));
+    const unasked = short(e).filter((s) => !e.asked.includes(needAsk(s))), waiting = unasked.filter((s) => !s.phone), taps = unasked.filter((s) => s.phone).slice(0, 3);
     const first = waiting[0] ? needsOf(waiting[0]).map(needKey).join() : "";
     const lacking = waiting.filter((s) => needsOf(s).map(needKey).join() === first);
-    if (!cards.length && !lacking.length) return;
-    await this.d.note(e.userId, askingWords(e, cards.length, lacking), {
+    if (!cards.length && !lacking.length && !taps.length) return;
+    // Two on one site would read the same: each is then called by what it does.
+    const buttons = taps.flatMap((s) => s.needs!.map((o) => (taps.filter((x) => x.needs?.[0]?.label === o.label).length > 1 ? { ...o, label: cutAt(s.title, 40) } : o)));
+    const opens = [...buttons, ...(lacking[0]?.needs ?? [])];
+    await this.d.note(e.userId, askingWords(e, cards.length, lacking, taps), {
       ...(cards.length ? { approvals: cards.map((c) => ({ taskId: c.taskId, connector: c.connector, preview: c.preview })) } : {}),
-      ...(lacking.length ? { opens: lacking[0]!.needs! } : {}), did: { errand: e.id },
+      ...(opens.length ? { opens } : {}), did: { errand: e.id },
     });
-    e.asked.push(...cards.map((c) => c.taskId), ...lacking.map(needAsk));
+    e.asked.push(...cards.map((c) => c.taskId), ...lacking.map(needAsk), ...taps.map(needAsk));
     await save();
     await this.d.push(e.userId, "errand_needs", `${e.id}:${e.asked.length}`, e.title).catch(() => undefined);
   }
@@ -470,6 +529,17 @@ function addCards(s: Step, cards: readonly Card[]): void {
   for (const c of cards) if (!s.cards?.some((x) => x.taskId === c.taskId)) s.cards = [...(s.cards ?? []), c];
 }
 
+/** How it went on the site is the step's own answer. What the site did not show is not said to be done, and nothing is built on it. */
+function cameOut(s: Step, end: { how: "done" | "stopped" | "placed"; line: string; sure: boolean; changed: boolean; no: boolean }, now: number): void {
+  s.result = cutAt(end.line, RESULT_KEPT);
+  // They were there for it: as good as asking again now.
+  s.heardAt = now;
+  delete s.needs; delete s.needsAt;
+  if (end.how !== "stopped") { s.state = end.sure ? "done" : "unsure"; if (end.sure) delete s.partly; return; }
+  s.state = end.no ? "declined" : "failed";
+  if (end.changed) s.partly = true;
+}
+
 /** What it changed by itself beside what it asked about: said when the cards are answered. */
 function besides(s: Step, came: ReadonlySet<Went>): void {
   if (came.has("through")) s.partly = true;
@@ -484,12 +554,12 @@ const openCards = (e: Errand): Card[] => e.steps.flatMap((s) => (s.state === "as
 const short = (e: Errand): Step[] => e.steps.filter((s) => s.state === "needs");
 const needsOf = (s: Step): Need[] => (s.needs ?? []).flatMap((o) => needOf(o.url) ?? []);
 const wants = (s: Step, given: Need): boolean => needsOf(s).some((n) => needMatches(n, given));
-const needAsk = (s: Step): string => `need:${s.id}:${needsOf(s).map(needKey).join()}`;
+const needAsk = (s: Step): string => s.phone ? `phone:${s.phone}` : `need:${s.id}:${needsOf(s).map(needKey).join()}`;
 
 export function viewOf(e: Errand): ErrandView {
   const yes = openCards(e).filter((c) => c.together && e.asked.includes(c.taskId)).map((c) => c.taskId);
   return {
     id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [],
-    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}) })),
+    steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}) })),
   };
 }

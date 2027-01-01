@@ -76,7 +76,7 @@ const TABLE = "errands";
 const COLUMNS = "id, user_id, said, state, job, epoch, holder, held_until, next_at, created_at, updated_at";
 
 /** The part of a job kept as one piece: nothing is looked up by it. */
-type Job = Pick<Errand, "title" | "tz" | "steps" | "budgetPaise" | "spentPaise" | "asked">;
+type Job = Pick<Errand, "title" | "tz" | "steps" | "budgetPaise" | "spentPaise" | "asked" | "reviews">;
 
 interface Row {
   id: string; user_id: string; said: string; state: Errand["state"]; job: Job; epoch: number; holder: string | null; held_until: string | null;
@@ -85,7 +85,7 @@ interface Row {
 
 const iso = (n: number): string => new Date(n).toISOString();
 const ms = (s: string | null): number | null => (s ? Date.parse(s) : null);
-const jobOf = (e: Errand): Job => ({ title: e.title, tz: e.tz, steps: e.steps, budgetPaise: e.budgetPaise, spentPaise: e.spentPaise, asked: e.asked });
+const jobOf = (e: Errand): Job => ({ title: e.title, tz: e.tz, steps: e.steps, budgetPaise: e.budgetPaise, spentPaise: e.spentPaise, asked: e.asked, ...(e.reviews ? { reviews: e.reviews } : {}) });
 const fromRow = (r: Row): Errand => ({
   ...r.job, id: r.id, userId: r.user_id, said: r.said, state: r.state, epoch: r.epoch, holder: r.holder, heldUntil: ms(r.held_until),
   nextAt: Date.parse(r.next_at), createdAt: Date.parse(r.created_at), updatedAt: Date.parse(r.updated_at),

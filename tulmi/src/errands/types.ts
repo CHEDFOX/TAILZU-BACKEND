@@ -6,7 +6,8 @@ import type { Does } from "../connectors/background.js";
  *   todo      not begun, or to be tried again (`notBefore`)
  *   doing     a run is on it
  *   asking    it set changes waiting for the person's yes (`cards`)
- *   needs     it cannot begin until the person signs in to a site or connects an app (`needs`: any one of them); it then goes on by itself
+ *   needs     it cannot begin until the person signs in to a site or connects an app (`needs`: any one of them); it then goes on by itself.
+ *             Or it is got ready to be done on a site on their phone (`phone`): one tap on its button, and it says itself how it went
  *   done      it answered (`result`); links the person has to finish themselves are in `opens`
  *   failed    it could not be done (`result` says why)
  *   declined  the person said no, or never answered
@@ -52,11 +53,20 @@ export interface Step {
   /** What would let it go on (botsBots/needs.ts links), any one of them, and since when it waits. */
   needs?: Link[];
   needsAt?: number;
+  /** The task it became on a site, done on their phone after one tap (sites/act): its id there. `needs` is its button. */
+  phone?: string;
   /** The needs it already waited for: the same one is never asked for twice. */
   waited?: string[];
   /** An order got ready for them, as Talk's turn draws it (botsBots/chat.ts TurnDid). */
   order?: OrderReady;
   cards?: Card[];
+  /** What the lead said to do another way (lead.ts), or "" for a step the lead added; how often it was given again. */
+  hint?: string;
+  redone?: number;
+  /** The lead has read how it ended. */
+  seen?: true;
+  /** Refused for a reason no other way round it changes (their month is spent). */
+  closed?: true;
   /** When they answered them. */
   heardAt?: number;
   opens?: Link[];
@@ -75,6 +85,8 @@ export interface Errand {
   spentPaise: number;
   /** The cards the person has been asked about, so each is asked once. */
   asked: string[];
+  /** Times the lead was asked about it. */
+  reviews?: number;
   epoch: number;
   holder: string | null;
   heldUntil: number | null;

@@ -35,7 +35,7 @@ export type ErrandPlanReply = z.output<typeof ErrandPlanReply>;
 export const PLAN_CAP_PAISE = 120;
 export const PLAN_MAX_TOKENS = 1200;
 /** Bots a step is never given to: Xode has its own jobs, and a reading is not work. */
-const NOT_THESE = new Set(["code", "oracle"]);
+export const NOT_THESE = new Set(["code", "oracle"]);
 /** A time further off than this is a reminder or a routine, not a step of a job. */
 const FAR = 14 * DAY;
 
@@ -57,7 +57,7 @@ export function planUser(i: PlanInput): string {
 }
 
 /** Steps in an order where each comes after what it needs, or null when they go in a circle. */
-function inOrder<T extends { id: string; after: readonly string[] }>(steps: readonly T[]): T[] | null {
+export function inOrder<T extends { id: string; after: readonly string[] }>(steps: readonly T[]): T[] | null {
   const out: T[] = [];
   const left = [...steps];
   while (left.length) {

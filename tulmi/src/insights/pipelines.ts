@@ -212,6 +212,7 @@ export const AREAS: readonly MapArea[] = [
         steps: [
           { id: "plan", name: "Plan the job", what: "The ask is judged to be a job or not, and split into ordered steps.", kind: "text", slots: ["tier:cheap"], purposes: ["errand.plan"] },
           { id: "run", name: "Do each step", what: "Each step is a bot's turn, run in the background.", kind: "text", slots: BOT, purposes: ["bot.run"] },
+          { id: "lead", name: "Read what came back", what: "The lead reads what each bot reported, and gives a step that failed again another way or to another bot.", kind: "text", slots: ["tier:code"], purposes: ["errand.lead"], optional: true, when: "A step failed, or an answer is about to be given" },
           { id: "tell", name: "Tell them once", what: "One message and one notification say what was done.", kind: "rules", slots: [], purposes: [] },
         ],
       },
@@ -550,7 +551,7 @@ export const AREAS: readonly MapArea[] = [
         steps: [
           { id: "read", name: "Read the page", what: "The phone reads what is on the page and what can be pressed.", kind: "rules", slots: [], purposes: [] },
           { id: "picture", name: "Read a picture", what: "A picture or a button's drawing that matters becomes words.", kind: "vision", slots: ["tier:vision"], purposes: ["site.act.picture"], optional: true, when: "The page's own words do not say it" },
-          { id: "decide", name: "Choose the next step", what: "The goal, what is done so far and the page become one next step.", kind: "text", slots: ["tier:code"], purposes: ["site.act"] },
+          { id: "decide", name: "Choose the next step", what: "The goal, what is done so far and the page become one next step.", kind: "text", slots: ["tier:code", "tier:strong"], purposes: ["site.act"] },
           { id: "gate", name: "Hold what matters", what: "Rules stop before paying or anything that cannot be undone, and ask first.", kind: "rules", slots: [], purposes: [] },
         ],
       },

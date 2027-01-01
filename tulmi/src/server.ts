@@ -733,7 +733,7 @@ if (botsParts.chat) {
 // JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and
 // told about once. Off unless ERRANDS is true (migration 0145). Every ten seconds the ones that are due go on, on whichever server takes them.
 const errands = createErrands({
-  orders: () => talkOrders, sites: () => botSites,
+  orders: () => talkOrders, sites: () => botSites, acts: () => siteActs,
   bots, connectors, chat: botsParts.chat, by: TALK_BY, spending: you.spending, publish: livePublish, log: app.log,
   push: async (userId, msg) => { await pushEngine()?.notify(userId, msg as Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1]); },
 });
@@ -749,6 +749,8 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
+// What X0 does on a site on their phone (src/sites/act), made there too: a job's step may be one of these, and hears how it went.
+let siteActs: SiteActs | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { files: front } : {}), makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book), for its page; built on first use, and nothing while BOOK is off.
@@ -903,11 +905,12 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
     // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
-    registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
+    siteActs = new SiteActs({
       known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }), ways: (u, site) => siteWays.of(u, site) }),
       signedIn: (u, site) => sites.believedAgain(u, site), keep: new RunKeep(), pictures: new PictureReader(), learn: (u, site, way) => siteWays.learn(u, site, way),
-      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
-    }) });
+      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c), job: async (u, task) => (await errands?.reported(u, task)) ?? false }),
+    });
+    registerSiteActRoutes(app, botsAreaDeps, { acts: siteActs });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
         // The order comes as it was understood (`ask`): no word of it is read again here.

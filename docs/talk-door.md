@@ -220,7 +220,7 @@ message being written:
   │      Say it…  / a bot, @ someone              │
   │ (+)                                      (↑)  │   the + and the keys stay at the foot, level
   └──────────────────────────────────────────────┘
-  (+) → Photo · Camera · File · Screenshot · Paste     the insert card; a pick closes it once the file is up
+  (+) → Photo · Camera · File     the insert card (the window: Photo · File · Screenshot · Paste); a pick closes it once the file is up
 ```
 
 * **The row** (`ask.ts` `boxFiles`) is drawn in Talk's "/" box, Talk's plain box and each bot's own chat bar (`parts.ts`

@@ -62,6 +62,7 @@ const { BotBriefReply } = await import("../src/bots/brief.js");
 const { PagesReply } = await import("../src/bots/blueprint/pages.js");
 const { FlowReply, JudgeReply } = await import("../src/bots/blueprint/think.js");
 const { ErrandPlanReply } = await import("../src/errands/plan.js");
+const { LeadReply } = await import("../src/errands/lead.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
 const { WallMindReply } = await import("../src/wall/think.js");
@@ -421,6 +422,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   bot_flow: 3463, // 3148 measured
   bot_judge: 820, // 746 measured
   errand_plan: 1819, // 1653 measured
+  errand_lead: 1768, // 1607 measured
   wall_persona: 1440, // 1309 measured
   wall_learn: 938, // 852 measured
   wall_mind: 2408, // 2189 measured
@@ -601,6 +603,7 @@ describe("the contracts say what the parsers read", () => {
     ["bot_flow", FlowReply],
     ["bot_judge", JudgeReply],
     ["errand_plan", ErrandPlanReply],
+    ["errand_lead", LeadReply],
     ["wall_persona", WallPersonaReply],
     ["wall_learn", WallLearnReply],
     ["wall_mind", WallMindReply],

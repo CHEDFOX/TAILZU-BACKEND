@@ -152,7 +152,7 @@ export interface BotSites {
    * A THING TO DO ON A SITE THEY ARE SIGNED IN TO (src/sites/act), sealed for the button under the bot's answer: X0 does it on their
    * phone, step by step, once they tap. Nothing has been done when this returns. `next`: what to do after it, on other sites, in order.
    */
-  act?(userId: string, o: { site: string; task: string; account?: string; next?: Array<{ site: string; task: string; account?: string }>; bot: { slug: string; name: string } }): { url: string; name: string } | { error: string };
+  act?(userId: string, o: { site: string; task: string; account?: string; next?: Array<{ site: string; task: string; account?: string }>; bot: { slug: string; name: string }; /** Made by a job: it waits a day for its tap. */ waits?: boolean }): { url: string; name: string } | { error: string };
   /** One page of a site they are signed in to, read as them now (src/sites/open.ts): for a bot they made, on the sites they gave it. */
   open?(userId: string, site: string, url?: string): Promise<SitePage>;
 }

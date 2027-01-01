@@ -137,14 +137,14 @@ describe("a picture pasted into the box", () => {
     expect(pasteOf(walk(askBar("phone", { ctx: ctx("phone", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY)) })))).toBeUndefined();
     expect(pasteOf(walk(chatBar(ctx("phone", NEW.filter((c) => c !== "FileUpload")), "plan", "Nudj")))).toBeUndefined();
   });
-  it("the insert card's Paste: a picture on the clipboard goes on the ask, else the clipboard's words go in the box", () => {
+  it("the insert card's Paste, on the window: a picture on the clipboard goes on the ask, else the clipboard's words go in the box", () => {
     const paste = (c: Ctx) => walk({ type: "Stack", children: insertCard(c, "ask") }).find((n) => JSON.stringify(n.children ?? []).includes('"Paste"') && n.on?.onPress)?.on?.onPress;
-    const now = paste(ctx()) as Record<string, unknown>;
+    const now = paste(ctx("desktop")) as Record<string, unknown>;
     expect(now).toMatchObject({ kind: "uploadFile", pick: "clipboard" });
     expect(JSON.stringify(now.onCancel)).toContain('"kind":"readClipboard"');
     expect(JSON.stringify(now.onCancel)).toContain('"assignTo":"ask"');
     // A build that cannot: the words, as before.
-    expect(JSON.stringify(paste(ctx("phone", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY))))).toContain('"kind":"readClipboard"');
-    expect(JSON.stringify(paste(ctx("phone", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY))))).not.toContain("uploadFile");
+    expect(JSON.stringify(paste(ctx("desktop", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY))))).toContain('"kind":"readClipboard"');
+    expect(JSON.stringify(paste(ctx("desktop", NEW.filter((c) => c !== PASTE_FILES_CAPABILITY))))).not.toContain("uploadFile");
   });
 });

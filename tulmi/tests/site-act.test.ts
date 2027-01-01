@@ -216,7 +216,8 @@ describe("a run", () => {
     const p = () => page("The same page", [{ label: "Open" }]);
     let last = await r.see(p()), runs = 0;
     for (let i = 0; i < 40 && !last.over; i++) { if (last.run) runs++; last = await r.see(p()); }
-    expect(runs).toBe(2);
+    // Twice, and once more the whole way round: from the site's front page.
+    expect(runs).toBe(3);
     expect(r.asked[1]!.done[0]).toContain("nothing changed on the page");
     expect(last.view.over).toBe("stopped");
   });

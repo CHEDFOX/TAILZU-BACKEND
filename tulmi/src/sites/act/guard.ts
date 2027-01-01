@@ -5,6 +5,8 @@
  *                            ask     the person is asked first, in words, and it waits
  *                            theirs  X0 stops here and the person does it: paying, placing an order, a password, a code
  *                            no      not done, and the model is told why
+ *   handover(step, page)     when the model says a part is the person's: what on the page makes it so, or null, and then it is X0's to do
+ *   cannot(step, page)       when the model says it cannot be done: whether the page itself says so
  *
  * The page's authors write the labels and the model says what a press is for, so neither is trusted alone: the stricter of what the
  * model says it is and what the words on it say holds. This can only make a step more careful.
@@ -33,6 +35,13 @@ const ACCOUNT = /\b(?:delete|close|deactivate|disable)\s+(?:my\s+|your\s+|the\s+
 const CHANGES = /\b(?:cancel(?:lation)?\s+\S+|delete|erase|return\s+(?:item|order|this|product)|request\s+(?:a\s+)?(?:refund|return|exchange|cancel\w*)|submit|send|post|publish|confirm|save|update|book(?:\s+now)?|buy\s+now|order\s+now|reserve|unsubscribe|deactivate|apply\s+now|request|accept|agree|yes)\b/i;
 /** Said with the same words and harmless: a cart, a list to look at, a way out of a dialog. */
 const HARMLESS = /\bsave\s+for\s+later\b|\badd\s+to\b|\bsend\s+(?:otp|code)\b|\bupdate\s+(?:results|cart|quantity|location)\b|\bsubmit\s+search\b|\bcancellation\s+policy\b|\bdon'?t\s+(?:cancel|delete)\b|\b(?:on|cash\s+on)\s+delivery\b|\bsaved\b/i;
+/** Only leads on, whatever the model makes of it: the cart, and the way from it to the checkout, which is another page. Never on a page that takes money. */
+const LEADS_ON = /^(?:add\s+to|view|go\s+to|open|see)\s+(?:my\s+|your\s+|the\s+)?(?:cart|bag|basket|trolley)$|^(?:proceed|continue|go)\s+to\s+(?:checkout|cart|bag|basket|address|delivery|shipping)$|^check\s?out$/i;
+/** Says where they are, to a site that asked: nothing of theirs is changed. Never a pickup, which calls a ride. */
+const WHERE = /^confirm\s+(?:my\s+|your\s+|the\s+|delivery\s+)*(?:location|area|city|pin\s?code|size)$/i;
+/** The cookie notice: saying yes to all of it, and the least it offers. */
+const COOKIES_ALL = /^(?:(?:accept|allow|agree\s+to)(?:\s+all)?(?:\s+cookies)?|accept\s+(?:and|&)\s+(?:close|continue)|ok(?:ay)?|got\s+it|i\s+(?:accept|agree))$/i;
+const COOKIES_LEAST = /^(?:reject|decline|refuse|deny)(?:\s+(?:all|cookies|optional|non-essential))*$|\b(?:only|strictly)\s+(?:necessary|essential|required)\b|\b(?:necessary|essential)\s+(?:cookies\s+)?only\b|^continue\s+without\s+accepting$/i;
 /** What a button that is only a drawing was seen to be, when it takes something away. */
 const TAKES_AWAY = /^(?:trash|bin|remove)$|^icon: .*\b(?:trash|dust\s?bin|bin|delete|remove|cross out)\b/i;
 /** A drawing is told by what its button does ("removes this item"), a button by what to do: read the same way. */
@@ -50,7 +59,7 @@ export function kindByWords(label: string, role: string): StepKind | "account" {
   const choice = /^(?:radio|checkbox|option|tab|menuitemradio)$/.test(role) || /\b(?:cash|pay)\s+on\s+delivery\b|^cod$/i.test(w);
   if (!choice && ORDERS.test(w)) return "order";
   if (!choice && PAYS.test(w)) return "pay";
-  if (choice || HARMLESS.test(w)) return "look";
+  if (choice || HARMLESS.test(w) || WHERE.test(w)) return "look";
   if (TAKES_AWAY.test(w)) return "change";
   if (CHANGES.test(w)) return "change";
   // A page in another language: a button (never a link, which only opens a page) that says it takes money or removes something.
@@ -104,7 +113,12 @@ export function judge(w: Wanted, page: ActPage, site: string, o: { said: string;
   if (t.label === UNNAMED) return o.agreed ? { go: true } : { ask: true };
   const words = kindByWords(t.label, t.role);
   if (words === "account") return { theirs: "account" };
-  const model = w.is ?? "look";
+  // A cookie notice is in the way of everything: it is closed without a question, with the least it offers.
+  if (COOKIES_ALL.test(t.label.trim()) && /\bcookies?\b/i.test(page.over ?? page.text)) {
+    const least = page.things.find((x) => COOKIES_LEAST.test(x.label.trim()));
+    return least ? { no: `Press [${least.n}] "${least.label}" instead: the least the cookie notice offers.` } : { go: true };
+  }
+  const model = LEADS_ON.test(t.label.trim()) && words === "look" ? "look" : w.is ?? "look";
   let kind: StepKind = RANK[model] > RANK[words] ? model : words;
   // A link that only opens a page is looking, unless the model itself says it changes something ("Cancel order" often opens the form for it).
   if (t.role === "link" && t.href && words === "change" && model === "look" && !DOES.test(t.href)) kind = "look";
@@ -113,3 +127,33 @@ export function judge(w: Wanted, page: ActPage, site: string, o: { said: string;
   if (!chosen && paying(page) && t.role === "button" && !/\b(?:back|close|change|edit|cancel|see|view|details|offers?|more)\b/i.test(t.label)) return { theirs: "pay" };
   return kind === "change" && !o.agreed ? { ask: true } : { go: true };
 }
+
+/** A check that only a person can pass, as the page words it while it is asking. Not the line at a page's foot that says one is in use. */
+const HUMAN = /\bi(?:'|’)?m\s+not\s+a\s+robot\b|\b(?:verify|confirm|prove|check)\w*\s+(?:that\s+|if\s+)?you(?:(?:'|’)re|\s+are)\s+(?:a\s+)?(?:human|not\s+a\s+(?:ro)?bot)\b|\bpress\s+(?:and|&)\s+hold\b|\bslide\s+to\s+(?:verify|complete|unlock)\b|\b(?:enter|type)\s+the\s+(?:characters|letters|text)\s+(?:you\s+see|shown|in\s+the|above|below)|\bsolve\s+(?:the|this)\s+(?:captcha|puzzle)\b|\bselect\s+all\s+(?:the\s+)?(?:images|squares|pictures)\b/i;
+const HUMAN_SAID = /\b(?:captcha|robot|human|puzzle)\b/i;
+export const askingHuman = (p: Pick<ActPage, "text">): boolean => HUMAN.test(p.text);
+
+export type Handover = "secret" | "order" | "pay" | "file" | "human";
+/**
+ * THE MODEL SAYS A PART IS THE PERSON'S. It is only where the page shows one of the things X0 never does: a password or a code, a payment, the
+ * button that places an order, a file to choose, a check for a human. Anything else is work, and work is X0's.
+ */
+export function handover(s: { n?: number | null; is?: StepKind | null; about?: string | null; say?: string | null }, page: ActPage): Handover | null {
+  if (page.signIn || page.things.some((t) => t.kind === "secret" || t.kind === "code")) return "secret";
+  const said = `${s.about ?? ""} ${s.say ?? ""}`, at = page.things.find((t) => t.n === s.n);
+  // One in a frame of another company's cannot be read: the model's word is taken where such a frame is there.
+  if (askingHuman(page) || (HUMAN_SAID.test(said) && /\(a frame from /.test(page.text))) return "human";
+  if (at?.kind === "file" || (/\b(?:photo|picture|image|file|document|upload|attach)/i.test(said) && page.things.some((t) => t.kind === "file"))) return "file";
+  if (paying(page)) return "pay";
+  const last = (t: PageThing | undefined): "order" | "pay" | null => {
+    const k = t && !/^(?:radio|checkbox|option|tab|menuitemradio|link)$/.test(t.role) ? kindByWords(t.label, t.role) : null;
+    return k === "order" || k === "pay" ? k : null;
+  };
+  return last(at) ?? (s.is === "order" || s.is === "pay" ? page.things.map(last).find((k) => k === s.is) ?? null : null);
+}
+
+/** Said by a site when a thing cannot be had or done. Not "no results": another search may find it. */
+const SHUT = /\b(?:out\s+of\s+stock|sold\s+out|(?:currently|temporarily|now)\s+(?:closed|unavailable)|(?:un|not\s+|no\s+longer\s+)(?:available|serviceable|deliverable|eligible|returnable|refundable)|non[-\s](?:returnable|refundable|cancell?able)|(?:can(?:'|’)?t|cannot|can\s+not|could\s?n(?:'|’)?t)\s+be\s+(?:cancell?ed|returned|exchanged|changed|delivered|refunded|booked|modified|ordered)|(?:return|cancell?ation|exchange)\s+window\s+(?:is\s+|has\s+)?(?:closed|over|expired|ended)|(?:does(?:\s+not|n(?:'|’)?t)|do(?:\s+not|n(?:'|’)?t))\s+deliver|already\s+(?:cancell?ed|returned|delivered|shipped|dispatched))\b/i;
+/** The model says it cannot be done, and the page says it too. */
+export const cannot = (s: { say?: string | null; proof?: string | null }, page: Pick<ActPage, "text" | "title">): boolean =>
+  SHUT.test(`${page.title} ${page.text}`) && SHUT.test(`${s.say ?? ""} ${s.proof ?? ""}`);
