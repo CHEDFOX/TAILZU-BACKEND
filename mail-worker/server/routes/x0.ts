@@ -4,6 +4,8 @@
  *
  *   GET    /v1/o/:owner/businesses                          the account's businesses, their addresses and modes, whether each is set up
  *   POST   /v1/o/:owner/businesses                          { name, domain, local?, aliases?, dailyUsd? }: the domain and its mailbox made
+ *   POST   /v1/o/:owner/personal                            { name, local }: a person's own address on the shared domain (personal.ts), then a
+ *                                                           business like the rest to every route here, but those that are a business's alone
  *   GET    /v1/o/:owner/businesses/:id                      one
  *   PATCH  /v1/o/:owner/businesses/:id                      { name?, signature?, dailyUsd? }
  *   DELETE /v1/o/:owner/businesses/:id                      the business and its mailbox (its mail goes with it)
@@ -36,7 +38,8 @@
  *   POST   /v1/o/:owner/businesses/:id/rules/:rid/toggle    on, or off
  *   GET    /v1/o/:owner/businesses/:id/answering            { answering: { auto, to, senders }, contacts }: who it answers by itself, and who it has exchanged mail with
  *   PUT    /v1/o/:owner/businesses/:id/answering            { auto?, to?, senders?, add?, remove? } -> { answering, business }
- *   GET    /v1/o/:owner/overview                            the businesses, what waits for a person, and the last 24 hours in numbers
+ *   GET    /v1/o/:owner/overview                            the businesses, what waits for a person, the last 24 hours in numbers, and the
+ *                                                           domain a personal address of theirs could be on, while they have none
  *   GET    /v1/o/:owner/spend?since=                        what each business's AI spent per day, for the account's bill
  *   DELETE /v1/o/:owner                                     every business of the account, with its mail (the account was deleted)
  *
@@ -44,14 +47,16 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { config, hosts } from "../config.ts";
-import { createCompany, deleteCompany, getCompany, InputError, listCompanies, setMailAppPassword, updateAddress, updateCompany,
+import { businessOnly, createCompany, createPersonal, deleteCompany, getCompany, InputError, listCompanies, setMailAppPassword, updateAddress, updateCompany,
   addAddress, removeAddress, type Company } from "../companies.ts";
 import { answering, contacts, setAnswering } from "../answering.ts";
+import { forgetOwner } from "../personal.ts";
+import { openDomain } from "../personalDomain.ts";
 import { check, expected } from "../dns.ts";
 import { domains, StalwartError } from "../stalwart.ts";
 import { getProfile, saveProfile } from "../ai/prompt.ts";
 import { AiError } from "../ai/model.ts";
-import { activityView, allowance, cancelScheduled, counts, discardDraft, draftView, editDraft, rewriteDraft, sendNow, spend, waiting } from "../ai/engine.ts";
+import { activityView, allowance, allowed, cancelScheduled, counts, discardDraft, draftView, editDraft, rewriteDraft, sendNow, spend, waiting } from "../ai/engine.ts";
 import { draftBrief } from "../ai/brief.ts";
 import { act, addRule, attachment, folders, messages, removeRule, ruleViews, send, thread, toggleRule, write, type ThreadAction } from "../inbox.ts";
 import { NonceCache, refused } from "../security.ts";
@@ -84,8 +89,8 @@ export function view(c: Company) {
   const a = allowance(c);
   return {
     id: c.id, name: c.name, domain: c.domain, email: c.email, signature: c.signature, ready: getProfile(c.id).saved,
-    // Where a phone's or a computer's mail app connects (once the business set a mail-app password).
-    mailApp: { incoming: hosts.imap, outgoing: hosts.smtp, user: c.email },
+    // A person's own, on the shared domain; else where a phone's or a computer's mail app connects (once the business set a password for it).
+    ...(c.personal ? { personal: true } : { mailApp: { incoming: hosts.imap, outgoing: hosts.smtp, user: c.email } }),
     allowance: { spentUsd: Math.round(a.spentUsd * 10_000) / 10_000, capUsd: a.capUsd },
     addresses: c.addresses.map((x) => ({ id: x.id, email: x.email, label: x.label, isPrimary: x.isPrimary, aiMode: x.aiMode, displayName: x.displayName, autoReply: x.autoReply })),
     // Who it answers by itself (answering.ts): the count, not the list, which the rules page reads on its own.
@@ -117,6 +122,8 @@ export async function x0Routes(app: FastifyInstance) {
     const c = await createCompany({ owner: params(req).owner, name: b.name, domain: b.domain, local: b.local, aliases: b.aliases, dailyUsd: b.dailyUsd });
     return reply.code(201).send({ business: view(c) });
   }));
+  app.post("/v1/o/:owner/personal", route(async (req, reply) =>
+    reply.code(201).send({ business: view(await createPersonal({ owner: params(req).owner, name: body(req).name, local: body(req).local })) })));
   app.get("/v1/o/:owner/businesses/:id", route((req) => ({ business: view(business(req)) })));
   app.patch("/v1/o/:owner/businesses/:id", route(async (req) => {
     const c = business(req);
@@ -130,6 +137,7 @@ export async function x0Routes(app: FastifyInstance) {
 
   app.get("/v1/o/:owner/businesses/:id/dns", route(async (req) => {
     const c = business(req);
+    businessOnly(c, "A personal address needs no records of its own.");
     const d = (await domains.list()).find((x) => x.name.toLowerCase() === c.domain);
     const zone = d ? (await domains.get(d.id))?.dnsZoneFile ?? "" : "";
     return { domain: c.domain, records: await check(expected(c.domain, zone)) };
@@ -149,7 +157,8 @@ export async function x0Routes(app: FastifyInstance) {
   app.put("/v1/o/:owner/businesses/:id/brief", route((req) => ({ profile: saveProfile(business(req).id, (body(req).profile ?? {}) as Record<string, unknown>) })));
   app.post("/v1/o/:owner/businesses/:id/brief/draft", route(async (req) => {
     const c = business(req);
-    if (!allowance(c).left) throw new AiError("This business's AI allowance for the last 24 hours is used up. It frees up as that spend ages.", 429);
+    businessOnly(c, "A personal address has no website to read.");
+    allowed(c);
     const url = typeof body(req).url === "string" ? String(body(req).url).slice(0, 300) : undefined;
     // What the web says of it, where X0 Bot's server looked (its own search; this worker reaches only the business's site).
     return draftBrief(c, url, undefined, body(req).web);
@@ -224,6 +233,7 @@ export async function x0Routes(app: FastifyInstance) {
 
   app.get("/v1/o/:owner/businesses/:id/answering", route(async (req) => {
     const c = business(req);
+    businessOnly(c, "Replies from a personal address wait for you to send them.");
     return { answering: answering(c), contacts: await contacts(c) };
   }));
   app.put("/v1/o/:owner/businesses/:id/answering", route((req) => {
@@ -236,7 +246,8 @@ export async function x0Routes(app: FastifyInstance) {
   app.get("/v1/o/:owner/overview", route((req) => {
     const list = listCompanies(params(req).owner);
     const ids = list.map((c) => c.id);
-    return { businesses: list.map(view), waiting: waiting(ids), today: counts(ids, Date.now() - 86_400_000) };
+    const domain = list.some((c) => c.personal) ? "" : openDomain();
+    return { businesses: list.map(view), waiting: waiting(ids), today: counts(ids, Date.now() - 86_400_000), ...(domain ? { personalDomain: domain } : {}) };
   }));
   app.get("/v1/o/:owner/spend", route((req) => {
     const since = Math.max(0, Number((req.query as { since?: string }).since) || Date.now() - 31 * 86_400_000);
@@ -244,6 +255,7 @@ export async function x0Routes(app: FastifyInstance) {
   }));
   app.delete("/v1/o/:owner", route(async (req) => {
     for (const c of listCompanies(params(req).owner)) await deleteCompany(c.id);
+    forgetOwner(params(req).owner);
     return { ok: true };
   }));
 }

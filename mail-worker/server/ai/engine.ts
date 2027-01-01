@@ -24,6 +24,7 @@ import { db, now } from "../db.ts";
 import { companyForAddress, getCompany, type Company, type CompanyAddress } from "../companies.ts";
 import { Mailbox } from "../stalwart.ts";
 import { mayAnswer } from "../answering.ts";
+import { countSend, usedToday } from "../personal.ts";
 import { notice } from "../notice.ts";
 import { AiError, complete } from "./model.ts";
 import { end, endsOf, settle, settleAll } from "./settle.ts";
@@ -78,7 +79,7 @@ export function textToHtml(text: string): string {
 }
 
 /** Reasons not to answer a message automatically at all. */
-export function skipReason(e: JEmail, ourDomains: Set<string>, junkId?: string): string | null {
+export function skipReason(e: JEmail, ours: Set<string>, junkId?: string): string | null {
   const sender = e.from?.[0]?.email?.toLowerCase() ?? "";
   if (!sender) return "no sender";
   const auto = (e["header:Auto-Submitted:asText"] ?? "").trim().toLowerCase();
@@ -86,7 +87,8 @@ export function skipReason(e: JEmail, ourDomains: Set<string>, junkId?: string):
   if (e["header:List-Id:asText"] || e["header:List-Unsubscribe:asText"]) return "mailing list or newsletter";
   if (/^(bulk|list|junk)$/i.test((e["header:Precedence:asText"] ?? "").trim())) return "bulk mail";
   if (/^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?)([+.-]|@)/i.test(sender)) return "sent from a no-reply address";
-  if (ourDomains.has(sender.split("@")[1] ?? "")) return "from the business's own domain";
+  if (ours.has(sender.split("@")[1] ?? "")) return "from the business's own domain";
+  if (ours.has(sender)) return "from themselves";
   if (e.keywords?.$junk || (junkId && e.mailboxIds?.[junkId])) return "in Junk";
   return null;
 }
@@ -121,6 +123,9 @@ function pump(): void {
 }
 
 /** Stalwart's webhook body: { events: [{ type, data: { to, from, messageId, ... } }] }. */
+/** What a notice calls it: the business, or a person's own address (their name would tell them nothing). */
+const called = (c: Company): string => (c.personal ? c.email : c.name);
+
 export function fromWebhook(body: unknown): number {
   const events = (body as { events?: { type?: string; data?: { to?: string[]; messageId?: string } }[] })?.events ?? [];
   let n = 0;
@@ -137,9 +142,14 @@ export function fromWebhook(body: unknown): number {
 /** What a business's AI has spent in the last 24 hours, and what it may: its own allowance (X0 Bot sets the plan's), else the server's. */
 export function allowance(company: Company): { spentUsd: number; capUsd: number; left: boolean } {
   const spentUsd = (db.prepare("SELECT COALESCE(SUM(cost_usd), 0) AS s FROM ai_runs WHERE company_id = ? AND created_at > ?")
-    .get(company.id, now() - 86_400_000) as { s: number }).s;
-  const capUsd = company.dailyUsd ?? config.dailyUsd;
+    .get(company.id, now() - 86_400_000) as { s: number }).s + (company.personal ? usedToday(company.owner).usd : 0);
+  const capUsd = company.dailyUsd ?? (company.personal ? config.personalDailyUsd : config.dailyUsd);
   return { spentUsd, capUsd, left: spentUsd < capUsd };
+}
+
+/** Refused while the day's allowance is used up. */
+export function allowed(company: Company): void {
+  if (!allowance(company).left) throw new AiError(`${company.personal ? "Your" : "This business's"} AI allowance for the last 24 hours is used up. It frees up as that spend ages.`, 429);
 }
 
 /**
@@ -197,7 +207,7 @@ export async function writeReply(company: Company, address: CompanyAddress, e: J
   // The facts this email needs, when there are more than fit; and the team's last few changes to the AI's drafts, to write their way.
   const narrowed = { ...profile, knowledge: relevantKnowledge(profile.knowledge, `${e.subject ?? ""}\n${body}\n${thread.slice(-2).map((m) => m.body).join("\n")}`) };
   const r = await complete({
-    system: systemPrompt({ company: company.name, domain: company.domain, address: address.email, label: address.isPrimary ? "" : address.label, profile: narrowed, instruction, examples: examplesOf(company.id) }),
+    system: systemPrompt({ personal: company.personal, company: company.name, domain: company.domain, address: address.email, label: address.isPrimary ? "" : address.label, profile: narrowed, instruction, examples: examplesOf(company.id) }),
     user: userPrompt(thread, { from: fmt(e.from), to: address.email, date: e.sentAt ?? e.receivedAt, subject: e.subject ?? "", body, ours: false }),
     schema: REPLY_SCHEMA as unknown as Record<string, unknown>,
   });
@@ -273,14 +283,15 @@ async function handle(job: Job): Promise<void> {
     if (!e) { update(runId, { status: "error", reason: "the message was not found in the mailbox" }); return; }
     update(runId, { email_id: e.id, thread_id: e.threadId, sender: e.from?.[0]?.email ?? null, subject: e.subject ?? null });
 
-    const ourDomains = new Set([company.domain, config.mailDomain, config.brandDomain]);
+    // A business's own people write to each other on its domain. On the shared one they are strangers: only the person themselves is left out.
+    const ours = new Set([company.personal ? company.email : company.domain, config.mailDomain, config.brandDomain]);
     const boxes = (await box.call("Mailbox/get", { properties: ["role"] })).list as { id: string; role: string | null }[];
-    const skip = skipReason(e, ourDomains, boxes.find((b) => b.role === "junk")?.id);
+    const skip = skipReason(e, ours, boxes.find((b) => b.role === "junk")?.id);
     if (skip) { update(runId, { status: "skipped", reason: skip, kind: kindOfSkip(skip), priority: "low" }); return; }
 
     if (!allowance(company).left) {
       update(runId, { status: "skipped", reason: "the AI allowance for the last 24 hours is used up" });
-      void notice({ owner: company.owner, business: company.id, name: company.name, status: "paused" });
+      void notice({ owner: company.owner, business: company.id, name: called(company), status: "paused" });
       return;
     }
     const answer = await writeReply(company, address, e, box);
@@ -324,7 +335,7 @@ async function handle(job: Job): Promise<void> {
       // The owner hears of what needs them: a message only a person should answer, or an urgent one. Every other draft waits on the page.
       // The address it came to goes with it: X0 Bot tells the people who answer that address too.
       if (status === "needs_person" || answer.priority === "urgent") {
-        void notice({ owner: company.owner, business: company.id, name: company.name, status, run: runId, kind: answer.kind, priority: answer.priority, address: address.email });
+        void notice({ owner: company.owner, business: company.id, name: called(company), status, run: runId, kind: answer.kind, priority: answer.priority, address: address.email });
       }
       return;
     }
@@ -356,7 +367,7 @@ async function notSent(runId: number, err: Error): Promise<void> {
     const over = (await endsOf(box, company, [{ id: runId, email_id: r.email_id, draft_id: r.draft_id }]).catch(() => null))?.get(runId);
     if (over && await end(box, runId, over).catch(() => false)) return;
   }
-  void notice({ owner: company.owner, business: company.id, name: company.name, status: "needs_person", run: runId, kind: r.kind, priority: r.priority, address: r.address });
+  void notice({ owner: company.owner, business: company.id, name: called(company), status: "needs_person", run: runId, kind: r.kind, priority: r.priority, address: r.address });
 }
 
 /** For the composer's "Write with AI": a reply to one message, not saved anywhere. */
@@ -369,7 +380,7 @@ export async function suggestReply(companyId: string, emailId: string, fromAddre
   const to = new Set([...(e.to ?? []), ...(e.cc ?? [])].map((a) => a.email.toLowerCase()));
   const address = company.addresses.find((a) => a.email === fromAddress?.toLowerCase())
     ?? company.addresses.find((a) => to.has(a.email)) ?? company.addresses.find((a) => a.isPrimary)!;
-  if (!allowance(company).left) throw new AiError("This business's AI allowance for the last 24 hours is used up. It frees up as that spend ages.", 429);
+  allowed(company);
   const a = await writeReply(company, address, e, box, instruction?.slice(0, 2000));
   log(company.id, { address: address.email, emailId: e.id, threadId: e.threadId, sender: e.from?.[0]?.email ?? null, subject: e.subject ?? null,
     mode: "suggest", status: "suggested", reason: a.reason, model: a.model, costUsd: a.costUsd });
@@ -560,7 +571,7 @@ export async function rewriteDraft(companyId: string, runId: number, instruction
   const ask = instruction.trim().slice(0, 2000);
   if (!ask) throw new AiError("Say how to change it.", 400);
   const company = getCompany(companyId);
-  if (!allowance(company).left) throw new AiError("This business's AI allowance for the last 24 hours is used up. It frees up as that spend ages.", 429);
+  allowed(company);
   const address = company.addresses.find((a) => a.email === r.address) ?? company.addresses.find((a) => a.isPrimary)!;
   const box = new Mailbox(company.email);
   const got = (await box.call("Email/get", { ids: [r.email_id, r.draft_id], properties: EMAIL_PROPS, fetchTextBodyValues: true, fetchHTMLBodyValues: true, maxBodyValueBytes: 60000 })).list as JEmail[];
@@ -595,6 +606,10 @@ export async function sendNow(companyId: string, runId: number): Promise<void> {
   if (over) {
     await end(box, runId, over);
     throw new AiError(over.status === "answered" ? "You already answered this one." : over.status === "sent" ? "That reply was already sent." : "That message was thrown away.", 409);
+  }
+  if (company.personal) {
+    const d = ((await box.call("Email/get", { ids: [r.draft_id], properties: ["to", "cc", "bcc"] })).list as { to?: unknown[] | null; cc?: unknown[] | null; bcc?: unknown[] | null }[])[0];
+    countSend(company.owner, (d?.to?.length ?? 0) + (d?.cc?.length ?? 0) + (d?.bcc?.length ?? 0));
   }
   // Claimed first, so two taps cannot send it twice.
   if (db.prepare("UPDATE ai_runs SET status = 'sending' WHERE id = ? AND status = ?").run(runId, r.status).changes !== 1) throw new AiError("That reply is already being sent.", 409);

@@ -56,6 +56,11 @@ const migrations: string[] = [
    CREATE INDEX ai_runs_sent ON ai_runs(company_id, sent_at);
    UPDATE ai_runs SET status = 'needs_person', reason = 'The AI''s reply could not be sent: ' || substr(reason, 11)
      WHERE status = 'error' AND draft_id IS NOT NULL AND reason LIKE 'not sent: %';`,
+  // People's own addresses on a shared domain (personal.ts): every name ever taken and whose it is, and what each person used today.
+  `CREATE TABLE personal_names (key TEXT PRIMARY KEY, local TEXT NOT NULL, owner TEXT NOT NULL, taken_at INTEGER NOT NULL);
+   CREATE INDEX personal_names_owner ON personal_names(owner);
+   CREATE TABLE personal_use (owner TEXT NOT NULL, recipients INTEGER NOT NULL, usd REAL NOT NULL, at INTEGER NOT NULL);
+   CREATE INDEX personal_use_owner ON personal_use(owner, at);`,
 ];
 
 db.exec("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)");

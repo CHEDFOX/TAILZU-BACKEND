@@ -76,11 +76,14 @@ export function fakeStalwart() {
           const x = /^x:(\w+)\/(get|set)$/.exec(m);
           if (x) {
             const list = store[x[1] as keyof typeof store];
-            if (x[2] === "get") return [m, { list }];
-            const created: Record<string, { id: string }> = {};
-            for (const [k, v] of Object.entries((a.create ?? {}) as Record<string, Record<string, unknown>>)) { const o = { ...v, id: `${x[1]![0]}${seq++}` }; list.push(o); created[k] = { id: o.id }; }
+            if (x[2] === "get") return [m, { list: a.ids ? list.filter((o) => (a.ids as string[]).includes(o.id)) : list }];
+            const created: Record<string, { id: string }> = {}, notCreated: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries((a.create ?? {}) as Record<string, Record<string, unknown>>)) {
+              // One mailbox a name on a domain.
+              if (x[1] === "Account" && list.some((o) => o.name === v.name && o.domainId === v.domainId)) { notCreated[k] = { type: "primaryKeyViolation", description: "already exists" }; continue; }
+              const o = { ...v, id: `${x[1]![0]}${seq++}` }; list.push(o); created[k] = { id: o.id }; }
             for (const d of (a.destroy ?? []) as string[]) { const i = list.findIndex((o) => o.id === d); if (i >= 0) list.splice(i, 1); }
-            return [m, { created }];
+            return [m, { created, notCreated }];
           }
           switch (m) {
             case "Mailbox/get": return [m, { list: MAILBOXES.map((b) => ({ ...b, ...counts(b.id) })) }];
@@ -94,7 +97,7 @@ export function fakeStalwart() {
             case "SieveScript/validate": return [m, { error: null }];
             case "SieveScript/get": return [m, { list: [] }];
             case "SieveScript/set": return [m, { created: { s: { id: "s1" } } }];
-            case "Identity/get": return [m, { list: [{ id: "i1", email: "hello@shop.test" }, { id: "i2", email: "support@shop.test" }] }];
+            case "Identity/get": return [m, { list: [{ id: "i1", email: "hello@shop.test" }, { id: "i2", email: "support@shop.test" }, { id: "i0", email: user.split("%")[0] }] }];
             case "Email/query": {
               let found = [...emails].filter((e) => matches(e, a.filter as Record<string, unknown> | undefined)).sort((p, q) => (p.receivedAt < q.receivedAt ? 1 : -1));
               if (a.collapseThreads) { const seen = new Set<string>(); found = found.filter((e) => (seen.has(e.threadId) ? false : (seen.add(e.threadId), true))); }

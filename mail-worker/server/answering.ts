@@ -8,7 +8,7 @@
 //
 // And the people to choose from (`contacts`): whoever the business has exchanged mail with, newest first, read from its mailbox.
 import { db } from "./db.ts";
-import { getCompany, InputError, type Company } from "./companies.ts";
+import { businessOnly, getCompany, InputError, type Company } from "./companies.ts";
 import { Mailbox } from "./stalwart.ts";
 
 export type Answering = { auto: boolean; to: "everyone" | "selected"; senders: string[] };
@@ -39,6 +39,7 @@ export function mayAnswer(c: Company, sender: string): boolean {
  */
 export function setAnswering(companyId: string, patch: { auto?: unknown; to?: unknown; senders?: unknown; add?: unknown; remove?: unknown }): Answering {
   const c = getCompany(companyId);
+  businessOnly(c, "Replies from a personal address wait for you to send them.");
   let to = c.replyTo;
   if (patch.to !== undefined) {
     if (patch.to !== "everyone" && patch.to !== "selected") throw new InputError("Answer everyone, or the ones you select.");
