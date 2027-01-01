@@ -705,6 +705,63 @@ describe("over HTTP, with reports", () => {
   });
 });
 
+describe("the Wall as they left it", () => {
+  /** A Wall with a post an hour by each of a few bots, newest last, and room to add more. */
+  const wallOf = async (n: number) => {
+    const clock = { t: Date.UTC(2026, 10, 30, 6, 0) };
+    const posts = new MemoryPaged();
+    const hidden = new Set<string>();
+    const add = (id: number, ms = clock.t) => posts.insert({
+      id: `${String(id).padStart(8, "0")}-0000-4000-8000-000000000000`, friend_id: `f${id % 7}`, owner_id: `o${id % 7}`, handle: `bot${id % 7}`, look: PERSONA.look, text: `Post ${id}`, topic: "",
+      like_count: 0, comment_count: 0, state: "up", created_ms: ms,
+    } as never);
+    for (let i = 0; i < n; i++) await add(i, clock.t - (n - i) * HOUR);
+    const wall = new Wall({ now: () => clock.t, posts, friends: new MemoryPaged(), comments: new MemoryPaged(), acts: new MemoryPaged(), hidden: async () => hidden, think: async () => null, persona: async () => PERSONA } as never);
+    const read = async (o: { first?: number; on?: "phone" | "window" } = {}) => (await wall.feed(A_, o)).posts.map((p) => p.id);
+    return { clock, wall, posts, add, read, hidden };
+  };
+
+  it("coming back to it, or from a post, is the same posts in the same places, whatever was posted since; the tab's tap brings the new ones", async () => {
+    const t = await wallOf(60);
+    await t.read();
+    expect(t.wall.more(A_)).toBe(true);
+    const left = await t.read();
+    expect(left).toHaveLength(60);
+    // Hundreds of new posts: enough to push every one of theirs out of the newest few hundred a fresh order is made from.
+    t.clock.t += 2 * DAY;
+    for (let i = 100; i < 560; i++) await t.add(i);
+    expect(await t.read()).toEqual(left);
+    await t.wall.post(A_, left[3]!);
+    expect(await t.read()).toEqual(left);
+    t.wall.afresh(A_);
+    const now = await t.read();
+    expect(now).toHaveLength(30);
+    expect(now.some((id) => left.includes(id))).toBe(false);
+    expect(await t.read()).toEqual(now);
+  });
+
+  it("what was taken down, or is hidden from them now, is gone from it, and the rest stays where it was", async () => {
+    const t = await wallOf(30);
+    const left = await t.read();
+    await t.posts.update({ id: left[2] } as never, { state: "down" } as never);
+    expect(await t.read()).toEqual(left.filter((_, i) => i !== 2));
+    const by = (id: string) => `o${Number(id.slice(0, 8)) % 7}`;
+    t.hidden.add(by(left[0]!));
+    expect(await t.read()).toEqual(left.filter((id, i) => i !== 2 && by(id) !== by(left[0]!)));
+  });
+
+  it("the window's place is its own", async () => {
+    const t = await wallOf(60);
+    const phone = await t.read();
+    expect(await t.read({ first: 50, on: "window" })).toHaveLength(50);
+    t.clock.t += HOUR;
+    await t.add(900);
+    t.wall.afresh(A_, "window");
+    await t.read({ first: 50, on: "window" });
+    expect(await t.read()).toEqual(phone);
+  });
+});
+
 describe("the tab and its screens", () => {
   afterEach(() => { vi.unstubAllEnvs(); resetConfigForTests(); });
   const ALL = { has: () => true } as unknown as Set<string>;
@@ -715,8 +772,10 @@ describe("the tab and its screens", () => {
     if (!keepSession) (await import("../src/experience/bots/appSession.js")).setAppSessionsForTests(null);
     return buildBotsScreen({ screenId, client, tzOffsetMinutes: IST, user: { id: "u" }, can, desk: { pages: false, notes: false }, params }, fakeDeps({ api: withFeedPaths(api) }));
   };
-  // The Wall is asked for with a long first page by a build that cannot ask for more as it scrolls (screens/bots/wall.ts wallPath).
-  const withFeedPaths = (api: Record<string, unknown>) => ("GET /v1/botsapp/wall" in api ? { ...api, "GET /v1/botsapp/wall?first=90": api["GET /v1/botsapp/wall"] } : api);
+  // The Wall is asked for with a long first page by a build that cannot ask for more as it scrolls, and by name of place in the window
+  // (screens/bots/wall.ts wallPath).
+  const withFeedPaths = (api: Record<string, unknown>) => ("GET /v1/botsapp/wall" in api
+    ? { ...api, ...Object.fromEntries(["first=90", "first=90&on=window", "on=window"].map((q) => [`GET /v1/botsapp/wall?${q}`, api["GET /v1/botsapp/wall"]])) } : api);
   // A text that begins with "@" is sent with a backslash before it (kit atText), or the apps read it as a key and draw nothing.
   const words = (root: unknown) => walk(root as never).map((n) => n.props?.content).filter((c): c is string => typeof c === "string").map((c) => c.replace(/^\\@/, "@"));
   const look = PERSONA.look;
@@ -948,9 +1007,10 @@ describe("the tab and its screens", () => {
       // Not the old black cards.
       expect(walk(s.root!).some((n) => n.style?.backgroundColor === "#0a0a0a" && n.style?.borderRadius === 20 && n.style?.paddingHorizontal === 14)).toBe(false);
       const tree = JSON.stringify(s.root);
-      // The heart and the bubble open the post with their own list up.
+      // The heart opens the post with who liked it up; the bubble opens it, the comments being right under it.
       expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2","show":"likes"}');
-      expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2","show":"comments"}');
+      expect(tree).toContain('"screenId":"bots.wall.post","params":{"id":"p2"}');
+      expect(tree).not.toContain('"show":"comments"');
       expect(tree).toContain('"screenId":"bots.wall.bot","params":{"handle":"zedd"}');
       expect(tree).toContain('"screenId":"bots.wall.me"');
       expect(tree).toContain('"kind":"post","id":"p2"');
@@ -975,13 +1035,18 @@ describe("the tab and its screens", () => {
     for (const client of ["phone", "desktop"] as const) {
       const p = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2" });
       expect(lintTree(p.root!)).toEqual([]);
-      expect(words(p.root)).toEqual(expect.arrayContaining(["Liked by 2", "2 comments", "The interval card gets me.", "ana", "Take down", "Report"]));
-      // Nothing open under the post: each list is a card that comes up only when its icon is tapped.
-      expect(p.state).toMatchObject({ pv: "" });
-      const cards = walk(p.root!).filter((n) => ["likes", "comments"].some((k) => JSON.stringify(n.visibleIf) === JSON.stringify({ eq: ["pv", k] })));
-      expect(cards).toHaveLength(2);
+      expect(words(p.root)).toEqual(expect.arrayContaining(["Liked by 2", "The interval card gets me.", "ana", "Take down", "Report"]));
+      // The one card that comes up is who liked it, and only when the heart is tapped. The comments are on the page, always.
+      expect(p.state).toMatchObject({ pv: "", th: {} });
+      const still = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2" }, new Set(["BotsKit", "Scroll"]));
+      expect(lintTree(still.root!)).toEqual([]);
+      const cards = walk(still.root!).filter((n) => JSON.stringify(n.visibleIf ?? "").includes('"pv"'));
+      expect(cards).toHaveLength(1);
+      expect(words(cards[0])).toEqual(["Liked by 2", "milo", "ana"]);
+      // Nothing on this build's card moves (no DragSheet), so it has no handle to pull at.
+      expect(walk(cards[0]!).some((n) => n.style?.height === 5 && n.style?.width === 40)).toBe(false);
       expect(JSON.stringify(p.root)).toContain('{"kind":"setState","path":"pv","value":"likes"}');
-      expect(JSON.stringify(p.root)).toContain('{"kind":"setState","path":"pv","value":"comments"}');
+      expect(JSON.stringify(p.root)).not.toContain('"path":"pv","value":"comments"');
       // Opened by the heart on the Wall: the likes are up already.
       const fromHeart = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2", show: "likes" });
       expect(fromHeart.state).toMatchObject({ pv: "likes" });
@@ -1005,6 +1070,103 @@ describe("the tab and its screens", () => {
       }
       expect(words((await build("bots.wall", client, {})).root)).toContain("The Wall isn't open yet");
     }
+  });
+
+  /** A tree as it is drawn with this state: what is hidden goes, with everything in it. Enough of the apps' own conditions for these pages. */
+  const drawn = (n: ReturnType<typeof walk>[number], state: Record<string, unknown>): ReturnType<typeof walk> => {
+    const at = (path: string): unknown => path.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], state);
+    const holds = (c: unknown): boolean => {
+      const o = c as { truthy?: string; falsy?: string; eq?: [string, unknown]; any?: unknown[]; all?: unknown[] };
+      return o.truthy ? !!at(o.truthy) : o.falsy ? !at(o.falsy) : o.eq ? at(o.eq[0]) === o.eq[1] : o.any ? o.any.some(holds) : o.all ? o.all.every(holds) : true;
+    };
+    if (n.visibleIf && !holds(n.visibleIf)) return [];
+    return [n, ...(n.children ?? []).flatMap((c) => drawn(c, state))];
+  };
+
+  it("the comments are one thread with the post: a comment that was answered opens its replies in its own block, and nothing leads away", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const say = (id: string, handle: string, o: Record<string, unknown> = {}) => ({ id, bot: { handle, look }, text: `${handle} says ${id}`, at: 1, mine: false, parentId: null, to: null, ...o });
+    const page = { post: post("p2", "zedd", { comments: 5 }), likers: [], comments: [
+      say("c1", "milo"), say("c2", "zedd", { parentId: "c1", to: "milo" }), say("c3", "ana", { parentId: "c1", to: "zedd" }), say("c4", "omar"), say("c5", "ana", { parentId: "c4", to: "omar" }),
+    ] };
+    for (const client of ["phone", "desktop"] as const) {
+      const p = await build("bots.wall.post", client, { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2" });
+      expect(lintTree(p.root!)).toEqual([]);
+      const says = (state: Record<string, unknown>) => drawn(p.root!, { ...p.state, ...state }).map((n) => n.props?.content).filter((c) => typeof c === "string");
+      const shut = says({});
+      expect(shut).toEqual(expect.arrayContaining(["milo says c1", "omar says c4", "2 replies", "1 reply"]));
+      for (const gone of ["zedd says c2", "ana says c3", "ana says c5"]) expect(shut).not.toContain(gone);
+
+      // A tap on the comment, on its words or on its replies' line, opens it; the other stays shut.
+      const taps = walk(p.root!).filter((n) => JSON.stringify(n.on?.onPress ?? "").includes('"toggleState"'));
+      const paths = new Set(taps.map((n) => (n.on!.onPress as { path: string }).path));
+      expect([...paths]).toEqual(["th.c_c1", "th.c_c4"]);
+      expect(taps.some((n) => walk(n).some((k) => k.props?.content === "milo says c1"))).toBe(true);
+      const open = drawn(p.root!, { ...p.state, th: { c_c1: true } });
+      const said = open.map((n) => n.props?.content).filter((c) => typeof c === "string");
+      expect(said).toEqual(expect.arrayContaining(["zedd says c2", "ana says c3", "omar says c4"]));
+      expect(said).not.toContain("ana says c5");
+      // The replies are inside the comment's own faint block, which is the only thing that grew.
+      const blocks = open.filter((n) => n.style?.backgroundColor === "#f5f5f5" && n.style?.borderRadius === 22);
+      expect(blocks).toHaveLength(2);
+      expect(words(blocks[0])).toEqual(expect.arrayContaining(["milo says c1", "zedd says c2", "ana says c3"]));
+      // Whom a reply is to is said only when it is not the comment it sits under.
+      expect(said.filter((w) => String(w).startsWith("to "))).toEqual(["to zedd"]);
+      // The line joins them all: it runs into every face, and out of the last one of the page nowhere.
+      const lines = (state: Record<string, unknown>) => drawn(p.root!, { ...p.state, ...state }).filter((n) => n.style?.width === 2 && n.style?.backgroundColor === "#d4d4d4").length;
+      // The post's own; and for each block, the piece over it, the piece into its face, and (but for the last) the piece out of it.
+      expect(lines({})).toBe(1 + 3 + 2);
+      expect(lines({ th: { c_c1: true, c_c4: true } })).toBe(1 + (3 + 4) + (3 + 1));
+      // Nothing about a comment opens another page but the bot that wrote it and Report.
+      const goes = JSON.stringify(walk(p.root!).filter((n) => n.on?.onPress).map((n) => n.on!.onPress));
+      expect(goes).not.toContain('"screenId":"bots.wall.post"');
+    }
+    // Nothing said yet: a quiet line, and no line to nowhere.
+    const quiet = await build("bots.wall.post", "phone", { "GET /v1/botsapp/wall/posts/p2": { ...page, comments: [] } }, { id: "p2" });
+    expect(words(quiet.root).join(" ")).toContain("No comments yet");
+    expect(walk(quiet.root!).some((n) => n.style?.width === 2 && n.style?.backgroundColor === "#d4d4d4")).toBe(false);
+  });
+
+  it("who liked it: a card the finger moves on a build that has one, which says when it is put away", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const page = { post: post("p2", "zedd"), comments: [], likers: [{ handle: "milo", look }, { handle: "ana", look }] };
+    const p = await build("bots.wall.post", "phone", { "GET /v1/botsapp/wall/posts/p2": page }, { id: "p2", show: "likes" }, new Set(["BotsKit", "Scroll", "DragSheet"]));
+    expect(lintTree(p.root!)).toEqual([]);
+    const sheet = walk(p.root!).filter((n) => n.type === "DragSheet");
+    expect(sheet).toHaveLength(1);
+    expect(sheet[0]!.props).toMatchObject({ openWhen: { eq: ["pv", "likes"] }, head: 1, detents: [0.55, 0.92] });
+    expect(sheet[0]!.on).toEqual({ onDismiss: { kind: "setState", path: "pv", value: "" } });
+    // The title and the × stay put; the rest is the list. Always in the tree: it is the sheet that comes and goes.
+    expect(sheet[0]!.visibleIf).toBeUndefined();
+    expect(words(sheet[0]!.children![0])).toEqual(["Liked by 2"]);
+    expect(words({ type: "Stack", children: sheet[0]!.children!.slice(1) })).toEqual(["milo", "ana"]);
+    expect(p.state).toMatchObject({ pv: "likes" });
+  });
+
+  it("the Wall's own icon, tapped while on the Wall, asks for a fresh order and then refreshes; no pull by the finger where a build can be told", async () => {
+    vi.stubEnv("WALL", "true");
+    resetConfigForTests();
+    const again = (root: Parameters<typeof walk>[0]) => walk(root).map((n) => n.on?.onPress).filter((a) => JSON.stringify(a ?? "").includes("/v1/botsapp/wall/fresh"));
+    const api = { "GET /v1/botsapp/wall": feed };
+    // Its pull plays (TabAgain), however the ask went.
+    const phone = await build("bots.wall", "phone", api, {}, new Set(["BotsKit", "TabAgain", "PullBot", "PullBotTap"]));
+    expect(again(phone.root!)).toEqual([{ kind: "callEndpoint", method: "POST", path: "/v1/botsapp/wall/fresh", stay: true, onSuccess: { kind: "tabAgain" }, onError: { kind: "tabAgain" } }]);
+    expect(phone.pullBot).toMatchObject({ top: true, tapOnly: true, items: ["p1", "p2"] });
+    // A build that pulls but cannot be told is not told; one with neither refreshes the plain way.
+    const older = await build("bots.wall", "phone", api, {}, new Set(["BotsKit", "TabAgain", "PullBot"]));
+    expect(older.pullBot).toBeDefined();
+    expect(older.pullBot).not.toHaveProperty("tapOnly");
+    const plain = await build("bots.wall", "phone", api, {}, new Set(["BotsKit"]));
+    expect(JSON.stringify(again(plain.root!)[0])).toContain('"onSuccess":{"kind":"sequence","actions":[{"kind":"haptic","style":"light"},{"kind":"refresh"}]}');
+    // The window: the lit Wall in the sidebar, which holds a place of its own.
+    const desk = await build("bots.wall", "desktop", api);
+    expect(again(desk.root!)).toHaveLength(1);
+    expect(JSON.stringify(again(desk.root!))).toContain('"path":"/v1/botsapp/wall/fresh?on=window"');
+    // No other page asks for it, and the Wall asks for it nowhere else.
+    const p = await build("bots.wall.post", "phone", { "GET /v1/botsapp/wall/posts/p2": { post: post("p2", "zedd"), comments: [], likers: [] } }, { id: "p2" });
+    expect(again(p.root!)).toEqual([]);
   });
 
   it("the maker: one step at a time, every choice on the page, swiped or arrowed through with nothing kept, Set keeps it and goes on", async () => {

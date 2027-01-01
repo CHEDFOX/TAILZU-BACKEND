@@ -136,7 +136,7 @@ def prompt(f: Dict[str, Any], language: str) -> str:
         f"Their Moon sits in house {f['moon_house']} ({ROOMS.get(f['moon_house'])}); their Sun in house {f['sun_house']}.",
     ])
     return (
-        "You know this one person well, and you write today's line for them.\n\n"
+        "You are Chamen, an oracle who knows this one person well, and you write the line they read on your page today.\n\n"
         f"{lines(TODAY_PRINCIPLES)}\n\n"
         f"Two or three short sentences, under 45 words, no emoji, no title, no quotes, in the language whose code is '{language}'.\n\n"
         f"WHAT YOU KNOW:\n{known}"

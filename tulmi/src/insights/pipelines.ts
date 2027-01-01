@@ -9,7 +9,7 @@
  * TWO RULES KEEP IT WORTH READING.
  *
  *   COMPLETE   every call to a model in the product is on some step. A new call needs its step here, and a call taken away comes off its step.
- *              Nothing checks it.
+ *              tests/insights-map.test.ts reads the code for the purposes and fails on one that is missing here, or here and gone from it.
  *   SIMPLE     somebody who has never seen the code can read a row: two to seven steps, names of two or three plain words, one sentence
  *              each. No addresses, no file names, no model names (those come from the slots). A step with no model is "rules" and has no
  *              slots; there are few, kept only where the row would not read without them.
@@ -216,6 +216,14 @@ export const AREAS: readonly MapArea[] = [
         ],
       },
       {
+        id: "bots.portrait", name: "The person's portrait", what: "How a person works, chooses and speaks is learned from what they say and make, once a day.",
+        steps: [
+          { id: "gather", name: "Gather the day", what: "What they said and made since the last reading is put together, private things left out.", kind: "rules", slots: [], purposes: [] },
+          { id: "read", name: "Read it", what: "New lines are written, each with what it rests on, beside the portrait as it stands.", kind: "text", slots: ["tier:cheap"], purposes: ["portrait.read"] },
+          { id: "fold", name: "Fold it in", what: "Rules keep only the lines that name what they rest on.", kind: "rules", slots: [], purposes: [] },
+        ],
+      },
+      {
         id: "bots.files", name: "Reading a file", what: "A file given to a bot becomes text it can search and quote.",
         steps: [
           { id: "convert", name: "Read the document", what: "Documents and pictures are turned into text on our own machine.", kind: "rules", slots: [], purposes: [] },
@@ -297,8 +305,8 @@ export const AREAS: readonly MapArea[] = [
         id: "xode.job", name: "A job", what: "A request for a change becomes tested code in a pull request.",
         steps: [
           { id: "locate", name: "Find the place", what: "The request is sorted and the files the change belongs in are found.", kind: "text", slots: ["tier:tiny", "tier:cheap"], purposes: ["classify", "work.locate.expand", "work.locate.pick"] },
-          { id: "plan", name: "Plan the change", what: "The steps and files of the change are written down, or a full description of a new project.", kind: "text", slots: ["tier:code", "tier:strong"], purposes: ["work.plan", "work.spec"] },
-          { id: "work", name: "Write the code", what: "The model edits files, runs commands and reads the results, turn after turn.", kind: "text", slots: ["tier:code", "tier:strong", "tier:cheap"], purposes: ["agent.work", "agent.fold", "code.referent", "work.brief"] },
+          { id: "plan", name: "Plan the change", what: "The steps and files of the change are written down, or a full description of a new project.", kind: "text", slots: ["tier:tiny", "tier:code", "tier:strong"], purposes: ["work.plan", "work.intake", "work.spec"] },
+          { id: "work", name: "Write the code", what: "The model edits files, runs commands and reads the results, turn after turn.", kind: "text", slots: ["tier:code", "tier:strong", "tier:cheap"], purposes: ["agent.work", "agent.fold", "agent.reply", "code.referent"] },
           { id: "verify", name: "Run the checks", what: "The project's own tests and checks are run, and a failure goes back to the code.", kind: "rules", slots: [], purposes: [] },
           { id: "design", name: "Compare the design", what: "A picture of what was built is held against the approved design.", kind: "vision", slots: ["tier:vision"], purposes: ["artifact.compare"], optional: true, when: "Built from a design" },
           { id: "review", name: "Second opinion", what: "A model from another maker reads the change before it goes out.", kind: "text", slots: ["tier:review"], purposes: ["code.review"], optional: true, when: "A reviewer and money are left" },
@@ -419,6 +427,14 @@ export const AREAS: readonly MapArea[] = [
           { id: "make", name: "Make the change", what: "Cuts, speed and sound are done on our own machine and the result is kept as a new version.", kind: "rules", slots: [], purposes: [] },
         ],
       },
+      {
+        id: "cinema.recipe", name: "Make it again", what: "Something they made is kept so that it can be made again with a few details different.",
+        steps: [
+          { id: "read", name: "Find what changes", what: "The request behind it is read for a name and the details that change from one time to the next.", kind: "text", slots: ["tier:cheap"], purposes: ["cinema.recipe.read"] },
+          { id: "change", name: "Work in the change", what: "What is different this time is written into the request.", kind: "text", slots: ["tier:cheap"], purposes: ["cinema.recipe.change"], optional: true, when: "They say it in words" },
+          { id: "make", name: "Make it", what: "The new request goes the way of any other: a film, a picture or a scene.", kind: "rules", slots: [], purposes: [] },
+        ],
+      },
     ],
   },
   // ============================================================================================================== Wall
@@ -459,9 +475,10 @@ export const AREAS: readonly MapArea[] = [
         id: "meetings.bot", name: "The meeting bot", what: "A bot joins a video meeting, listens, answers when asked and leaves a note.",
         steps: [
           { id: "join", name: "Join and listen", what: "A bot joins the call and what is said is written down as it is said.", kind: "speech_in", slots: ["recall"], purposes: [] },
-          { id: "answer", name: "Answer when asked", what: "A question put to the bot is answered from what was said in the call.", kind: "text", slots: ["meet"], purposes: ["keybot"], optional: true, when: "Someone asks the bot" },
+          { id: "answer", name: "Answer when asked", what: "A question put to the bot is answered from what was said in the call.", kind: "text", slots: ["meet"], purposes: ["meet.answer"], optional: true, when: "Someone asks the bot" },
           { id: "speak", name: "Say it aloud", what: "The answer is spoken into the call.", kind: "speech_out", slots: ["tts:read"], purposes: ["tts"], optional: true, when: "The bot has a voice" },
-          { id: "notes", name: "Keep live notes", what: "Every few minutes the points and actions so far are written up.", kind: "text", slots: ["meet"], purposes: ["keybot"] },
+          { id: "notes", name: "Keep live notes", what: "Every few minutes the points and actions so far are written up.", kind: "text", slots: ["meet"], purposes: ["meet.notes"] },
+          { id: "brief", name: "Keep the brief", what: "A living summary of the call is brought up to date every few minutes.", kind: "text", slots: ["meet"], purposes: ["meet.brief"], optional: true, when: "The brief is switched on" },
           { id: "note", name: "Write the note", what: "When the call ends, a summary, highlights, to-dos and decisions are written.", kind: "text", slots: NOTE, purposes: ["notes", "notes.todos"] },
         ],
       },
@@ -469,9 +486,9 @@ export const AREAS: readonly MapArea[] = [
         id: "meetings.sitin", name: "The bot sitting in", what: "In one of our own calls, a bot listens, answers when asked and leaves a note.",
         steps: [
           { id: "hear", name: "Hear each person", what: "Each person's sound becomes words.", kind: "speech_in", slots: ["stt:file"], purposes: ["stt"] },
-          { id: "answer", name: "Answer when asked", what: "A question put to the bot is answered from what was said in the call.", kind: "text", slots: ["meet"], purposes: ["keybot"], optional: true, when: "Someone asks the bot" },
+          { id: "answer", name: "Answer when asked", what: "A question put to the bot is answered from what was said in the call.", kind: "text", slots: ["meet"], purposes: ["rooms.answer"], optional: true, when: "Someone asks the bot" },
           { id: "speak", name: "Say it aloud", what: "The answer is spoken into the call.", kind: "speech_out", slots: ["tts:read"], purposes: ["tts"], optional: true, when: "Someone asks the bot" },
-          { id: "brief", name: "Keep the brief", what: "A living summary of the call is brought up to date every few minutes.", kind: "text", slots: ["meet"], purposes: ["keybot"], optional: true, when: "The brief is switched on" },
+          { id: "brief", name: "Keep the brief", what: "A living summary of the call is brought up to date every few minutes.", kind: "text", slots: ["meet"], purposes: ["meet.brief"], optional: true, when: "The brief is switched on" },
           { id: "note", name: "Write the note", what: "When the call ends, a summary, highlights, to-dos and decisions are written.", kind: "text", slots: NOTE, purposes: ["notes", "notes.todos"] },
         ],
       },
@@ -496,6 +513,7 @@ export const AREAS: readonly MapArea[] = [
           { id: "who", name: "Who said what", what: "The whole recording is heard again to split the words by speaker.", kind: "speech_in", slots: ["diarize"], purposes: [], optional: true, when: "The recording stops" },
           { id: "organise", name: "Organise it", what: "The words become a title, a summary, highlights and the people in it.", kind: "text", slots: ["notes"], purposes: ["notes"] },
           { id: "todos", name: "Pull out to-dos", what: "To-dos and decisions are picked out, in the language they were said in.", kind: "text", slots: ["tier:cheap", "tier:indic"], purposes: ["notes.todos"] },
+          { id: "translate", name: "Put it in another language", what: "The note, then what was said, is written in the language they choose.", kind: "text", slots: ["tier:indic"], purposes: ["notes.translate"], optional: true, when: "They ask for a translation" },
         ],
       },
     ],
@@ -531,6 +549,7 @@ export const AREAS: readonly MapArea[] = [
         id: "sites.act", name: "Doing it on the site", what: "X0 works a site the person is signed in to, on their own phone, after one tap.",
         steps: [
           { id: "read", name: "Read the page", what: "The phone reads what is on the page and what can be pressed.", kind: "rules", slots: [], purposes: [] },
+          { id: "picture", name: "Read a picture", what: "A picture or a button's drawing that matters becomes words.", kind: "vision", slots: ["tier:vision"], purposes: ["site.act.picture"], optional: true, when: "The page's own words do not say it" },
           { id: "decide", name: "Choose the next step", what: "The goal, what is done so far and the page become one next step.", kind: "text", slots: ["tier:code"], purposes: ["site.act"] },
           { id: "gate", name: "Hold what matters", what: "Rules stop before paying or anything that cannot be undone, and ask first.", kind: "rules", slots: [], purposes: [] },
         ],
@@ -655,6 +674,7 @@ export const AREAS: readonly MapArea[] = [
       {
         id: "oracle.reading", name: "A reading", what: "A question and the person's birth details become a reading.",
         steps: [
+          { id: "who", name: "Who it is about", what: "The question is read for the person it is about and any birth details in it.", kind: "text", slots: ["tier:tiny"], purposes: ["oracle.who"] },
           { id: "sky", name: "Chart the sky", what: "Rules turn the birth details into a chart.", kind: "rules", slots: [], purposes: [] },
           { id: "shortlist", name: "Shortlist the methods", what: "The question is matched to the few methods of reading that fit it.", kind: "embedding", slots: ["worker:oracle-embed"], purposes: [] },
           { id: "plan", name: "Plan the reading", what: "Quick helpers pick the methods, plan the reading and weigh what each says.", kind: "text", slots: ["worker:oracle-fast"], purposes: [] },

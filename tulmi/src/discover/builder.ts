@@ -48,6 +48,7 @@ export type Slots = z.infer<typeof Slots>;
 
 const RULES = layOut({
   who: "You fill in a card about ONE place for a travel app, from the notes you are given.",
+  serves: "Someone decides from this card whether to go there.",
   rules: [
     "Write only what the notes say, and leave out what they do not.",
     "Title the act, never the place.",

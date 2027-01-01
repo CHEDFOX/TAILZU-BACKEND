@@ -19,6 +19,7 @@ import OpenAI from "openai";
 import { getConfig } from "../config.js";
 import { CATALOG, GMAIL_DEF } from "../connectors/catalog.js";
 import { hinglishSeeds } from "../connectors/words.js";
+import { layOut } from "../principles/rule.js";
 import { onboardHinglishSeeds } from "./onboard/copy.js";
 import { contentIn, phrasesOf } from "./say.js";
 import { isVerbatim, stripVerbatim } from "./verbatim.js";
@@ -493,7 +494,11 @@ async function translateViaLLM(languageName: string, items: string[]): Promise<s
         {
           role: "system",
           content:
-            "You are a professional UI localizer for a mobile app. Output ONLY valid JSON. No prose, no markdown.",
+            layOut({
+              who: "You are a professional UI localizer: you put the words on the X0 Bot app's screens into another language.",
+              serves: "The person reads your words on the app's buttons and screens.",
+              rules: [], form: "ONLY valid JSON: no prose, no markdown.",
+            }),
         },
         { role: "user", content: buildPrompt(languageName, items) },
       ],

@@ -18,9 +18,9 @@ describe("what X0 can do, said once", () => {
   });
   it("knows when it is asked, in the ways people ask", () => {
     for (const s of ["what can you do", "What all can you do?", "what can you do for me", "what else can you help me with", "what are you capable of", "what are your features", "show me your skills",
-      "tell me what you can do", "how can you help me?", "tum kya kar sakte ho", "tum kya kya kar sakte ho", "aap kya kar sakti ho?", "blip kya kar sakta hai", "तुम क्या कर सकते हो", "what can blip do"]) expect([s, asksAbilities(s)]).toEqual([s, true]);
+      "tell me what you can do", "who are you and what can you do?", "who are you? what can you do", "how can you help me?", "tum kya kar sakte ho", "tum kya kya kar sakte ho", "aap kya kar sakti ho?", "blip kya kar sakta hai", "तुम क्या कर सकते हो", "what can blip do"]) expect([s, asksAbilities(s)]).toEqual([s, true]);
     for (const s of ["what can you do about this error", "what can i do here", "what does this do", "can you do this for me", "what can you do with this photo", "main kya kar sakta hoon", "explain the features of this phone",
-      "how can you help me with this", "what do you think", "do it", "what are the features of react"]) expect([s, asksAbilities(s)]).toEqual([s, false]);
+      "how can you help me with this", "who are you", "who are you and what can you do about my refund", "what do you think", "do it", "what are the features of react"]) expect([s, asksAbilities(s)]).toEqual([s, false]);
   });
   it("in Hinglish and Hindi, only when that is the whole of what they said", () => {
     for (const s of ["kya kya kar sakte ho", "acha batao tum kya kya kar sakte ho", "suno blip tum kya kya kar lete ho", "aur kya kar sakte ho", "aap kya kya kar sakte hain", "tum mere liye kya kar sakte ho", "kya kar sakte ho tum", "aap meri kya madad kar sakte ho", "tum meri help kaise kar sakte ho",

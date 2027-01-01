@@ -17,8 +17,13 @@
  * desktop is a PLACE on it: "delete everything on my desktop" and "desktop ki saari files delete kar do" keep their words whole, since
  * without it they would be about every file there is.
  *
+ * THE TV IS WORKED FROM THE COMPUTER, which is what it let in (agent/tv.ts), so an order to it ("turn the TV off", "टीवी बंद करो") is a task for the
+ * computer without naming one.
+ *
  * What is handed over starts at once on a computer that is on, and is asked about first on one that was off (service.ts).
  */
+import { tvCommand } from "../agent/tv.js";
+
 const NOUN = "(?:computer|pc|laptop|desktop|mac(?:book)?(?: pro| air)?|imac|notebook|system|machine)";
 /** "My office laptop", "the Dell pc". Only these, so a washing machine stays one. */
 const KIND = "(?:(?:office|work|home|personal|college|school|gaming|old|new|other|main|windows|apple|dell|hp|lenovo|asus|acer|desktop)\\s+)?";
@@ -160,6 +165,8 @@ export function computerTask(said: string, before = ""): string | null {
   // Asked as a question, it is one, unless the asking was only manners ("can you open YouTube on my Mac?").
   if (/[?？]\s*$/.test(plain) && plain === s.replace(/[\s.!।]+$/g, "")) return null;
   const words = tidy(plain);
+  const toTv = tidy(words.replace(new RegExp(`${SAY_END}$`, "i"), ""));
+  if (tvCommand(toTv)) return upper(toTv);
   return /\p{Script=Devanagari}/u.test(words) ? fromHindi(words) : fromEnglish(words, before) ?? fromHinglish(words);
 }
 

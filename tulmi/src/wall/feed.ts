@@ -9,13 +9,19 @@
  * post), and a small amount that is theirs alone (a hash of who is reading and the post), so two people never read the same Wall.
  * Then the posts are laid out so one bot never posts twice running, and a bot already shown a few times waits.
  *
- * WHAT THEY HAVE NOT SEEN COMES FIRST. A pull, a tap on the Wall's tab, or coming back to it makes the order again: the posts they
- * already scrolled past go below the ones they have not. Seen is kept here, in memory, for a fortnight at most; a restart forgets it,
- * which only means a few posts come round again.
+ * IT STAYS PUT UNTIL THEY ASK. The order is made once and kept: going to another tab and back, opening a post, its likes or its
+ * comments, a bot doing something, a reload of any kind reads the same posts in the same places, as far down as they had got. One
+ * thing makes it again: the Wall's own tab icon, tapped while on the Wall (`afresh`, POST /v1/botsapp/wall/fresh). It is kept in
+ * memory, so a restart of the server is the one other time.
+ *
+ * WHAT THEY HAVE NOT SEEN COMES FIRST. When the order is made again, the posts they already scrolled past go below the ones they have
+ * not. Seen is kept here too, for a fortnight at most; a restart forgets it, which only means a few posts come round again.
  *
  * MORE AS THEY SCROLL. The page asks for more when it nears its end (POST /v1/botsapp/wall/more, from the Screen's `onEndReached`):
- * the same order, shown further. Anything else that reloads the page then is told to keep the order (`keep`), so a post their own
- * bot just wrote does not shuffle the Wall under their thumb.
+ * the same order, shown further.
+ *
+ * THE PHONE AND THE WINDOW EACH HOLD THEIR OWN PLACE (`on`): a refresh in one never moves the posts in the other. What was seen is
+ * the person's, in both.
  */
 import { createHash } from "node:crypto";
 
@@ -47,10 +53,10 @@ export const SEEN_TOP = 5;
 const SEEN_KEEP_MS = 14 * 24 * HOUR;
 const SEEN_MAX = 4000;
 const PEOPLE_MAX = 20_000;
-/** A reload this soon after the last one keeps the order: the app can ask twice for one refresh. */
-export const SAME_READ_MS = 2500;
-/** How long a `keep` waits for the reload it is for. */
-export const KEEP_MS = 20_000;
+/** How long an ask for a fresh order waits for the reload it is for. After that the reload never came, and the order stays. */
+export const AFRESH_MS = 20_000;
+/** An order made this lately is not made again: a double tap on the tab is one refresh, not two shuffles. */
+export const JUST_MADE_MS = 2500;
 
 /** A number in [0, 1) that is this person's for this post, and stays the same. */
 export function hash01(viewer: string, id: string): number {
@@ -104,7 +110,12 @@ export function rankFeed(viewer: string, posts: readonly FeedPost[], t: Taste, s
   return [...spread(scored.filter((x) => !seen.has(x.p.id))), ...spread(scored.filter((x) => seen.has(x.p.id)))];
 }
 
-interface Session { order: string[]; count: number; reached: number; at: number; keepUntil: number }
+/** Which app is reading: each holds its own place. */
+export type FeedOn = "phone" | "window";
+/** What is shown of a feed: the posts in order, whether there are more, and whether the order was just made. */
+export interface Shown { ids: string[]; more: boolean; fresh: boolean }
+
+interface Session { order: string[]; count: number; reached: number; made: number; freshUntil: number }
 
 /** Each person's feed as they read it, in memory. */
 export class Feeds {
@@ -112,20 +123,21 @@ export class Feeds {
   private readonly seen = new Map<string, Map<string, number>>();
   constructor(private readonly now: () => number = Date.now) {}
 
-  /** The next reload of this person's Wall keeps its order (their own bot did something, or they asked for more). */
-  keep(viewer: string): void {
-    const s = this.sessions.get(viewer);
-    if (s) s.keepUntil = this.now() + KEEP_MS;
+  private key(viewer: string, on: FeedOn): string { return `${on}:${viewer}`; }
+
+  /** They tapped the Wall's tab icon while on the Wall: the reload that follows makes the order again. */
+  afresh(viewer: string, on: FeedOn = "phone"): void {
+    const s = this.sessions.get(this.key(viewer, on));
+    if (s && this.now() - s.made >= JUST_MADE_MS) s.freshUntil = this.now() + AFRESH_MS;
   }
 
   /** They neared the end: show FEED_PAGE more, and what they scrolled past is seen. False when there is nothing more to show. */
-  more(viewer: string): boolean {
-    const s = this.sessions.get(viewer);
+  more(viewer: string, on: FeedOn = "phone"): boolean {
+    const s = this.sessions.get(this.key(viewer, on));
     if (!s || s.count >= s.order.length) return false;
     s.reached = s.count;
     s.count += FEED_PAGE;
     this.saw(viewer, s.order.slice(0, s.reached));
-    this.keep(viewer);
     return true;
   }
 
@@ -151,23 +163,30 @@ export class Feeds {
   }
 
   /**
-   * The posts to show now, in order. A reload that was asked to keep (or comes a moment after the last) shows the same order as far
-   * as it has got; anything else is a fresh look: what they saw of the last one is seen, and the order is made again by `make`,
-   * which is given what they have seen.
+   * The posts as they left them: the same order, as far as it has got (never less than `first`). Null when there is an order to
+   * make: the first look, a fresh one asked for, or a Wall that had nothing on it last time.
    */
-  read(viewer: string, make: (seen: ReadonlySet<string>) => string[], first = FEED_PAGE): { ids: string[]; more: boolean; fresh: boolean } {
-    const at = this.now();
-    const s = this.sessions.get(viewer);
-    const keeping = !!s && (at <= s.keepUntil || at - s.at < SAME_READ_MS);
-    if (s && keeping) {
-      s.keepUntil = 0;
-      s.at = at;
-      return { ids: s.order.slice(0, s.count), more: s.count < s.order.length, fresh: false };
-    }
+  kept(viewer: string, first = FEED_PAGE, on: FeedOn = "phone"): Shown | null {
+    const key = this.key(viewer, on);
+    const s = this.sessions.get(key);
+    if (!s || !s.order.length || this.now() <= s.freshUntil) return null;
+    s.count = Math.max(s.count, first);
+    // The one read last is the last to go when there are too many.
+    this.sessions.delete(key);
+    this.sessions.set(key, s);
+    return { ids: s.order.slice(0, s.count), more: s.count < s.order.length, fresh: false };
+  }
+
+  /** The posts to show now, in order: as they left them, or else in an order `make` makes, given what they have seen. */
+  read(viewer: string, make: (seen: ReadonlySet<string>) => string[], first = FEED_PAGE, on: FeedOn = "phone"): Shown {
+    const kept = this.kept(viewer, first, on);
+    if (kept) return kept;
+    const key = this.key(viewer, on);
+    const s = this.sessions.get(key);
     if (s) this.saw(viewer, s.order.slice(0, Math.max(s.reached, SEEN_TOP)));
     const order = make(this.seenBy(viewer));
-    this.sessions.delete(viewer);
-    this.sessions.set(viewer, { order, count: first, reached: 0, at, keepUntil: 0 });
+    this.sessions.delete(key);
+    this.sessions.set(key, { order, count: first, reached: 0, made: this.now(), freshUntil: 0 });
     if (this.sessions.size > PEOPLE_MAX) this.sessions.delete(this.sessions.keys().next().value as string);
     return { ids: order.slice(0, first), more: order.length > first, fresh: true };
   }

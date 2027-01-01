@@ -1,9 +1,9 @@
 /**
  * The Wall's feed (src/wall/feed.ts, docs/wall.md "The feed"): each person's own order, what they have not seen first, more as they
- * scroll, a fresh order on a pull or a tap of the tab, and the order kept for a reload their own bot or a "more" brought.
+ * scroll, and the same order in the same places however they come back, until the Wall's own tab is tapped again.
  */
 import { describe, expect, it } from "vitest";
-import { FEED_PAGE, Feeds, KEEP_MS, NO_TASTE, SAME_READ_MS, SEEN_TOP, rankFeed, scoreOf, type FeedPost, type Taste } from "../src/wall/feed.js";
+import { AFRESH_MS, FEED_PAGE, Feeds, JUST_MADE_MS, NO_TASTE, SEEN_TOP, rankFeed, scoreOf, type FeedPost, type Taste } from "../src/wall/feed.js";
 import { shownText, cleanPost } from "../src/wall/words.js";
 
 const NOW = Date.UTC(2026, 11, 17, 12, 0);
@@ -74,40 +74,74 @@ describe("the feed as they read it", () => {
     expect(feeds.more("r")).toBe(false);
   });
 
-  it("a pull or a tap later makes the order again: what they scrolled past goes below what they have not seen", () => {
+  it("stays as they left it, however often and however much later it is read: the same posts, as far down as they had got", () => {
+    const { clock, feeds, make } = rig();
+    feeds.read("r", make);
+    feeds.more("r");
+    const left = feeds.read("r", make);
+    expect(left.ids).toHaveLength(2 * FEED_PAGE);
+    for (const wait of [1, 5_000, 60_000, 6 * H, 72 * H]) {
+      clock.t += wait;
+      expect(feeds.read("r", make)).toEqual({ ids: left.ids, more: true, fresh: false });
+    }
+  });
+
+  it("the tab tapped again makes it once: what they scrolled past goes below what they have not seen, and then it stays put again", () => {
     const { clock, feeds, make } = rig();
     const first = feeds.read("r", make);
     clock.t += 10_000;
     feeds.more("r");
     feeds.read("r", make);
     clock.t += 60_000;
+    feeds.afresh("r");
     const again = feeds.read("r", make);
     expect(again.fresh).toBe(true);
+    expect(again.ids).toHaveLength(FEED_PAGE);
     // The first page was scrolled past: none of it is at the top now.
-    expect(again.ids.slice(0, FEED_PAGE).some((id) => first.ids.includes(id))).toBe(false);
+    expect(again.ids.some((id) => first.ids.includes(id))).toBe(false);
+    clock.t += 60_000;
+    expect(feeds.read("r", make)).toMatchObject({ fresh: false, ids: again.ids });
+  });
+
+  it("a double tap is one refresh; one whose reload never came is let go", () => {
+    const { clock, feeds, make } = rig();
+    feeds.read("r", make);
+    clock.t += 60_000;
+    feeds.afresh("r");
+    const again = feeds.read("r", make);
+    clock.t += JUST_MADE_MS - 1;
+    feeds.afresh("r");
+    expect(feeds.read("r", make)).toMatchObject({ fresh: false, ids: again.ids });
+    clock.t += 60_000;
+    feeds.afresh("r");
+    clock.t += AFRESH_MS + 1;
+    expect(feeds.read("r", make)).toMatchObject({ fresh: false, ids: again.ids });
   });
 
   it("only the top of a page nobody scrolled counts as seen", () => {
     const { clock, feeds, make } = rig();
     const first = feeds.read("r", make);
     clock.t += 60_000;
+    feeds.afresh("r");
     feeds.read("r", make);
-    const seen = feeds.seenBy("r");
-    expect([...seen]).toEqual(first.ids.slice(0, SEEN_TOP));
+    expect([...feeds.seenBy("r")]).toEqual(first.ids.slice(0, SEEN_TOP));
   });
 
-  it("keeps the order for the reload their own bot brings, and for a second ask a moment after the first", () => {
+  it("the phone and the window each hold their own place: a refresh in one moves nothing in the other", () => {
     const { clock, feeds, make } = rig();
-    const first = feeds.read("r", make);
-    clock.t += SAME_READ_MS - 1;
-    expect(feeds.read("r", make)).toMatchObject({ fresh: false, ids: first.ids });
+    const phone = feeds.read("r", make, FEED_PAGE, "phone");
+    const desk = feeds.read("r", make, 90, "window");
+    expect(desk.ids).toHaveLength(90);
     clock.t += 60_000;
-    feeds.keep("r");
-    clock.t += KEEP_MS - 1;
-    expect(feeds.read("r", make)).toMatchObject({ fresh: false, ids: first.ids });
-    // The keep is for one reload.
-    clock.t += SAME_READ_MS + 1;
-    expect(feeds.read("r", make).fresh).toBe(true);
+    feeds.afresh("r", "window");
+    expect(feeds.read("r", make, FEED_PAGE, "phone")).toMatchObject({ fresh: false, ids: phone.ids });
+    expect(feeds.read("r", make, 90, "window").fresh).toBe(true);
+  });
+
+  it("a Wall with nothing on it is looked at again each time, so its first post is not waited for", () => {
+    const { feeds, make } = rig();
+    expect(feeds.read("r", () => []).ids).toEqual([]);
+    expect(feeds.read("r", make)).toMatchObject({ fresh: true });
   });
 
   it("a build that cannot ask for more is given a long page at once", () => {

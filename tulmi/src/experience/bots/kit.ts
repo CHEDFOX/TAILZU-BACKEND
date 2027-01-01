@@ -20,7 +20,7 @@ import type { ActionRef, ActionSpec, BlockName, BotBuddyProps, BotCardProps, Bot
 import { BOT_BUDDY_COMPONENT, BOT_MOMENTS_CAPABILITY, BOT_TILES_STAGE, BOT_TILES_STRIP, BOTS_MOTION_CAPABILITY, HOME_HEAD_COMPONENTS, SDUI_SCHEMA_VERSION } from "../../../../shared/types/sdui.js";
 import { idleSurprises, momentProps } from "./looks.js";
 import { LIVE_VIEW_COMPONENT, OUTBOX_CAPABILITY, SITE_VIEW_COMPONENT, SITE_VIEW_SESSION, SITE_VIEW_SESSION_2, SITE_VIEW_SOCIAL, SITE_VIEW_SSO, SITE_VIEW_ACT, type LiveViewProps, type SiteViewProps } from "../../../../shared/types/sdui.js";
-import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
+import { KEEP_AWAKE_CAPABILITY, PULL_BOT_CAPABILITY, SCREEN_END_CAPABILITY, SCREEN_START_CAPABILITY, TAB_AGAIN_CAPABILITY, WAKE_LISTEN_CAPABILITY, DRAG_SHEET_COMPONENT, PULL_BOT_TAP_CAPABILITY, type PullBotSpec, type WakeSpec } from "../../../../shared/types/sdui.js";
 import { DRAFT_KEEP_CAPABILITY, type DraftKeepProps } from "../../../../shared/types/sdui.js";
 import { BOX_PATTERN } from "../../drafts/store.js";
 import { talkRealtimeFor } from "../../botsBots/talkLiveSwitch.js";
@@ -393,6 +393,8 @@ export const canMove = (ctx: BotsCtx): boolean => ctx.can.has(BOTS_MOTION_CAPABI
 /** A box that scrolls on its own inside a card: the phone's components/Scroll.tsx, the window's nodes.js "Scroll". Only to a build that draws it. */
 export const SCROLL_COMPONENT = "Scroll";
 export const canScroll = (ctx: BotsCtx): boolean => ctx.can.has(SCROLL_COMPONENT);
+/** A build whose sheet the finger moves (shared/types/sdui.ts DragSheetProps). */
+export const canDragSheet = (ctx: BotsCtx): boolean => ctx.can.has(DRAG_SHEET_COMPONENT);
 /** Its children in a box of their own that scrolls (style: maxHeight, and its look). */
 export const scrollBox = (children: Node[], style: Style = {}): Node => ({ type: SCROLL_COMPONENT, style: { flexDirection: "column", ...style }, children });
 
@@ -1391,15 +1393,23 @@ const tabsNow = (): Array<{ id: TabId; title: string }> => (wallOn() ? ALL_TABS 
  * (the app's own refresh: fetched again; a chat such as Xobe opens again at its newest, never at its top).
  */
 const TAB_AGAIN_NOW: ActionSpec = { kind: "sequence", actions: [{ kind: "haptic", style: "light" }, { kind: "refresh" }] } as ActionSpec;
+/**
+ * What the tab you are on does when it is tapped again. `first` (PageOpts.tabFirst) is a call made before the refresh: the refresh comes
+ * however that call went, so a tap is always answered.
+ */
+export function tabAgainAction(can: boolean, first?: ActionSpec): ActionSpec {
+  const then = can ? ({ kind: "tabAgain" } as ActionSpec) : TAB_AGAIN_NOW;
+  return first ? ({ ...first, onSuccess: then, onError: then } as ActionSpec) : then;
+}
 
-export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; again?: boolean } = {}): Node {
+export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; again?: boolean; first?: ActionSpec } = {}): Node {
   return {
     type: "SafeArea",
     props: { edges: ["bottom"], inset: "max" },
     style: { flexGrow: 0, flexShrink: 0, flexDirection: "column", alignItems: "center", paddingTop: 6, paddingBottom: 14, backgroundColor: C.paper },
     children: [row(
       tabsNow().map((t) => labelled(
-        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? (o.again ? { kind: "tabAgain" } : TAB_AGAIN_NOW) : toTab(t.id)),
+        box([o.motion && t.id !== active ? animatedTabIcon(t.id, live.tab) : tabGlyph(t.id, t.id === active, live.tab, 28)], { width: 56, height: 48, alignItems: "center", justifyContent: "center" }, t.id === active ? tabAgainAction(!!o.again, o.first) : toTab(t.id)),
         t.title,
       )),
       {
@@ -1412,13 +1422,13 @@ export function tabBar(active: TabId, live: BotsLive, o: { motion?: boolean; aga
 
 const NAV_ITEM: Style = { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, borderRadius: 12 };
 
-function navItem(labelText: string, glyph: Node, active: boolean, onPress: ActionRef | undefined, h: number, right?: Node): Node {
+/** `again`: what the place you are at does when it is pressed (nothing, for most). */
+function navItem(labelText: string, glyph: Node, active: boolean, onPress: ActionRef | undefined, h: number, again?: ActionRef): Node {
   return row([
     box([glyph], { width: 22, height: 22, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
     // On one line, cut off by the sidebar as it narrows to its icons (DESK_SIDE): never wrapped a word to a line.
     text(labelText, { size: 14, weight: active ? 600 : 400, lineHeight: 18, color: C.ink, style: { flexShrink: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" } }),
-    ...(right ? [box([right], { marginLeft: "auto", flexShrink: 0 })] : []),
-  ], { ...NAV_ITEM, minHeight: h, overflow: "hidden", ...(active ? { backgroundColor: C.surface } : {}) }, active ? undefined : onPress);
+  ], { ...NAV_ITEM, minHeight: h, overflow: "hidden", ...(active ? { backgroundColor: C.surface } : {}) }, active ? again : onPress);
 }
 /**
  * THE WINDOW AT ANY SIZE. The window's pages follow its width as it is dragged, with no new page from the server: sizes in the
@@ -1476,13 +1486,13 @@ export const listedBots = (ctx: Pick<BotsCtx, "live">): LiveBot[] => ctx.live.bo
 /** Sribbu is listed (the mail bot, with the meetings and Notes inside it: screens/bots/sribbu.ts), so Notes has no place of its own. */
 export const sribbuListed = (ctx: Pick<BotsCtx, "live">): boolean => ctx.live.bots.some((b) => b.builtin && b.slug === "mail");
 
-export function sidebar(ctx: BotsCtx, active?: string): Node {
+export function sidebar(ctx: BotsCtx, active?: string, again?: ActionRef): Node {
   const live = ctx.live;
   const plain = (name: IconName, on: boolean) => icon(name, { size: 20, color: on ? C.ink : C.meta });
   return col([
     row([box([tailzuMark(28)], { flexShrink: 0 }), text("X0 Bot", { size: 17, weight: 700, tracking: -0.3, style: { whiteSpace: "nowrap", overflow: "hidden" } })],
       { gap: 10, paddingHorizontal: 8, paddingBottom: 16, overflow: "hidden" }),
-    ...tabsNow().map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44)),
+    ...tabsNow().map((t) => navItem(t.title, tabGlyph(t.id, active === t.id, live.tab, 22), active === t.id, toTab(t.id), 44, again)),
     // No "Your bots" list (Dec 20), as on the phone (docs/talk-door.md): the bots are reached through Xobe.
     box([], { height: 1, backgroundColor: C.divider, marginVertical: 8, marginHorizontal: 10 }),
     ...(ctx.desk.pages ? [navItem("Today", plain("today", active === "today"), active === "today", asRoot(open(SCREENS.today)), 40)] : []),
@@ -1553,6 +1563,12 @@ export interface PageOpts {
    * Sent only to a phone whose build pulls a bot (canPullBot); the window and older builds get the page as before.
    */
   pullBot?: Omit<PullBotSpec, "font">;
+  /**
+   * A call made when the tab this page is on is tapped again, before the refresh that tap brings (the Wall asks for a fresh order). In
+   * the window it also makes the lit tab in the sidebar something to press, which it otherwise is not. `stay` belongs on it: the
+   * refresh is the page being fetched again, once.
+   */
+  tabFirst?: ActionSpec;
   /** Run when the page is scrolled near its end, once for each height (a build with SCREEN_END_CAPABILITY): the Wall's next posts. */
   onEnd?: ActionRef;
   /** Run when the person scrolls near the page's top, once for each height (a build with SCREEN_START_CAPABILITY): Talk's earlier turns. */
@@ -1602,12 +1618,14 @@ export const canPullBot = (ctx: BotsCtx): boolean => ctx.client === "phone" && c
 export const PULL_BOT_MAX_ITEMS = 300;
 
 /** A page's pullBot, as the phone gets it: the edges on, its ids once each, its words in the page's own face. Nothing on: none. */
-function pullBotOf(o: NonNullable<PageOpts["pullBot"]>): PullBotSpec | undefined {
+function pullBotOf(ctx: BotsCtx, o: NonNullable<PageOpts["pullBot"]>): PullBotSpec | undefined {
   if (o.top !== true && o.bottom !== true) return undefined;
   const items = o.items ? [...new Set(o.items.map(String))].slice(0, PULL_BOT_MAX_ITEMS) : undefined;
+  // `tapOnly` to a build that knows it. One that does not would pull with the finger either way: the server decides what that brings.
+  const tapOnly = o.tapOnly === true && ctx.can.has(PULL_BOT_TAP_CAPABILITY);
   return {
     ...(o.top ? { top: true } : {}), ...(o.bottom ? { bottom: true } : {}), ...(items ? { items } : {}),
-    ...(o.newAt ? { newAt: o.newAt } : {}), ...(o.avatar !== undefined ? { avatar: o.avatar } : {}), font: FACE.semibold,
+    ...(o.newAt ? { newAt: o.newAt } : {}), ...(o.avatar !== undefined ? { avatar: o.avatar } : {}), ...(tapOnly ? { tapOnly } : {}), font: FACE.semibold,
   };
 }
 
@@ -1696,7 +1714,7 @@ function movingOrStill(ctx: BotsCtx, s: ScreenResponse): ScreenResponse {
 }
 
 function response(ctx: BotsCtx, o: PageOpts, root: Node): ScreenResponse {
-  const pullBot = o.pullBot && canPullBot(ctx) ? pullBotOf(o.pullBot) : undefined;
+  const pullBot = o.pullBot && canPullBot(ctx) ? pullBotOf(ctx, o.pullBot) : undefined;
   return {
     schemaVersion: SDUI_SCHEMA_VERSION, screenId: ctx.screenId, ...(o.title ? { title: o.title } : {}),
     // Kept, but stale after a second: a page opened before shows at once from what the phone kept and is fetched again
@@ -1763,7 +1781,7 @@ export function phonePage(ctx: BotsCtx, o: PageOpts): ScreenResponse {
           : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12, backgroundColor: C.paper }),
         props: { keyboard: "above" },
       }] : []),
-      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY) })] : []),
+      ...(o.tab ? [tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY), first: o.tabFirst })] : []),
     ],
   });
   if (!(o.tab && canTabMotion(ctx))) return movingOrStill(ctx, response(ctx, o, pageOf(false)));
@@ -1809,7 +1827,7 @@ function floatingPage(ctx: BotsCtx, o: PageOpts, footer: Node[], ends: { top: nu
               ...col(footer, o.footerFlush ? { gap: 0 } : { paddingHorizontal: 20, paddingTop: 8, paddingBottom: o.tab ? 22 : 16, gap: 12 }),
               props: { keyboard: "above" },
             }] : []),
-            ...(o.tab ? [clear(tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY) }))] : []),
+            ...(o.tab ? [clear(tabBar(o.tab, ctx.live, { motion: moving, again: ctx.can.has(TAB_AGAIN_CAPABILITY), first: o.tabFirst }))] : []),
           ], { position: "absolute", left: 0, right: 0, bottom: 0 }),
         },
       ],
@@ -1866,7 +1884,8 @@ export function deskPage(ctx: BotsCtx, o0: PageOpts): ScreenResponse {
   // Pinned (a HeadBar): just before the column that scrolls, in a frame of their own, so they stay over its top.
   const column = o.pinned?.length ? col([...o.pinned, backed], { flexGrow: 1, flexShrink: 1, minWidth: 0, height: "100%", position: "relative" }) : backed;
   // (A docked page is as tall as the window, however short: held to 600, the type box was under a small window's foot.)
-  const root = row([sidebar(ctx, o.tab ?? o.nav), column], { height: "100%", minHeight: docked ? 0 : 600, alignItems: "stretch", backgroundColor: C.paper });
+  const again = o.tab && o.tabFirst ? tabAgainAction(ctx.can.has(TAB_AGAIN_CAPABILITY), o.tabFirst) : undefined;
+  const root = row([sidebar(ctx, o.tab ?? o.nav, again), column], { height: "100%", minHeight: docked ? 0 : 600, alignItems: "stretch", backgroundColor: C.paper });
   return response(ctx, o, root);
 }
 

@@ -106,7 +106,7 @@ export function sitIn(store: RoomStore, client?: Sfu | null): { scribe: Scribe; 
       const res = await asPerson(o.userId, () => chargedTo(o.userId, "rooms", () => complete({
         model: getConfig().MEET_MODEL, max_tokens: 320, temperature: 0.3,
         messages: [{ role: "system", content: p.system }, { role: "user", content: p.user }],
-      } as never))) as { choices?: Array<{ message?: { content?: string } }> };
+      } as never, { purpose: "rooms.answer" }))) as { choices?: Array<{ message?: { content?: string } }> };
       const j = jsonOf(res.choices?.[0]?.message?.content ?? "");
       const reply = typeof j?.reply === "string" && j.intent !== "none" ? j.reply : "";
       return reply.slice(0, 450);

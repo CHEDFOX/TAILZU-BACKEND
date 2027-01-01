@@ -44,7 +44,7 @@ import { computerOf, relay, relayDivert, surfaceCaps } from "../../agent/relay.j
 import { webLookupFor } from "../../agent/webLookup.js";
 import type { FastifyInstance } from "fastify";
 import { AI_CONSENT_CODE, AI_CONSENT_TEXT, aiAllowed } from "../../privacy/aiGate.js";
-import type { AudioFormat } from "../../../../shared/types/api.js";
+import type { AgentSystemAct, AudioFormat } from "../../../../shared/types/api.js";
 import { planStream } from "../../agent/llm.js";
 import { type AgentClip, type AgentImage, type Refusal, readClip, readPicture, audioFormatOf, readStepRequest, EventSink } from "../../agent/protocol.js";
 import { type StepResult, runStep } from "../../agent/run.js";
@@ -318,7 +318,7 @@ export function registerAgentRoutes(app: FastifyInstance, deps: AgentRouteDeps):
         else if (phone && e.t === "ask") { answer = `${answer} ${e.text}`.trim(); endsHere = "asked"; }
         else if (phone && e.t === "done" && e.text) answer = `${answer} ${e.text}`.trim();
         else if (phone && e.t === "error") answer = answer || e.message;
-        else if (phone && e.t === "action" && e.act && e.risk === "free" && endsTheRun({ act: e.act, ...(e.inS ? { inS: e.inS } : {}) })) endsHere = "done";
+        else if (phone && e.t === "action" && e.kind === "system" && e.act && e.risk === "free" && endsTheRun({ act: e.act as AgentSystemAct, ...(e.inS ? { inS: e.inS } : {}) })) endsHere = "done";
       },
     });
     const offLimits = !!step.privateField || sensitiveApp(step.app);

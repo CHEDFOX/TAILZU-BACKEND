@@ -992,6 +992,7 @@ export function keepPicks(d: Draft, card: CardDraft, ctx: MakeCtx, day0?: string
 export function aiPrompt(today: string, weekday: string, hhmm: string): string {
   return layOut({
     who: "You turn one message from a person in India into plan items for their own calendar. They may write in English, Hindi or Hinglish.",
+    serves: "Nudj puts what you list on their Plan and reminds them of it.",
     rules: [
       "Make every separate thing to do or attend its own item.",
       "Never invent a day, a time, a name or a place: leave it empty.",

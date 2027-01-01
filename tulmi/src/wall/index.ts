@@ -31,6 +31,7 @@ export {
   Wall, WALL_TOPIC,
   type WallView, type PostView, type CommentView, type MyBot, type PostPage, type BotPage, type BotChip, type WallOptions,
 } from "./wall.js";
+export type { FeedOn } from "./feed.js";
 export { LOOK_STEPS, LOOK_KEYS, colourHex, toyHex, optionsOf, avatarOf, wornOf, nearestAvatar, poseOf, moveOf, moveDressesHead, changeLook, type LookStep } from "./look.js";
 
 export { callPortraitOf, portraitComing, portraitOf } from "./portrait.js";

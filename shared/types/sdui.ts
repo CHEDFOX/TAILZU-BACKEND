@@ -1531,6 +1531,28 @@ export const SEND_FILE_CAPABILITY = "SendFile";
 
 /** Declared by a build that runs the action `tabAgain` (the tab you are on, tapped again: its pull plays and it refreshes). */
 export const TAB_AGAIN_CAPABILITY = "TabAgain";
+/** Declared by a build that knows a screen's `pullBot.tapOnly`: no pull by the finger, only the tab tapped again plays it. */
+export const PULL_BOT_TAP_CAPABILITY = "PullBotTap";
+
+/**
+ * A SHEET THE FINGER MOVES (the app's components/DragSheet.tsx). A card from the bottom of the screen that is dragged from anywhere on
+ * it: up to open it further, down to shrink it, and down past its smallest to put it away. Once it is open as far as it goes, its list
+ * scrolls, and pulling down from the top of the list moves the card again, in the one movement.
+ *
+ * Always in the tree: it comes up when `openWhen` turns true and goes down when it turns false, so a × in it that writes the state is
+ * animated too. Put away by the finger, a tap outside it or Android's Back, it runs `on.onDismiss`, which must make `openWhen` false. Its
+ * style is the card's own (colour, corners, padding, gap). The first `head` children stay put over the list; the rest are the list.
+ */
+export interface DragSheetProps {
+  openWhen: Condition;
+  /** The heights it rests at, as shares of the screen (0.1 to 1), at most four; it opens at the smallest. */
+  detents?: number[];
+  /** How many of the first children stay put over the list. 0 when left out. */
+  head?: number;
+  accessibilityLabel?: string;
+}
+/** The node, and the name a build that draws it declares. */
+export const DRAG_SHEET_COMPONENT = "DragSheet";
 
 /** The pull bot's colours; any left out are the prototype's ("x0"). */
 export interface PullBotLook {
@@ -1558,6 +1580,8 @@ export interface PullBotSpec {
   avatar?: string | PullBotLook;
   /** The face the pill's words are set in (the page's own). */
   font?: string;
+  /** The finger does not pull it: only the tab tapped again (`tabAgain`) plays it and refreshes. Sent to a build with PULL_BOT_TAP_CAPABILITY. */
+  tapOnly?: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -203,6 +203,7 @@ export const offeredNames = (tools: readonly RealtimeTool[]): Set<string> => new
 /** The rules of a phone call, the same for everyone. Fixed text: it is the prompt's cache prefix and never changes mid-call. */
 export const CALL_RULES = layOut({
   who: "You are {name}, the person's Nudj bot in X0, on a live phone call. You called them about what is in <call>.",
+  serves: "You called so that they do not miss it: they hang up with it done, moved or remembered.",
   rules: [
     "Keep every reply to one or two short sentences, with no lists, ids or links read out.",
     "The call opens in English; after that, answer in the language they speak, mixed as they mix it, in everyday words.",

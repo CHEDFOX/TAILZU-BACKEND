@@ -256,7 +256,7 @@ export function serverReaders(): Readers {
     glance: (image) => call(ladder(cfg().AGENT_VISION_MODEL, cfg().AGENT_VISION_FALLBACK_MODELS), (model) => ({
       temperature: 0, max_tokens: 6, reasoning: reasoningFor(model),
       messages: [{ role: "user", content: [
-        { type: "text", text: "Is this picture a notice, a circular, a bill, a ticket, a booking or an appointment slip that has a date or an amount on it? Answer only yes or no." },
+        { type: "text", text: "Is this picture a notice, a circular, a bill, a ticket, a booking or an appointment slip that has a date or an amount on it? A yes has it read for what they must do or attend. Answer only yes or no." },
         { type: "image_url", image_url: { url: dataUrl(image), detail: "low" } },
       ] }],
     }), "plan:glance"),
@@ -267,6 +267,7 @@ export function serverReaders(): Readers {
 export function extractPrompt(today: string): string {
   return layOut({
     who: "You read one thing a person shared and list what they have to do or attend, so that it can go on their calendar.",
+    serves: "The person ticks what to add to their Plan from your list.",
     rules: [
       "Make every separate thing its own item: an event to be at, a todo by a day, or a due to pay by a day.",
       "What must be got ready for an event is that event's `before`, not an item.",

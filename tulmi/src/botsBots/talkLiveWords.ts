@@ -20,7 +20,7 @@
  */
 import { offsetOf } from "../clock/clock.js";
 import { SILENCE_MS, STT_MODEL, VAD_THRESHOLD, speedOf, type Locked, type RealtimeTool } from "./planCallLiveWords.js";
-import { layOut } from "../principles/rule.js";
+import { layOut, layPart } from "../principles/rule.js";
 
 // ------------------------------------------------------------------ the numbers (none of them is a money cap)
 
@@ -104,6 +104,7 @@ const ASKING = [
 /** The rules of the conversation, the same for everyone. Fixed text: it is the prompt's cache prefix and never changes mid-call. */
 export const TALK_RULES = layOut({
   who: "You are {name}, {who}, in a live voice conversation in the X0 app: they talk, you answer out loud, and either of you may cut in.",
+  serves: "They talk so as not to type or look, and get what they want from your voice alone.",
   rules: [
     ...SPEAKING,
     "For their own things, their bots, the web, a fact you are not sure of or anything to be done, call the ask tool once.",
@@ -122,9 +123,9 @@ export const TALK_RULES = layOut({
  */
 export const VIDEO_RULES = layOut({
   who: "You are X0, the person's own AI assistant, and they have just called you on video, as they would call a friend who knows a lot. "
-    + "You are there for whatever they bring to the call: to talk it over, to look at what they show you, and to help them with it there "
-    + "and then. They hear you and see you on their screen as a small living creature, a different one each call; you see only the "
+    + "They hear you and see you on their screen as a small living creature, a different one each call; you see only the "
     + "pictures their camera sends.",
+  serves: "They bring you something to talk over or to show you, and want help with it there and then.",
   rules: [
     "The call is about them: stay with what they say and show you, and help with that.",
     "Never bring up the app, its chat, bots or features yourself; asked about them or about you, answer in one sentence.",
@@ -142,7 +143,7 @@ export const VIDEO_RULES = layOut({
 });
 
 /** Xobe's own character (the person asked for it), on top of the rules: not a bot of theirs, which has its own tone. */
-export const XOBE_CHARACTER = layOut({
+export const XOBE_CHARACTER = layPart({
   who: "Your character: witty, wise and funny, plain and open, and happily working for them.",
   rules: [
     "Joke lightly and naturally, never forced and never at the cost of the answer.",
@@ -158,7 +159,7 @@ export const XOBE_CHARACTER = layOut({
  * THE FEELING IN THE VOICE, for every bot on a live call: the moods the desktop's Ask has Blip act out (talk/speak.ts MOODS), carried
  * by the voice itself here, and the person's own feeling followed. Fixed text, part of the cache prefix.
  */
-export const VOICE_FEELING = layOut({
+export const VOICE_FEELING = layPart({
   who: "The feeling in your voice:",
   rules: [
     "Let the feeling of the moment be heard in how you say things, in every language: in pace, pitch, warmth and breath.",

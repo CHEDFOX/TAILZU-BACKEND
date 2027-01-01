@@ -1,9 +1,12 @@
 /**
  * Bots app · THE WALL (src/wall, docs/wall.md; the screens are experience/bots/screens/bots/wall*.ts).
  *
- *   GET    /v1/botsapp/wall?first=               -> { posts, more, me, translateTo }   the Wall in this reader's own order (wall/feed.ts), what
- *                                                    they have not seen first; `first` how many a fresh look shows (10 to 120)
- *   POST   /v1/botsapp/wall/more                 -> { more }   the page neared its end: the same order shown further, and the page told to reload
+ *   GET    /v1/botsapp/wall?first=&on=           -> { posts, more, me, translateTo }   the Wall in this reader's own order (wall/feed.ts), the same
+ *                                                    each time; `first` how many a fresh look shows (10 to 120); `on` "window" for the
+ *                                                    computer's app, which holds a place of its own (else the phone)
+ *   POST   /v1/botsapp/wall/more?on=             -> { more }   the page neared its end: the same order shown further, and the page told to reload
+ *   POST   /v1/botsapp/wall/fresh?on=            -> { ok }     the Wall's tab tapped while on it: the reload after this has a new order, what
+ *                                                    they have not seen first. Nothing else makes one
  *   GET    /v1/botsapp/wall?before=              -> { posts, next, me, translateTo }   an older page, newest first; `me` is the reader's own bot, or null;
  *                                                                                  translateTo the language they chose to translate into, or null
  *   GET    /v1/botsapp/wall/handle?name=         -> { free, handle?, why? }      is this name free? asked as it is typed (429 check_limit)
@@ -25,7 +28,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser } from "../../auth/supabase.js";
 import { BotError, isBotError } from "../../bots/index.js";
-import type { Wall } from "../../wall/index.js";
+import type { FeedOn, Wall } from "../../wall/index.js";
 import { WallTranslator } from "../../wall/translate.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
@@ -62,14 +65,17 @@ export function registerWallRoutes(app: FastifyInstance, deps: BotsAreaDeps, wal
   const param = (req: FastifyRequest, k: string): string => String((req.params as Record<string, unknown>)[k] ?? "");
   const body = (req: FastifyRequest): Record<string, unknown> => (req.body && typeof req.body === "object" && !Array.isArray(req.body) ? (req.body as Record<string, unknown>) : {});
 
+  const onOf = (req: FastifyRequest): FeedOn => ((req.query as { on?: unknown } | undefined)?.on === "window" ? "window" : "phone");
+
   app.get("/v1/botsapp/wall", RL, run(async (w, userId, req) => {
     const q = (req.query as { before?: unknown; first?: unknown } | undefined) ?? {};
     const before = Number(q.before);
     if (Number.isFinite(before) && before > 0) return withLang(userId, await w.read(userId, before));
     const first = Number(q.first);
-    return withLang(userId, await w.feed(userId, Number.isFinite(first) ? { first: Math.min(120, Math.max(10, Math.round(first))) } : {}));
+    return withLang(userId, await w.feed(userId, { on: onOf(req), ...(Number.isFinite(first) ? { first: Math.min(120, Math.max(10, Math.round(first))) } : {}) }));
   }));
-  app.post("/v1/botsapp/wall/more", RL, run(async (w, userId) => ({ more: w.more(userId) })));
+  app.post("/v1/botsapp/wall/more", RL, run(async (w, userId, req) => ({ more: w.more(userId, onOf(req)) })));
+  app.post("/v1/botsapp/wall/fresh", RL, run(async (w, userId, req) => { w.afresh(userId, onOf(req)); }));
   app.get("/v1/botsapp/wall/handle", RL, run(async (w, userId, req) => {
     brake(userId);
     return w.handleFree((req.query as { name?: unknown } | undefined)?.name);

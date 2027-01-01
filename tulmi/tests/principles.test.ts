@@ -224,6 +224,33 @@ describe("the roles", () => {
     }
   });
 
+  it("say what they are for: one line by the same rule as a principle, a fact and not an order, and not the identity again", () => {
+    const wrong: string[] = [];
+    for (const id of ROLE_IDS) {
+      const { serves, identity } = ROLES[id];
+      for (const f of faultsOf(serves)) wrong.push(`${id}: ${f}: ${serves}`);
+      if (HOW_TO.test(serves)) wrong.push(`${id}: gives an order: ${serves}`);
+      if (identity.includes(serves) || serves.startsWith("You are ")) wrong.push(`${id}: says who it is, not what it is for: ${serves}`);
+    }
+    expect(wrong).toEqual([]);
+    // Two roles may be for the same thing (the three that keep the portrait); most are not, and a line copied about says nothing.
+    expect(new Set(ROLE_IDS.map((id) => ROLES[id].serves)).size).toBeGreaterThan(ROLE_IDS.length - 5);
+  });
+
+  it("know who they are, when they are the one the person is talking to", () => {
+    // Asked who it is, a role that was never told has to guess. The rest are workers nobody speaks to.
+    const NAMED: Array<[RegExp, Array<(typeof ROLE_IDS)[number]>]> = [
+      [/^You are X0\b/, ["front_reply", "talk_reply", "writer", "edit_selection", "answer_about", "converse", "room_read", "call_read"]],
+      [/^You are Xode\b/, ["code_chat", "code_ask", "front_code_answer", "code_plan_open", "welcome", "agent_work"]],
+      [/^You are Blip, X0 Bot's\b/, ["ask_planner", "ask_hands", "ask_lesson", "ask_sketch", "ask_look", "ask_vision"]],
+    ];
+    for (const [who, ids] of NAMED) for (const id of ids) expect(ROLES[id].identity, id).toMatch(who);
+    // Blip works the computer and Xode writes the code: neither is told it is the other.
+    for (const id of ROLE_IDS) if (/^You are Blip/.test(ROLES[id].identity)) expect(id).toMatch(/^ask_/);
+    // The training talk is honest about itself when it is asked.
+    expect((ROLES.converse.craft ?? []).join(" ")).toMatch(/say it plainly when they ask/);
+  });
+
   it("put the rules that matter in the roles that need them", () => {
     const has = (role: (typeof ROLE_IDS)[number], id: string) => (ROLES[role].principles as readonly string[]).includes(id);
     // everything that reads outside text is told it is data; the two that read pictures are told a picture is evidence
@@ -282,7 +309,7 @@ describe("compose", () => {
     expect(compose("classify")).toHaveLength(1);
   });
 
-  it("puts the principles first, in library order whatever order the role listed them, then the identity, the craft and the contract", () => {
+  it("puts the principles first, in library order whatever order the role listed them, then the identity, what it is for, the craft and the contract", () => {
     for (const id of ROLE_IDS) {
       const block = stableBlock(id);
       expect(block.startsWith("Principles:\n- "), id).toBe(true);
@@ -295,7 +322,7 @@ describe("compose", () => {
       expect(tail.endsWith(ROLES[id].contract), id).toBe(true);
       const craft: readonly string[] = ROLES[id].craft ?? [];
       const between = tail.slice(ROLES[id].identity.length, tail.length - ROLES[id].contract.length);
-      expect(between, id).toBe(`${craft.length ? `\nYour craft:\n${craft.map((l) => `- ${l}`).join("\n")}` : ""}\nOutput: `);
+      expect(between, id).toBe(`\nYour purpose: ${ROLES[id].serves}${craft.length ? `\nYour craft:\n${craft.map((l) => `- ${l}`).join("\n")}` : ""}\nOutput: `);
     }
   });
 
@@ -331,7 +358,9 @@ const onTheirClock = (id: (typeof ROLE_IDS)[number]): boolean => {
 };
 /** That line is the same one for all of them, so it is counted apart from what each role says for itself. */
 const CLOCK = `- ${principleText("core.clock")}\n`.length;
-const ownSize = (id: (typeof ROLE_IDS)[number]): number => stableBlock(id).length - (onTheirClock(id) ? CLOCK : 0);
+/** What a role is for is one line with a principle's own limit, so it is counted apart too: the budget holds what may grow back into a paragraph. */
+const purposeSize = (id: (typeof ROLE_IDS)[number]): number => `Your purpose: ${ROLES[id].serves}\n`.length;
+const ownSize = (id: (typeof ROLE_IDS)[number]): number => stableBlock(id).length - (onTheirClock(id) ? CLOCK : 0) - purposeSize(id);
 
 const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   classify: 1477, // 1342 measured
@@ -492,7 +521,7 @@ describe("the size of a role", () => {
     // everyone (docs/principles.md, section 9). So the whole, with them, must still be a fifth smaller.
     expect(total.afterChars).toBeLessThan(total.beforeChars * 0.8);
     expect(total.afterTokens).toBeLessThan(total.beforeTokens);
-    for (const r of list) expect(r.afterChars - (onTheirClock(r.role as never) ? CLOCK : 0), r.role).toBeLessThanOrEqual(r.beforeChars * 1.1);
+    for (const r of list) expect(ownSize(r.role), r.role).toBeLessThanOrEqual(r.beforeChars * 1.1);
     // the agent's prompt is sent on every turn of a job: it is the one that matters most
     const agent = list.find((r) => r.role === "agent_work")!;
     expect(agent.afterChars).toBeLessThan(agent.beforeChars * 0.6);

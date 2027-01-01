@@ -88,7 +88,7 @@ export const COMPUTER_TASK_TOOL: ToolDef = {
   name: "computer_task",
   description:
     "Hand a job to their own computer, when they want something done there now (open, play, find, send, close, shut down), or want to know "
-    + "what only that computer can tell (is a file on it, what is open). It starts there at once and its answer is written here. A question about "
+    + "what only that computer can tell (is a file on it, what is open). Their TV is worked from it too (on, off, sound, open an app on it). It starts there at once and its answer is written here. A question about "
     + "computers, or how to do something on one, is answered here and never handed over. Not for something to do here or on their phone. "
     + "goal: the whole job in one line, in their own words and language.",
   parameters: {

@@ -326,11 +326,12 @@ export const batchNote = (n: number): string => [
  * planner took whichever it read last: an app opened for what it could have said, folders clicked through for a file it could have opened. So
  * the ones this step has are put in order once, the shortest way first. `on` is what this step really has.
  */
-export function waysNote(on: { system?: boolean; sketch?: boolean; files?: boolean; apps?: boolean; search?: boolean; bots?: boolean; look?: boolean; order?: boolean }): string {
+export function waysNote(on: { system?: boolean; tv?: boolean; sketch?: boolean; files?: boolean; apps?: boolean; search?: boolean; bots?: boolean; look?: boolean; order?: boolean }): string {
   const ways = [
     "words alone answer it: SAY",
     ...(on.order ? ["something for them to eat or to buy: ORDER"] : []),
     ...(on.system ? ["the computer itself: SYSTEM"] : []),
+    ...(on.tv ? ["the TV at home: TV"] : []),
     ...(on.sketch ? ["something new to see on the screen: SKETCH; a mark on what is there: DRAW"] : []),
     ...(on.files ? ["their files and folders: USE this-computer"] : []),
     ...(on.apps ? ["an app of theirs that is connected: USE it"] : []),
