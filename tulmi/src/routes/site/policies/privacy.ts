@@ -15,6 +15,10 @@ export const PRIVACY_POLICY_EFFECTIVE = "November 14, 2026";
 
 /** Whether mail can be read here (GMAIL_READ): the page says what is so on this server, read once as it starts. */
 const mail = ((): boolean => { try { return getConfig().GMAIL_READ; } catch { return false; } })();
+/** Whether people can sign in to websites here (CLOUD_BROWSER), and whether a cash on delivery order may be placed for them (SITE_COD_PLACE): said the same way. */
+const sites = ((): { on: boolean; cod: boolean } => { try { const c = getConfig(); return { on: c.CLOUD_BROWSER, cod: c.CLOUD_BROWSER && c.SITE_COD_PLACE }; } catch { return { on: false, cod: false }; } })();
+/** What is true of an app X0 Bot only opens, until they sign in to its website themselves. */
+const unlessSigned = sites.on ? ", unless you sign in there yourself in Your sites (see 13.6)" : "";
 
 const PRIVACY_POLICY_BODY = `
 <h1>Privacy Policy</h1>
@@ -220,7 +224,8 @@ on this alone.</p>
   <li><strong>Ask:</strong> what it reads off your screen, and any picture it sends, is not stored. See Section 10.</li>
   <li><strong>The record of your requests to Ask:</strong> how each one went (done, waiting for you, or stopped, and why), how long it took, how many steps and changes it made, and which AI model answered and what that cost. It is kept until you delete your account, and holds none of your words, except from your phone: the first 80 characters of what you asked, for 30 days; your words to try again with, for a day; and a question X0 Bot asks you back, with your request, for five minutes. See 10.4 and 11.4.</li>
   <li><strong>Google apps you connect:</strong> what X0 Bot reads in them is not stored, except the details of a change waiting for your OK. Your access to an app is kept until you disconnect it or delete your account; your Tasks list and its record of actions, until you delete your account. See Section 11.</li>
-  <li><strong>Other apps you connect:</strong> the same as for Google apps. See Section 13.</li>
+  <li><strong>Other apps you connect:</strong> the same as for Google apps. See Section 13.</li>${sites.on ? `
+  <li><strong>Websites you sign in to:</strong> your sign-in, and what X0 Bot learned of you there, until you disconnect the site or delete your account. See 13.6.</li>` : ""}
   <li><strong>Xode:</strong> your GitHub link, projects, jobs and what X0 Bot learned of your repos are kept until you remove the project, unlink GitHub in X0 Bot, or delete your account. A token from Sign in with GitHub is kept until you disconnect, delete your account, or leave it unused for 30 days. See Section 12.</li>
   <li><strong>Files and photos you attach:</strong> 30 days from when they were first read, unless you choose to keep them. See 1.9.</li>
   <li><strong>Bots:</strong> the bots you make, your chats with them (the last 200 turns with each) and what they remember of you are kept until you delete them or your account; activity entries older than 90 days are deleted whenever a new one is added. See Section 14.</li>
@@ -374,7 +379,7 @@ on this alone.</p>
   <li><strong>Google Classroom</strong> — only reads: your classes, the classwork that is due and whether you turned it in (with your grade, once it is returned), and your classes' latest announcements. It never changes anything in Classroom.</li>${mail ? `
   <li><strong>Gmail</strong> — only reads: when you ask about your email, it searches your mailbox and reads the messages that match (who sent them, when, the subject, the words, and the names of the files with them, never the files). It never sends, deletes, changes or marks an email. When you ask it to write one, it opens Gmail's own compose window with the email written, for you to check and send yourself. Those emails are other people's words too, and everything in this section applies to them.</li>` : ""}
 </ul>
-${mail ? `<p><strong>Google Maps is not a connected app.</strong> When you ask for directions, it opens Google Maps. X0 Bot has no access to it.</p>` : `<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email.</p>`}
+${mail ? `<p><strong>Google Maps is not a connected app.</strong> When you ask for directions, it opens Google Maps. X0 Bot has no access to it.</p>` : `<p><strong>Gmail and Google Maps are not connected apps.</strong> When you ask X0 Bot to write an email, it opens Gmail's own compose window with the email written, for you to check and send yourself. When you ask for directions, it opens Google Maps. X0 Bot has no access to either, and it reads none of your email${unlessSigned}.</p>`}
 <p><strong>YouTube is not a connected app either.</strong> When you ask X0 Bot to find a video, it sends only the words to search for to Google's YouTube Data API, with X0 Bot's own key (or, when it can't, opens YouTube's own search on your device). There is no sign-in, and nothing from your Google account is read or changed.</p>
 
 <h3>11.2 Only when you ask</h3>
@@ -523,7 +528,20 @@ ${mail ? `<p><strong>Google Maps is not a connected app.</strong> When you ask f
 </ul>
 
 <h3>13.5 Apps X0 Bot opens for you</h3>
-<p>Some apps are not connected at all. X0 Bot opens them on your device with something filled in, for you to finish there: a WhatsApp, Telegram or text message, an email in Gmail or a Threads post for you to send; a call for you to start; a UPI payment for you to check and pay in your own UPI app, with your own PIN; or directions in Google Maps, a ride in Uber, hotels on Booking.com, or a search on Amazon, Flipkart, YouTube, YouTube Music or Spotify. What was filled in goes to that app when it opens. X0 Bot has no access to those apps or your accounts there, and never sends or pays for you.</p>
+<p>Some apps are not connected at all. X0 Bot opens them on your device with something filled in, for you to finish there: a WhatsApp, Telegram or text message, an email in Gmail or a Threads post for you to send; a call for you to start; a UPI payment for you to check and pay in your own UPI app, with your own PIN; or directions in Google Maps, a ride in Uber, hotels on Booking.com, or a search on Amazon, Flipkart, YouTube, YouTube Music or Spotify. What was filled in goes to that app when it opens. X0 Bot has no access to those apps or your accounts there, and never sends or pays for you${unlessSigned}.</p>${sites.on ? `
+
+<h3 id="your-sites">13.6 Websites you sign in to (Your sites)</h3>
+<p>In Your sites you can sign in to a website, for example a shop, a food app, your bank or your Google account, so that X0 Bot can look things up and do things for you there. You add each site yourself. Its own terms and privacy policy apply to what you do on it.</p>
+<ul>
+  <li><strong>Signing in.</strong> You sign in on the site's own page. X0 Bot never stores your password, a one-time code or a card number.</li>
+  <li><strong>What a sign-in opens.</strong> A connected app gives X0 Bot only the permissions it lists. A website's sign-in is wider: it opens everything you can see there yourself. Signing in to Google this way opens your Gmail, your Drive and your Photos, not one of them alone.</li>
+  <li><strong>What X0 Bot does there.</strong> It opens the site's pages to do what you asked, or what you set a bot of yours to do. Looking, searching and filling a cart happen right away. Cancelling, returning, deleting, sending, and anything else that changes what is yours, waits for your yes. X0 Bot never pays online for you, and never types a password, a code or a card number.${sites.cod ? " When you choose cash on delivery, and confirm the order and the most it may cost, X0 Bot can press the site's own Place order button for you. It stops if the total is higher." : ""}</li>
+  <li><strong>Your email.</strong> If you sign in to Google or another mail site, X0 Bot opens and searches your email there only when you ask about it, or when a bot you set to check it does. Some mail sites open on the inbox, so X0 Bot can also see the senders and subjects showing there when it reads the site's home page (next point). Those emails are other people's words too, and everything in this section applies to them.</li>
+  <li><strong>What it reads by itself.</strong> To be ready when you ask, X0 Bot also reads a few pages of your account from time to time: the site's home page, your orders, saved addresses, ways to pay, wishlist and cart. It does this in the X0 Bot app, or in a browser on our server.</li>
+  <li><strong>What we keep.</strong> The sign-in itself (the site's cookies and what it stores in a browser), encrypted with AES-256-GCM, so that you are signed in on all your devices. Up to 120 of your past orders on the site: where from, what, how much and when. Of a saved address, its label, area, city and postal code, never the street or the house. Which ways to pay the site offers, never a number. The names and prices of what is on your wishlist and in your cart. What X0 Bot did there for you, and the way it found to do it. A task in progress, encrypted, for a day.</li>
+  <li><strong>Where it goes.</strong> The words on a page X0 Bot is working on, and sometimes a picture from it, go to an AI model, as in 14.4.</li>
+  <li><strong>Ending it.</strong> Tap Disconnect on the site in X0 Bot: the sign-in, and everything X0 Bot learned of you there, is deleted right away, and it stops watching anything there. The site is not told, and may still have you signed in on that device: to end that too, sign out on the site itself. Deleting your account deletes all of it as well.</li>
+</ul>` : ""}
 
 <hr>
 

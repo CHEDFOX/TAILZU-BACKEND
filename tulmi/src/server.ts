@@ -842,7 +842,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       candidates: { maxPaise: SITE_CANDIDATES_PAISE },
       reviews: { find: webFind, read: webRead, maxPaise: SITE_VERDICT_PAISE },
     });
-    // A site's dossier and research go with its history, and with signing out of it; neither failing fails the other.
+    // A site's dossier and research go with its orders, when they are forgotten and when they sign out of it; neither failing fails the other.
     const siteWays = new WayKeep();
     const forgetLearned = async (userId: string, site: string): Promise<void> => {
       sitePages.forget(userId, site);
@@ -895,7 +895,7 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
       sites, ...(panels ? { panels } : {}),
       // A site's name we do not know, looked up on Find (the search in Your sites, sites/find.ts webSites).
       webSearch: (q, opts) => webSearch(q, { ...opts, env: searchEnvFromConfig() }),
-      forget: forgetLearned, there: answers, learnSignIn: (site, url) => dossiers.learnSignIn(site, url),
+      histories, forget: forgetLearned, there: answers, learnSignIn: (site, url) => dossiers.learnSignIn(site, url),
     });
     // Their usual food order, for whoever turned their portrait on (src/portrait/outside.ts takes the food sites alone).
     usePortraitSources({ food: (userId) => histories.portraits(userId) });

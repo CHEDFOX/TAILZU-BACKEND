@@ -82,6 +82,7 @@ import { SITE_ICON_PATH, readSiteIcon, siteIconUrl, warmSiteIcons } from "../../
 import type { SearchOptions, SearchOutcome } from "../../web/search/engine.js";
 import type { Panels } from "../../sites/panel.js";
 import { SiteError, type Sites } from "../../sites/service.js";
+import type { SiteHistories } from "../../sites/history/service.js";
 import { heldFreeUse } from "../../trust/actions.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 
@@ -103,7 +104,9 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
   sites: Sites; panels?: Panels; now?: () => number;
   /** Our web search, for a site's name we do not know (Find). Without it, Find answers what typing does. */
   webSearch?: (q: string, opts: SearchOptions) => Promise<SearchOutcome>;
-  /** What else was learned of them on a site (its dossier, its research), cleared when they sign out of it. */
+  /** The orders learned on a site, cleared when they sign out of it. */
+  histories?: Pick<SiteHistories, "forget">;
+  /** What else was learned of them there (its dossier, its research), cleared with them. */
   forget?: (userId: string, site: string) => Promise<void>;
   /** Whether anything public is at an address (standing.ts answers). Without it an address is offered as it was typed. */
   there?: (host: string) => Promise<boolean | undefined>;
@@ -324,7 +327,7 @@ export function registerSitesRoutes(app: FastifyInstance, deps: BotsAreaDeps, o:
     const site = param(req, "site").toLowerCase();
     await o.sites.signOut(user.id, site);
     // Signed out is signed out: what was kept of them there goes too, and a failure there never undoes the sign-out.
-    await o.forget?.(user.id, site).catch(() => undefined);
+    await Promise.allSettled([o.histories?.forget(user.id, site), o.forget?.(user.id, site)]);
     return { view: await view(user.id) };
   }));
 

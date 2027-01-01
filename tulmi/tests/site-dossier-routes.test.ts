@@ -206,16 +206,22 @@ describe("forgetting a site", () => {
     expect(forgot).toEqual([`${U}:swiggy.com`]);
   });
 
-  it("forgets them when they sign out of the site", async () => {
+  it("forgets them, and the orders learned there, when they sign out of the site, and nobody else's", async () => {
     const forgot: string[] = [];
-    const logins = new SiteStore(null);
+    const logins = new SiteStore(null), kept = new HistoryStore(null);
     await logins.saveLogin(U, SHOP, { cookies: [], onPhone: true });
+    for (const who of [U, V]) await kept.addDid(who, SHOP, { ref: "done:1", kind: "done", title: "Milk added", at: NOW });
+    await kept.addDid(U, "swiggy.com", { ref: "done:2", kind: "done", title: "Dal ordered", at: NOW });
+    const histories = new SiteHistories({ store: kept, logins });
     const app = Fastify();
-    registerSitesRoutes(app, RL as never, { sites: new Sites({ store: logins }), forget: async (userId, site) => { forgot.push(`${userId}:${site}`); throw new Error("down"); } });
+    registerSitesRoutes(app, RL as never, { sites: new Sites({ store: logins }), histories, forget: async (userId, site) => { forgot.push(`${userId}:${site}`); throw new Error("down"); } });
     await app.ready();
     const r = await app.inject({ method: "DELETE", url: `/v1/botsapp/bots/sites/${SHOP}`, headers: as(U) });
     expect(r.statusCode).toBe(200);
     expect(forgot).toEqual([`${U}:${SHOP}`]);
     expect(await logins.login(U, SHOP)).toBeNull();
+    expect(await kept.didOf(U, SHOP, 5)).toEqual([]);
+    expect(await kept.didOf(V, SHOP, 5)).toHaveLength(1);
+    expect(await kept.didOf(U, "swiggy.com", 5)).toHaveLength(1);
   });
 });

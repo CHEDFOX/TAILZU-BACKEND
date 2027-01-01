@@ -548,7 +548,7 @@ only, or neither. It is told the words are data a site wrote.
 
 **Money and manners.** One tiny-model call at most per changed page, capped at `SITE_FACTS_PAISE` (40); payments, and a
 home page whose words settle what the site is, cost nothing. Nothing here can press, type or spend. **Forgetting:** "Forget
-all of it" on a site's page, and Disconnect, delete their dossier and their research runs for that site. What is known
+all of it" on a site's page, and Disconnect, delete their dossier, their research runs and the orders learned on that site. What is known
 of the site itself stays, since it is about nobody.
 
 **Routes** (`routes/bots/botsSiteDossier.ts`, behind `CLOUD_BROWSER` like the rest): `GET .../sites/dossiers` (their sites
@@ -878,7 +878,11 @@ are told on either name. A build without it works as before, the session staying
 server's own browser holds (the panel's) is not handed out.
 
 **Sign out removes it everywhere.** Disconnect deletes the login row, and the session is in the row. `GET` then answers
-404 and a device clears that site.
+404 and a device clears that site. The orders learned there go too (`botsSites.ts`, 1 Jan 2027): before, a site of the directory kept them, and
+the bots went on using them, until "Forget all of it".
+
+**What people are told** is section 13.6 of the privacy policy (`routes/site/policies/privacy.ts`), there while `CLOUD_BROWSER` is on. What is
+kept, read or sent changes here and there together.
 
 **Signed in again is believed at once.** A sign-in in the middle of anything (a task on the site that stopped at the sign-in page) clears
 what the site refused before and any days it was left alone (`service.ts` `believedAgain`), so nobody is asked to sign in for a thing
