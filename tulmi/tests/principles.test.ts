@@ -479,6 +479,7 @@ const BUDGET: Record<(typeof ROLE_IDS)[number], number> = {
   lingo_say: 1324, // 1203 measured
   watch_describe: 835, // 759 measured
   watch_advice: 1199, // 1095 measured
+  link_watch: 812, // 739 measured
   wall_translate: 732, // 665 measured
   site_act: 3616, // 3287 measured, with its plan, its notes, and the words and pictures it can look for
   site_picture: 833, // 757 measured

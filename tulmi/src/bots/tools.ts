@@ -48,7 +48,8 @@ import type { ArtifactService } from "../artifacts/service.js";
 import { ARTIFACT_TOOLS, isArtifactTool, runArtifactTool } from "../artifacts/tools.js";
 import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { ToolCall, ToolDef } from "../code/brain/types.js";
-import { makeWebTools, type WebToolDeps } from "../code/webTools.js";
+import { makeWebTools, type WebMedia, type WebToolDeps } from "../code/webTools.js";
+import type { LinkMedia } from "../media/fromLink.js";
 import type { CallFn } from "../code/work/model.js";
 import { withoutAmounts } from "../shell/parse.js";
 import { isBuiltinSlug } from "./builtin.js";
@@ -136,6 +137,17 @@ export interface ToolEnv {
 
 /** The most files one answer makes. */
 const FILES_MAX = 3;
+
+/** read_page's way to a link that is not a page (media/fromLink.ts), for this person, this question and this request's money. */
+function linkRead(links: LinkMedia, env: ToolEnv): WebMedia {
+  return {
+    read: (url, o) => links.read(url, {
+      userId: env.userId, question: env.said ?? "",
+      model: { call: env.call, userId: env.userId, ...(env.gateway ? { gateway: env.gateway } : {}), ...(env.signal ? { signal: env.signal } : {}) },
+      budget: { maxPaise: Math.max(1, env.meter.left()) }, ...(env.signal ? { signal: env.signal } : {}),
+    }, o),
+  };
+}
 
 /** Talk's own id: a person's bot has a uuid, and the slug is reserved (types.ts), so this is only ever the built-in. */
 const TALK_BOT = "talk";
@@ -460,6 +472,8 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
     const web = make({
       userId, ...(region ? { region } : {}), budget: { maxPaise: Math.max(1, env.meter.left()) }, call: env.call as unknown as WebToolDeps["call"], ...(env.gateway ? { gateway: env.gateway } : {}), ...(env.signal ? { signal: env.signal } : {}),
       ...(env.freshPages ? { cache: new MemoryWebCache() } : {}),
+      // A link to a video, a sound, a picture or a file is read for the question they asked, on this request's own model door and cap.
+      ...(ports.links ? { media: linkRead(ports.links, env) } : {}),
     });
     pending.push(() => web.settled());
     const want = new Set<string>([...(bot.skills.web || env.lookUp ? ["web_search", "read_page"] : looksAtPages ? ["read_page"] : []), ...(bot.skills.research ? ["research"] : [])]);

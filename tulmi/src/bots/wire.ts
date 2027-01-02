@@ -22,6 +22,8 @@ import type { CodeProject } from "../code/store.js";
 import type { CallFn } from "../code/work/model.js";
 import type { Connectors } from "../connectors/index.js";
 import type { MediaService } from "../media/service.js";
+import { mediaHandler } from "../media/attach.js";
+import { linkMedia } from "../media/fromLink.js";
 import { calendar, withOwnDays } from "../calendar/index.js";
 import { connectorsPort, type BotPorts, type BotSites, type CodeAsk, type PicturePort } from "./ports.js";
 import { everyday } from "../everyday/index.js";
@@ -79,6 +81,9 @@ export function botPorts(o: WireOptions): BotPorts {
     discover: discover({ ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) }),
     // Babbl's own: writing down a word somebody reached for, mid-conversation. buildTools gives it to Babbl alone.
     lingo: lingoWords(undefined, (userId) => ({ userId, budget: { maxPaise: SAY_PAISE }, ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) })),
+    // A link to a video, a sound, a picture or a file, read through read_page. Without the media service a link's file is not read (and
+    // that is said), and what a video site says of a video still is.
+    links: linkMedia({ handler: o.media ? mediaHandler(o.media) : null, ...(o.call ? { call: o.call } : {}), ...(o.gateway ? { gateway: o.gateway } : {}) }),
     // Word, Excel and PowerPoint files, kept with the person's own files.
     office: officePort(o.media),
     // The person's book (src/book): handed to a built-in bot on its owner's own turn only (run.ts decides), never to a made bot or an API caller.

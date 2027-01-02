@@ -1795,6 +1795,15 @@ const EnvSchema = z.object({
   WEB_SEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(200)),
   WEB_RESEARCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(30)),
   /**
+   * A LINK TO MEDIA (src/media/fromLink.ts, docs/media-links.md): read_page reads a link to a video, a sound, a picture or a file, and
+   * what a video site says of a video. LINK_WATCH also has a YouTube video WATCHED, by the clip path's models (AGENT_VIDEO_MODEL, then
+   * AGENT_VIDEO_FALLBACK_MODELS: Gemini takes a YouTube address as a video through OpenRouter). A video is many tokens, billed as used on
+   * the person's plan, so LINK_WATCH_DAILY holds one person to this many in 24 hours (in memory, so a restart forgets). false, or 0: no
+   * video is watched, and a YouTube link is answered from its title, its description and its poster, said to be that and no more.
+   */
+  LINK_WATCH: bool(true),
+  LINK_WATCH_DAILY: z.preprocess((v) => (v === "" ? undefined : v), z.coerce.number().int().min(0).max(100_000).default(20)),
+  /**
    * PLACES AND WEATHER (src/places/index.ts): Nudj's travel times and Nomaz's weather and stay distances.
    * PLACES_GEOCODER photon|nominatim|off and PLACES_ROUTER osrm|ors|off are off unless set; each has its address
    * (PLACES_GEOCODE_URL, PLACES_ROUTE_URL; Nominatim's must be set) so a public server can become our own. PLACES_ROUTE_KEY is

@@ -109,6 +109,7 @@ A role is a one-line identity, one line on what it is for (**`serves`**), a list
 | `front_diagram` | `front/handlers.ts` | Mermaid text only, at most 12 nodes |
 | `front_plan` | `front/handlers.ts` | JSON: `title`, `steps` (do, when), `notes` |
 | `front_look` | `front/attachments.ts` | plain prose, at most 200 words, the picture described for the question asked |
+| `link_watch` | `media/fromLink.ts` (`docs/media-links.md`), a model that watches (the clip path's ladder) | plain prose, at most 350 words, the video at a link told for the question asked; `NOT WATCHED` when it was shown none |
 | `code_plan_open` | `code/flow/plan.ts` (`docs/code-flow.md`) | JSON: `state`, `direction`, `suggested`, `goal`, `steps` (3 to 6): the chat's opening plan |
 | `code_plan_keep` | `code/flow/plan.ts` | JSON: `kind` (same, revise), `mockup`, and with revise `goal`, `steps`, `change`, `localizes`: the plan after a message, before the work |
 | `code_triage` | `code/flow/triage.ts` | JSON: `kind` (question, addon, change, mockup, stop, note), `affects`, `say`, and with change `goal`, `steps`, `change`: a message during the work |

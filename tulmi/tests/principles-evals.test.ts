@@ -346,6 +346,8 @@ describe("a known-good answer for each role", () => {
       reads: (t) => FrontPlanReply.parse(JSON.parse(t)),
     },
     front_look: { text: "A sign-in screen: a heading, two input fields and a wide blue button labelled Sign in, with a small link below it.", reads: (t) => t },
+    // The fixtures hand it no video (the harness sends none), so the good answer is the contract's own line for that.
+    link_watch: { text: "NOT WATCHED", reads: (t) => t },
     code_plan_open: {
       text: '{"state":"A Next.js site with login and a marks table for teachers; nothing for students yet.","direction":"Students check their results on their phones in seconds.","suggested":false,"goal":"Add a results page students can open on their phones","steps":["Add a results route for a signed-in student","Build the results page, phone first","Link it from the student dashboard"]}',
       reads: (t) => FlowPlanReply.parse(JSON.parse(t)),

@@ -44,6 +44,7 @@ import { safeFetchWith } from "./safeFetch.js";
 import type { Renderer } from "./browser/engine.js";
 import { isCacheable, redactUrl, ttlMinutes, webCache, type CachedPage, type WebCache } from "./cache.js";
 import { WebError } from "./error.js";
+import { mediaIn, type MediaFile } from "./mediaTags.js";
 import {
   contentKind, decodeBody, everyLink, extract, extractContent, sniffKind,
   type ContentKind, type Extracted, type Heading, type PageLink,
@@ -116,6 +117,8 @@ export interface WebPage {
   links: PageLink[];
   /** With `menu` asked for: every link on the page, not only those in what is read. */
   menu?: PageLink[];
+  /** The videos and sounds the page hands over as files (mediaTags.ts mediaIn). Not kept in the cache, so a page answered from there has none. */
+  media?: MediaFile[];
   via: "fetch" | "browser" | "cache";
   /** The text was cut short (by maxChars, or by the reader's own ceiling). */
   truncated: boolean;
@@ -523,6 +526,7 @@ export async function readPage(rawUrl: string, opts: ReadOptions = {}): Promise<
   let ex: Extracted = extractContent(body, kind, finalUrl);
   let via: "fetch" | "browser" = "fetch";
   let menu = opts.menu && kind === "html" ? everyLink(body, finalUrl) : [];
+  const media = kind === "html" ? mediaIn(body, finalUrl).files : [];
 
   if (kind === "html" && ex.needsBrowser) {
     if (!opts.render) throw new WebError("needs_browser");
@@ -554,7 +558,7 @@ export async function readPage(rawUrl: string, opts: ReadOptions = {}): Promise<
     page.expiresAt = fetchedAt + minutes * 60_000;
     try { await cache.put(page); } catch (err) { console.warn(`[web] cache not written (${(err as Error)?.name})`); }
   }
-  return { ...shape(page, via, shapeOf), ...(opts.menu ? { menu } : {}) };
+  return { ...shape(page, via, shapeOf), ...(opts.menu ? { menu } : {}), ...(media.length ? { media } : {}) };
 }
 
 // ------------------------------------------------------------------ in a prompt

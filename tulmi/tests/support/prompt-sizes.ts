@@ -200,6 +200,8 @@ export const BEFORE: Readonly<Record<RoleId, number>> = {
   // The watch check (src/cinema/watch): new, so their first measured size is their own "before".
   watch_describe: 786,
   watch_advice: 1090,
+  // A video at a link, watched (src/media/fromLink.ts): new, so its first measured size is its own "before".
+  link_watch: 937,
   // Translating the Wall (src/wall/translate.ts): new, so its first measured size is its own "before".
   wall_translate: 673,
   localize_strings: 1309,

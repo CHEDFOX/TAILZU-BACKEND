@@ -25,6 +25,7 @@ import type { Everyday } from "../everyday/index.js";
 import type { Discover } from "../discover/index.js";
 import type { Book } from "../book/index.js";
 import type { OfficePort } from "../office/tool.js";
+import type { LinkMedia } from "../media/fromLink.js";
 
 export interface ConnectorToolInfo {
   name: string;
@@ -58,6 +59,8 @@ export interface BotPorts {
   code?: CodeAsk | null;
   /** makeWebTools, or a stand-in. */
   web?: (d: WebToolDeps) => WebTools;
+  /** A link to a video, a sound, a picture or a file, read for the bot through read_page (media/fromLink.ts). Absent, or null: pages only. */
+  links?: LinkMedia | null;
   /** The everyday tools (src/everyday): flights, hotels, currency, weather, with no sign-in of the person's. */
   everyday?: Everyday | null;
   /** Places worth keeping (src/discover): our own written catalogue, behind Nomaz's ideas. */

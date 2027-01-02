@@ -46,7 +46,7 @@ export const ROLE_TIER: Readonly<Record<RoleId, ModelTier>> = {
   spec: "strong", research_answer: "code", research_gaps: "cheap", search_plan: "tiny",
   artifact_element: "cheap", artifact_edit: "cheap", artifact_fix: "cheap", artifact_make: "code", artifact_ask: "cheap",
   artifact_vision: "vision", artifact_compare: "vision",
-  front_decide: "tiny", front_reply: "cheap", front_code_answer: "cheap", code_ask: "cheap", code_chat: "cheap", front_complete: "tiny", front_diagram: "cheap", front_plan: "cheap", front_look: "vision", code_plan_open: "cheap", code_plan_keep: "cheap", code_triage: "cheap",
+  front_decide: "tiny", front_reply: "cheap", front_code_answer: "cheap", code_ask: "cheap", code_chat: "cheap", front_complete: "tiny", front_diagram: "cheap", front_plan: "cheap", front_look: "vision", link_watch: "vision", code_plan_open: "cheap", code_plan_keep: "cheap", code_triage: "cheap",
   care_review: "cheap", care_conflict: "cheap",
   team_split: "strong", team_review: "review",
   bot_builder: "cheap", bot_pick: "tiny", thread_read: "tiny", bot_brief: "tiny", site_pages: "tiny", bot_flow: "strong", bot_judge: "review", errand_plan: "cheap", wall_persona: "cheap", wall_learn: "tiny", wall_mind: "cheap", bot_blueprint: "code", ask_decide: "tiny", talk_reply: "cheap", bot_run: "cheap", bot_memory: "tiny", portrait_read: "cheap", bot_show: "tiny", screen_draw: "cheap", cinema_scene: "code", cinema_eye: "vision", cinema_brief: "vision", cinema_scene_fix: "code", cinema_prop: "code", cinema_plan3d: "cheap",
