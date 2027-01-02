@@ -49,6 +49,7 @@ import {
   addSureRow,
 } from "./you/notifyDesk.js";
 import { type SettingsData, settingsCard } from "./you/settingsCard.js";
+import { quietPhoneSettings } from "./you/quietPhone.js";
 import {
   canAskForPlan, leaveButton, onSomeonesPlan, planShareScreens, sharingSection, sharingState, waysOut,
 } from "./you/planShareCard.js";
@@ -806,6 +807,7 @@ function settingsPage(ctx: BotsCtx, d: YouData | undefined) {
     meta("Your keyboard: its keys, haptics and how Keylessbord types.", { size: 13, lineHeight: 18 }),
     button("Keyboard settings", botRoute("keybot"), { kind: "secondary", size: "md" }),
     ...(canOfflineSpeech(ctx) ? [divider(), offlineSpeechRow()] : []),
+    ...quietPhoneSettings(ctx),
   ], { padding: 18, gap: 10 });
   return page(ctx, {
     back: true, nav: "settings", title: "Settings", gap: 20,

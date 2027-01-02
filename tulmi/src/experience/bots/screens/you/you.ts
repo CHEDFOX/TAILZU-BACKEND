@@ -10,6 +10,7 @@ import {
 import { type Settings, local, DAY_MS, dayMonth, clock, plural, columns, glyph, G, exportAction } from "./parts.js";
 import { mayUseCloudBrowser } from "../../../../sites/gate.js";
 import { ENV_HEAD, ENV_NAME } from "../../sites.js";
+import { quietPhoneRows } from "./quietPhone.js";
 
 /** The usage meter (GET /v1/you/usage, src/you/usage.ts): fractions used (0.64 is 64%) and when each resets. Never an amount. */
 export interface UsageMeter {
@@ -149,6 +150,8 @@ export function youPhone(ctx: BotsCtx, d: YouData | undefined) {
         // Sign in on a computer by scanning its code (screens/link.ts).
         listRow({ label: "Link a computer", value: "Scan to sign in", onPress: open(SCREENS.link) }),
         listRow({ label: "What pings you", value: d ? (d.settings.notify.quiet ? "Quiet hours on" : "Needs you always") : "", onPress: open(SCREENS.notify) }),
+        // A calmer home screen, on an Android phone whose build has it (screens/you/quietPhone.ts).
+        ...quietPhoneRows(ctx),
       ]),
       ...soundsCard(ctx),
       listCard([

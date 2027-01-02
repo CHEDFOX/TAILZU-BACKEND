@@ -18,6 +18,7 @@ seven); this is the server's half, so the next person to touch one of these file
 | **Also count my sleep** (8.9.1) | turns on the sub-row, health already on | Apple Health sleep / Health Connect `READ_SLEEP` | `sleepMinutes` per night. No stages, no bed or wake times |
 | **Remind me when I get there** (8.9.1) | turns on the switch on a plan item with a place | location **while using**, Precise (iPhone); precise **and** "Allow all the time" (Android, where a geofence wakes the app — Play's background-location declaration) | **nothing comes back**. The place goes OUT; the phone watches it and shows the reminder itself |
 | **Write without internet** (iPhone only) | taps *Turn on* in Settings, under "On this phone" | speech recognition, **on the phone only**; asked by the phone's own card (`perm.speech.*`) | **nothing**: it is used for a dictation this server never answered (docs/offline.md) |
+| **Quiet phone** (Android only) | taps *Quiet phone* on You or in Settings, then answers Android's own question | being the home screen; then, each when it is wanted, usage access, notification access and Do Not Disturb access | **nothing**. The apps, rules, time and notifications never leave native code on the phone (docs/quiet-phone.md) |
 
 ## The six rules this code keeps
 
@@ -47,7 +48,7 @@ seven); this is the server's half, so the next person to touch one of these file
 5. **The binary says what it can do.** `Location1`, `ContactPick1`, `Health1` are declared by the phone's own check that the
    native module is there. An over-the-air update on an older binary declares none, so `canLocate` / `canPickContact` /
    `canHealth` draw nothing there. The window never gets any of the three.
-6. **Launch dark.** `PERM_LOCATION`, `PERM_CONTACT_PICK`, `PERM_HEALTH_IOS`, `PERM_HEALTH_ANDROID` and the two `_USERS` lists
+6. **Launch dark.** `PERM_LOCATION`, `PERM_QUIET_PHONE_ANDROID`, `PERM_CONTACT_PICK`, `PERM_HEALTH_IOS`, `PERM_HEALTH_ANDROID` and the two `_USERS` lists
    all ship off (`src/config.ts`), and so do build 8.9.1's: `PERM_CALENDAR_ADD`, `PERM_CALENDAR_READ`, `PERM_REMINDERS`,
    `PERM_FOCUS`, `PERM_MOTION`, `PERM_MOTION_DRIVE`, `PERM_HEALTH_SLEEP_IOS`, `PERM_HEALTH_SLEEP_ANDROID` (+ `_USERS`) and
    `PERM_ARRIVAL` — and so do the four ANDROID HALVES, which are a second switch each and not a replacement:

@@ -1699,6 +1699,9 @@ export const ARRIVAL_CAPABILITY = "Arrival1";                // arrival.sync (iP
 export const APP_ATTEST_CAPABILITY = "AppAttest1";           // TrustAsk "appAttest" | "appAssert"
 export const DEVICE_CHECK_CAPABILITY = "DeviceCheck1";       // TrustAsk "deviceCheck"
 export const PLAY_INTEGRITY_CAPABILITY = "PlayIntegrity1";   // TrustAsk "playIntegrity"
+/** NOT A COMPONENT (Android): quiet.open. Said only by a build with Quiet phone in it (TULMI_ANDROID_QUIET), on a phone that can
+ *  change its home screen (docs/quiet-phone.md). */
+export const QUIET_PHONE_CAPABILITY = "QuietPhone1";
 
 /** One arrival reminder (arrival.sync). Bounds are checked on the phone too. */
 export interface ArrivalItem {
@@ -2310,6 +2313,9 @@ export type ActionSpec =
       onBackground?: ActionRef;
       onDenied?: ActionRef; onBlocked?: ActionRef;
       onUnavailable?: ActionRef; onError?: ActionRef }
+  /** Android, QUIET_PHONE_CAPABILITY. Opens Quiet phone's own screen: what it is and one button, or its settings once it is on.
+   *  Nothing of it (apps, rules, time, notifications) ever reaches JavaScript or this server (docs/quiet-phone.md). */
+  | { kind: "quiet.open"; onUnavailable?: ActionRef }
   // --- permissions ---
   | {
       kind: "requestPermission";
