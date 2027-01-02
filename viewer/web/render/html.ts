@@ -1,10 +1,10 @@
-import type { PageAsset } from "../../../tulmi/src/artifacts/protocol.js";
-import { modelsIn, withAssets } from "../../lib/assets.js";
+import { handedIn, isModel, withAssets } from "../../lib/assets.js";
 import { cdnLib } from "../../lib/cdn.js";
 import { prepareHtml } from "../../lib/markup.js";
 import { lineColAt, lineStarts } from "../../lib/text.js";
 import { looksLikeTailwind } from "../../lib/tailwind.js";
 import { ViewerError } from "../errors.js";
+import { decode } from "../files.js";
 import { nextFrame, type Page, type RenderInput, type Renderer } from "./types.js";
 
 /**
@@ -29,7 +29,8 @@ interface FrameData {
   tailwind: { url: string } | null;
   scripts: unknown[];
   handlers: unknown[];
-  models?: readonly PageAsset[];
+  models?: string[];
+  handed?: boolean;
 }
 
 /** JSON that is safe inside a <script> element. */
@@ -41,7 +42,7 @@ export function createHtmlRenderer(page: Page): Renderer {
   const tailwindUrl = (): string => import.meta.resolve("@tz/tailwind");
 
   /** Resolves true when the frame says `k`, false after `ms`. Listen before the frame can speak. */
-  function expect(frame: HTMLIFrameElement, k: "ready" | "done", ms: number): Promise<boolean> {
+  function expect(frame: HTMLIFrameElement, k: "ready" | "files" | "done", ms: number): Promise<boolean> {
     return new Promise((resolve) => {
       const on = (e: MessageEvent): void => {
         const d = e.data as { tz?: number; k?: string } | null;
@@ -108,16 +109,23 @@ export function createHtmlRenderer(page: Page): Renderer {
       const at = lineColAt(lineStarts(i.src), babel.index);
       throw new ViewerError("compile", 'JSX inside an HTML page is not supported (there is no Babel here). Make this a "react" artifact, or write plain JavaScript.', at.line, at.col);
     }
+    const given = handedIn(i.assets);
     const p = prepareHtml(i.src, {
       afterDoctype: importMap(),
       atEnd: ({ scripts, handlers }) => {
         const wantsTailwind = !!i.kit?.tailwind || looksLikeTailwind(i.src) || scripts.some((s) => s.src !== null && cdnLib(s.src) === "tailwind");
-        const data: FrameData = { mode: "page", theme: i.theme, kit: i.kit, select: page.instrument.select.on, tailwind: wantsTailwind ? { url: tailwindUrl() } : null, scripts, handlers, models: modelsIn(i.assets) };
+        const data: FrameData = { mode: "page", theme: i.theme, kit: i.kit, select: page.instrument.select.on, tailwind: wantsTailwind ? { url: tailwindUrl() } : null, scripts, handlers, models: given.filter(isModel).map((m) => m.name), handed: given.length > 0 };
         return dataBlock(data) + bootstrap();
       },
     });
     const f = mount(withAssets(p.html, i.assets));
     const done = expect(f, "done", FRAME_WAIT_MS);
+    if (given.length) void expect(f, "files", FRAME_WAIT_MS).then((asked) => {
+      if (!asked) return;
+      // Given away, not copied: each is the frame's from here.
+      const files = given.map((m) => ({ name: m.name, mime: m.mime, bytes: decode(m.data) }));
+      f.contentWindow?.postMessage({ tz: 1, k: "files", files }, "*", files.map((m) => m.bytes));
+    });
     await done;
     await nextFrame(window);
     if (i.isStale()) {

@@ -10,7 +10,7 @@
  *   givenWords(placed)                 what the task says of them
  *   unusedGiven(placed, changed, read) the files no changed file names
  */
-import { LARGE_FILE_MAX_BYTES } from "./github.js";
+import { GIVEN_FILE_MAX_BYTES } from "./github.js";
 import { isNeedsApproval } from "./policy.js";
 import type { Workspace } from "./projects.js";
 
@@ -58,7 +58,7 @@ export function placesFor(paths: readonly string[], files: readonly GivenFile[])
 }
 
 /** What one commit can carry of one file: a heavier one is said so before a job is made. */
-export const tooHeavy = (files: readonly GivenFile[]): GivenFile[] => files.filter((f) => f.bytes.length > LARGE_FILE_MAX_BYTES);
+export const tooHeavy = (files: readonly GivenFile[]): GivenFile[] => files.filter((f) => f.bytes.length > GIVEN_FILE_MAX_BYTES);
 
 export async function giveFiles(ws: Pick<Workspace, "tree" | "commit">, files: readonly GivenFile[]): Promise<PlacedFile[]> {
   if (!files.length) return [];

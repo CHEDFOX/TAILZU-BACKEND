@@ -1,6 +1,7 @@
 /**
  * A JOB X0 TOOK ON, AS ITS CARD IN TALK (src/errands): its steps with a mark each, and Stop. While changes wait for a yes and more than one
- * may be said yes to together, one button does. Its answer is a turn of its own, so a job that ended draws only its steps.
+ * may be said yes to together, one button does. Its answer is a turn of its own, so a job that ended draws only its steps, and "Try again" when
+ * something was not done: that does only what failed (errands/service.ts again).
  *
  * Under each step, while the job works: whose it is ("Nomaz"), and for a thing being made (src/errands/makers.ts) what is being done ("Kutt · Building
  * the shade, 2 of 5"). The newest thing there is to see of the job (the picture, then the model as it is built from it) stands under the steps.
@@ -34,7 +35,8 @@ export function errandCard(ctx: BotsCtx, e: ErrandView, makes?: Record<string, M
   const buttons = working ? [
     ...(e.yes.length ? [button(e.yes.length === 2 ? "Yes to both" : `Yes to all ${e.yes.length}`, call("POST", `/v1/errands/${e.id}/yes`, { tasks: e.yes }, { ok: seq(toast("On it"), { kind: "refresh" }), fail }), { size: "md" })] : []),
     button("Stop", call("POST", `/v1/errands/${e.id}/stop`, undefined, { ok: seq(toast("Stopped"), { kind: "refresh" }), fail }), { kind: "secondary", size: "md" }),
-  ] : e.state === "stopped" ? [meta("Stopped", { size: 13 })] : [];
+  ] : e.state === "stopped" ? [meta("Stopped", { size: 13 })]
+    : e.again ? [button("Try again", call("POST", `/v1/errands/${e.id}/again`, undefined, { ok: seq(toast("Trying what didn't work again"), { kind: "refresh" }), fail }), { kind: "secondary", size: "md" })] : [];
   // Once it ended, its own turn shows what was made.
   const seen = working ? [...e.steps].reverse().map((s) => (s.ref ? partSeen(ctx, makes?.[s.ref], s.title) : null)).find(Boolean) : null;
   return col([...steps, ...(seen ? [seen] : []), ...(buttons.length ? [row(buttons, { gap: 8, marginTop: 4 })] : [])], {

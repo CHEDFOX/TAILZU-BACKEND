@@ -111,4 +111,13 @@ Only what this server can make is offered to the planner. One picture or one mod
 
 **If a part fails**, the lead may have it made another way (section 2). What needed it is not built around a gap.
 
-**Limits.** A page carries 12 MB of files and a project 8 MB a file. A model heavier than that is stood in for by its picture, and the job says so.
+**Limits.** These are for what is handed on (models, pictures, sounds, films), not for the size of a project: a page carries 48 MB of files, and a project is given 32 MB a file and 64 MB in all. A model is never written heavier than 32 MB (docs/cinema-3d.md §4a), so it fits both. Anything heavier is stood in for by its picture, and the job says so.
+
+## 9. When something fails
+
+Nothing is started over that was done.
+
+- **While it runs**, a server that stops loses no finished step: the next one reads the row and goes on. A failed step is given again by the lead (section 2), alone.
+- **Once it has ended** with something not done, its card says "Try again" (`POST /v1/errands/:id/again`), and so does typing it right after. Only what failed, and what was given up because of it, is done (`next.ts undone`); what was done stays, and is handed on as before. It has a job's money again.
+- **Inside a step** the maker goes on too: a 3D build from its last finished round (docs/cinema-3d.md), a film that gave up with every drawing and voice it has (`CinemaService.goOn`), Xode from the step it stopped at when errors ended it (docs/code-agent.md). A page is one call to a model and is written again whole.
+- **Never again by itself**: what may have gone through in part (a message, a booking), and what the person said no to.

@@ -35,6 +35,15 @@ describe.each(["phone", "desktop"] as const)("on the %s", (client) => {
     expect(p.texts).toContain("Needs you");
     expect(p.json).toContain("media/idea");
   });
+  it("offers to try again when something was not done, and only then", async () => {
+    const over = [steps[0]!, { title: "The brass lamp", state: "failed", who: "Kutt" }, { title: "Put it on the site", state: "skipped", who: "Xode" }];
+    const at = (o: object) => draw(client, [me, turn("b", "On it.", { errand: "e1" })], { errands: { e1: { id: "e1", title: "The lamp", state: "done", yes: [], steps: over, ...o } }, makes: {} });
+    const p = await at({ again: true });
+    expect(lintTree(p.root)).toEqual([]);
+    expect(p.texts).toContain("Try again");
+    expect(p.json).toContain("/v1/errands/e1/again");
+    expect((await at({})).texts).not.toContain("Try again");
+  });
   it("ends with its words and what was made, side by side", async () => {
     const film = { kind: "film", film: { id: "f1", title: "Lamp", status: "done", hold: null, shots: 1, done: 1, aspect: "9:16", poster: "/v1/cinema/media/p?sig=1", film: "/v1/cinema/media/f?sig=1", animatic: null } };
     const p = await draw(client, [me, turn("b", "Done: The lamp.", { make: "film:f1", told: "1" })], { makes: { "film:f1": film } });

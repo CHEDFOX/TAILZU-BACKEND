@@ -27,7 +27,7 @@ import type { Attached } from "../bots/prompt.js";
 import { needKey, needMatches, needOf, type Need } from "../botsBots/needs.js";
 import type { ChatTurnRow } from "../botsBots/chat.js";
 import { upiOf } from "../shell/parse.js";
-import { isOver, nextTime, skipUnmet, startable } from "./next.js";
+import { asNew, isOver, nextTime, skipUnmet, startable, timesAgain, undone } from "./next.js";
 import type { PlanInput, Plan } from "./plan.js";
 import type { ErrandStore } from "./store.js";
 import { LEAD_CAP_PAISE, REVIEWS_MAX, applyLead, worthAsking, type LeadInput, type LeadReply } from "./lead.js";
@@ -108,7 +108,13 @@ export interface ErrandView {
   steps: Array<{ title: string; state: Step["state"]; /** Whose work it is, by name. */ who?: string; at?: number; /** Waits for their tap, to be done on a site. */ tap?: true; /** What its maker is doing now. */ line?: string; /** What its maker waits for them to say. */ waits?: true; /** The thing, made or being made, as the thread draws it (botsBots/makeAsk.ts MAKE_REF). */ ref?: string }>;
   /** Changes one tap may say yes to together: none that pays or deletes. */
   yes: string[];
+  /** It ended with something not done that can be tried again (`again`). */
+  again?: true;
 }
+
+/** "Try again", "please finish the rest": said of the job that just ended, never a job of its own. */
+const AGAIN = /^(?:(?:ok(?:ay)?|yes|yeah|please|pls|can you|could you|just)[\s,]+)*(?:(?:try|do|run|start)(?: (?:it|that|this|them|the rest))?(?: once more| again)|retry(?: it| that)?|carry on|continue|go on|keep going|finish (?:it|the rest|the job)|do the rest)(?:[\s,]+please)?[\s.!?]*$/i;
+const AGAIN_MS = 24 * 60 * MIN;
 
 const together = (risk: string | undefined): boolean => risk === "write" || risk === "send";
 
@@ -134,8 +140,14 @@ export class Errands {
     const said = i.said.trim();
     if (!said) return null;
     try {
-      const now = this.now();
-      const live = (await this.d.store.list(userId, 20)).filter((e) => e.state === "working");
+      const now = this.now(), all = await this.d.store.list(userId, 20), live = all.filter((e) => e.state === "working");
+      // The job that just ended goes on from what failed: planned anew, it would do all of it a second time. Only when that job is what they spoke
+      // of last: "try again" after a picture is about the picture.
+      if (AGAIN.test(said)) {
+        const spoke = (i.before ?? []).map((b) => b.trim()).filter((b) => b && !AGAIN.test(b)).at(-1);
+        const last = [...all].sort((a, b) => b.updatedAt - a.updatedAt).find((e) => !spoke || e.said.slice(0, 80) === spoke.slice(0, 80));
+        if (last?.state === "done" && now - last.updatedAt < AGAIN_MS && await this.reopen(last)) return last;
+      }
       const same = live.find((e) => e.said === said && now - e.createdAt < SAME_MS);
       if (same) return same;
       if (live.length >= LIVE_MAX || !(await this.d.allowed(userId))) return null;
@@ -179,6 +191,29 @@ export class Errands {
     for (const s of e.steps) if (s.state === "making" && s.work) await this.d.makers?.stop(userId, s.work).catch(() => undefined);
     this.d.publish(userId);
     return true;
+  }
+
+  /**
+   * IT IS TRIED AGAIN FROM WHERE IT FAILED, never from the beginning: what was done stays as it is and is handed on as before; only what failed,
+   * and what was given up because of it, is done. A maker finds its own unfinished work too and goes on with that (makers.ts). It has a job's
+   * money again. False when there is nothing to try again, or it is being tried already.
+   */
+  async again(userId: string, id: string): Promise<boolean> {
+    const e = await this.d.store.get(userId, id);
+    if (!e || !(await this.reopen(e))) return false;
+    this.d.publish(userId);
+    this.start(e);
+    return true;
+  }
+
+  private async reopen(e: Errand): Promise<boolean> {
+    const redo = e.state === "done" ? undone(e.steps) : [];
+    if (!redo.length || !(await this.d.allowed(e.userId))) return false;
+    if ((await this.d.store.list(e.userId, 20)).filter((x) => x.state === "working").length >= LIVE_MAX) throw Object.assign(new Error("I'm on as many jobs as I can do at once. Try again when one is done."), { status: 429 });
+    await this.d.spending.gate(e.userId);
+    const time = timesAgain(e.steps) + 1;
+    Object.assign(e, { steps: e.steps.map((s) => (redo.includes(s) ? asNew(s, time) : s)), budgetPaise: e.spentPaise + this.d.budgetPaise, reviews: 0 });
+    return this.d.store.reopen(e, this.now());
   }
 
   /** Their AI yes was taken back, or the account is leaving. */
@@ -430,7 +465,7 @@ export class Errands {
       await this.d.spending.gate(e.userId);
       const b = await this.d.makers.begin({
         userId: e.userId, key: `${e.id}:${s.id}`, makes, title: s.title, ask: s.ask, ...(e.brief ? { brief: e.brief } : {}), ...(s.gives ? { gives: s.gives } : {}), ...(s.hint ? { hint: s.hint } : {}),
-        ...(s.project ? { project: s.project } : {}), hands: handsOf(e, s), into: e.steps.filter((x) => x.makes && x.after.includes(s.id)).map((x) => x.makes!), signal: AbortSignal.any([signal, AbortSignal.timeout(MAKE_MS.page)]),
+        ...(s.project ? { project: s.project } : {}), ...(s.last ? { before: s.last } : {}), hands: handsOf(e, s), into: e.steps.filter((x) => x.makes && x.after.includes(s.id)).map((x) => x.makes!), signal: AbortSignal.any([signal, AbortSignal.timeout(MAKE_MS.page)]),
       });
       delete s.queued;
       if ("made" in b) { s.state = "done"; s.made = b.made; s.result = cutAt(b.text, RESULT_KEPT); }
@@ -492,6 +527,7 @@ export class Errands {
         return;
       }
       if (now.made) s.made = now.made;
+      if (now.state === "failed") s.last = was;
       s.state = now.state;
       s.result = cutAt(now.state === "done" ? now.text : now.why, RESULT_KEPT);
       if (now.state === "failed" && now.partly) s.partly = true;
@@ -630,7 +666,7 @@ export class Errands {
     for (const s of rest) await this.d.note(e.userId, s.title, { did: { make: s.made!.ref!, told: "1" } });
     e.state = "done";
     await save();
-    await this.d.push(e.userId, e.steps.some(wentThrough) ? "errand_done" : "errand_failed", e.id, e.title).catch(() => undefined);
+    await this.d.push(e.userId, e.steps.some(wentThrough) ? "errand_done" : "errand_failed", timesAgain(e.steps) ? `${e.id}:${timesAgain(e.steps)}` : e.id, e.title).catch(() => undefined);
   }
 }
 
@@ -667,7 +703,7 @@ function besides(s: Step, came: ReadonlySet<Went>): void {
   if (came.has("unclear")) s.unclear = true;
 }
 
-export const runIdOf = (e: Pick<Errand, "id">, s: Pick<Step, "id" | "tries">): string => `errand:${e.id}:${s.id}:${s.tries}`;
+export const runIdOf = (e: Pick<Errand, "id">, s: Pick<Step, "id" | "tries" | "asked">): string => `errand:${e.id}:${s.id}:${s.asked ? `${s.asked}.` : ""}${s.tries}`;
 const cardOf = (c: { taskId: string; connector: string; preview: string; risk: string }): Card =>
   ({ taskId: c.taskId, connector: c.connector, preview: cutAt(c.preview, 600), ...(together(c.risk) ? { together: true } : {}) });
 const openCards = (e: Errand): Card[] => e.steps.flatMap((s) => (s.state === "asking" ? (s.cards ?? []).filter((c) => !c.end) : []));
@@ -683,7 +719,7 @@ const whoOf = (s: Step): string | undefined => s.who ?? (s.bot === "talk" ? "Xob
 export function viewOf(e: Errand): ErrandView {
   const yes = openCards(e).filter((c) => c.together && e.asked.includes(c.taskId)).map((c) => c.taskId);
   return {
-    id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [],
+    id: e.id, title: e.title, state: e.state, yes: e.state === "working" && yes.length > 1 ? yes : [], ...(e.state === "done" && undone(e.steps).length ? { again: true as const } : {}),
     steps: e.steps.map((s) => ({ title: s.title, state: s.state, ...(whoOf(s) ? { who: whoOf(s)! } : {}), ...(s.state === "todo" && s.at ? { at: s.at } : {}), ...(s.state === "needs" && s.phone ? { tap: true as const } : {}),
       ...(s.state === "making" && s.work?.line && !s.work.waits ? { line: s.work.line } : {}), ...(s.state === "making" && s.work?.waits ? { waits: true as const } : {}), ...(s.made?.ref ?? s.work?.ref ? { ref: (s.made?.ref ?? s.work?.ref)! } : {}) })),
   };

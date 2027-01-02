@@ -38,9 +38,11 @@ import { filesFor } from "./library.js";
 import { applyPatch, fixCall, fixUser } from "./patch.js";
 import { normalizePlan, noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, type Stage } from "./plan.js";
 import { creationKey, keep, type Kept, type Library, type Render, type RenderJob, type RenderOut, type Shot } from "./ports.js";
-import { buildProp, moneyOut, propLines, shoot, timeOut, withProps, type Dropped, type Prop, type Rig, type Spend } from "./props.js";
+import { buildProp, moneyOut, propLines, shoot, timeOut, withProps, type Dropped, type Prop, type PropBuilt, type Rig, type Spend } from "./props.js";
 import { lookFrames } from "./motion.js";
-import { scriptFor } from "./script.js";
+import { NO_PROGRESS, PASSING, droppedFrom, propsFrom, type Progress } from "./progress.js";
+import { GLB_MAX_BYTES, scriptFor } from "./script.js";
+export { GLB_MAX_BYTES } from "./script.js";
 import { CAPS, type Scene } from "./types.js";
 
 export type { Stage } from "./plan.js";
@@ -85,6 +87,13 @@ export interface MakeOpts {
    * and the first layout round is a patch with these new words as what to change.
    */
   resume?: Resume;
+  /**
+   * THE SAME BUILD, GOING ON (progress.ts): what it had finished when it was cut off or came to nothing. None of it is asked for or built again,
+   * and what it cost counts. `onProgress` is told after each part of a build that cost something; the writes are kept in order, and the last
+   * one is through before this returns.
+   */
+  progress?: Progress;
+  onProgress?: (p: Progress) => void | Promise<void>;
   /** Start from this scene instead of a blank page (a change to something already made). */
   from?: Scene;
   /**
@@ -160,11 +169,6 @@ export interface Made {
   ms: number;
 }
 
-/**
- * The model to take away is small: a scene of primitives is kilobytes, a subdivided one a few megabytes. Past this it is a scene
- * that has gone wrong (a subdivision on a lot of objects), and it is not worth the bucket.
- */
-export const GLB_MAX_BYTES = 40 * 1024 * 1024;
 
 const ASK_CHARS = 1_400;
 const NOTE_CHARS = 90;
@@ -283,12 +287,9 @@ export async function resumeFrom(store: BlobStore, kept: { layout?: string; prop
     if (!l || !p) return null;
     const saved = JSON.parse(p.toString("utf8")) as unknown;
     if (!isObj(saved) || !Array.isArray(saved.props)) return null;
-    const props: Prop[] = [];
-    for (const q of saved.props) {
-      if (!isObj(q) || typeof q.name !== "string" || !isObj(q.object) || !isObj(q.materials) || !Array.isArray(q.size)) return null;
-      props.push(q as unknown as Prop);
-    }
-    const dropped = (Array.isArray(saved.dropped) ? saved.dropped : []).filter((d): d is Dropped => isObj(d) && typeof d.name === "string" && typeof d.why === "string");
+    const props = propsFrom(saved.props);
+    if (!props) return null;
+    const dropped = droppedFrom(saved.dropped);
     const plan = normalizePlan(saved.plan);
     const layout = checkScene(JSON.parse(l.toString("utf8")), { props: props.map((x) => x.name) }).scene;
     return { layout, props, dropped, plan: { ...plan, weight: props.length ? plan.weight : "simple" }, ask };
@@ -327,29 +328,40 @@ export async function make(
   };
 
   const resume = o.resume ?? null;
+  const going = resume || o.from ? null : o.progress ?? null;
   const log: Round[] = [];
-  let layout: Scene | null = resume?.layout ?? o.from ?? null;
+  let layout: Scene | null = resume?.layout ?? going?.layout ?? o.from ?? null;
   let scene: Scene | null = o.from ?? null;
   let notes: string[] = [];
   // A next version: the words are the one change to make, to what the last version kept, asked of the patch call.
-  let verdict: Verdict | null = resume ? { ok: false, issues: [], fix: cut(o.ask, 600) } : null;
-  let renderError: string | undefined;
-  const spend: Spend = { paise: 0, ...(o.capPaise !== undefined ? { cap: o.capPaise } : {}), until: began + WEIGHTS.simple.minutes * 60_000 };
+  let verdict: Verdict | null = resume ? { ok: false, issues: [], fix: cut(o.ask, 600) } : going?.verdict ?? null;
+  let renderError: string | undefined = going?.renderError;
+  const spend: Spend = { paise: going?.paise ?? 0, ...(o.capPaise !== undefined ? { cap: o.capPaise } : {}), until: began + WEIGHTS.simple.minutes * 60_000 };
   let preview: Kept | undefined;
   let why: Made["why"] = "rounds";
 
+  // ---- how far it has got, written down part by part (a next version begins from what the last one kept, and needs none)
+  let at: Progress = going ?? NO_PROGRESS;
+  let writing: Promise<unknown> = Promise.resolve();
+  const reached = (more: Partial<Progress>): void => {
+    if (resume || o.from || !o.onProgress) return;
+    const now = at = { ...at, ...more, paise: spend.paise };
+    writing = writing.then(() => o.onProgress!(now)).catch(() => undefined);
+  };
+
   // ---- a picture of the idea: read once into what to build
-  let brief: string | null = null;
-  if (o.reference) {
+  let brief: string | null = going?.brief ?? null;
+  if (o.reference && !brief) {
     const read = await briefOf(ctx, { ask: o.ask, image: o.reference.bytes, mime: o.reference.mime });
     brief = read.brief;
     spend.paise += read.paise;
+    reached({ brief });
   }
 
   // ---- how it was read: what the piece is for and which way of making it serves that, before anything is planned. Never the reason a
   // scene stops: no setting, no room or no answer is no treatment, and the rest runs as it always did (treat.ts).
   let treatment: Treatment | null = o.treatment ?? null;
-  if (!treatment && !resume && o.understand && o.understand.mode !== "off") {
+  if (!treatment && !resume && !going?.plan && o.understand && o.understand.mode !== "off") {
     treatment = await treatIt(ctx, {
       ask: o.ask, brief, mode: o.understand.mode, spend,
       ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}),
@@ -360,14 +372,16 @@ export async function make(
   }
   const read = tellMaker(treatment);
   /** The checks the last look said the render does not show. */
-  let missed: string[] = [];
+  let missed: string[] = going?.missed ?? [];
 
   // ---- the plan: one cheap call that says how big a job this is and how it should look. None to be had: it runs as simple, with no note.
-  if (!resume) told({ stage: "plan" });
-  const planned = resume
-    ? { plan: resume.plan as Plan | null, paise: 0, budget: false }
+  const known = resume?.plan ?? going?.plan;
+  if (!known) told({ stage: "plan" });
+  const planned = known
+    ? { plan: known as Plan | null, paise: 0, budget: false }
     : await planOf(ctx, { ask: o.ask, brief, ...(treatment ? { treatment } : {}), ...(o.library?.list.length ? { library: o.library.list.map((l) => l.name) } : {}) });
   spend.paise += planned.paise;
+  if (!known) reached({ plan: planned.plan });
   const plan: Plan = planned.plan ?? SIMPLE;
   const W = WEIGHTS[plan.weight];
   if (o.capPaise !== undefined) spend.cap = o.capPaise * W.money;
@@ -387,10 +401,19 @@ export async function make(
   const entries = plan.props.slice(0, W.props);
   if (resume) { props.push(...resume.props); dropped.push(...resume.dropped); }
   else if (entries.length && !o.from) {
-    const results = await pool(PROPS_AT_ONCE, entries.map((entry, i) => async () => {
+    // Those it had finished before it was cut off are taken as they are, and so is the word on those that could not be built.
+    const had = new Map<string, PropBuilt>([
+      ...(going?.props ?? []).map((prop): [string, PropBuilt] => [prop.name, { ok: true, prop, paise: 0 }]),
+      ...(going?.dropped ?? []).filter((d) => !PASSING.test(d.why)).map((d): [string, PropBuilt] => [d.name, { ok: false, dropped: d, paise: 0 }]),
+    ]);
+    const results = await pool(PROPS_AT_ONCE, entries.map((entry, i) => async (): Promise<PropBuilt> => {
+      const was = had.get(entry.name);
+      if (was) return was;
       if (moneyOut(spend) || timeOut(spend)) return { ok: false as const, dropped: { name: entry.name, why: "the money or the time ran out" }, paise: 0 };
       told({ stage: "prop", name: entry.name, i: i + 1, of: entries.length });
-      return buildProp(ctx, { rig, ask: o.ask, entry, rounds: W.propRounds, ...(note ? { note } : {}), ...(treatment ? { treatment: propNote(treatment) } : {}) });
+      const made = await buildProp(ctx, { rig, ask: o.ask, entry, rounds: W.propRounds, ...(note ? { note } : {}), ...(treatment ? { treatment: propNote(treatment) } : {}) });
+      reached(made.ok ? { props: [...at.props, made.prop] } : { dropped: [...at.dropped.filter((d) => d.name !== entry.name), made.dropped] });
+      return made;
     }));
     for (const r of results) { if (r.ok) props.push(r.prop); else dropped.push(r.dropped); }
   }
@@ -434,7 +457,13 @@ export async function make(
   let lookUsed = false;
   let lookNow = false;
   let good: { layout: Scene; scene: Scene } | null = null;
-  for (let n = 1; ; n++) {
+  if (going && layout) {
+    // What the last go had on the table: the newest layout that rendered, with its props in it.
+    scene = expand(layout).scene;
+    good = { layout, scene };
+    why = going.built ? "done" : "rounds";
+  }
+  for (let n = (going?.round ?? 0) + 1; !going?.built; n++) {
     if (n > rounds && !lookNow) break;
     const roundBegan = Date.now();
     const before = spend.paise;
@@ -531,6 +560,8 @@ export async function make(
     }
     round.ms = Date.now() - roundBegan;
     log.push(round);
+    // A frame the eye passed needs only its real render: the look round that may follow is an extra, never owed.
+    reached({ layout, round: n, verdict, missed, renderError: undefined, built: !verdict || verdict.ok });
     await Promise.resolve(o.onRound?.(round)).catch(() => undefined);
 
     if (!verdict) { why = "done"; break; } // no eye: one build is what we have, and it rendered
@@ -570,6 +601,7 @@ export async function make(
   }
 
   // ---- the real one, once the cheap one is right
+  if (good && good.layout === layout && why !== "budget" && why !== "model") reached({ layout, built: true });
   let mime: string | undefined;
   let ok = false;
   const madeNotes: string[] = [];
@@ -613,6 +645,9 @@ export async function make(
       ok = !!made;
     } else {
       why = "render";
+      // Once is the machine's doing as often as not, and only the render is tried again. Twice, and the scene is put right first.
+      const finals = at.finals + 1;
+      reached(finals < 2 ? { finals } : { finals: 0, built: false, round: Math.min(at.round, rounds - 1), renderError: out.error });
     }
   }
 
@@ -633,6 +668,7 @@ export async function make(
     if (views.length) kept.views = views;
   }
 
+  await writing;
   return {
     ok,
     why,

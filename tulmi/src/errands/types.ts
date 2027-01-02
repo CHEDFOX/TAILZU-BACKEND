@@ -56,6 +56,8 @@ export interface Work {
   on?: { project: string; branch: string; given: PlacedFile[]; again?: true };
   /** What had to be done another way, for the report. */
   notes?: string[];
+  /** It is an earlier try, gone on with. */
+  resumed?: true;
 }
 
 export interface Step {
@@ -78,6 +80,10 @@ export interface Step {
   /** Xode's: which of their projects it changes, or is asked about. */
   project?: string;
   work?: Work;
+  /** Its maker's last try at it, which failed: the next one goes on from there when it can (makers.ts). */
+  last?: Work;
+  /** How many times they have had it tried again once the job was over. */
+  asked?: number;
   made?: Made;
   /** Since when its maker was busy with something else. */
   queued?: number;

@@ -552,6 +552,14 @@ export class CinemaService {
     return this.view(out);
   }
 
+  /** A film that gave up on its storyboard, set going again with every drawing and voice it has. False when it has nothing to go on with: no script, or it did not fail. */
+  async goOn(userId: string, id: string): Promise<boolean> {
+    const f = await this.mine(userId, id).catch(() => null), shots = f?.script?.shots ?? [];
+    if (!f || f.status !== "failed" || !shots.length) return false;
+    await this.retry(userId, id, (shots.find((s) => !shotOf(f, s.n)?.still) ?? shots[0]!).n);
+    return true;
+  }
+
   /**
    * Another cut of the same film: another shape (a 9:16 for a feed), or the words drawn into the picture, or both. It costs nothing - every
    * take is already filmed - so it is asked for and made, with no price to agree. Asking again for one that exists removes it.

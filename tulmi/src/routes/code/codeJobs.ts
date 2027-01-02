@@ -40,6 +40,8 @@
  *                                          -> { job }  adds to the job's budget (held to what is left of the stretch, you/limits.ts); a job that paused
  *                                             ("This job has used a lot of this stretch. Keep going?") goes on
  *                                             from where it was. 409 job_over for a job that is over
+ *   POST   /v1/code/jobs/:id/carry-on      -> 201 { job }  one that failed on errors goes on from the step it stopped at, as a new job on the same branch with all it had
+ *                                             done so far. 409 not_waiting when it has nothing to go on from
  *   POST   /v1/code/jobs/:id/stop          -> { job }  stops the job: the agent's loop is told and any step that is out is dropped
  *   POST   /v1/code/jobs/:id/rewind { toStep, approvalId? }
  *                                          -> { kind: "restored", step, job }  before the commit: the staged edits are put back as they stood after that step
@@ -414,6 +416,15 @@ export function registerCodeJobRoutes(app: FastifyInstance, deps: CodeJobRoutesD
     if (!deps.agent) return agentOff(reply);
     try {
       return reply.send({ job: await deps.agent.addBudget(s.user.id, req.params.id, bodyOf(req.body).addPaise) });
+    } catch (err) { return fail(reply, err); }
+  });
+
+  app.post<{ Params: { id: string } }>("/v1/code/jobs/:id/carry-on", RL, async (req, reply) => {
+    const s = await begin(req.headers["authorization"], reply);
+    if (!s) return reply;
+    if (!deps.agent) return agentOff(reply);
+    try {
+      return reply.code(201).send({ job: await deps.agent.carryOn(s.user.id, req.params.id) });
     } catch (err) { return fail(reply, err); }
   });
 

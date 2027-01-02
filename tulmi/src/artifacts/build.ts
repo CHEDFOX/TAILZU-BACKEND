@@ -30,6 +30,7 @@ import type { GatewayDeps } from "../code/brain/gateway.js";
 import type { JobRouter } from "../code/jobs/router.js";
 import type { CodeJob } from "../code/jobs/types.js";
 import { giveFiles, givenWords, tooHeavy } from "../code/given.js";
+import { GIVEN_FILE_MAX_BYTES } from "../code/github.js";
 import { assertAccess, createWorkBranch, ownProject, workspace, type ProjectDeps } from "../code/projects.js";
 import { locate, type LocateBrain, type Located } from "../code/work/locate.js";
 import type { CallFn } from "../code/work/model.js";
@@ -186,7 +187,7 @@ export async function buildFromArtifact(d: BuildDeps, userId: string, artifactId
   let task = buildTask({ title: spec.title, type: spec.type, version, target, kit: kit.prompt, content: spec.content });
 
   const files = view.artifact.type === "html" ? await d.service.files?.read(view.artifact) ?? [] : [], heavy = tooHeavy(files)[0];
-  if (heavy) throw new ArtifactError("too_large", `${heavy.name} is over 8 MB, which is more than I can put in a project.`);
+  if (heavy) throw new ArtifactError("too_large", `${heavy.name} is over ${GIVEN_FILE_MAX_BYTES / 1048576} MB, which is more than I can put in a project.`);
   const { branch } = await createWorkBranch(d.projects, userId, project.id, `build ${spec.title}`, o.from ? { from: o.from } : {});
   if (files.length) {
     const placed = await giveFiles(await workspace(d.projects, userId, project.id, branch, { attended: false }), files);

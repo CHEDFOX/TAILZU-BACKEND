@@ -24,6 +24,8 @@ import type { CallFn } from "../../code/work/model.js";
 import { blobStoreFromConfig, MemoryBlobStore, type BlobStore } from "../../media/blob.js";
 import { renderHere } from "./blender.js";
 import { make, resumeFrom, type Made } from "./make.js";
+import { creationKey, keep as keepFile } from "./ports.js";
+import { readProgress, type Progress } from "./progress.js";
 import { stageLine } from "./plan.js";
 import { treatmentFrom } from "../treatment/index.js";
 import type { Render } from "./ports.js";
@@ -54,6 +56,11 @@ export interface SceneDeps {
   things?: Things;
 }
 
+/** How often a build says it is still going, how long one may be silent before nobody is on it, and how many servers it may lose. */
+const BEAT_MS = 20_000;
+export const QUIET_MS = 90_000;
+const RESTARTS_MAX = 3;
+const mimeOf = (bytes: Buffer): string => (bytes[0] === 0x89 ? "image/png" : bytes[0] === 0xff ? "image/jpeg" : "image/webp");
 
 export class SceneService {
   private readonly working = new Set<string>();
@@ -79,10 +86,17 @@ export class SceneService {
     const words = ask.trim();
     if (!words) throw new Error("say what to build");
     if (this.working.has(userId)) throw new Error("one at a time");
+    // Theirs from here, before anything is waited for: two presses are one build.
+    this.working.add(userId);
+    try { return await this.startOne(userId, words, o); } catch (err) { this.working.delete(userId); throw err; }
+  }
 
+  private async startOne(userId: string, words: string, o: Parameters<SceneService["start"]>[2] & object): Promise<{ id: string; creation: string; version: number }> {
     // A change to something already made starts from its scene, and is the next version of the same creation.
     const creation = (o.creation ?? "").trim() || randomUUID().slice(0, 8);
     const before = o.creation ? await this.d.store.latest(userId, creation).catch(() => null) : null;
+    // The same words for one that failed: not another version of it but the same build, from where it got to.
+    if (before?.status === "failed" && before.ask === words.slice(0, 4000) && await this.carry(before)) return { id: before.id, creation, version: before.version };
     const version = before ? Math.min(999, before.version + 1) : 1;
 
     const at = this.now();
@@ -90,20 +104,60 @@ export class SceneService {
       id: randomUUID(), ownerId: userId, creation, version, ask: words.slice(0, 4000),
       status: "working", why: null, rounds: 0, objects: 0, kept: {}, mime: null, paise: 0, error: null,
       createdAt: at, updatedAt: at,
+      ...(o.keepBlend || o.keepPasses ? { kept: { extras: [...(o.keepBlend ? ["blend" as const] : []), ...(o.keepPasses ? ["passes" as const] : [])] } } : {}),
       // A next version of a creation built from a picture keeps building from that picture.
       ...((o.picture?.key ?? before?.refKey) ? { refKey: o.picture?.key ?? before?.refKey } : {}),
     };
     await this.d.store.create(row);
 
-    this.working.add(userId);
-    void this.run(row, { keepBlend: o.keepBlend === true, keepPasses: o.keepPasses === true }, o.picture ? { bytes: o.picture.bytes, mime: o.picture.mime } : undefined, before)
-      .finally(() => this.working.delete(userId));
+    this.begin(row, o.picture ? { bytes: o.picture.bytes, mime: o.picture.mime } : undefined, before);
     return { id: row.id, creation, version };
   }
 
+  /** The loop, begun: while it runs the row's time is kept moving, which is how every other server knows that somebody is on it. */
+  private begin(row: SceneRecord, reference?: { bytes: Buffer; mime: string }, before?: SceneRecord | null, from?: Progress | null): void {
+    this.working.add(row.ownerId);
+    const beat = setInterval(() => { void this.d.store.beat(row.id, this.now()).catch(() => undefined); }, BEAT_MS);
+    beat.unref?.();
+    void this.run(row, reference, before, from).finally(() => { clearInterval(beat); this.working.delete(row.ownerId); });
+  }
+
+  /**
+   * ONE THAT FAILED GOES ON FROM WHERE IT GOT TO (progress.ts): the same row, its plan, its finished props and its last good layout as they are,
+   * and the money for a build again, since they asked again. False when there is nothing to go on from, or somebody else has it.
+   */
+  async goOn(r: SceneRecord): Promise<boolean> {
+    if (this.working.has(r.ownerId)) return false;
+    this.working.add(r.ownerId);
+    const on = await this.carry(r).catch(() => false);
+    if (!on) this.working.delete(r.ownerId);
+    return on;
+  }
+
+  private async carry(r: SceneRecord): Promise<boolean> {
+    if (r.status !== "failed" || !this.d.blobs || !r.kept.progress) return false;
+    const from = readProgress(await this.d.blobs.get(r.kept.progress).catch(() => null)), at = this.now();
+    if (!from || !(await this.d.store.take(r, at).catch(() => false))) return false;
+    const { restarts: _none, ...kept } = r.kept;
+    const row: SceneRecord = { ...r, kept, status: "working", why: null, error: null, updatedAt: at };
+    await this.d.store.save(row).catch(() => undefined);
+    this.begin(row, await this.pictureOf(row), null, { ...from, paise: 0 });
+    this.d.live?.(row.ownerId);
+    return true;
+  }
+
+  /** The picture of the idea it is built from, read from its own place. */
+  private async pictureOf(r: SceneRecord): Promise<{ bytes: Buffer; mime: string } | undefined> {
+    const bytes = r.refKey && this.d.blobs ? await this.d.blobs.get(r.refKey).catch(() => null) : null;
+    return bytes?.length ? { bytes, mime: mimeOf(bytes) } : undefined;
+  }
+
   /** The loop, and the row it leaves behind either way. */
-  private async run(start: SceneRecord, keep: { keepBlend: boolean; keepPasses: boolean }, reference?: { bytes: Buffer; mime: string }, before?: SceneRecord | null): Promise<void> {
+  private async run(start: SceneRecord, reference?: { bytes: Buffer; mime: string }, before?: SceneRecord | null, from?: Progress | null): Promise<void> {
     let row = start;
+    const extras = row.kept.extras ?? [], keep = { keepBlend: extras.includes("blend"), keepPasses: extras.includes("passes") };
+    // What earlier goes cost, where this one counts from nothing (goOn); one taken up again carries its own count on.
+    const spent = from && !from.paise ? row.paise : 0;
     let made: Made | null = null;
     let failed: string | null = null;
     try {
@@ -111,7 +165,7 @@ export class SceneService {
       const lib = await this.d.things?.libraryFor(row.ownerId).catch(() => null);
       // A next version of a creation starts from what the last one kept (its layout and props), when they are there.
       const resume = before && this.d.blobs ? await resumeFrom(this.d.blobs, before.kept, before.ask) : null;
-      const stored = treatmentFrom(before?.kept.treatment);
+      const stored = treatmentFrom((from ? row : before)?.kept.treatment);
       const mode = this.d.treatment ?? (() => { try { return getConfig().CINEMA_TREATMENT; } catch { return "off" as const; } })();
       made = await make(
         { userId: row.ownerId, budget: { maxPaise: this.d.capPaise }, ...(this.d.call ? { call: this.d.call } : {}) },
@@ -119,6 +173,14 @@ export class SceneService {
           ask: row.ask, creation: row.creation, version: row.version,
           capPaise: this.d.capPaise, ...(keep.keepBlend ? { keepBlend: true } : {}), ...(keep.keepPasses ? { keepPasses: true } : {}),
           ...(resume ? { resume } : {}),
+          ...(from ? { progress: from } : {}),
+          // Written over one another under one name: only the newest is worth going on from.
+          onProgress: async (p) => {
+            const k = this.d.blobs ? await keepFile(this.d.blobs, creationKey(row.ownerId, row.creation, row.version, "progress.json"), Buffer.from(JSON.stringify(p), "utf8"), "application/json") : null;
+            if (!k || row.kept.progress === k.key) return;
+            row = { ...row, kept: { ...row.kept, progress: k.key }, updatedAt: this.now() };
+            await this.d.store.save(row).catch(() => undefined);
+          },
           // How it was read: the last version's, kept and reused (never asked again), else made once here if the setting and the money allow.
           ...(stored ? { treatment: stored } : {}),
           understand: { mode, ...(keep.keepPasses ? { given: ["They want the render's passes for compositing"] } : {}) },
@@ -162,15 +224,22 @@ export class SceneService {
     const read = made?.treatment ?? row.kept.treatment;
     if (read) kept.treatment = read;
     if (made?.missed?.length) kept.missed = made.missed;
+    if (!made?.ok) {
+      // What there is to see of it and to go on from stays with one that failed.
+      if (!kept.preview && row.kept.preview) kept.preview = row.kept.preview;
+      if (row.kept.progress) kept.progress = row.kept.progress;
+      if (row.kept.restarts) kept.restarts = row.kept.restarts;
+    }
+    if (extras.length) kept.extras = extras;
     const done: SceneRecord = {
       ...row,
       status: made?.ok ? "done" : "failed",
       why: made?.why ?? null,
-      rounds: made?.rounds.length ?? 0,
-      objects: last?.objects ?? 0,
+      rounds: (from?.round ?? 0) + (made?.rounds.length ?? 0),
+      objects: last?.objects ?? row.objects,
       kept,
       mime: made?.mime ?? null,
-      paise: made?.paise ?? 0,
+      paise: spent + (made?.paise ?? 0),
       error: failed ?? (made && !made.ok ? (last?.renderError ?? `stopped: ${made.why}`) : null),
       updatedAt: this.now(),
     };
@@ -185,15 +254,29 @@ export class SceneService {
   async list(userId: string, limit = 30): Promise<SceneRecord[]> { return this.d.store.list(userId, limit); }
 
   /**
-   * A restart leaves rows saying 'working' that nothing is working on: the process that was is gone. They are failed, once, at
-   * start-up, so a person sees what happened instead of a thing that never finishes.
+   * THOSE WHOSE SERVER WENT AWAY ARE TAKEN UP AGAIN, from the last part that was finished. Asked at start-up and every minute since: a row that
+   * says 'working' and has been silent for longer than a beat can be late has nobody on it. One that lost its server three times is failed, and
+   * still goes on from there when it is tried again; so is one on a machine that cannot render.
    */
   async sweep(): Promise<number> {
-    const stuck = await this.d.store.stranded(200).catch(() => []);
-    for (const r of stuck) {
-      await this.d.store.save({ ...r, status: "failed", error: "the server restarted while this was building", updatedAt: this.now() }).catch(() => undefined);
+    const quiet = (await this.d.store.stranded(200).catch(() => [])).filter((r) => this.now() - r.updatedAt >= QUIET_MS);
+    if (!quiet.length) return 0;
+    const can = (await this.ready()).ok;
+    let moved = 0;
+    for (const r of quiet) {
+      if (this.working.has(r.ownerId)) continue;
+      const at = this.now(), restarts = (r.kept.restarts ?? 0) + 1, over = !can || restarts > RESTARTS_MAX;
+      if (!(await this.d.store.take(r, at).catch(() => false))) continue;
+      moved++;
+      const { stage: _was, ...kept } = r.kept;
+      const row: SceneRecord = { ...r, kept: { ...kept, restarts }, updatedAt: at, ...(over ? { status: "failed" as const, error: "the server restarted while this was building" } : {}) };
+      if (!over) this.working.add(row.ownerId);
+      await this.d.store.save(row).catch(() => undefined);
+      if (over) { this.d.live?.(row.ownerId); continue; }
+      const from = r.kept.progress && this.d.blobs ? readProgress(await this.d.blobs.get(r.kept.progress).catch(() => null)) : null;
+      this.begin(row, await this.pictureOf(row), null, from);
     }
-    return stuck.length;
+    return moved;
   }
 
   /** Their rows go with the account; the blobs go with the bucket's own sweep of u/ and c/ keys. */
@@ -215,7 +298,7 @@ export class SceneService {
     const r = await this.d.store.get(userId, id).catch(() => null);
     const key = r?.kept.final ?? r?.kept.preview;
     const bytes = key && this.d.blobs ? await this.d.blobs.get(key).catch(() => null) : null;
-    return bytes ? { bytes, mime: bytes[0] === 0x89 ? "image/png" : bytes[0] === 0xff ? "image/jpeg" : "image/webp" } : null;
+    return bytes ? { bytes, mime: mimeOf(bytes) } : null;
   }
 
   /** Their own models and images (things.ts), or null where no library is set up. */

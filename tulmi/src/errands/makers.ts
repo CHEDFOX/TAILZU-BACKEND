@@ -30,7 +30,7 @@ import { dataBlock } from "../code/agent/context.js";
 import { SPEC_CHARS_MAX, type SpecArtifact } from "../code/agent/types.js";
 import { PART_WORKING } from "../code/team/types.js";
 import { giveFiles, givenWords, unusedGiven } from "../code/given.js";
-import { LARGE_FILE_MAX_BYTES } from "../code/github.js";
+import { GIVEN_FILE_MAX_BYTES } from "../code/github.js";
 import type { JobRouter } from "../code/jobs/index.js";
 import { createWorkBranch, repoRef, workspace, type ProjectDeps } from "../code/projects.js";
 import { cutAt } from "./cut.js";
@@ -50,6 +50,8 @@ export interface Order {
   gives?: string;
   hint?: string;
   project?: string;
+  /** The last try at this same step, when that failed. */
+  before?: Work;
   hands: Hand[];
   /** What the steps after it make: a model that goes on a page is built to stand there. */
   into: Makes[];
@@ -113,14 +115,14 @@ const STANDS = "It will stand on a page by itself: build only the thing asked fo
 // ------------------------------------------------------------------ the makers of this server
 
 export interface MakersDeps {
-  cinema: () => Pick<CinemaService, "picture" | "pictureFile" | "create" | "madeFilm" | "filmFile" | "stop"> | null;
-  scenes: () => Pick<SceneService, "ready" | "start" | "get" | "latest" | "glbOf" | "stillOf"> | null;
+  cinema: () => Pick<CinemaService, "picture" | "pictureFile" | "create" | "goOn" | "madeFilm" | "filmFile" | "stop"> | null;
+  scenes: () => Pick<SceneService, "ready" | "start" | "goOn" | "get" | "latest" | "glbOf" | "stillOf"> | null;
   edits: () => Pick<EditService, "song" | "animate" | "get" | "shownFile"> | null;
   /** Whether films, and edits and songs, are switched on. */
   films: () => boolean;
   editing: () => boolean;
   artifacts: Pick<ArtifactService, "generate" | "get" | "files"> | null;
-  code: { projects: ProjectDeps; jobs: Pick<JobRouter, "createJob">; agent: Pick<AgentOrchestrator, "enqueue" | "view" | "stopJob"> } | null;
+  code: { projects: ProjectDeps; jobs: Pick<JobRouter, "createJob">; agent: Pick<AgentOrchestrator, "enqueue" | "view" | "stopJob" | "carryOn"> } | null;
   log?: { warn: (o: object, m: string) => void };
 }
 
@@ -192,6 +194,8 @@ export function createMakers(d: MakersDeps): Makers {
       const creation = createHash("sha256").update(`x0-job:${o.key}`).digest("hex").slice(0, 12);
       const before = await s.latest(o.userId, creation);
       if (before && (before.status === "working" || (before.status === "done" && before.kept.glb))) return { work: { id: before.id, ref: `scene:${before.id}` } };
+      // One that failed goes on from where it got to, whatever the lead says of it: only one that was too dear is built another way.
+      if (before?.status === "failed" && before.why !== "budget" && await s.goOn(before)) return { work: { id: before.id, ref: `scene:${before.id}` } };
       const from = o.hands.find((h) => h.made?.kind === "picture")?.made, picture = from ? await d.cinema()?.pictureFile(o.userId, from.id) : null;
       const stands = o.into.some((m) => m === "page" || m === "code");
       const r = await s.start(o.userId, orderWords(o, stands ? STANDS : ""), { creation, ...(picture ? { picture: { key: picture.key, bytes: picture.bytes, mime: picture.mime } } : {}) })
@@ -205,7 +209,10 @@ export function createMakers(d: MakersDeps): Makers {
         const r = await edits.animate(o.userId, { from: "picture", id: still.id }, { words: orderWords(o, "", 1000), seconds }).catch(busy);
         return { work: { id: r.id, ref: `edit:video:${r.id}:1` } };
       }
-      const f = await need(d.films() ? d.cinema() : null, "a video").create(o.userId, { idea: orderWords(o), length: seconds, aspect: shapeIn(o.ask) ?? "16:9" });
+      const c = need(d.films() ? d.cinema() : null, "a video"), b = o.before;
+      // One that gave up goes on with all it had drawn. Given up twice and told another way, it is another film.
+      if (b?.ref?.startsWith("film:") && !(b.resumed && o.hint) && await c.goOn(o.userId, b.id)) return { work: { id: b.id, ref: b.ref, resumed: true } };
+      const f = await c.create(o.userId, { idea: orderWords(o), length: seconds, aspect: shapeIn(o.ask) ?? "16:9" });
       return { work: { id: f.film.id, ref: `film:${f.film.id}` } };
     },
 
@@ -226,9 +233,14 @@ export function createMakers(d: MakersDeps): Makers {
 
     async code(o) {
       const c = need(d.code, "a change in a project"), project = o.project ?? "";
+      // Xode's last try at this was cut off by errors: it goes on from there, on the branch that has what was given and what it wrote.
+      if (o.before && (await c.agent.view(o.userId, o.before.id).catch(() => null))?.agent?.goesOn) {
+        const job = await c.agent.carryOn(o.userId, o.before.id).catch((err: { code?: string }) => { throw err.code === "too_many" ? new MakerBusy() : err; });
+        return { work: { id: job.id, ...(o.before.on ? { on: o.before.on } : {}), ...(o.before.notes ? { notes: o.before.notes } : {}) } };
+      }
       // A page made before it is the design to build, and brings the files it was given.
       const page = o.hands.find((h) => h.made?.kind === "page")?.made, view = page && d.artifacts ? await d.artifacts.get(o.userId, page.id) : null;
-      const cap = { each: LARGE_FILE_MAX_BYTES, all: 3 * LARGE_FILE_MAX_BYTES };
+      const cap = { each: GIVEN_FILE_MAX_BYTES, all: 2 * GIVEN_FILE_MAX_BYTES };
       const { files, notes } = await filesOf(o.userId, o.hands, cap);
       for (const f of view ? await d.artifacts!.files?.read(view.artifact) ?? [] : []) if (f.bytes.length <= cap.each && !files.some((x) => x.name === f.name)) files.push(f);
       const { branch } = await createWorkBranch(c.projects, o.userId, project, o.title, { attended: false });
@@ -295,7 +307,8 @@ export function createMakers(d: MakersDeps): Makers {
     const c = need(d.code, "a change in a project"), { job, agent } = await c.agent.view(userId, w.id);
     const pr = agent?.pr, report = agent?.report, made = thing({ ...s, makes: "code" }, job.id, pr ? { link: { label: "See the pull request", url: pr.url } } : {});
     const said = cutAt(report?.text?.trim() || "", RESULT_KEPT - 600);
-    if (job.state === "failed" || job.state === "cancelled") return { state: "failed", why: said || (job.state === "cancelled" ? "Xode's work was cancelled." : "Xode couldn't finish it."), ...(pr ? { partly: true as const, made } : {}) };
+    // One that can go on from there is not half a change to keep away from: it is the same work, taken up again.
+    if (job.state === "failed" || job.state === "cancelled") return { state: "failed", why: said || (job.state === "cancelled" ? "Xode's work was cancelled." : "Xode couldn't finish it."), ...(pr && !agent?.goesOn ? { partly: true as const, made } : {}) };
     if (job.state !== "done") {
       const ask = agent?.waiting, waits = job.state !== "waiting_for_you" ? undefined
         : ask?.kind === "question" ? cutAt(ask.question ?? "Xode has a question", 300) : ask?.kind === "budget" ? "Xode has used what one job may spend, and can go on with your OK" : "Xode needs your yes to go on";

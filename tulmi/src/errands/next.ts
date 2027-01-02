@@ -52,3 +52,23 @@ export function nextTime(e: Pick<Errand, "steps">): number | null {
 }
 
 export const isOver = (e: Pick<Errand, "steps">): boolean => e.steps.every((s) => OVER.has(s.state));
+
+/**
+ * WHAT IS DONE AGAIN WHEN THEY SAY "TRY AGAIN": the steps that failed, and those given up because of them. What was done stays done, with what it came to.
+ * Never one that may have gone through in part (it could happen twice), nor one they said no to.
+ */
+export function undone(steps: readonly Step[]): Step[] {
+  const out = new Set(steps.filter((s) => s.state === "failed" && !s.partly && !s.unclear));
+  for (let size = -1; size !== out.size;) {
+    size = out.size;
+    for (const s of steps) if (s.state === "skipped" && s.after.some((id) => [...out].some((x) => x.id === id))) out.add(s);
+  }
+  return steps.filter((s) => out.has(s));
+}
+
+const ASKED = ["id", "title", "bot", "who", "ask", "after", "does", "buys", "makes", "gives", "project", "at", "hint", "last"] as const;
+
+/** The step as it was asked, with nothing of how it went but where its maker got to. `time`: which going again this is, so no run of it has an id of before. */
+export const asNew = (s: Step, time: number): Step => ({ ...Object.fromEntries(ASKED.filter((k) => s[k] !== undefined).map((k) => [k, s[k]])), state: "todo", tries: 0, asked: time }) as Step;
+/** How many times the job has gone again. */
+export const timesAgain = (steps: readonly Step[]): number => Math.max(0, ...steps.map((s) => s.asked ?? 0));

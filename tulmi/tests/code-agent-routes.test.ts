@@ -60,7 +60,7 @@ async function server(r: Rig, o: { agent?: boolean } = {}) {
 
 const NEW_ROUTES: Array<["GET" | "POST", string]> = [
   ["POST", `/v1/code/jobs/${SOME}/answer`], ["POST", `/v1/code/jobs/${SOME}/approve`], ["POST", `/v1/code/jobs/${SOME}/deny`],
-  ["POST", `/v1/code/jobs/${SOME}/budget`], ["POST", `/v1/code/jobs/${SOME}/stop`], ["GET", `/v1/code/jobs/${SOME}/log`],
+  ["POST", `/v1/code/jobs/${SOME}/budget`], ["POST", `/v1/code/jobs/${SOME}/stop`], ["POST", `/v1/code/jobs/${SOME}/carry-on`], ["GET", `/v1/code/jobs/${SOME}/log`],
 ];
 
 describe("a server", () => {
@@ -248,6 +248,29 @@ describe("the budget, stopping, and the log", () => {
     const over = await s.call("alice", "POST", url, { addPaise: 100 });
     expect(over.statusCode).toBe(409);
     expect(over.json()).toMatchObject({ code: "job_over" });
+  });
+
+  it("goes on with a job that errors ended, for its owner only, and with no other", async () => {
+    const r = await agentRig();
+    r.json.on("work.plan", UTIL_PLAN);
+    r.model.push(call("edit_file", UTIL_EDIT), done("Trimmed."));
+    r.model.beforeTurn = (turn) => { if (turn >= 2) throw new Error("the model is down"); };
+    const s = await server(r);
+    const { job } = await r.start(UTIL_TASK);
+    await r.orch.idle();
+    for (const wait of [16_000, 31_000]) { r.fake.clock.t += wait; await r.orch.poll(); await r.orch.idle(); }
+    r.model.beforeTurn = () => undefined;
+    const url = `/v1/code/jobs/${job.id}/carry-on`;
+    expect((await s.call("bob", "POST", url, {})).statusCode).toBe(404);
+    const res = await s.call("alice", "POST", url, {});
+    expect(res.statusCode).toBe(201);
+    expect(res.json().job.checkpoint.agent).toBeUndefined();
+    await r.orch.idle();
+    expect((await r.jobNow(res.json().job.id)).state).toBe("done");
+    // What ended well has nothing to go on with.
+    const over = await s.call("alice", "POST", `/v1/code/jobs/${res.json().job.id}/carry-on`, {});
+    expect(over.statusCode).toBe(409);
+    expect(over.json()).toMatchObject({ code: "not_waiting" });
   });
 
   it("stops a job that is waiting, for its owner only", async () => {

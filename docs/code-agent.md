@@ -88,7 +88,7 @@ A third road is **lead and helpers** (`docs/code-team.md`): after `plan`, a big 
 | the commit was being made | looks at the branch: if every staged file is already there as staged, the commit was made and is **not made again**; if the branch moved, stops rather than commit over someone's work |
 | the pull request was opened | `openDraftPr` finds the open one and its description is updated |
 
-A loop that fails on something unexpected (GitHub down, a bug) is not the person's: the claim is let go with a wait that doubles (15 seconds, then 30), and the third time running the job is failed with a plain reason.
+A loop that fails on something unexpected (GitHub down, a bug) is not the person's: the claim is let go with a wait that doubles (15 seconds, then 30), and the third time running the job is failed with a plain reason. What it had read, decided and edited is kept, and "Carry on" (`POST /v1/code/jobs/:id/carry-on`) makes a new job on the same branch that starts at the very step this one stopped at. Not for a helper, a split goal still with its helpers, or a safety check.
 
 ## 3. The tools
 
@@ -424,6 +424,7 @@ POST /v1/code/jobs/:id/approve       { approvalId? }             a question, the
 POST /v1/code/jobs/:id/deny                                      -> { job }
 POST /v1/code/jobs/:id/budget        { addPaise }                409 job_over
 POST /v1/code/jobs/:id/stop                                      the loop is told, any step that is out is dropped
+POST /v1/code/jobs/:id/carry-on                                  -> 201 { job }  one that errors ended goes on, as a new job; 409 not_waiting when it has nothing to go on from
 GET  /v1/code/jobs/:id/log                                       -> { entries } the work log, in order
 POST /v1/code/jobs/:id/message       { text }                    -> { delivered: true }  the person's words to a job that is working (section 13); 404 live_off, 409 job_over
 POST /v1/code/jobs/:id/live                                      -> { url, ticket, expiresAt }  a pass for the app's live view of the job (section 13); 404 live_off

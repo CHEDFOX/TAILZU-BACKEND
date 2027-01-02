@@ -158,10 +158,12 @@ classic script appended last) does what the browser would have done:
   replaced by the vendored build under the usual global (`d3`, `THREE`, Tailwind's runtime). `<script type="text/babel">` is a clear
   compile error (use a `react` artifact). `<meta http-equiv="refresh">` and `<base>` are dropped. A fragment gets a doctype so it is laid
   out in standards mode.
-- **Files** (`load.assets`, html only: `{name, mime, data}`, base64, at most 8 and 12 MB together): `asset:<name>` in an `src`, a `poster` or a
+- **Files** (`load.assets`, html only: `{name, mime, data}`, base64, at most 8 and 48 MB together): `asset:<name>` in an `src`, a `poster` or a
   style's `url()` becomes the file's data (`lib/assets.ts`), and the positions of the elements stay those of the source. A 3D model is
   `<x0-model src="asset:lamp.glb" alt="…" poster="asset:lamp.png" spin>` (`web/model.ts`): lit, fitted to its box, turned by a drag, drawn only
   while it is on screen; `data-state` is `drawn` or `failed`, and a failed one shows its poster or its words. three is fetched only when a page has one.
+  Models, and any file over 1 MB, are not written into the page's markup: their bytes are handed to its frame before its scripts run
+  (`web/files.ts`), and the address becomes a `blob:` one. Written in, 30 MB was 40 MB of text to read first, and the page took twice as long.
 - The page's scripts run after the real `DOMContentLoaded`, so the viewer fires `DOMContentLoaded` (and `load`, if it has already
   happened) once they have all run, for the listeners they added.
 

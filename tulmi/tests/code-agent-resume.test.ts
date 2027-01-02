@@ -319,6 +319,39 @@ describe("a loop that fails on something unexpected", () => {
     expect(warns).toHaveLength(3);
     expect(warns[0]!.o).toMatchObject({ error: "Error", message: "the checks could not be read", cause: expect.stringContaining("unexpected token"), staged: 1, phase: "work" });
   });
+  it("goes on from the step it stopped at when it is tried again: nothing is read, planned or edited twice, and two presses are one job", async () => {
+    const r = await agentRig();
+    r.json.on("work.plan", { steps: [{ do: "Make slug() trim dashes", files: [{ path: "src/util.ts", action: "edit" as const }] }], notes: [] });
+    r.model.push(call("edit_file", UTIL_EDIT), done("Trimmed."));
+    r.model.beforeTurn = (turn) => { if (turn >= 2) throw new Error("the model is down"); };
+    const { job } = await r.start(UTIL_TASK);
+    await r.orch.idle();
+    for (const wait of [16_000, 31_000]) { r.fake.clock.t += wait; await r.orch.poll(); await r.orch.idle(); }
+    expect((await r.jobNow(job.id)).state).toBe("failed");
+    expect((await r.orch.view(job.userId, job.id)).agent!.goesOn).toBe(true);
+    const asked = r.json.calls.length;
+
+    r.model.beforeTurn = () => undefined;
+    const [a, b] = await Promise.allSettled([r.orch.carryOn(job.userId, job.id), r.orch.carryOn(job.userId, job.id)]);
+    const got = [a, b].flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
+    expect(new Set(got.map((x) => x.id)).size).toBe(1);
+    const next = got[0]!;
+    expect(next.id).not.toBe(job.id);
+    expect(next.branch).toBe((await r.jobNow(job.id)).branch);
+    await r.orch.idle();
+    // The edit it had made is the one it finishes with: the file is not edited again, and the plan is not asked for again.
+    const s = await r.stateNow(next.id);
+    expect((await r.jobNow(next.id)).state).toBe("done");
+    expect(s.commit!.files).toEqual(["src/util.ts (changed)"]);
+    expect(s.report).toMatchObject({ outcome: "done" });
+    expect(s.errors).toBeUndefined();
+    expect(r.json.calls.slice(asked).filter((c) => c.purpose === "work.plan")).toEqual([]);
+    expect(r.model.left).toBe(0);
+    // Pressed again later: still the same one; and there is nothing more to go on from in the old.
+    expect((await r.orch.carryOn(job.userId, job.id)).id).toBe(next.id);
+    expect((await r.orch.view(job.userId, job.id)).agent!.goesOn).toBeUndefined();
+    await expect(r.orch.carryOn(job.userId, next.id)).rejects.toMatchObject({ code: "not_waiting" });
+  });
 
   it("saves an edit that was staged by a call whose own save then failed, before the error goes up, so the retry starts from it", async () => {
     const r = await agentRig();

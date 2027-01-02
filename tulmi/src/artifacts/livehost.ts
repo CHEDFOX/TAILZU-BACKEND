@@ -22,8 +22,7 @@
  * viewer's frame, and nothing else: no other frame, no form, no base, and no network but the page's own files (files.ts), each by its signed link.
  */
 import { createHash } from "node:crypto";
-import { PAGE_FILE_PATH } from "../media/link.js";
-import type { ArtifactPayload, DesignKitCss, PageLink } from "./protocol.js";
+import { PAGE_FILE_PATH, type ArtifactPayload, type DesignKitCss, type PageLink } from "./protocol.js";
 import { viewerOrigin } from "./shothost.js";
 
 /** How long the viewer has to say `ready` before the page says it failed. */

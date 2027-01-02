@@ -14,11 +14,11 @@
  *
  * The page's data (kit, theme, scripts, handlers) is in <script type="application/json" id="tz-data">.
  */
-import type { DesignKitCss, FrameMsg, PageAsset } from "../../tulmi/src/artifacts/protocol.js";
+import type { DesignKitCss, FrameMsg } from "../../tulmi/src/artifacts/protocol.js";
 import type { HtmlHandler, HtmlScript } from "../lib/markup.js";
 import { createBridge } from "./bridge.js";
 import { createReporter } from "./errors.js";
-import { createFiles } from "./files.js";
+import { createFiles, fillPlaces, type Handed } from "./files.js";
 import { runPage, watchAddedHandlers } from "./frame-run.js";
 import { instrument, watchHeight, type SelectState } from "./instrument.js";
 import { applyTheme, installKit } from "./kit.js";
@@ -34,8 +34,10 @@ interface FrameData {
   tailwind: { url: string } | null;
   scripts: HtmlScript[];
   handlers: HtmlHandler[];
-  /** Its 3D models; its pictures are already in the markup (lib/assets.ts). */
-  models?: PageAsset[];
+  /** Its 3D models, by name. */
+  models?: string[];
+  /** Something of it comes as bytes, and is asked for (`files`): its models, and what is heavy. The rest is already in the markup (lib/assets.ts). */
+  handed?: boolean;
 }
 
 /** A model is waited for this long before the page is shown without it. */
@@ -63,9 +65,10 @@ watchHeight(window, (h) => {
   post({ t: "resize", height: h });
 });
 
+let handed: (given: Handed[]) => void = () => undefined;
 window.addEventListener("message", (e: MessageEvent) => {
   if (e.source !== parent) return;
-  const m = e.data as { tz?: number; k?: string; msg?: { t?: string; reqId?: string }; on?: boolean; html?: string };
+  const m = e.data as { tz?: number; k?: string; msg?: { t?: string; reqId?: string }; on?: boolean; html?: string; files?: Handed[] };
   if (!m || m.tz !== 1) return;
   switch (m.k) {
     case "down":
@@ -78,6 +81,9 @@ window.addEventListener("message", (e: MessageEvent) => {
       break;
     case "measure":
       if (lastHeight) post({ t: "resize", height: lastHeight });
+      break;
+    case "files":
+      handed(Array.isArray(m.files) ? m.files : []);
       break;
     case "morph":
       if (typeof m.html === "string") morph(m.html);
@@ -109,6 +115,12 @@ async function main(): Promise<void> {
   }
   if (document.readyState === "loading") await new Promise<void>((r) => document.addEventListener("DOMContentLoaded", () => r(), { once: true }));
   if (data.tailwind) await ensureTailwind(document, window, data.kit, data.tailwind.url);
+  // The page's own scripts may open its files at once, so they are here first.
+  if (data.handed) {
+    const given = await new Promise<Handed[]>((r) => { handed = r; toShell({ k: "files" }); });
+    files.take(given);
+    fillPlaces(document, [...data.scripts, ...data.handlers], given);
+  }
   await runPage(data, reporter);
   // The page's own scripts ran after the real DOMContentLoaded: give the listeners they added the event they were waiting for.
   document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));

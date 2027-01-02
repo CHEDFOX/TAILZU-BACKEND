@@ -21,6 +21,7 @@
  * Made fresh each time a screen is drawn or a file is sent, so a link that has expired is simply drawn again.
  */
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { PAGE_FILE_PATH } from "../artifacts/protocol.js";
 import { getConfig } from "../config.js";
 
 export const PICTURE_TTL_MS = 24 * 3_600_000;
@@ -94,7 +95,6 @@ export function verifyFilePicture(o: { userId: string; id: string; exp: unknown;
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-export const PAGE_FILE_PATH = "/v1/artifacts/files/";
 const PAGE_PLACE = /^[0-9a-f-]{36}\/[0-9a-f]{16}-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/i;
 const pageSig = (s: string, place: string, exp: number): string => createHmac("sha256", s).update(`x0-page-file-v1\n${place}\n${exp}`).digest("base64url").slice(0, 43);
 

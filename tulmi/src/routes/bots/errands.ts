@@ -2,6 +2,7 @@
  * THE JOBS X0 IS DOING, FROM ITS CARD IN TALK (src/errands, docs/errands.md). Each answers 404 errands_off while ERRANDS is off.
  *
  *   POST /v1/errands/:id/stop            stop it, and put away what it asked
+ *   POST /v1/errands/:id/again           what failed is done again, from where it failed; what was done stays done
  *   POST /v1/errands/:id/yes {tasks}     one yes to the changes that were shown together
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -31,6 +32,19 @@ export function registerErrandRoutes(app: FastifyInstance, deps: { rateLimit: { 
     try {
       return (await w.e.stop(w.userId, w.id)) ? reply.send({ ok: true }) : reply.code(409).send({ code: "over", message: "That had already ended." });
     } catch (err) { return failed(req, reply, err); }
+  });
+
+  app.post("/v1/errands/:id/again", RL, async (req, reply) => {
+    const w = await who(req, reply);
+    if (!w) return reply;
+    try {
+      return (await w.e.again(w.userId, w.id)) ? reply.send({ ok: true }) : reply.code(409).send({ code: "nothing_to_do", message: "There is nothing left of it to try again." });
+    } catch (err) {
+      // A plan's or a day's limit says so in words of its own.
+      const e = err as { status?: number; code?: unknown; message?: string };
+      if (typeof e.status === "number" && e.status >= 400 && e.status < 500) return reply.code(e.status).send({ code: typeof e.code === "string" ? e.code : "not_now", message: e.message ?? "Not just now." });
+      return failed(req, reply, err);
+    }
   });
 
   app.post("/v1/errands/:id/yes", RL, async (req, reply) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS } from "../../tulmi/src/artifacts/protocol.js";
-import { modelsIn, readAssets, withAssets } from "../lib/assets.js";
+import { handedIn, placed, readAssets, withAssets } from "../lib/assets.js";
 
 const a = (name: string, mime = "image/png", data = "AAAA") => ({ name, mime, data });
 
@@ -17,6 +17,16 @@ describe("a page's files", () => {
     expect(withAssets(`<img src="asset:lamp.png"><x0-model src="asset:lamp.glb" poster='asset:lamp.png'>`, files))
       .toBe(`<img src="data:image/png;base64,AAAA"><x0-model src="asset:lamp.glb" poster='data:image/png;base64,AAAA'>`);
     expect(withAssets("url(asset:lamp.png) asset:other.png myasset:lamp.png", files)).toBe("url(data:image/png;base64,AAAA) asset:other.png myasset:lamp.png");
-    expect(modelsIn(files).map((f) => f.name)).toEqual(["lamp.glb"]);
+    expect(handedIn(files).map((f) => f.name)).toEqual(["lamp.glb"]);
+  });
+
+  it("holds the place of a heavy one, whose bytes come on their own, and fills it", () => {
+    const files = [a("lamp.png"), a("film.mp4", "video/mp4", "A".repeat(1_600_000))];
+    expect(handedIn(files).map((f) => f.name)).toEqual(["film.mp4"]);
+    const html = withAssets(`<img src="asset:lamp.png"><video src="asset:film.mp4"></video> play("asset:film.mp4.")`, files);
+    expect(html.length).toBeLessThan(300);
+    expect(html).not.toContain("asset:");
+    expect(placed(html, new Map([["film.mp4", "blob:x"]]))).toBe(`<img src="data:image/png;base64,AAAA"><video src="blob:x"></video> play("blob:x.")`);
+    expect(placed(html, new Map())).toBe(html);
   });
 });

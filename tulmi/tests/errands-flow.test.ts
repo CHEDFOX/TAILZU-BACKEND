@@ -153,6 +153,36 @@ describe("said in Talk", () => {
     expect((await w.post(`/v1/errands/${id}/stop`)).statusCode).toBe(409);
   });
 
+  it("goes again from its card only when something of it failed, for its owner only", async () => {
+    let down = true;
+    const real = Date.now;
+    let on = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real.call(Date) + on);
+    const w = await world({ model: (s) => {
+      if ((s.messages.at(-1) as { role: string }).role === "tool") return "All done.";
+      if (s.user.includes("List tomorrow")) return { toolCalls: [toolCall("fake-cal__list_events", { day: "tomorrow" })] };
+      if (!s.user.includes("Add a haircut")) return "ok";
+      if (down) throw new Error("the model is down");
+      return { toolCalls: [toolCall("fake-cal__create_event", { title: "Haircut" })] };
+    } });
+    const id = (await w.post("/v1/botsapp/talk", { message: SAID })).json().turns[1].did.errand;
+    await w.errands.idle();
+    const at = async () => (await w.read()).errands[id];
+    // A step that failed is tried a few times more, each after a wait.
+    for (let k = 0; k < 8 && (await at()).state === "working"; k++) { on += 10 * 60_000; await w.errands.tick(); await w.errands.idle(); }
+    expect(await at()).toMatchObject({ state: "done", again: true, steps: [{ state: "done" }, { state: "failed" }] });
+    const other = await w.app.inject({ method: "POST", url: `/v1/errands/${id}/again`, headers: { authorization: "Bearer 22222222-2222-4222-8222-222222222222" } });
+    expect(other.statusCode).toBe(409);
+    down = false;
+    expect((await w.post(`/v1/errands/${id}/again`)).statusCode).toBe(200);
+    await w.errands.idle();
+    // The calendar was read once in all; the change asks for its yes as it would have the first time.
+    expect(w.conn.done.map((d) => d.tool)).toEqual(["list_events"]);
+    expect((await at()).steps.map((s: { state: string }) => s.state)).toEqual(["done", "asking"]);
+    expect((await w.post(`/v1/errands/${id}/again`)).statusCode).toBe(409);
+    clock.mockRestore();
+  });
+
   it("answers a follow-up with what the job came to, not with \"On it\"", async () => {
     const { everyExchange } = await import("../src/routes/bots/botsTalk.js");
     const turn = (role: "me" | "bot", text: string) => ({ id: text, role, text, at: 1, opens: [], approvals: [], paise: 0 });

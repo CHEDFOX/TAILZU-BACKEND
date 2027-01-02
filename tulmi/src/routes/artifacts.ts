@@ -59,7 +59,8 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser } from "../auth/supabase.js";
-import { PAGE_FILE_PATH, verifyPageFile } from "../media/link.js";
+import { PAGE_FILE_PATH } from "../artifacts/protocol.js";
+import { verifyPageFile } from "../media/link.js";
 import type { AgentOrchestrator } from "../code/agent/orchestrator.js";
 import type { Code } from "../code/index.js";
 import type { JobRouter } from "../code/jobs/router.js";

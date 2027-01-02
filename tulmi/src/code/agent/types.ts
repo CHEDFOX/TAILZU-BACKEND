@@ -628,6 +628,8 @@ export interface AgentState {
   notes: string[];
   /** Consecutive loop failures, for the backoff. */
   errors?: number;
+  /** It failed, and this job goes on with its work (orchestrator.ts carryOn). */
+  carriedTo?: string;
   /** The run in flight, so a server that picks the job up after a restart takes that step over instead of asking for another. `tag` says which ask it was for (a call's id, "baseline", "verify:1", "scaffold"). */
   run?: { stepIdx: number; commands: string[]; tag: string; /** Epoch ms the step was asked for (so a run that is looked at once per advance knows how long it has waited). */ at?: number };
   /** Epoch ms the job was handed to the agent. */

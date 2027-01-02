@@ -155,6 +155,8 @@ export interface AgentView {
   spec?: { artifactId: string; version: number; title: string };
   /** The design check of such a job (agent/design.ts): where it is, how many times it sent the job back to work, the latest match, and why it did not run. */
   design?: { stage: string; round: number; match?: number; skipped?: string };
+  /** It failed, and what it had done is all there: `carryOn` goes on from it. */
+  goesOn?: true;
   /** A lead's team (code/team): where each part stands (GET .../team has the rest). */
   team?: { stage: string; why: string; parts: Array<{ id: number; title: string; status: string; jobId?: string }> };
   /** A helper's part of a lead's goal: whose it is and which part. */
@@ -181,6 +183,10 @@ export function viewOfState(s: AgentState): AgentView {
     ...(s.part ? { part: { parentId: s.part.parentId, id: s.part.id, title: s.part.title, round: s.part.round, ...(s.part.repo ? { repo: true } : {}) } } : {}),
   };
 }
+
+/** Ended by errors with its place in the work kept (`failedForGood`). A helper is its lead's, a split goal and a safety fix are gone on with from their own pages. */
+const goesOn = (job: Pick<CodeJob, "state">, s: AgentState): boolean =>
+  job.state === "failed" && s.phase !== "done" && !s.carriedTo && !s.part && !s.safety && (!s.team || s.team.stage === "final");
 
 export class AgentOrchestrator {
   readonly id: string;
@@ -706,7 +712,28 @@ export class AgentOrchestrator {
   async view(userId: string, jobId: string): Promise<{ job: CodeJob; agent: AgentView | null }> {
     const job = await this.jobs.job(userId, jobId);
     const state = stateOf(job.checkpoint);
-    return { job: stripAgent(job), agent: state ? viewOfState(state) : null };
+    return { job: stripAgent(job), agent: state ? { ...viewOfState(state), ...(goesOn(job, state) ? { goesOn: true as const } : {}) } : null };
+  }
+
+  /**
+   * A JOB THAT FAILED GOES ON FROM WHERE IT FAILED. Three errors in a row end a job (`failedForGood`) with everything it had read, decided and edited still in
+   * its checkpoint: a new job on the same branch is given that checkpoint, and so starts at the very step the old one stopped at, with a budget of its own. Nothing
+   * is read, planned or written twice. Asked twice, it is the same new job. A job that ended by its own judgement (its phase is done) has nothing to go on with.
+   */
+  async carryOn(userId: string, jobId: string): Promise<CodeJob> {
+    const { job, state } = await this.mine(userId, jobId);
+    if (state.carriedTo) return stripAgent(await this.jobs.job(userId, state.carriedTo));
+    if (!goesOn(job, state)) throw new ConnectorError("not_waiting", "That job has nothing to go on from. Start it again instead.");
+    // One of two presses gets it.
+    const mine = await this.store.casJob(job.id, { agentEpoch: job.agentEpoch }, { agentEpoch: job.agentEpoch + 1 });
+    if (!mine) throw new ConnectorError("busy", "It is being started already.");
+    // The run that was out belonged to the old job, and so do its ending, its failures, and what its money stood at.
+    const { run: _run, report: _report, waiting: _waiting, errors: _errors, ...left } = state;
+    const { roundStartPaise: _paise, roundStartedAt: _at, ...work } = state.work;
+    const next = await this.jobs.createJob(userId, job.projectId, job.branch, job.task, job.budgetPaise, { agent: true, agentState: { ...left, work, startedAt: this.now() } });
+    if (job.checkpoint.headSha) await this.store.casJob(next.id, { agentEpoch: next.agentEpoch }, { checkpoint: { ...next.checkpoint, headSha: job.checkpoint.headSha } });
+    await this.store.casJob(job.id, { agentEpoch: mine.agentEpoch }, { checkpoint: { ...job.checkpoint, agent: { ...state, carriedTo: next.id } as unknown as Record<string, unknown> } });
+    return stripAgent((await this.enqueue(next.id)) ?? next);
   }
 
   /** An answer to a question the job asked. */

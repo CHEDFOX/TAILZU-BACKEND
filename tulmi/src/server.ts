@@ -1124,9 +1124,14 @@ if (cinema) {
   talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn }, scenes);
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
-  // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,
-  // here, so a person sees what happened instead of a thing that never finishes.
-  void scenes?.sweep().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the 3D sweep failed"));
+  // A 3D build whose server went away is taken up again from the last part it had finished, by whichever server sees first that it went quiet.
+  if (scenes) {
+    const look = (): void => { void scenes.sweep().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the 3D sweep failed")); };
+    look();
+    const every = setInterval(look, 60_000);
+    every.unref();
+    app.addHook("onClose", async () => { clearInterval(every); });
+  }
 }
 registerBotSoundsRoutes(app, { rateLimit: AUTHED_RL });
 // Blip on the desktop: his moves and poses, and pushing new ones (experience/bots/blip.ts).

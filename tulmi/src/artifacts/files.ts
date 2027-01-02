@@ -12,8 +12,9 @@
  *     links(page)                  each with a signed link, for a page an app or a browser opens: the apps take a page of 2 MB at most, and a
  *                                  model weighs more, so the page is drawn round them and fetches them itself (livehost.ts)
  *     one(page, file)              what such a link opens, while the page still has it
- *     open(page)                   their bytes, for a picture taken of the page here (shothost.ts). One whose bytes are gone is left out: the
- *                                  page shows its words there
+ *     open(page)                   their bytes, for a picture taken of the page here (shothost.ts), where they travel inside the page: so only as
+ *                                  many as `SHOT_BYTES` holds. One too heavy, or whose bytes are gone, is left out: the page shows its picture or
+ *                                  its words there
  *     drop(page)                   they go with the page
  *
  *   checkFiles(files)              names, kinds and sizes, before a model is asked to write anything round them
@@ -45,6 +46,8 @@ export interface FileData {
 interface Page { id: string; userId: string }
 
 const KEY = "_tz/files";
+/** What a page opened here for a picture of it may carry inside it. */
+const SHOT_BYTES = 12 * 1024 * 1024;
 const fileOf = (key: string): string => key.slice(key.lastIndexOf("/") + 1);
 
 /** A scope of its own beside the shots' (shots.ts shotScope): nobody's user id, so no route that serves a page's saved data reaches it. */
@@ -93,7 +96,9 @@ export class PageFiles {
 
   /** Their bytes too, for whoever builds the page somewhere else (code/given.ts). */
   async read(page: Page): Promise<PageFile[]> {
-    const all = this.blobs ? await this.of(page) : [];
+    return this.bytesOf(this.blobs ? await this.of(page) : []);
+  }
+  private async bytesOf(all: readonly KeptFile[]): Promise<PageFile[]> {
     const got = await Promise.all(all.map(async (k) => ({ k, bytes: await this.blobs!.get(k.key).catch(() => null) })));
     return got.flatMap(({ k, bytes }) => (bytes?.length ? [{ name: k.name, mime: k.mime, bytes, about: k.about ?? "" }] : []));
   }
@@ -109,7 +114,9 @@ export class PageFiles {
   }
 
   async open(page: Page): Promise<PageAsset[]> {
-    return (await this.read(page)).map((f) => ({ name: f.name, mime: f.mime, data: f.bytes.toString("base64") }));
+    let left = SHOT_BYTES;
+    const light = this.blobs ? (await this.of(page)).filter((k) => k.size <= left && (left -= k.size, true)) : [];
+    return (await this.bytesOf(light)).map((f) => ({ name: f.name, mime: f.mime, data: f.bytes.toString("base64") }));
   }
 
   async drop(page: Page): Promise<void> { await this.forget(await this.of(page).catch(() => [])); }

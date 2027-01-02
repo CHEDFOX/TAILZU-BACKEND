@@ -30,6 +30,12 @@ export interface KeptKeys {
   props?: string;
   /** While it builds: what is being made, in plain words. Never kept past the end. */
   stage?: string;
+  /** How far the build has got (progress.ts): what it goes on from when the server went away, or when one that failed is tried again. */
+  progress?: string;
+  /** How often its server went away under it. */
+  restarts?: number;
+  /** What was asked to be kept besides the picture, for whoever goes on with it. */
+  extras?: Array<"blend" | "passes">;
   /** What the job was judged to be and what was built on its own for it (plan.json): the plan on the row, as a key like the rest. */
   plan?: string;
   /** How the ask was read before it was planned (treatment/, docs/cinema-3d.md §2b): the treatment itself, read back with `treatmentFrom`. Made once
@@ -68,8 +74,12 @@ export interface SceneStore {
   list(userId: string, limit: number): Promise<SceneRecord[]>;
   /** The newest version of one creation, for a change to something already made. */
   latest(userId: string, creation: string): Promise<SceneRecord | null>;
-  /** Still 'working' when the server came up: nothing is running any more, so they are failed honestly. */
+  /** All that are 'working', the longest silent first. */
   stranded(limit: number): Promise<SceneRecord[]>;
+  /** Somebody is still on it: only the time moves, and only while it works. */
+  beat(id: string, at: number): Promise<void>;
+  /** One that failed, or whose server went quiet, is this server's now. False when it moved since it was read: another has it. */
+  take(r: SceneRecord, at: number): Promise<boolean>;
   forAccountDelete(userId: string): Promise<void>;
 }
 
@@ -126,7 +136,14 @@ export class MemorySceneStore implements SceneStore {
     return mine[0] ? { ...mine[0], kept: { ...mine[0].kept } } : null;
   }
   async stranded(limit: number): Promise<SceneRecord[]> {
-    return [...this.rows.values()].filter((r) => r.status === "working").slice(0, limit);
+    return [...this.rows.values()].filter((r) => r.status === "working").sort((a, b) => a.updatedAt - b.updatedAt).slice(0, limit).map((r) => ({ ...r, kept: { ...r.kept } }));
+  }
+  async beat(id: string, at: number): Promise<void> { const r = this.rows.get(id); if (r?.status === "working") r.updatedAt = at; }
+  async take(r: SceneRecord, at: number): Promise<boolean> {
+    const cur = this.rows.get(r.id);
+    if (!cur || cur.status !== r.status || cur.updatedAt !== r.updatedAt) return false;
+    Object.assign(cur, { status: "working", updatedAt: at });
+    return true;
   }
   async forAccountDelete(userId: string): Promise<void> {
     for (const [id, r] of this.rows) if (r.ownerId === userId) this.rows.delete(id);
@@ -166,6 +183,16 @@ export class SupabaseSceneStore implements SceneStore {
     const { data, error } = await this.db.from("cinema_scenes").select("*").eq("status", "working").order("updated_at", { ascending: true }).limit(Math.min(500, limit));
     if (error) throw new Error("cinema_scenes stranded failed");
     return (data as Row[]).map(fromRow);
+  }
+  async beat(id: string, at: number): Promise<void> {
+    const { error } = await this.db.from("cinema_scenes").update({ updated_at: new Date(at).toISOString() }).eq("id", id).eq("status", "working");
+    if (error) throw new Error("cinema_scenes beat failed");
+  }
+  async take(r: SceneRecord, at: number): Promise<boolean> {
+    const { data, error } = await this.db.from("cinema_scenes").update({ status: "working", updated_at: new Date(at).toISOString() })
+      .eq("id", r.id).eq("status", r.status).eq("updated_at", new Date(r.updatedAt).toISOString()).select("id");
+    if (error) throw new Error("cinema_scenes take failed");
+    return (data ?? []).length > 0;
   }
   async forAccountDelete(userId: string): Promise<void> {
     const { error } = await this.db.from("cinema_scenes").delete().eq("user_id", userId);

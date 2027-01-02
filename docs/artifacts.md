@@ -254,6 +254,6 @@ A page is text and runs with no network. When another bot made something for it 
 - **They are copies**, in the bucket under `u/<owner>/pages/<page>/`. The film or model they came from may be deleted. They go when the page or the account goes.
 - **The apps fetch them by link.** The phone and the window open a page of 2 MB at most, and a model weighs more. So the host page (`livehost.ts`) carries signed links, fetches the files and sends them to the viewer. It may reach those files and nothing else. It waits 9 seconds, then opens without the late ones and draws again once they are there.
 - **A link is good for a day** and names the page, never its owner. A share link's view carries them too (`files`), so one already handed out still opens its file for up to a day after sharing stops.
-- **Limits:** eight files, 12 MB together, of the kinds in `ASSET_MIMES`. With no bucket set, a page is given no files, and that is said before anything is made.
+- **Limits:** eight files, 48 MB together, of the kinds in `ASSET_MIMES`. With no bucket set, a page is given no files, and that is said before anything is made.
 
 Set `MEDIA_LINK_SECRET` when there is more than one server, and redeploy the viewer (`viewer/`) before using this: an older one does not know the tag.

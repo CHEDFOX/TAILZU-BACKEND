@@ -70,6 +70,8 @@ export interface PageAsset {
 }
 /** The same, for whoever holds the viewer and fetches it first: a signed link, good for a day. */
 export interface PageLink { name: string; mime: string; url: string }
+/** Where such a link leads. Here, with nothing else beside it, because the viewer's own tests load the page that fetches them (livehost.ts). */
+export const PAGE_FILE_PATH = "/v1/artifacts/files/";
 export const ASSET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 /** What a page may be given. Nothing that runs: no script, no markup, no SVG. */
 export const ASSET_MIMES = [
@@ -134,7 +136,10 @@ export const LIMITS = {
   askChars: 8000,
   /** Largest `download` payload. */
   downloadBytes: 5 * 1024 * 1024,
-  /** Most files one page has, and how much they may weigh together (their bytes, not their base64). */
+  /**
+   * Most files one page has, and how much they may weigh together (their bytes, not their base64). The page itself stays small whatever they weigh: it
+   * fetches them by link (livehost.ts). What this holds down is a phone's memory, which has each of them whole while the page opens.
+   */
   assets: 8,
-  assetBytes: 12 * 1024 * 1024,
+  assetBytes: 48 * 1024 * 1024,
 } as const;

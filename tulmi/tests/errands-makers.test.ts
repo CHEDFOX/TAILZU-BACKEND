@@ -5,8 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.hoisted(() => { process.env.OPENROUTER_API_KEY ||= "k"; process.env.GROQ_API_KEY ||= "k"; process.env.DEV_SKIP_AUTH = "true"; process.env.NODE_ENV = "test"; });
 import { checkPlan, planUser, type ErrandPlanReply } from "../src/errands/plan.js";
 import { applyLead, leadUser } from "../src/errands/lead.js";
-import { Errands, viewOf, type ErrandDeps } from "../src/errands/service.js";
+import { Errands, runIdOf, viewOf, type ErrandDeps } from "../src/errands/service.js";
 import { MakerBusy, createMakers, nameOf, orderWords, type Begun, type Makers, type MakersDeps, type Order, type Seen } from "../src/errands/makers.js";
+import { asNew, undone } from "../src/errands/next.js";
 import { MemoryErrandStore } from "../src/errands/store.js";
 import type { Makes, Step } from "../src/errands/types.js";
 
@@ -81,6 +82,7 @@ class World {
   store = new MemoryErrandStore();
   notes: Array<{ text: string; extra: Record<string, unknown> }> = [];
   pushes: string[] = [];
+  keys: string[] = [];
   orders: Order[] = [];
   stopped: string[] = [];
   begins: Record<string, (o: Order) => Promise<Begun>> = {};
@@ -104,7 +106,7 @@ class World {
       plan: async () => ({ plan: { title: "The lamp", ...(this.brief ? { brief: this.brief } : {}), steps: structuredClone(this.steps) }, paise: 5 }),
       lead: async () => ({ reply: { see: "", again: [], more: [], ...(this.says.shift() ?? {}) } as never, paise: 3, bots: [] }),
       cards: null, spending: { gate: async () => undefined, record: () => undefined }, allowed: async () => true,
-      note: async (_u, text, extra) => { this.notes.push({ text, extra: extra as Record<string, unknown> }); }, push: async (_u, kind) => { this.pushes.push(kind); }, publish: () => undefined,
+      note: async (_u, text, extra) => { this.notes.push({ text, extra: extra as Record<string, unknown> }); }, push: async (_u, kind, key) => { this.pushes.push(kind); this.keys.push(key); }, publish: () => undefined,
     };
     return new Errands(d);
   }
@@ -170,6 +172,67 @@ describe("a job several makers work on", () => {
       await w.tick(200_000);
       expect((await w.step(e.id, "x")).state, makes).toBe(end);
     }
+  });
+
+  it("tries again only what failed: what was made is handed on as it is, and Xode is told where it got to", async () => {
+    w.looks["w-model"] = [scene("s1")];
+    w.looks["w-site"] = [{ state: "failed", why: "Xode couldn't finish it." }];
+    const id = await w.go(st("pic", "picture"), st("model", "model", ["pic"]), st("site", "code", ["model"], { project: "p1" }), st("film", "video", ["site"]));
+    for (let k = 0; k < 4; k++) await w.tick();
+    const e = await w.at(id);
+    expect([e.state, ...e.steps.map((s) => s.state)]).toEqual(["done", "done", "done", "failed", "skipped"]);
+    expect(viewOf(e).again).toBe(true);
+    const spent = e.spentPaise, begun = w.orders.length;
+    expect(await w.e.again("u2", id)).toBe(false);
+
+    w.looks["w-site"] = [{ state: "done", made: { kind: "code", id: "j2", name: "site", about: "site" }, text: "Added." }];
+    w.looks["w-film"] = [{ state: "done", made: { kind: "video", id: "f1", name: "film", about: "film", ref: "film:f1" }, text: "Filmed." }];
+    // Two presses are one.
+    expect((await Promise.all([w.e.again("u1", id), w.e.again("u1", id)])).filter(Boolean)).toHaveLength(1);
+    await w.e.idle();
+    for (let k = 0; k < 4; k++) await w.tick();
+    const now = await w.at(id);
+    expect([now.state, ...now.steps.map((s) => s.state)]).toEqual(["done", "done", "done", "done", "done"]);
+    expect(w.orders.slice(begun).map((o) => o.key.split(":")[1])).toEqual(["site", "film"]);
+    expect(w.orders[begun]).toMatchObject({ before: { id: "w-site" }, hands: [expect.objectContaining({ made: expect.objectContaining({ id: "s1" }) })] });
+    expect(now.budgetPaise).toBe(spent + 2000);
+    expect(w.notes).toHaveLength(2);
+    expect(w.keys).toEqual([id, `${id}:1`]);
+    expect(viewOf(now).again).toBeUndefined();
+    expect(await w.e.again("u1", id)).toBe(false);
+  });
+
+  it("takes \"try again\" as the job that just ended, and plans nothing anew", async () => {
+    w.looks["w-model"] = [{ state: "failed", why: "It broke." }];
+    const id = await w.go(st("model", "model"), st("page", "page", ["model"]));
+    for (let k = 0; k < 3; k++) await w.tick();
+    expect((await w.at(id)).state).toBe("done");
+    w.looks["w-model"] = [scene("s1")];
+    // Said after something else, it is about that.
+    await w.e.take("u1", { said: "try again", tz: 330, before: [SAID, "draw me a cat"] });
+    expect((await w.at(id)).state).toBe("done");
+    for (const x of await w.store.list("u1", 10)) if (x.id !== id) await w.e.stop("u1", x.id);
+    const kept = (await w.store.list("u1", 10)).length;
+    const e = (await w.e.take("u1", { said: "ok try again please", tz: 330, before: [SAID, "try again"] }))!;
+    expect(e.id).toBe(id);
+    w.e.start(e);
+    await w.e.idle();
+    for (let k = 0; k < 3; k++) await w.tick();
+    expect((await w.at(id)).steps.map((s) => s.state)).toEqual(["done", "done"]);
+    expect(await w.store.list("u1", 10)).toHaveLength(kept);
+    // Nothing of that one is left to do: the same words are a job of their own, or none.
+    expect((await w.e.take("u1", { said: "try again", tz: 330 }))?.id).not.toBe(id);
+  });
+
+  it("never does again what may have gone through, or what they said no to", () => {
+    const steps = [st("sent", null, [], { state: "failed", partly: true }), st("no", null, [], { state: "declined" }), st("x", null, ["sent"], { state: "skipped" }), st("odd", null, [], { state: "unsure" })];
+    expect(undone(steps)).toEqual([]);
+    const all = [...steps, st("bad", null, [], { state: "failed", result: "No.", tries: 2, hint: "softer", opens: [] as never }), st("y", null, ["bad"], { state: "skipped", result: "It needed it." })];
+    expect(undone(all).map((s) => s.id)).toEqual(["bad", "y"]);
+    expect(asNew(all[4]!, 2)).toEqual(st("bad", null, [], { hint: "softer", asked: 2 }));
+    // No run of it has an id of before, and its end is a push of its own.
+    expect(runIdOf({ id: "e" }, { id: "bad", tries: 1 })).toBe("errand:e:bad:1");
+    expect(runIdOf({ id: "e" }, { ...asNew(all[4]!, 2), tries: 1 })).toBe("errand:e:bad:2.1");
   });
 
   it("begins one again that a restart cut off, three times at most", async () => {
@@ -313,7 +376,7 @@ describe("the makers here", () => {
     expect(g.files.map((f: any) => [f.name, f.mime, f.spare])).toEqual([["brass-lamp.glb", "model/gltf-binary", undefined], ["brass-lamp.png", "image/png", true]]);
     expect(g.request).toContain("₹1,999");
     expect(g.request.match(/>>>/g)).toHaveLength(1);
-    h.s.glb = Buffer.alloc(13 * 1024 * 1024);
+    h.s.glb = Buffer.alloc(49 * 1024 * 1024);
     const b = await m.begin(order("page", { hands: [lamp] }));
     expect(h.log.generated[1]!.files.map((f: any) => [f.name, f.spare])).toEqual([["brass-lamp.png", undefined]]);
     expect((b as { text: string }).text).toContain("its picture stands in its place");
@@ -339,6 +402,35 @@ describe("the makers here", () => {
     expect(await m.look("u1", s, { ...b.work, ...again.work, since: 0 })).toMatchObject({ state: "failed", partly: true, why: expect.stringContaining("doesn't use brass-lamp.glb") });
     repo.files.set("src/Home.tsx", { content: "useGLTF('/models/brass-lamp.glb')" });
     expect(await m.look("u1", s, { ...b.work, ...again.work, since: 0 })).toMatchObject({ state: "done", text: "Added a lamp.", made: { link: { url: "https://github.com/riya/lamp-shop/pull/1" } } });
+  });
+
+  it("goes on with Xode's own work when errors ended it, on the same branch, and begins anew when there is nothing to go on from", async () => {
+    const h = here(), m = createMakers(h.deps);
+    const { work } = await m.begin(order("code", { project: "p1", hands: [lamp] })) as { work: { id: string; on: any } };
+    const s = { title: "Put the lamp on the site", ask: "put it on the home page", makes: "code" as const };
+    const carried: string[] = [];
+    (h.deps.code!.agent as any).carryOn = async (_u: string, id: string) => { carried.push(id); return { id: "j9" }; };
+    h.jobs.j1 = { job: { id: "j1", state: "failed" }, agent: { phase: "work", commits: ["c"], goesOn: true, pr: { number: 1, url: "https://x.test/1", ready: false }, report: { outcome: "failed", text: "Three errors." } } };
+    expect(await m.look("u1", s, { ...work, since: 0 })).toEqual({ state: "failed", why: "Three errors." });
+    repo.files.clear();
+    expect(await m.begin(order("code", { project: "p1", hands: [lamp], before: { ...work, since: 0 } }))).toEqual({ work: { id: "j9", on: work.on } });
+    expect([carried, h.log.tasks.length, repo.files.size]).toEqual([["j1"], 1, 0]);
+    delete h.jobs.j1.agent.goesOn;
+    await m.begin(order("code", { project: "p1", hands: [lamp], before: { ...work, since: 0 } }));
+    expect([carried.length, h.log.tasks.length]).toEqual([1, 2]);
+  });
+
+  it("goes on with a film that gave up, and makes another only when going on did not help", async () => {
+    const h = here(), m = createMakers(h.deps), went: string[] = [];
+    let can = true;
+    const cinema = { ...(h.deps.cinema() as object), goOn: async (_u: string, id: string) => { went.push(id); return can; } };
+    h.deps.cinema = () => cinema as never;
+    const before = { id: "f0", since: 0, ref: "film:f0" };
+    expect(await m.begin(order("video", { before, hint: "simpler" }))).toEqual({ work: { id: "f0", ref: "film:f0", resumed: true } });
+    expect(await m.begin(order("video", { before: { ...before, resumed: true }, hint: "simpler" }))).toEqual({ work: { id: "f1", ref: "film:f1" } });
+    can = false;
+    expect(await m.begin(order("video", { before }))).toEqual({ work: { id: "f1", ref: "film:f1" } });
+    expect(went).toEqual(["f0", "f0"]);
   });
 
   it("builds the page made before it, with the files that page was given", async () => {
