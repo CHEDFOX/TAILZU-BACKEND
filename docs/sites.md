@@ -816,7 +816,7 @@ One there is no signing in to on the web is never offered; the bot is told, and 
 written down). Not the phone's location.
 
 Connecting is a need like any other (`x0-need:site:<host>`, docs/talk-door.md 6g): after the sign-in the screen goes back, and the ask is
-picked up by itself. Any of the sites offered will do. A job that needs one waits up to a day and then goes on (docs/errands.md 2).
+picked up by itself. Any of the sites offered will do. A job that needs one waits up to a day and then goes on (docs/errands.md 3).
 
 ## In Ask on the computer
 

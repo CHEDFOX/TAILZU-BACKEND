@@ -266,6 +266,8 @@ export function doneScreen(ctx: BotsCtx, d: DoneData, target: string, next?: Nex
  * and `back` is where Continue puts them — exactly where they were.
  */
 function askBar(ctx: BotsCtx, target: string, back: string): Node {
+  // In Xobe's chat that is asked in the chat's own box.
+  if (ctx.inChat) return col([]);
   const ask = call("POST", `${PATH}/ask`, { target, q: "$state.say" }, {
     assignTo: "said",
     ok: seq(

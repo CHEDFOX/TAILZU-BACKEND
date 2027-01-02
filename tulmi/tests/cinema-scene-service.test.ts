@@ -7,7 +7,7 @@
  *   - one at a time per person: a second ask is refused in words, not queued where nobody can see it
  *   - asking again for the same creation is the NEXT VERSION of it, and never writes over the one before
  *   - a loop that throws leaves a failed row with the reason, not a row that says it is still building
- *   - a restart's stranded rows are failed once, so nothing says it is building when nothing is
+ *   - a restart's stranded rows are taken up again (cinema-progress.test.ts), or failed once where nothing can render
  *   - the signed link that serves the film half's files serves a creation's too, and no one else's
  *   - the model to take away (the GLB) is carried onto the row beside the script and the final, and only when one was kept
  */
@@ -183,9 +183,9 @@ describe("a creation, start to finish", () => {
     expect(r.rounds).toBeGreaterThan(0);
   });
 
-  it("fails what a restart stranded, once, so nothing says it is building when nothing is", async () => {
-    const { s, store } = svcWith();
-    const at = Date.now();
+  it("fails what a restart stranded on a machine that cannot render, once, so nothing says it is building when nothing is", async () => {
+    const { s, store } = svcWith({ ready: false });
+    const at = Date.now() - 10 * 60_000;
     const stuck: SceneRecord = {
       id: "11111111-1111-4111-8111-111111111111", ownerId: ME, creation: "abc", version: 1, ask: "a lamp",
       status: "working", why: null, rounds: 0, objects: 0, kept: {}, mime: null, paise: 0, error: null, createdAt: at, updatedAt: at,

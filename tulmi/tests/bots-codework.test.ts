@@ -284,6 +284,14 @@ describe("bots app · Xode at work", () => {
     expect(actionsOf(desk.s.root!).some((a) => a.kind === "copyText")).toBe(true);
   });
 
+  it("failed on errors, with its work kept: it carries on instead of starting again", async () => {
+    const at = `GET /v1/code/jobs/${JOB_FAILED}`, was = CODEWORK_API[at] as { agent: object };
+    const { s, words } = await build("bots.failed", "phone", { id: JOB_FAILED }, { ...CODEWORK_API, [at]: { ...was, agent: { ...was.agent, goesOn: true } } });
+    for (const w of ["Carry on", "It goes on from where it stopped. What it had done is kept."]) expect(words, w).toContain(w);
+    expect(posts(s.root!).map((a) => a.path)).toContain(`/v1/code/jobs/${JOB_FAILED}/carry-on`);
+    expect(posts(s.root!).map((a) => a.path)).not.toContain("/v1/code/jobs");
+  });
+
   it("a design: its parts carry the viewer's element ids, a change goes to that part, build it into the app", async () => {
     const { s, words } = await build("bots.code.design", "phone", { id: ART });
     for (const w of ["Pricing card", "In your app's style · version 3", "Starter", "₹299", "Choose Pro", "Build it into my app"]) expect(words, w).toContain(w);

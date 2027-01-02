@@ -706,6 +706,16 @@ describe("a whole film", () => {
     expect(again.film.status).toBe("boarding");
     expect(again.film.error).toBeNull();
     expect((await r.until("u1", made.film.id, "board")).status).toBe("board");
+
+    // A job that has it tried again (errands/makers.ts): the one drawing that is missing is made, and nothing that was there is made twice.
+    expect(await r.svc.goOn("u1", made.film.id)).toBe(false);
+    expect((await r.svc.revise("u1", made.film.id, { note: "a colder shot 2", n: 2 })).film.status).toBe("boarding");
+    await giveUp();
+    const kept = (await r.store.getFilm("u1", made.film.id))!.shots.map((x) => [x.n, x.still]).filter(([n]) => n !== 2);
+    expect(await r.svc.goOn("u2", made.film.id)).toBe(false);
+    expect(await r.svc.goOn("u1", made.film.id)).toBe(true);
+    expect((await r.until("u1", made.film.id, "board")).status).toBe("board");
+    expect((await r.store.getFilm("u1", made.film.id))!.shots.map((x) => [x.n, x.still]).filter(([n]) => n !== 2)).toEqual(kept);
   });
 });
 

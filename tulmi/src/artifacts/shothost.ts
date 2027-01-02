@@ -15,7 +15,7 @@
  * deployed with VIEWER_PARENT_ORIGINS=null (viewer/docs section 14): it accepts a parent with no origin, and, because a policy cannot express it, can be
  * framed by any page. Keep it apart from the viewer the app uses. This file imports nothing but the protocol's types, so the viewer's own tests build the same page.
  */
-import type { ArtifactPayload, DesignKitCss } from "./protocol.js";
+import type { ArtifactPayload, DesignKitCss, PageAsset } from "./protocol.js";
 
 export const SHOT_VIEWPORTS = {
   mobile: { width: 390, height: 844, mobile: true },
@@ -34,6 +34,8 @@ export interface ShotHostOptions {
   viewerUrl: string;
   artifact: Pick<ArtifactPayload, "id" | "type" | "title" | "content"> & { version: number };
   kit?: DesignKitCss;
+  /** The files that go with it (files.ts). */
+  assets?: PageAsset[];
   theme?: "light" | "dark";
   viewport: { width: number; height: number };
   settleMs?: number;
@@ -63,6 +65,7 @@ export function shotHostHtml(o: ShotHostOptions): string {
     artifact: { id: o.artifact.id, version: o.artifact.version, type: o.artifact.type, title: o.artifact.title, content: o.artifact.content },
     ...(o.theme ? { theme: o.theme } : {}),
     ...(o.kit ? { kit: o.kit } : {}),
+    ...(o.assets?.length ? { assets: o.assets } : {}),
     settleMs: Math.max(0, Math.floor(o.settleMs ?? SHOT_SETTLE_MS)),
   };
   return `<!doctype html>
@@ -82,7 +85,7 @@ export function shotHostHtml(o: ShotHostOptions): string {
     window.__shot.events.push(String(m.t));
     if (m.t === "ready" && !sent) {
       sent = true;
-      v.contentWindow.postMessage({ t: "load", artifact: DATA.artifact, theme: DATA.theme, kit: DATA.kit }, "*");
+      v.contentWindow.postMessage({ t: "load", artifact: DATA.artifact, theme: DATA.theme, kit: DATA.kit, assets: DATA.assets }, "*");
     } else if (m.t === "rendered" && !rendered) {
       rendered = true;
       setTimeout(function () {

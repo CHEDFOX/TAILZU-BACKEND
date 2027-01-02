@@ -24,7 +24,7 @@ import { SiteActs, type ActView } from "../../../../sites/act/service.js";
 
 const START: ActView = { line: "Opening the site", did: "", wants: "", question: "", over: "", next: "" };
 /** The state the panel reads. Goes in the page's `state`. */
-export const actState = (): Record<string, unknown> => ({ act: { ...START }, reply: "" });
+export const actState = (): Record<string, unknown> => ({ act: { ...START }, act_reply: "" });
 
 export const siteName = (site: string): string => catalogFor(site)?.name ?? site;
 
@@ -46,7 +46,7 @@ export function actPanel(ctx: BotsCtx, o: { token: string; task: SiteTask; title
       when({ truthy: "act.did" }, text("", { bind: "act.did", size: 13, color: C.meta, lineHeight: 19 })),
       text("", { bind: "act.line", size: 14, lineHeight: 20 }),
       wants("yes", [row([button("Yes, do it", say({ yes: true }, "Doing it"), { size: "md" }), button("No", say({ yes: false }, "Leaving it"), { kind: "secondary", size: "md" })], { gap: 8 })]),
-      wants("words", [sendField("reply", "reply", "Type your answer", seq(say({ words: "$state.reply" }, "Got it"), setState("reply", "")))]),
+      wants("words", [sendField("act_reply", "act_reply", "Type your answer", seq(say({ words: "$state.act_reply" }, "Got it"), setState("act_reply", "")))]),
       wants("theirs", [button("Done, carry on", say({ go: true }, "Carrying on"), { kind: "secondary", size: "md" })]),
       when({ all: [{ falsy: "act.wants" }, { falsy: "act.over" }] }, row([button("Stop", say({ stop: true }, "Stopping"), { kind: "quiet", size: "md" })])),
       ...(o.fill ? [ownPage] : []),

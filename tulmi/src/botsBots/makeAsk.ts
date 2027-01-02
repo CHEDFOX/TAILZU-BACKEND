@@ -108,14 +108,14 @@ export function shapeTapped(q: { ask: Missing; words: string }, said: string): M
 const kindOf = (mime: string): MediaKind | null => (/^image\/(?!svg)/.test(mime) ? "image" : mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "sound" : null);
 
 /**
- * A turn's mark for something made or changed: "edit:<kind>:<id>:<version>", "film:<id>", or "ask:<what is missing>:<what they asked>"
- * (chat.ts TurnDid.make).
+ * A turn's mark for something made or changed: "edit:<kind>:<id>:<version>", "film:<id>", "ask:<what is missing>:<what they asked>", or a
+ * thing in 3D: "idea:<picture id>" while it is its picture, "scene:<id>" once it is being built (chat.ts TurnDid.make).
  */
-export const MAKE_REF = /^(?:edit:(image|video|sound):([A-Za-z0-9-]{1,64}):(\d{1,4})|film:([A-Za-z0-9_-]{1,64})|ask:(about|shape):([\s\S]{2,2000}))$/;
-export type MakeRef = { edit: string; kind: MediaKind; n: number } | { film: string } | { ask: Missing; words: string };
+export const MAKE_REF = /^(?:edit:(image|video|sound):([A-Za-z0-9-]{1,64}):(\d{1,4})|film:([A-Za-z0-9_-]{1,64})|ask:(about|shape):([\s\S]{2,2000})|(idea|scene):([A-Za-z0-9_-]{1,64}))$/;
+export type MakeRef = { edit: string; kind: MediaKind; n: number } | { film: string } | { ask: Missing; words: string } | { idea: string } | { scene: string };
 export function readRef(v: unknown): MakeRef | null {
   const m = typeof v === "string" ? MAKE_REF.exec(v) : null;
-  return !m ? null : m[5] ? { ask: m[5] as Missing, words: m[6]! } : m[4] ? { film: m[4] } : { edit: m[2]!, kind: m[1] as MediaKind, n: Number(m[3]) };
+  return !m ? null : m[7] ? (m[7] === "idea" ? { idea: m[8]! } : { scene: m[8]! }) : m[5] ? { ask: m[5] as Missing, words: m[6]! } : m[4] ? { film: m[4] } : { edit: m[2]!, kind: m[1] as MediaKind, n: Number(m[3]) };
 }
 
 /** What the words are about: a file sent with them, else the newest thing made or sent in the turns given (oldest first). */
@@ -131,6 +131,9 @@ export function makeTarget(files: readonly TurnFile[], before: readonly ChatTurn
     if (t.role === "bot") {
       const r = readRef(t.did?.make);
       if (r && "ask" in r) continue;
+      // A thing in 3D is changed on its own card (POST /v1/botsapp/talk/make); while it is still its picture, that is a picture like any other.
+      if (r && "scene" in r) return null;
+      if (r && "idea" in r) return { from: "picture", id: r.idea, kind: "image", sent: false, near };
       if (r) return "film" in r ? { from: "film", id: r.film, kind: "video", sent: false, near } : { from: "edit", id: r.edit, kind: r.kind, sent: false, near };
       if (t.images?.length) return { from: "picture", id: t.images[0]!.id, kind: "image", sent: false, near };
     } else {

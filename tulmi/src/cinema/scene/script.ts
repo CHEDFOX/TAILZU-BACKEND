@@ -641,14 +641,48 @@ export const DENOISE = `denoise()`;
  * THE MODEL TO TAKE AWAY. After the render, so it can only ever be a bonus: any failure here is a printed line, never a lost
  * picture. The exporter ships with Blender but may need enabling on a build that left it off; and an argument one version names
  * differently is dropped rather than refused, by asking the operator which ones it has.
+ *
+ * ONE THAT CAME OUT TOO HEAVY (GLB_MAX_BYTES: what a page, a project and a phone can take) is written again lighter, never thrown away: its
+ * pictures smaller and as JPEG (those with clear parts stay PNG), its densest shapes with fewer faces, a step further each time until it fits.
+ * The picture is already made by then, so nothing of this shows in it.
  */
+export const GLB_MAX_BYTES = 32 * 1024 * 1024;
 export const GLB_PY = [
   `try:`,
   `    if not hasattr(bpy.ops.export_scene, "gltf"):`,
   `        bpy.ops.preferences.addon_enable(module="io_scene_gltf2")`,
-  `    _want = dict(filepath=os.path.join(OUT, "scene.glb"), export_format="GLB", export_apply=True, export_cameras=True, export_lights=True)`,
+  `    _glb = os.path.join(OUT, "scene.glb")`,
+  `    _want = dict(export_format="GLB", export_apply=True, export_cameras=True, export_lights=True)`,
   `    _have = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()`,
-  `    bpy.ops.export_scene.gltf(**{k: v for k, v in _want.items() if k in _have})`,
+  `    def _write(to, **more):`,
+  `        bpy.ops.export_scene.gltf(**{k: v for k, v in dict(_want, filepath=to, **more).items() if k in _have})`,
+  `    _write(_glb)`,
+  `    for _try, _side in enumerate((2048, 2048, 1024, 512)):`,
+  `        _mb = os.path.getsize(_glb) / 1048576`,
+  `        if _mb <= ${GLB_MAX_BYTES / 1048576}:`,
+  `            break`,
+  `        print("cinema: the model is %d MB, so it is written again lighter" % _mb)`,
+  `        _big = [i for i in bpy.data.images if max(i.size) > _side or (_try == 0 and max(i.size) > 512)]`,
+  `        for _im in _big:`,
+  `            _w, _h = _im.size`,
+  `            if max(_w, _h) > _side:`,
+  `                _im.scale(max(1, _w * _side // max(_w, _h)), max(1, _h * _side // max(_w, _h)))`,
+  `        if _try or not _big:`,
+  // How much fewer the faces must be, from what it weighs: a smooth shape is smoothed a level or two less, which is quick and keeps its form.
+  `            _part = min(0.5, 0.8 * ${GLB_MAX_BYTES / 1048576} / _mb)`,
+  `            _graph = bpy.context.evaluated_depsgraph_get()`,
+  `            for _ob in [o for o in bpy.context.scene.objects if o.type == "MESH" and len(o.evaluated_get(_graph).data.polygons) > 2000]:`,
+  `                _less = 1 if _part >= 0.25 else 2 if _part >= 0.0625 else 3`,
+  `                _smooth = [m for m in _ob.modifiers if m.type == "SUBSURF" and m.levels > 1]`,
+  `                if _smooth:`,
+  `                    _smooth[-1].levels = _smooth[-1].render_levels = max(1, _smooth[-1].levels - _less)`,
+  `                else:`,
+  `                    _cut = _ob.modifiers.get("lighter")`,
+  `                    _had = _cut.ratio if _cut else 1.0`,
+  `                    (_cut or _ob.modifiers.new("lighter", "DECIMATE")).ratio = _had * _part`,
+  `        _lighter = os.path.join(OUT, "lighter.glb")`,
+  `        _write(_lighter, export_image_format="JPEG", export_image_quality=80, export_jpeg_quality=80)`,
+  `        os.replace(_lighter, _glb)`,
   `except Exception as e:`,
   `    print("cinema: no glb (", e, ")")`,
 ].join("\n");

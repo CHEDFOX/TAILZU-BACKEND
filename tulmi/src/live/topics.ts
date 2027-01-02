@@ -83,6 +83,8 @@ export function topicsForWrite(method: string, route: string, params: Record<str
   if (p === "/v1/shell/ask" || p === "/v1/shell/receipts" || p === "/v1/ask") add(activity, home);
   // Talk's door keeps a pair of turns on its thread, so another device looking at Talk reloads (routes/bots/botsTalk.ts).
   else if (p === "/v1/botsapp/talk" || p === "/v1/botsapp/talk/new") add(botTopic("talk"), activity, home);
+  // A card pressed in the thread, or what is open in it: only the thread draws it again.
+  else if (p === "/v1/botsapp/talk/make" || p === "/v1/botsapp/talk/stage") add(botTopic("talk"));
   else if (p === "/v1/shell/activity/clear") add(activity);
   // A reply sent, stopped, changed or thrown away: it was waiting on them, or on its time, in Activities.
   else if (p.startsWith("/v1/mail/businesses/:id/replies/")) add(activity);

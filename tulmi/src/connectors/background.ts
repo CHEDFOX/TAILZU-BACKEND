@@ -1,5 +1,5 @@
 /**
- * A CALL MADE WITH NOBODY WATCHING (src/errands, docs/errands.md section 4).
+ * A CALL MADE WITH NOBODY WATCHING (src/errands, docs/errands.md section 5).
  *
  * A yes to one kind of change is remembered for good (tasks.ts autoOk), which is right while the person is asking and sees the answer.
  * A job that works by itself is held to more:

@@ -55,8 +55,8 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   const app = waitsIn(t.steps) ?? a.connector.replace(/^google-/, "Google ").replace(/(^|\s)\w/g, (m) => m.toUpperCase());
 
   const said = (words: string, tone?: "error"): ActionRef => seq(toast(words, tone), leave(ctx));
-  const send = (yes: boolean): ActionRef => iff({ falsy: "sent" }, seq(
-    setState("sent", true),
+  const send = (yes: boolean): ActionRef => iff({ falsy: "ap_sent" }, seq(
+    setState("ap_sent", true),
     call("POST", `/v1/tasks/${enc(t.id)}/${yes ? "approve" : "deny"}`, { approvalId: a.id }, {
       ok: yes ? iff({ truthy: "ans.ok" }, said("Done"), said("It didn't go through. Ask X0 again.", "error")) : said("Left it"), fail: "missed",
       ...(yes ? { assignTo: "ans" } : {}), ...asItIs(ctx),
@@ -64,7 +64,7 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   ));
   // Somebody or the clock got there first: there is nothing left to press here. Only what did not arrive brings the buttons back.
   const missed = iff({ in: ["lastError.code", ["not_waiting", "not_found"]] }, said("That was already answered"),
-    iff({ eq: ["lastError.code", "expired"] }, said("That ran out of time. Ask X0 again."), seq(setState("sent", false), toast("Couldn't do that. Try again.", "error"))));
+    iff({ eq: ["lastError.code", "expired"] }, said("That ran out of time. Ask X0 again."), seq(setState("ap_sent", false), toast("Couldn't do that. Try again.", "error"))));
 
   const all = a.whole || a.preview;
   const { name, rest } = changeWords(all);
@@ -88,13 +88,13 @@ export function approveTask(ctx: BotsCtx, d: { task?: WaitingTask | null } | und
   const fine = saying(meta("", { size: 13, lineHeight: 18, ...(desk ? {} : { align: "center" as const }) }), [
     onceOnly(a) ? w("After a yes, X0 won't ask again for this kind of change in {app}.", { app }) : w("{bot} does only this, once.", { bot: nameOf(ctx, slug) }),
   ]);
-  const wait = when({ truthy: "sent" }, row([meta("One moment…", { size: 14, lineHeight: 19 })], { minHeight: 44, ...(desk ? {} : { justifyContent: "center" as const }) }));
+  const wait = when({ truthy: "ap_sent" }, row([meta("One moment…", { size: 14, lineHeight: 19 })], { minHeight: 44, ...(desk ? {} : { justifyContent: "center" as const }) }));
   const yes = primaryButton("Yes, do it", send(true), desk ? { size: "md" } : { wide: true });
   const no = secondaryButton("No", send(false), desk ? { size: "md" } : { wide: true });
-  const ready: Condition = { falsy: "sent" };
+  const ready: Condition = { falsy: "ap_sent" };
 
   return page(ctx, {
-    title: "Approve", gap: desk ? 18 : 14, state: { sent: false }, actions: { missed },
+    title: "Approve", gap: desk ? 18 : 14, state: { ap_sent: false }, actions: { missed },
     body: [approveTop(ctx, slug, "needs"), question, words, ...(desk ? [when(ready, row([yes, no], { gap: 10 })), wait, fine] : [])],
     ...(desk ? {} : { footer: [when(ready, yes), when(ready, no), wait, fine] }),
   });

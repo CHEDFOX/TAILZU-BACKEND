@@ -788,11 +788,11 @@ export async function buildTools(env: ToolEnv): Promise<ToolKit> {
         const got = siteLegs(a, snap?.logins ?? [], (want, site) => aboutNames(want, { site, name: site }) || namesSite(want, site));
         if ("say" in got) return { content: got.say, ok: false };
         const [first, ...next] = got.legs;
-        const r = actOn(userId, { ...first!, ...(next.length ? { next } : {}), bot: { slug: "talk", name: bot.name } });
+        const r = actOn(userId, { ...first!, ...(next.length ? { next } : {}), bot: { slug: "talk", name: bot.name }, ...(unseen ? { waits: true } : {}) });
         if ("error" in r) return { content: r.error, ok: false };
         // One thing a site an answer: the last said is the one meant.
         env.record.opens = [...env.record.opens.filter((o) => !o.url.startsWith(SITE_ACT_SCHEME)), { label: `Do it on ${r.name}`, url: r.url }];
-        return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it${next.length ? `, then goes on to ${next.map((n) => n.site).join(", then ")} by itself` : ""}. It has not been done yet.`, ok: true };
+        return { content: `Ready. The button "Do it on ${r.name}" is under your answer, and X0 does it on their phone when they tap it${next.length ? `, then goes on to ${next.map((n) => n.site).join(", then ")} by itself` : ""}. It has not been done yet.${unseen ? " The job waits for that tap and goes on with what came of it. Unless you have the answer without it, begin yours with “NOT DONE:”." : ""}`, ok: true };
       });
     }
   }

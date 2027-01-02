@@ -160,13 +160,16 @@ function touchPage(ctx: BotsCtx, d: EditsData | undefined, e: EditView, desk: bo
 export function editPage(ctx: BotsCtx, d: EditsData | undefined, o: { one?: EditView; error?: string } = {}): ScreenResponse {
   const desk = isDesk(ctx);
   const one = o.error ? undefined : o.one;
-  if (one && canTouch(ctx, one)) return touchPage(ctx, d, one, desk);
+  // In Xobe's chat: the thing, its quick changes and the box. Drawing on it by hand takes the whole screen, and is a press of its own there.
+  const hand = !!one && canTouch(ctx, one);
+  if (one && hand && !ctx.inChat) return touchPage(ctx, d, one, desk);
   const p = one ? projectScreen(ctx, one, desk) : null;
   const empty = o.error ?? (d ? "" : "Editing isn't available just now. Pull to try again.");
   const out = page(ctx, {
     back: desk, title: one ? one.name : "Edit", nav: "talk", ...(desk ? { maxWidth: 720 } : {}),
     body: [
       head(ctx, one ? plain(one.name) : "Edit"),
+      ...(ctx.inChat && one && hand ? [row([quietButton("Edit by hand", open(SCREENS.cinemaEdit, { id: one.id, hand: "1" }), { size: "md" })], { marginLeft: -12 })] : []),
       ...(p ? p.body : [empty ? notice(empty, { mark: "close" }) : card([
         text("Tell Xobe what to change", { size: 17, weight: 600, lineHeight: 22 }),
         meta("Send a picture, a video or a song in the chat and say what you want.", { size: 13, lineHeight: 18, lines: 2 }),

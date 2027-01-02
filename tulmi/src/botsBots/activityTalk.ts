@@ -56,7 +56,7 @@ export interface WorkErrand {
   id: string; title: string; state: "working" | "done" | "stopped"; createdAt: number; updatedAt: number;
   /** When its server looks at it next. */
   nextAt: number;
-  steps: ReadonlyArray<{ state: string; needsAt?: number; at?: number }>;
+  steps: ReadonlyArray<{ state: string; needsAt?: number; work?: { waits?: string }; at?: number }>;
 }
 
 // ===================================================================== how long each can stand
@@ -170,10 +170,12 @@ function errandRow(e: WorkErrand, chat: string, i: WorkInput, bot: Bot): WorkIte
     const until = Math.max(...needs.map((s) => s.needsAt ?? e.updatedAt)) + ERRAND_WAIT_MS;
     if (until > i.now) return { ...base, at: e.updatedAt, until, state: "needs", line: [w("Needs something from you first")] };
   }
+  // Its maker has a question, or a storyboard to be looked at (src/errands/makers.ts): told in the talk.
+  if (e.steps.some((s) => s.state === "making" && s.work?.waits)) return { ...base, ...parts, at: e.updatedAt, state: "needs", line: [w("Needs something from you first")] };
   // The yes itself is the change's own row, under Needs you.
   if (e.steps.some((s) => s.state === "asking")) return i.now - e.updatedAt < ERRAND_WAIT_MS ? { ...base, ...parts, at: e.updatedAt, state: "held", line: [w("Waiting for your yes")] } : { ...base, at: e.updatedAt, state: "failed", line: [w("Didn't finish")] };
   // The rest of it is for a time they named, or for the next try: it goes on by itself then.
-  if (e.nextAt > i.now && !e.steps.some((s) => s.state === "doing")) return { ...base, ...parts, at: e.updatedAt, state: "held", line: [w("Waits for its time")] };
+  if (e.nextAt > i.now && !e.steps.some((s) => s.state === "doing" || s.state === "making")) return { ...base, ...parts, at: e.updatedAt, state: "held", line: [w("Waits for its time")] };
   if (i.now - Math.max(e.updatedAt, e.nextAt) >= ERRAND_MS) return { ...base, at: e.updatedAt, state: "failed", ...(did ? { part: true as const } : {}), line: [w("Didn't finish")] };
   return { ...base, ...parts, at: e.createdAt, state: "working", line: [w("Doing it now")] };
 }

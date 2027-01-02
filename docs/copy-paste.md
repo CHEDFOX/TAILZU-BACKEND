@@ -25,7 +25,7 @@ This holds for every chat: Xobe, each bot's own chat, Xode, a space, a person.
 | A picture | long press: the picture is copied | right-click → Copy Image |
 | A picture on the clipboard | long press in the box → **Paste** (every build, over the air) | Ctrl/⌘ V in the box |
 | Files copied in Finder or Explorer | — | Ctrl/⌘ V in the box (up to 8, one upload each) |
-| The insert card's Paste | the picture if there is one, else the words | the same |
+| The insert card's Paste (the window only; on a phone, paste into the box) | the picture if there is one, else the words | the same |
 
 Copy takes an answer's markdown marks off (`**Goa**` is "Goa", a `# ` heading its words) and keeps its lines and lists.
 Pasted words stay words: only a paste that carries files, and no words of its own, is taken as files.

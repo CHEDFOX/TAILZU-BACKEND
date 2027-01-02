@@ -26,7 +26,8 @@
  *                                                                          the viewer's error, for an automatic fix (deduped, two tries a version)
  *   POST   /v1/artifacts/:id/share { othersCanSave? }                   -> { token, path, othersCanSave }  a link anyone can read; idempotent
  *   DELETE /v1/artifacts/:id/share                                      -> { ok }  the link stops working
- *   GET    /v1/artifacts/shared/:token                                  -> PUBLIC, read only: { id, type, title, version, content, othersCanSave, kit? }
+ *   GET    /v1/artifacts/shared/:token                                  -> PUBLIC, read only: { id, type, title, version, content, othersCanSave, kit?, files? }
+ *   GET    /v1/artifacts/files/:id/:file?exp=&sig=                      -> a file a page shows (its 3D model): the signed link alone opens it, for a day
  *   GET    /v1/artifacts/:id/data?scope=shared|me                       -> { keys }
  *   GET    /v1/artifacts/:id/data/:key?scope=                           -> { found, value }
  *   PUT    /v1/artifacts/:id/data/:key?scope= { value }                 -> { ok }
@@ -58,6 +59,8 @@
  */
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { resolveUser } from "../auth/supabase.js";
+import { PAGE_FILE_PATH } from "../artifacts/protocol.js";
+import { verifyPageFile } from "../media/link.js";
 import type { AgentOrchestrator } from "../code/agent/orchestrator.js";
 import type { Code } from "../code/index.js";
 import type { JobRouter } from "../code/jobs/router.js";
@@ -201,6 +204,20 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
     } catch (err) { return fail(reply, err); }
   });
 
+  // A file of a page, by its signed link (media/link.ts): the page that holds the viewer fetches it (livehost.ts), from an origin of its own and
+  // with no session, so the signature alone opens it, and any origin may read what the link already gives.
+  app.get<{ Params: { id: string; file: string }; Querystring: { exp?: unknown; sig?: unknown } }>(`${PAGE_FILE_PATH}:id/:file`, RL, async (req, reply) => {
+    if (!svc) return off(reply);
+    reply.header("access-control-allow-origin", "*").header("x-content-type-options", "nosniff").header("referrer-policy", "no-referrer");
+    const { id, file } = req.params;
+    if (!verifyPageFile(`${id}/${file}`, req.query?.exp, req.query?.sig)) return reply.code(403).send({ code: "bad_link", message: "This link has expired. Open it again from the app." });
+    try {
+      const f = await svc.file(id, file);
+      if (!f) return reply.code(404).send({ code: "not_found", message: "That file is gone." });
+      return reply.header("content-type", f.mime).header("cache-control", "private, max-age=86400, immutable").header("content-security-policy", "default-src 'none'; sandbox").send(f.bytes);
+    } catch (err) { return fail(reply, err); }
+  });
+
   app.get<{ Params: { id: string }; Querystring: { version?: unknown } }>("/v1/artifacts/:id", RL, async (req, reply) => {
     const s = await begin(req, reply);
     if (!s) return reply;
@@ -237,9 +254,9 @@ export function registerArtifactRoutes(app: FastifyInstance, deps: ArtifactRoute
       if (!Number.isInteger(version)) return reply.code(400).send({ code: "bad_request", message: "version is a whole number." });
     }
     try {
-      const v = await s.svc.get(s.user.id, req.params.id, version);
+      const v = await s.svc.get(s.user.id, req.params.id, version), files = await s.svc.links(v.artifact);
       const html = liveHostHtml({
-        viewerUrl: deps.viewer.url, artifact: { id: v.artifact.id, type: v.artifact.type, title: v.artifact.title, content: v.content, version: v.version },
+        ...(files.length ? { files } : {}), viewerUrl: deps.viewer.url, artifact: { id: v.artifact.id, type: v.artifact.type, title: v.artifact.title, content: v.content, version: v.version },
         ...(v.kit ? { kit: v.kit } : {}), ...(q.theme === "dark" || q.theme === "light" ? { theme: q.theme } : {}), pick: q.pick === "1" || q.pick === "true",
       });
       return reply.header("cache-control", "private, no-store").send({ html, origin: deps.viewer.appOrigin, version: v.version });

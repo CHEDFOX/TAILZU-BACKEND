@@ -184,7 +184,7 @@ import { jobStore } from "./code/jobs/store.js";
 import { createAgent } from "./code/agent/index.js";
 import { createPrCare, startCareSweep, type PrCare } from "./code/prcare/index.js";
 import type { WebhookHooks } from "./code/webhook.js";
-import { createGithubActions, createJobs } from "./code/jobs/index.js";
+import { createGithubActions, createJobs, projectDepsOf } from "./code/jobs/index.js";
 import { registerCustomConnectorRoutes } from "./routes/connectors/connectorsCustom.js";
 import { registerOAuthClientMetadataRoute } from "./routes/connectors/oauthClientMetadata.js";
 import { startDirectorySync } from "./connectors/registry.js";
@@ -242,6 +242,7 @@ import { registerSpeakRoutes } from "./routes/writing/speak.js";
 import { makeAskVoice, registerAskVoiceRoutes } from "./routes/ask/voice.js";
 import { registerRelaySurfaces, relay } from "./agent/relay.js";
 import { createErrands, startErrands } from "./errands/index.js";
+import { createMakers } from "./errands/makers.js";
 import { registerComputerTaskRoutes } from "./routes/bots/computerTasks.js";
 import { registerErrandRoutes } from "./routes/bots/errands.js";
 import { OWN_BY as TALK_BY } from "./routes/bots/botsTalk.js";
@@ -534,7 +535,13 @@ const liveSession = !!(jobsHandoff?.configured && cfg.CODE_LIVE_SESSION);
 const offerSession = liveSession ? sessionOffers({ secret: cfg.CODE_JOBS_SECRET!, jobsUrl: cfg.CODE_JOBS_URL!, idleSec: cfg.CODE_SESSION_IDLE_SEC }) : undefined;
 const githubActions = code ? createGithubActions({ code, log: app.log, ...(offerSession ? { offerSession } : {}) }) : null;
 // A job's news goes to the person (the push engine) and to PR care, which writes the end of a job it started on the pull request.
-const notifyJob: typeof notifyCodeJob = async (userId, kind, data) => { liveJob(userId, data.jobId); await notifyCodeJob(userId, kind, data); care?.onJobEvent(userId, kind, data); };
+// Work Xode does as a part of a bigger job (src/errands) is that job's to tell, once: the phone is not told of it by both. Set where the jobs are made.
+let partOfJob: ((userId: string, jobId: string) => Promise<boolean>) | null = null;
+const notifyJob: typeof notifyCodeJob = async (userId, kind, data) => {
+  liveJob(userId, data.jobId);
+  if (!(data.jobId && await partOfJob?.(userId, data.jobId).catch(() => false))) await notifyCodeJob(userId, kind, data);
+  care?.onJobEvent(userId, kind, data);
+};
 const codeJobs = code ? createJobs({ code, github: githubActions, notify: notifyJob, log: app.log, ...(liveSession ? { actions: true, ...(offerSession ? { offerSession } : {}) } : {}) }) : null;
 // The agent loop (src/code/agent, docs/code-agent.md): the worker that drives a job made through POST /v1/code/jobs
 // from the person's words to a pull request, claiming each job in the database so that no two servers run one, at
@@ -732,12 +739,19 @@ if (botsParts.chat) {
 }
 // JOBS X0 DOES BY ITSELF (src/errands, docs/errands.md): a message in Talk that is several things to do is planned, done in the background and
 // told about once. Off unless ERRANDS is true (migration 0145). Every ten seconds the ones that are due go on, on whichever server takes them.
+const makerProjects = code ? projectDepsOf(code) : null;
 const errands = createErrands({
-  orders: () => talkOrders, sites: () => botSites,
+  // A job may need a thing made, and given to the one who makes the next (docs/errands.md section 8): each by its own maker, built further down.
+  makers: createMakers({
+    cinema: () => cinema, scenes: () => scenes, edits: () => editing, films: filmsOn, editing: editOn, artifacts: artifacts?.service ?? null, log: app.log,
+    code: makerProjects && codeJobs && codeAgent ? { projects: makerProjects, jobs: codeJobs, agent: codeAgent } : null,
+  }),
+  orders: () => talkOrders, sites: () => botSites, acts: () => siteActs,
   bots, connectors, chat: botsParts.chat, by: TALK_BY, spending: you.spending, publish: livePublish, log: app.log,
   push: async (userId, msg) => { await pushEngine()?.notify(userId, msg as Parameters<NonNullable<ReturnType<typeof pushEngine>>["notify"]>[1]); },
 });
 if (errands) {
+  partOfJob = (userId, jobId) => errands.making(userId, jobId);
   // Talk's own bot takes one on (bots/talkTools.ts errand); it begins once the turn that says so is kept (routes/bots/botsTalk.ts).
   bots?.useErrands((userId, i) => errands.take(userId, i));
   const stopErrands = startErrands(errands, app.log);
@@ -749,6 +763,8 @@ if (errands) {
 // chat message's files are simply ignored and its words asked as before.
 // Talk's orders: a food site's history and the planner over it (src/sites/history), made in the sites block below.
 let talkOrders: TalkOrders | null = null;
+// What X0 does on a site on their phone (src/sites/act), made there too: a job's step may be one of these, and hears how it went.
+let siteActs: SiteActs | null = null;
 const botsArea = registerBotsBotsRoutes(app, botsAreaDeps, {
   parts: botsParts, ...(front ? { files: front } : {}), makes: () => talkMakes, orders: () => talkOrders,
   // The person's book (src/book), for its page; built on first use, and nothing while BOOK is off.
@@ -903,11 +919,12 @@ registerPlanShareRoutes(app, botsAreaDeps, { spaces: botsParts.spaces, spending:
     registerSiteDossierRoutes(app, botsAreaDeps, { dossiers });
     registerSiteResearchRoutes(app, botsAreaDeps, { research });
     // X0 doing a thing on a site, on their phone, while they watch (src/sites/act, docs/site-act.md).
-    registerSiteActRoutes(app, botsAreaDeps, { acts: new SiteActs({
+    siteActs = new SiteActs({
       known: actKnown({ logins: (u) => sites.logins(u), dossiers: (u) => dossiers.dossiers(u), orders: (u, site) => histories.ordersFor(u, { site, limit: 12 }), ways: (u, site) => siteWays.of(u, site) }),
       signedIn: (u, site) => sites.believedAgain(u, site), keep: new RunKeep(), pictures: new PictureReader(), learn: (u, site, way) => siteWays.learn(u, site, way),
-      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c) }),
-    }) });
+      finished: actFinished({ chat: () => botsParts.chat, by: TALK_BY, publish: livePublish, noteDone: (u, site, c) => histories.noteDone(u, site, c), job: async (u, task) => (await errands?.reported(u, task)) ?? false }),
+    });
+    registerSiteActRoutes(app, botsAreaDeps, { acts: siteActs });
     talkOrders = {
       plan: async (userId, words, tz, o) => {
         // The order comes as it was understood (`ask`): no word of it is read again here.
@@ -1104,12 +1121,17 @@ if (cinema) {
       return { id: p.id, type: p.type, note: p.note ?? null };
     },
   };
-  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn });
+  talkMakes = createTalkMakes(cinema, editing, { films: filmsOn, edits: editOn }, scenes);
   const stopCinema = cinema.start();
   app.addHook("onClose", async () => { stopCinema(); });
-  // A restart leaves creations saying they are building that nothing is building: the process that was is gone. They are failed once,
-  // here, so a person sees what happened instead of a thing that never finishes.
-  void scenes?.sweep().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the 3D sweep failed"));
+  // A 3D build whose server went away is taken up again from the last part it had finished, by whichever server sees first that it went quiet.
+  if (scenes) {
+    const look = (): void => { void scenes.sweep().catch((err) => app.log.warn({ err: (err as Error)?.message }, "cinema: the 3D sweep failed")); };
+    look();
+    const every = setInterval(look, 60_000);
+    every.unref();
+    app.addHook("onClose", async () => { clearInterval(every); });
+  }
 }
 registerBotSoundsRoutes(app, { rateLimit: AUTHED_RL });
 // Blip on the desktop: his moves and poses, and pushing new ones (experience/bots/blip.ts).

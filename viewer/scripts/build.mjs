@@ -29,7 +29,7 @@ rmSync(ASSETS, { recursive: true, force: true });
 mkdirSync(ASSETS, { recursive: true });
 const result = await build({
   absWorkingDir: root,
-  entryPoints: { main: "web/main.ts", compile: "web/compile.ts", "react-host": "web/react-host.ts" },
+  entryPoints: { main: "web/main.ts", compile: "web/compile.ts", "react-host": "web/react-host.ts", model: "web/model.ts" },
   bundle: true,
   splitting: true,
   format: "esm",
@@ -41,7 +41,7 @@ const result = await build({
   entryNames: "[name].[hash]",
   chunkNames: "chunk.[hash]",
   // Resolved by the page's import map at run time, not bundled.
-  external: ["@tz/*", "react", "react-dom/client", "mermaid"],
+  external: ["@tz/*", "react", "react-dom/client", "mermaid", "three", "three/addons/*"],
   metafile: true,
   logLevel: "warning",
 });
@@ -51,6 +51,8 @@ const frame = await build({
   absWorkingDir: root,
   entryPoints: { frame: "web/frame.ts" },
   bundle: true,
+  // The 3D half is fetched only by a page that has a model in it (web/files.ts).
+  external: ["@tz/*"],
   format: "iife",
   target: "es2022",
   platform: "browser",
@@ -72,6 +74,7 @@ const imports = {
   "@tz/compile": byEntry["web/compile.ts"],
   "@tz/react-host": byEntry["web/react-host.ts"],
   "@tz/frame": byEntry["web/frame.ts"],
+  "@tz/model": byEntry["web/model.ts"],
 };
 
 // 3. The shell page.

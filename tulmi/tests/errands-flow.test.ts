@@ -26,6 +26,7 @@ const { fakeHandlers, noModel } = await import("./front-rig.js");
 const { botsAreaParts } = await import("../src/botsBots/index.js");
 const { resetAreaTablesForTests } = await import("../src/botsBots/rows.js");
 const { createErrands } = await import("../src/errands/index.js");
+const { needButton } = await import("../src/botsBots/needs.js");
 const { MemoryErrandStore } = await import("../src/errands/store.js");
 const { gateUnseen, namedByThem } = await import("../src/connectors/background.js");
 const { TaskService, APPROVAL_TTL_MS } = await import("../src/connectors/tasks.js");
@@ -152,6 +153,36 @@ describe("said in Talk", () => {
     expect((await w.post(`/v1/errands/${id}/stop`)).statusCode).toBe(409);
   });
 
+  it("goes again from its card only when something of it failed, for its owner only", async () => {
+    let down = true;
+    const real = Date.now;
+    let on = 0;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => real.call(Date) + on);
+    const w = await world({ model: (s) => {
+      if ((s.messages.at(-1) as { role: string }).role === "tool") return "All done.";
+      if (s.user.includes("List tomorrow")) return { toolCalls: [toolCall("fake-cal__list_events", { day: "tomorrow" })] };
+      if (!s.user.includes("Add a haircut")) return "ok";
+      if (down) throw new Error("the model is down");
+      return { toolCalls: [toolCall("fake-cal__create_event", { title: "Haircut" })] };
+    } });
+    const id = (await w.post("/v1/botsapp/talk", { message: SAID })).json().turns[1].did.errand;
+    await w.errands.idle();
+    const at = async () => (await w.read()).errands[id];
+    // A step that failed is tried a few times more, each after a wait.
+    for (let k = 0; k < 8 && (await at()).state === "working"; k++) { on += 10 * 60_000; await w.errands.tick(); await w.errands.idle(); }
+    expect(await at()).toMatchObject({ state: "done", again: true, steps: [{ state: "done" }, { state: "failed" }] });
+    const other = await w.app.inject({ method: "POST", url: `/v1/errands/${id}/again`, headers: { authorization: "Bearer 22222222-2222-4222-8222-222222222222" } });
+    expect(other.statusCode).toBe(409);
+    down = false;
+    expect((await w.post(`/v1/errands/${id}/again`)).statusCode).toBe(200);
+    await w.errands.idle();
+    // The calendar was read once in all; the change asks for its yes as it would have the first time.
+    expect(w.conn.done.map((d) => d.tool)).toEqual(["list_events"]);
+    expect((await at()).steps.map((s: { state: string }) => s.state)).toEqual(["done", "asking"]);
+    expect((await w.post(`/v1/errands/${id}/again`)).statusCode).toBe(409);
+    clock.mockRestore();
+  });
+
   it("answers a follow-up with what the job came to, not with \"On it\"", async () => {
     const { everyExchange } = await import("../src/routes/bots/botsTalk.js");
     const turn = (role: "me" | "bot", text: string) => ({ id: text, role, text, at: 1, opens: [], approvals: [], paise: 0 });
@@ -258,3 +289,44 @@ describe("with nobody watching", () => {
   });
 });
 beforeEach(() => undefined);
+
+describe("bots that read what only they can", () => {
+  it("Xode answers about the project from its code, Chamen waits for the birth details and goes on, and each is asked the question alone", async () => {
+    const asked: Array<[string, string]> = [], born = { now: false };
+    const steps = [
+      { id: "a", title: "How checkout works", bot: "code", ask: "Where is the checkout total worked out?", after: [], does: "look", project: "shop" },
+      { id: "b", title: "A good day to launch", bot: "oracle", ask: "Which day next week is good for me to launch?", after: [], does: "look" },
+      { id: "c", title: "Write the launch note", bot: "talk", ask: "Write a launch note.", after: ["a", "b"], does: "look" },
+    ];
+    const list = [{ slug: "code", name: "Xode", purpose: "" }, { slug: "oracle", name: "Chamen", purpose: "" }, { slug: "talk", name: "Talk", purpose: "" }];
+    const bots = {
+      list: async () => list,
+      ports: { code: async (q: { projectId: string; question: string }) => { asked.push([`code:${q.projectId}`, q.question]); return { text: "In src/cart/total.ts, line 12.", paise: 7 }; } },
+      ask: async (_u: string, bot: string, i: { message: string; attached?: Array<{ text: string }> }) => {
+        asked.push([bot, bot === "talk" ? (i.attached ?? []).map((a) => a.text).join(" | ") : i.message]);
+        const base = { paise: 5, approvals: [], opens: [] as Array<{ label: string; url: string }> };
+        if (bot !== "oracle") return { ...base, text: "Here is the note." };
+        return born.now ? { ...base, text: "Thursday." } : { ...base, text: "To read this, I need to know when and where you were born.", opens: [needButton({ kind: "birth" }, "Add birth details")] };
+      },
+    };
+    const notes: Array<{ text: string; opens?: unknown[] }> = [], store = new MemoryErrandStore();
+    const errands = createErrands({
+      bots: bots as never, connectors: null, chat: { note: async (_u: string, _b: string, text: string, o: { extra: { opens?: unknown[] } }) => { notes.push({ text, ...o.extra }); } } as never, by: OWN_BY, store,
+      call: (async () => ({ text: "", json: { job: true, title: "The launch", steps }, toolCalls: [], paise: 3, model: "m", promptTokens: 1, completionTokens: 1, finish: "stop" })) as never,
+      makers: { can: async () => ({ makes: [], projects: [{ id: "p1", name: "riya/shop" }] }), begin: async () => { throw new Error("no"); }, look: async () => ({ state: "working" }), stop: async () => undefined } as never,
+      spending: { gate: async () => undefined, record: () => undefined }, publish: () => undefined, push: async () => undefined,
+    })!;
+    const e = (await errands.take(ALICE, { said: "see how checkout works, find a good day to launch and write the note", tz: 330 }))!;
+    errands.start(e); await errands.idle();
+    const view = async () => (await errands.views(ALICE, [e.id]))[e.id]!.steps.map((x) => [x.who, x.state]);
+    expect(await view()).toEqual([["Xode", "done"], ["Chamen", "needs"], ["Xobe", "todo"]]);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.opens).toHaveLength(1);
+    expect(asked.slice(0, 2).sort()).toEqual([["code:p1", steps[0]!.ask], ["oracle", steps[1]!.ask]]);
+    born.now = true;
+    expect(await errands.given(ALICE, { kind: "birth" })).toBe(true);
+    await errands.idle();
+    expect(await view()).toEqual([["Xode", "done"], ["Chamen", "done"], ["Xobe", "done"]]);
+    expect(asked.at(-1)).toEqual(["talk", "In src/cart/total.ts, line 12. | Thursday."]);
+  });
+});

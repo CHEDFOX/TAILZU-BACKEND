@@ -54,7 +54,7 @@ const HOW: Readonly<Record<ActTool, string>> = {
   book_find: '{"kind":"money","person"?:"name","side"?:"to_me"|"i_owe"} who owes whom, asked',
   lingo_lesson: '{"language"?:"in English","speaks"?:"what to teach it in, only if said"} to learn or practise a language, or go on with theirs',
   lingo_say: '{"language":"in English","words":"what is to be said"} how to say something in another language. Not a text of theirs to translate',
-  errand: '{} several different things to do, one leading to another, or one to do in the background and report back on',
+  errand: '{} several different things to do, one leading to another; or a thing made and put into something else, like a 3D model, picture or song into a page, a site or an app; or one to do in the background and report back on; or to try again what such a job just could not do',
 };
 
 /** With several computers: the field that says which. Their names follow it. */

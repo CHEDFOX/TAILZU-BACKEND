@@ -22,7 +22,7 @@ again.
 
 | Part | Where |
 |---|---|
-| The task: what is wanted, in words, sealed for its owner, six hours | `tulmi/src/sites/act/token.ts` |
+| The task: what is wanted, in words, sealed for its owner, six hours (a job's: thirty) | `tulmi/src/sites/act/token.ts` |
 | The look: the page as text, each thing that can be used numbered where it stands | `sites/act/page.ts` |
 | The hands: the steps, as scripts the phone runs | `sites/act/hands.ts` |
 | Its notes, held to the page's own figures | `sites/act/notes.ts` |
@@ -64,13 +64,25 @@ the screen, by the third page it had forgotten the first, and 8 of 20 everyday t
 - **What it remembers.** With its step the model gives a plan (on the first look, and when it changes) and a note of what a later page needs.
   Both go with every look after. A figure in a note that is not on that page is not kept. An answer may be proved by a note, where nothing was
   changed: that something went through is only ever shown by the site.
-- **When nothing works.** The first look is thought about longer. After three looks that came to nothing a stronger model is asked, twice in a run at
-  most. A step that missed says why (the page had changed, the thing was gone, 3 of 5 done).
+- **When nothing works.** The first look is thought about longer, and so is one after two that came to nothing. After three a stronger model is asked,
+  three times in a run at most. After five it starts once more from the site's front page, and only when that comes to nothing too is it over. A step that missed says why (the page had changed, the thing was gone, 3 of 5 done).
 - **Learning a site.** When a thing was done and the page showed it, the way there is kept: which pages, and what was pressed, never what was typed,
   and no order's own number. It is told the next time as what worked before. It is one person's own, encrypted, the newest twelve a site, and goes
   when they sign out or change accounts there.
 
 What stays theirs: choosing a photo or a file (X0 says which, and goes on by itself after), a captcha, dragging, and frames from another company.
+
+## It does not hand the site back
+
+The model used to end a run with one word: "theirs" or "stuck", and nobody checked. Now both need the page behind them (1 Jan 2027, `tests/site-act-effort.test.ts`).
+
+- **"This part is theirs"** holds only where the page shows a password, a code, a sign-in, a payment, an order button, a file to choose or a check for a
+  human (`guard.ts` `handover`). Anything else is sent back as X0's own work. Said three times running of one page, it is believed.
+- **"It cannot be done"** ends the run only where the page says so: out of stock, not returnable, doesn't deliver there (`cannot`). Otherwise a stronger model
+  looks, then it starts over from the front page, and only then does it stop.
+- **Questions.** Never for leave to go on, and never one they have answered.
+- **No yes for** a cookie notice (it takes the least offered), their own location, pin code or size, the cart, or the way to the checkout.
+- **Led off the site,** it goes back by itself, twice, before it says so.
 
 ## What is theirs, always
 
@@ -91,7 +103,7 @@ The one order X0 may place itself is cash on delivery with `SITE_COD_PLACE` on, 
 
 "Done" needs words copied from the page, checked against it here. Without them it looks again, twice, and then says it could not see the site
 confirm it. A step that changed nothing is known to have changed nothing; the same one is not tried a third time. A run ends after 45 steps
-or ₹15 of model calls, in words. What came of it goes into the chat it was asked in, and under "Done for you" on the site's page.
+or ₹15 of model calls, in words. What came of it goes to the job it was a step of (docs/errands.md), else into the chat it was asked in, and under "Done for you" on the site's page.
 
 ## Across sites
 

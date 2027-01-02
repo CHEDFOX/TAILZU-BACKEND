@@ -172,12 +172,16 @@ export function insertCard(ctx: BotsCtx, path: string, o: { sizes?: boolean } = 
     // The camera is a pick of its own, not a photo from the library: the renderer opens it (pickImage, source camera).
     ...(desk ? [] : [wayIn("Camera", "camera", add("camera"))]),
     wayIn("File", "folder", add("file")),
-    wayIn("Screenshot", "computer", add("screenshot")),
-    // Paste: a picture on the clipboard goes on the ask, as a pasted one does in the box; with none there, the clipboard's
-    // words go into the box as they always did (copy.ts; pick "clipboard" runs onCancel when it finds no picture).
-    wayIn("Paste", "keyboard", canPasteFiles(ctx)
-      ? pasteAdd({ list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, fail: says.say("$event"), onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
-      : seq(shut, { kind: "readClipboard", assignTo: path })),
+    // The window's alone: there a screenshot is taken of the screen. On a phone it is a photo like any other, and the clipboard is pasted
+    // into the box itself, so neither is a way in of its own.
+    ...(desk ? [
+      wayIn("Screenshot", "computer", add("screenshot")),
+      // Paste: a picture on the clipboard goes on the ask, as a pasted one does in the box; with none there, the clipboard's
+      // words go into the box as they always did (copy.ts; pick "clipboard" runs onCancel when it finds no picture).
+      wayIn("Paste", "keyboard", canPasteFiles(ctx)
+        ? pasteAdd({ list: ATTACH, shots: SHOTS, ...kept, max: MOST, then: shut, fail: says.say("$event"), onCancel: seq(shut, { kind: "readClipboard", assignTo: path }) })
+        : seq(shut, { kind: "readClipboard", assignTo: path })),
+    ] : []),
   ];
   // What is on the ask, above the ways in: it grows the card as it fills.
   const strip = when(anyOnAsk, col([

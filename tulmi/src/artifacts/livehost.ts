@@ -19,20 +19,24 @@
  *
  * The page holds no token and no session: the apps run it in a WebView or a webview whose storage is its own and empty. Its origin (`origin`)
  * must be one the viewer lets frame it and talk to it (its VIEWER_PARENT_ORIGINS). The page's own policy allows its one script (by hash), the
- * viewer's frame, and nothing else: no network, no other frame, no form, no base.
+ * viewer's frame, and nothing else: no other frame, no form, no base, and no network but the page's own files (files.ts), each by its signed link.
  */
 import { createHash } from "node:crypto";
-import type { ArtifactPayload, DesignKitCss } from "./protocol.js";
+import { PAGE_FILE_PATH, type ArtifactPayload, type DesignKitCss, type PageLink } from "./protocol.js";
 import { viewerOrigin } from "./shothost.js";
 
 /** How long the viewer has to say `ready` before the page says it failed. */
 const LIVE_START_MS = 15_000;
+/** How long the page is held for its files. Past it the page opens without the late ones, and is drawn again when they are there: an app gives up at 15 s. */
+const FILES_WAIT_MS = 9_000;
 
 export interface LiveHostOptions {
   /** The app's viewer (its origin; a path is ignored). Not the viewer kept for screenshots. */
   viewerUrl: string;
   artifact: Pick<ArtifactPayload, "id" | "type" | "title" | "content"> & { version: number };
   kit?: DesignKitCss;
+  /** The files that go with it (files.ts), by signed links: the apps open a page of 2 MB at most, and a 3D model weighs more. */
+  files?: PageLink[];
   theme?: "light" | "dark";
   /** Point to change from the start: a tap picks a part instead of using it. */
   pick?: boolean;
@@ -66,6 +70,22 @@ function script(data: unknown): string {
     pick = m.pick;
     if (sent) down({ t: "select-mode", on: pick });
   };
+  // Its files: fetched here, because the viewer has no network, and sent in with the page.
+  var files = DATA.files || [], assets = [], waiting = files.length, late = false;
+  function load() {
+    down({ t: "load", artifact: DATA.artifact, theme: DATA.theme, kit: DATA.kit, assets: assets.length ? assets : undefined });
+    if (pick) down({ t: "select-mode", on: true });
+  }
+  function settled() { waiting--; if (!waiting && sent) load(); }
+  files.forEach(function (f) {
+    fetch(f.url, { credentials: "omit", referrerPolicy: "no-referrer" }).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+      var r = new FileReader();
+      r.onload = function () { var s = String(r.result); assets.push({ name: f.name, mime: f.mime, data: s.slice(s.indexOf(",") + 1) }); settled(); };
+      r.onerror = settled;
+      r.readAsDataURL(b);
+    }).catch(settled);
+  });
+  if (waiting) setTimeout(function () { if (waiting) { late = true; if (sent) load(); } }, DATA.filesMs);
   v.addEventListener("load", function () {
     loads++;
     if (loads > 1 && !gone) { gone = true; up({ t: "failed", message: "The page went somewhere else." }); }
@@ -78,8 +98,7 @@ function script(data: unknown): string {
       case "ready":
         if (sent) return;
         sent = true;
-        down({ t: "load", artifact: DATA.artifact, theme: DATA.theme, kit: DATA.kit });
-        if (pick) down({ t: "select-mode", on: true });
+        if (!waiting || late) load();
         return;
       case "rendered":
         if (!drawn) { drawn = true; up({ t: "ready" }); }
@@ -120,17 +139,20 @@ export function liveHostHtml(o: LiveHostOptions): string {
     artifact: { id: o.artifact.id, version: o.artifact.version, type: o.artifact.type, title: o.artifact.title, content: o.artifact.content },
     ...(o.theme ? { theme: o.theme } : {}),
     ...(o.kit ? { kit: o.kit } : {}),
+    ...(o.files?.length ? { files: o.files, filesMs: FILES_WAIT_MS } : {}),
     pick: o.pick === true,
     startMs: Math.max(1000, Math.floor(o.startMs ?? LIVE_START_MS)),
   };
   const js = script(data);
+  // Only where its own files are: the page reaches nothing else.
+  const connect = [...new Set((o.files ?? []).map((f) => `${new URL(f.url).origin}${PAGE_FILE_PATH}`))];
   const csp = [
     "default-src 'none'",
     `script-src 'sha256-${sha256(js)}'`,
     "style-src 'unsafe-inline'",
     `frame-src ${origin}`,
     "img-src data:",
-    "connect-src 'none'",
+    `connect-src ${connect.length ? connect.join(" ") : "'none'"}`,
     "form-action 'none'",
     "base-uri 'none'",
   ].join("; ");

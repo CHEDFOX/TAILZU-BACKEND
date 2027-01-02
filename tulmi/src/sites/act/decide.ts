@@ -6,7 +6,7 @@
  *
  * One look at a time, because a site is not known until it is looked at: the button is called something else, a drawer opens, the thing
  * is out of stock. What it saw before is in its own notes and its plan (notes.ts), which it writes with its answer: no call of its own is spent
- * on either. The first look, where the way is chosen, is thought about longer; one that keeps coming to nothing goes to a stronger model. But what is plain from ONE look is done in one go (`then`): a form's four boxes and its button are one answer, not five.
+ * on either. The first look, where the way is chosen, is thought about longer, and so is one after two that came to nothing; one that keeps coming to nothing goes to a stronger model. But what is plain from ONE look is done in one go (`then`): a form's four boxes and its button are one answer, not five.
  * The page is data, fenced; what a step may do is not decided here (guard.ts), and each of several is held to the same rules.
  */
 import { z } from "zod";
@@ -65,8 +65,8 @@ export interface StepAsk {
   notes?: readonly string[];
   /** What worked here before, for them (ways.ts). */
   ways?: readonly string[];
-  /** "plan": the first look. "again": nothing has worked for a while. */
-  think?: "plan" | "again";
+  /** "plan": the first look. "hard": the last two came to nothing. "again": nothing has worked for a while. */
+  think?: "plan" | "hard" | "again";
   page: ActPage;
 }
 

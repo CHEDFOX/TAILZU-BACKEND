@@ -13,8 +13,12 @@ GET    /v1/cinema/scenes/:id      the creation, with signed links              a
 
 A CREATION, NOT A JOB. The loop runs for a minute or two and is gone; what a person comes back to is the thing it made and the
 version they are on. So the row is `(creation, version)` and it is written BEFORE the loop starts — ask and close the app, and it is
-still there. Asking again with the same `creation` is its next version, under its own keys, never over the one before. A restart
-fails what it stranded, once, so nothing says it is building when nothing is.
+still there. Asking again with the same `creation` is its next version, under its own keys, never over the one before.
+
+IT GOES ON FROM WHERE IT GOT TO. After the plan, each object and each round, what is done is kept with the row (`scene/progress.ts`). A build that
+a restart cut off is taken up by the next server within a minute or two (`SceneService.sweep`), and "Try again" on one that failed goes on from
+there too: nothing finished is asked of a model again. When only the last render fails, only that is done again. A build that has lost three
+servers is failed in words, so nothing says it is building when nothing is.
 
 ONE AT A TIME, TWICE OVER. `blenderRunner` queues renders on one lane, because two on one box share the cores and take the app down
 with them; and a person may have one creation going, so a second ask is refused in words rather than queued where nobody can see it.
@@ -211,7 +215,7 @@ Keys are `c/<user>/<creation>/v<n>/<name>` in the bucket we already have (`media
 | **the script** and the scene as data | kilobytes, and enough to make everything else again. The asset |
 | **the preview** of each round | it is what a person sees in a list, and what the eye judged |
 | **the final render** | a picture, or ONE clip |
-| **the 3D model** (`scene.glb`) | with every real render: the scene as one binary glTF any 3D program opens (§4a). Kilobytes to a few megabytes; one over 40 MB is not kept |
+| **the 3D model** (`scene.glb`) | with every real render: the scene as one binary glTF any 3D program opens (§4a). Kilobytes to a few megabytes; one that comes out over 32 MB is written again lighter |
 | the .blend | only when asked for (`keepBlend`): it is the big one |
 | the passes (`passes.exr`) | only when asked for (`keepPasses`), for a still: one multilayer EXR for compositing; only the real render writes it, no preview does. The view carries it as `exr`, a signed link, and the creation's page shows "Passes for compositing (EXR)" beside the model |
 
@@ -225,7 +229,7 @@ A picture and a clip are the end of the road for a person who is not in the app:
 
 * **It can never cost a render.** The export is the last thing the script does, inside a `try/except` that prints `cinema: no glb (<reason>)` and carries on. A preview never exports one, nor do the extra side views (the loop asks for it only on the real render, `RenderJob.wantGlb`).
 * **What comes through** (checked in Blender 4.0.2 and in 3.4.1, the one Debian 12 and so the server image installs): text, bevel, array, mirror and subdivide (applied), parts as parented groups, and a turntable's animation. What does not: the exporter has no area light (it warns and leaves it out; point, sun and spot are kept), and **procedural patterns are not exported**, since glTF has no node shading; the file carries each material's base colour, metal and roughness.
-* **How it is kept honest.** The script asks the exporter which arguments this Blender has and passes only those, so a version that names one differently still exports; it enables the add-on if the build left it off. A GLB over 40 MB (`GLB_MAX_BYTES`, a subdivision on a lot of objects) is not kept, and the loop's `notes` say so.
+* **How it is kept honest.** The script asks the exporter which arguments this Blender has and passes only those, so a version that names one differently still exports; it enables the add-on if the build left it off. A GLB over 32 MB (`GLB_MAX_BYTES`) is written again lighter, up to four times: its pictures smaller, its smoothing levels lower, then its meshes thinned. Measured on Blender 4.2: 96 MB of pictures came to 3.8, smooth shapes from 196 to 12.3, a raw dense mesh from 43 to 21.7. One that still will not fit is not kept, and the loop's `notes` say so.
 * **The server needs numpy for it.** Blender's exporter imports numpy and the Debian/Ubuntu package only *recommends* it, so the image installs `python3-numpy` with Blender (`Dockerfile`). Without it the render is whole and the log says `no glb`.
 
 ## 4b. Surfaces that are not flat

@@ -25,6 +25,8 @@ export interface ErrandStore {
   release(id: string, epoch: number, nextAt: number): Promise<void>;
   /** Look at it now. */
   wake(userId: string, id: string, now: number): Promise<void>;
+  /** One that ended, going again with these steps. False when it is no longer as it was read: somebody was quicker. */
+  reopen(e: Errand, now: number): Promise<boolean>;
   /** Stopped, whoever holds it. Null when it had already ended. */
   stop(userId: string, id: string, now: number): Promise<Errand | null>;
 }
@@ -64,6 +66,12 @@ export class MemoryErrandStore implements ErrandStore {
     if (r) Object.assign(r, { holder: null, heldUntil: null, nextAt });
   }
   async wake(userId: string, id: string, now: number) { const r = this.rows.get(id); if (r && r.userId === userId && r.state === "working") r.nextAt = now; }
+  async reopen(e: Errand, now: number) {
+    const r = this.rows.get(e.id);
+    if (!r || r.userId !== e.userId || r.state !== "done" || r.epoch !== e.epoch) return false;
+    this.rows.set(e.id, { ...copy(e), state: "working", epoch: e.epoch + 1, holder: null, heldUntil: null, nextAt: now, updatedAt: now });
+    return true;
+  }
   async stop(userId: string, id: string, now: number) {
     const r = this.rows.get(id);
     if (!r || r.userId !== userId || r.state !== "working") return null;
@@ -76,7 +84,7 @@ const TABLE = "errands";
 const COLUMNS = "id, user_id, said, state, job, epoch, holder, held_until, next_at, created_at, updated_at";
 
 /** The part of a job kept as one piece: nothing is looked up by it. */
-type Job = Pick<Errand, "title" | "tz" | "steps" | "budgetPaise" | "spentPaise" | "asked">;
+type Job = Pick<Errand, "title" | "brief" | "tz" | "steps" | "budgetPaise" | "spentPaise" | "asked" | "reviews">;
 
 interface Row {
   id: string; user_id: string; said: string; state: Errand["state"]; job: Job; epoch: number; holder: string | null; held_until: string | null;
@@ -85,7 +93,7 @@ interface Row {
 
 const iso = (n: number): string => new Date(n).toISOString();
 const ms = (s: string | null): number | null => (s ? Date.parse(s) : null);
-const jobOf = (e: Errand): Job => ({ title: e.title, tz: e.tz, steps: e.steps, budgetPaise: e.budgetPaise, spentPaise: e.spentPaise, asked: e.asked });
+const jobOf = (e: Errand): Job => ({ title: e.title, ...(e.brief ? { brief: e.brief } : {}), tz: e.tz, steps: e.steps, budgetPaise: e.budgetPaise, spentPaise: e.spentPaise, asked: e.asked, ...(e.reviews ? { reviews: e.reviews } : {}) });
 const fromRow = (r: Row): Errand => ({
   ...r.job, id: r.id, userId: r.user_id, said: r.said, state: r.state, epoch: r.epoch, holder: r.holder, heldUntil: ms(r.held_until),
   nextAt: Date.parse(r.next_at), createdAt: Date.parse(r.created_at), updatedAt: Date.parse(r.updated_at),
@@ -134,6 +142,12 @@ export class SupabaseErrandStore implements ErrandStore {
   async wake(userId: string, id: string, now: number) {
     const { error } = await this.sb.from(TABLE).update({ next_at: iso(now) }).eq("user_id", userId).eq("id", id).eq("state", "working");
     this.no("wake", error);
+  }
+  async reopen(e: Errand, now: number) {
+    const { data, error } = await this.sb.from(TABLE).update({ state: "working", job: jobOf(e), epoch: e.epoch + 1, holder: null, held_until: null, next_at: iso(now), updated_at: iso(now) })
+      .eq("user_id", e.userId).eq("id", e.id).eq("epoch", e.epoch).eq("state", "done").select("id");
+    this.no("reopen", error);
+    return (data ?? []).length > 0;
   }
   async stop(userId: string, id: string, now: number) {
     // Read, then written only if nobody took it in between: tried again, since a stop must not lose to a save's claim.

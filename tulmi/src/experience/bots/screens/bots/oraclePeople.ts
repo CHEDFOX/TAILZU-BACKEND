@@ -200,7 +200,7 @@ export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string })
   const toWhere: ActionSpec = { kind: "condition", if: wheelsPicked("ap"), then: setState(PP.step, "where"), else: says.say("Pick the day, the month, the year and the time they were born.") } as ActionSpec;
   const base = { name: `$state.${PP.name}`, gender: `$state.${PP.gender}`, ...wheelBody("ap") };
   const done = (body: Record<string, unknown>): ActionSpec => call("POST", PEOPLE, body, {
-    ok: seq({ kind: "haptic", style: "success" } as ActionSpec, close, toast("Added. Chamen reads for them now."), refresh),
+    ok: seq({ kind: "haptic", style: "success" } as ActionSpec, close, toast("Added. Chamen reads for them now."), ctx.inChat ? ({ kind: "navigateBack" } as ActionSpec) : refresh),
     fail: says.say("Couldn't add them. Check the date and the place."),
   }) as ActionSpec;
   const search = call("GET", `${PLACES}?q=$state.${PP.q}&s=$state.${PP.session}`, undefined, { assignTo: PP.found });
@@ -220,8 +220,7 @@ export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string })
     style: { flexGrow: 1, flexShrink: 1, minWidth: 0, minHeight: 44, fontSize: 17, color: C.ink, borderWidth: 0, backgroundColor: "transparent", outlineStyle: "none" },
   } as Node], { height: 56, borderWidth: 1.5, borderColor: C.ink, borderRadius: 16, paddingHorizontal: 16 });
 
-  return when({ truthy: PP.add }, botCard([
-    cardBack(close, "Close"),
+  const steps: Node[] = [
     permitStep({
       when: step("who"), title: "Who is it?",
       // No gender is picked for someone added: it is theirs to say (only the person's own chart starts from their profile).
@@ -241,7 +240,10 @@ export function addCards(ctx: BotsCtx, look: { color: string; avatar?: string })
       extra: [field(PP.q, "Town or city", { onChange: says.fresh(search), capitalize: true }), says.line, col(Array.from({ length: HITS }, (_, i) => hit(i)), { gap: 0 })],
       cta: { label: "Add", onPress: says.fresh(typed) }, quiet: { label: "Back", onPress: says.fresh(setState(PP.step, "when")) },
     }),
-  ], {
+  ];
+  // In Xobe's chat the steps stand in the thread, with its own way to close them (inChat.ts).
+  if (ctx.inChat) return when({ truthy: PP.add }, col(steps, { marginHorizontal: -8 }));
+  return when({ truthy: PP.add }, botCard([cardBack(close, "Close"), ...steps], {
     kind: "custom", color: look.color, stageHeight: 80, overlay: true, width: WIDTH[desk ? "desktop" : "phone"], label: "Add someone",
     ...(look.avatar ? { avatar: look.avatar } : {}), closeWhen: { falsy: PP.add }, onLeave: close,
   }));

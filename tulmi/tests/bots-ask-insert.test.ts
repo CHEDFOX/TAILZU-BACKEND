@@ -2,7 +2,7 @@
  * THE ASK BAR'S INSERT KEY (experience/bots/ask.ts):
  *
  *   - a round + in its OWN circle to the left of the type box, with a gap — not another thing inside the box
- *   - it blurs the page and pops a small card with the ways in: a photo, the camera, a file, a screenshot, the clipboard
+ *   - it blurs the page and pops a small card with the ways in: a photo, the camera, a file; on the window a screenshot and the clipboard too
  *   - the card has a way out, because a card you opened and cannot close is a trap
  *   - a picked file rides with the words: the ask carries `attachments`, which is the door's own field
  *   - the camera is the phone's; the window has no camera to open
@@ -66,7 +66,10 @@ describe("the card", () => {
     expect(card.props!.overlay).toBe(true);
   });
   it("holds every way in", () => {
-    expect(texts(bar())).toEqual(expect.arrayContaining(["Photo", "Camera", "File", "Screenshot", "Paste"]));
+    expect(texts(bar())).toEqual(expect.arrayContaining(["Photo", "Camera", "File"]));
+  });
+  it("no Screenshot or Paste on a phone: one is a photo like any other, the other is pasted into the box itself", () => {
+    for (const gone of ["Screenshot", "Paste"]) expect(texts(bar()), gone).not.toContain(gone);
   });
   it("the camera is the phone's: the window has none to open", () => {
     expect(texts(bar("desktop"))).not.toContain("Camera");
@@ -96,7 +99,7 @@ describe("the card", () => {
     expect(JSON.stringify(upload.onError)).not.toContain('"path":"insert"');
   });
   it("pasting DOES shut it: there is nothing to come back to", () => {
-    const paste = bar().find((n) => JSON.stringify(n.on?.onPress ?? {}).includes("readClipboard"))!;
+    const paste = bar("desktop").find((n) => JSON.stringify(n.on?.onPress ?? {}).includes("readClipboard"))!;
     const acts = (paste.on!.onPress as any).actions as any[];
     expect(acts[0]).toEqual(SHUT);
   });

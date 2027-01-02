@@ -9,12 +9,15 @@
  *   tailzu.storage.list(prefix?, { shared })       → string[]
  *   tailzu.ask(prompt)                             → string        (the bot's answer; metered against the person)
  *   tailzu.download(name, mime, data)              → void          (data: string | Blob | ArrayBuffer | typed array)
+ *   tailzu.model(name)                             → { scene, animations }   a 3D model this page was given, for a three scene of its own
+ *   tailzu.file(name)                              → ArrayBuffer   its bytes (an html page's models; its pictures are addresses: asset:<name>)
  *
  * The limits of protocol.ts are checked here first, so a runaway artifact is stopped before it reaches the parent; the
  * parent and the server enforce them again.
  */
 import { LIMITS, PROTOCOL_VERSION, type FrameMsg, type HostMsg } from "../../tulmi/src/artifacts/protocol.js";
 import { utf8Length } from "../lib/text.js";
+import type { PageFiles } from "./files.js";
 
 export interface StorageOptions {
   shared?: boolean;
@@ -30,6 +33,8 @@ export interface TailzuApi {
   };
   ask(prompt: string): Promise<string>;
   download(name: string, mime: string, data: string | Blob | ArrayBuffer | ArrayBufferView): Promise<void>;
+  model(name: string): Promise<{ scene: unknown; animations: unknown[] }>;
+  file(name: string): Promise<ArrayBuffer>;
 }
 
 type Result = Extract<HostMsg, { t: "storage-result" | "ask-result" }>;
@@ -53,7 +58,7 @@ export interface Bridge {
   reset(): void;
 }
 
-export function createBridge(post: (m: FrameMsg) => void, limitHit: (message: string) => void): Bridge {
+export function createBridge(post: (m: FrameMsg) => void, limitHit: (message: string) => void, files: Pick<PageFiles, "bytes" | "model"> | null = null): Bridge {
   const pending = new Map<string, Pending>();
   const nonce = Math.random().toString(36).slice(2, 8);
   let seq = 0;
@@ -147,6 +152,14 @@ export function createBridge(post: (m: FrameMsg) => void, limitHit: (message: st
       if (r.t !== "ask-result") throw new Error("Unexpected answer.");
       if (!r.ok) throw new Error(r.error || "The bot could not answer.");
       return r.text ?? "";
+    },
+    async model(name: string) {
+      if (!files) throw new Error("This page was given no files.");
+      return files.model(name);
+    },
+    async file(name: string) {
+      if (!files) throw new Error("This page was given no files.");
+      return files.bytes(name);
     },
     async download(name: string, mime: string, data: string | Blob | ArrayBuffer | ArrayBufferView) {
       let bytes: Uint8Array;

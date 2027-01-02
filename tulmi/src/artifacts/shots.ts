@@ -30,7 +30,7 @@ import { isIpLiteral } from "../connectors/egressTypes.js";
 import { CLOUDFLARE_API } from "../web/browser/cloudflare.js";
 import { BrowserError, type Screenshotter, type ShotOptions } from "../web/browser/types.js";
 import { isPrivateName } from "../web/workerSafeFetch.js";
-import type { DesignKitCss } from "./protocol.js";
+import type { DesignKitCss, PageAsset } from "./protocol.js";
 import { isPng } from "./pixels.js";
 import { SHOT_DONE_SELECTOR, SHOT_VIEWPORTS, shotAllowPatterns, shotHostHtml, viewerOrigin, type ViewportName } from "./shothost.js";
 
@@ -210,7 +210,7 @@ export async function shootUrl(rawUrl: string, o: ShootUrlOptions, d: ShootDeps 
 }
 
 /** What `shootArtifact` needs of an artifact. */
-export interface ShotArtifact { id: string; type: "html" | "react" | "svg" | "mermaid" | "markdown"; title: string; content: string }
+export interface ShotArtifact { id: string; type: "html" | "react" | "svg" | "mermaid" | "markdown"; title: string; content: string; /** The files that go with it (files.ts). */ assets?: PageAsset[] }
 
 /**
  * An artifact at `version`, as the viewer draws it with the project's `kit`, at `viewport`. Cloudflare is sent the host page as `html` and
@@ -221,7 +221,7 @@ export async function shootArtifact(
 ): Promise<Uint8Array> {
   if (!d.viewerUrl || !viewerOrigin(d.viewerUrl)) throw new ShotError("no_viewer", shootProblem(d, { artifact: true }) ?? "No viewer is set up for screenshots of a design.");
   const vp = sizeOf(viewport);
-  const html = shotHostHtml({ viewerUrl: d.viewerUrl, artifact: { ...artifact, version }, ...(kit ? { kit } : {}), ...(o.theme ? { theme: o.theme } : {}), viewport: vp });
+  const html = shotHostHtml({ viewerUrl: d.viewerUrl, artifact: { ...artifact, version }, ...(artifact.assets?.length ? { assets: artifact.assets } : {}), ...(kit ? { kit } : {}), ...(o.theme ? { theme: o.theme } : {}), viewport: vp });
   const timeoutMs = o.timeoutMs ?? 45_000;
   const allow = shotAllowPatterns(d.viewerUrl);
   if (d.accountId && d.apiToken) {

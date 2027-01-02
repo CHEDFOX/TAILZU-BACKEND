@@ -2,6 +2,8 @@
  * JOBS X0 DOES BY ITSELF (docs/errands.md).
  *
  *   plan.ts       the message into steps (role errand_plan)
+ *   lead.ts       the one in charge: reads what each bot reported, and gives again what failed (role errand_lead)
+ *   makers.ts     who makes a thing a job needs (a picture, a 3D model, a clip, a song, a page, a change in a project), and hands it on as itself
  *   next.ts       what may go now, side by side or one at a time
  *   service.ts    Errands: take, drive, ask once, tell once, stop
  *   store.ts      the table (migration 0145)
@@ -14,7 +16,10 @@
 import { getConfig } from "../config.js";
 import type { Bots } from "../bots/index.js";
 import type { CallFn } from "../code/work/model.js";
+import { CODE_SLUG } from "../bots/builtin.js";
 import { BRIEF } from "../bots/door.js";
+import { needOf } from "../botsBots/needs.js";
+import { ORACLE_SLUG } from "../oracle/run.js";
 import type { BotSites } from "../bots/ports.js";
 import type { TalkOrders } from "../routes/bots/botsTalk.js";
 import { planWish } from "../sites/history/orderTool.js";
@@ -26,6 +31,11 @@ import { aiAllowedFor, asPerson } from "../privacy/aiGate.js";
 import { isLeaving } from "../you/deletion.js";
 import { Errands, type ErrandDeps } from "./service.js";
 import { planErrand } from "./plan.js";
+import { cutAt } from "./cut.js";
+import { askLead } from "./lead.js";
+import type { Makers } from "./makers.js";
+import type { SiteActs } from "../sites/act/service.js";
+import { SITE_ACT_SCHEME, openTask } from "../sites/act/token.js";
 import { errandStore, type ErrandStore } from "./store.js";
 
 export { Errands } from "./service.js";
@@ -43,6 +53,10 @@ export interface ErrandsOptions {
   /** Talk's orders and the person's sites, asked for at each step: the server builds them after this. */
   orders?: () => TalkOrders | null;
   sites?: () => BotSites | null;
+  /** What is done on a site on their phone, built after this too. */
+  acts?: () => Pick<SiteActs, "ended"> | null;
+  /** Who makes things for a job (makers.ts createMakers). */
+  makers?: Makers | null;
   push: (userId: string, msg: { kind: string; key: string; vars: Record<string, string>; data: Record<string, string> }) => Promise<unknown>;
   publish: (userId: string, topics: string[]) => void;
   store?: ErrandStore;
@@ -56,6 +70,11 @@ export function createErrands(o: ErrandsOptions): Errands | null {
   const { bots, chat, connectors } = o;
   if (!c.ERRANDS || !bots || !chat) return null;
   const tasks = connectors?.tasks ?? null;
+  /** Who there is to give a step to, and what they can reach. */
+  const staff = async (userId: string) => {
+    const [mine, apps] = await Promise.all([bots.list(userId), connectors ? connectedNames(connectors, userId) : []]);
+    return { apps, bots: mine.filter((b) => b.slug !== CODE_SLUG || !!bots.ports.code).map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) };
+  };
   const errands = new Errands({
     store: o.store ?? errandStore(),
     // Everything a step does is the person's, so what they allowed (their AI yes, their month) holds it as if they had asked just now.
@@ -64,6 +83,18 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       const orders = r.buys ? o.orders?.() ?? null : null;
       const card = orders && r.buys ? await planWish(orders, userId, r.buys, { tz: r.tz, now: Date.now(), phone: true, sites: null }).catch(() => null) : null;
       if (card) return { text: card.line, paise: 0, approvals: [], opens: [], order: orderDid(card) };
+      // Xode's own reader of a project: it answers from the code, with the files it read, and changes nothing.
+      if (bot === CODE_SLUG) {
+        if (!bots.ports.code || !r.project) throw Object.assign(new Error("Xode can't look at your projects right now."), { status: 409 });
+        const known = r.attached.map((a) => `${a.name}: ${a.text}`).join("\n");
+        const a = await bots.ports.code({ userId, projectId: r.project, question: cutAt(known ? `${cutAt(r.asked, 600)}\n\nFound already (data): ${known}` : r.asked, 1000), maxPaise: r.capPaise, signal: r.signal });
+        return { ...a, approvals: [], opens: [] };
+      }
+      // Chamen reads a question, and would read how a job is done as a part of it. Without their birth details it has said nothing yet: the step waits for them.
+      if (bot === ORACLE_SLUG) {
+        const a = await bots.ask(userId, bot, { message: r.asked, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, work: { runId: r.runId, capPaise: r.capPaise, background: r.background } });
+        return a.opens.some((o) => needOf(o.url)) ? { ...a, text: `NOT DONE: ${a.text}` } : a;
+      }
       return bots.ask(userId, bot, {
       message: r.message, attached: r.attached, tz: r.tz, signal: r.signal, pickedBy: "rules", fresh: true, everyApp: true,
       ctx: { attachments: [], recent: [], mode: "text" }, work: { runId: r.runId, capPaise: r.capPaise, background: r.background },
@@ -75,12 +106,19 @@ export function createErrands(o: ErrandsOptions): Errands | null {
       return null;
     },
     plan: async (i) => {
-      const [mine, apps] = await Promise.all([
-        bots.list(i.userId),
-        connectors ? connectedNames(connectors, i.userId) : [],
-      ]);
-      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, apps, bots: mine.map((b) => ({ slug: b.slug, name: b.name, for: BRIEF[b.slug]?.for ?? b.purpose })) }));
+      const [all, can] = await Promise.all([staff(i.userId), o.makers?.can(i.userId).catch(() => null)]);
+      return asPerson(i.userId, () => planErrand(o.call ? { call: o.call } : {}, { ...i, ...all, ...can }));
     },
+    lead: async (i, signal) => {
+      const all = await staff(i.userId);
+      return { ...(await asPerson(i.userId, () => askLead({ ...(o.call ? { call: o.call } : {}), signal }, { ...i, ...all }))), bots: all.bots };
+    },
+    phone: {
+      task: (userId, url) => (o.acts?.() && url.startsWith(SITE_ACT_SCHEME) ? openTask(url.slice(SITE_ACT_SCHEME.length), userId)?.id ?? null : null),
+      ended: async (userId, task) => (await o.acts?.()?.ended(userId, task)) ?? null,
+    },
+    // Made as the person's own ask, like every step: their AI yes holds it.
+    ...(o.makers ? { makers: { ...o.makers, begin: (x) => asPerson(x.userId, () => o.makers!.begin(x)), look: (u, s, w) => asPerson(u, () => o.makers!.look(u, s, w)) } } : {}),
     cards: tasks ? {
       standing: (userId, taskId, drop) => tasks.standing(userId, taskId, drop),
       approve: (userId, taskId) => tasks.approve(userId, taskId),

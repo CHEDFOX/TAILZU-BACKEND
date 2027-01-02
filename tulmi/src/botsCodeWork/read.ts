@@ -51,6 +51,8 @@ export interface StepRow {
 
 /** GET /v1/code/jobs/:id → agent (code/agent/orchestrator.ts AgentView, narrowed). */
 export interface AgentView {
+  /** It failed on errors, and can go on from the step it stopped at (code/agent/orchestrator.ts carryOn). */
+  goesOn?: true;
   phase: string;
   waiting?: { kind: string; question?: string; options?: string[]; for?: string; action?: string; faceId?: boolean; summary?: Record<string, unknown> };
   plan?: { risk: string; steps: Array<{ n: number; do: string; files: string[] }> };

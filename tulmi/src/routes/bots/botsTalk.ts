@@ -58,6 +58,10 @@ import { LAST_ANSWER_CHARS, MESSAGE_MAX } from "../ask/front.js";
 import { readRef, shapeTapped } from "../../botsBots/makeAsk.js";
 import type { TalkMakes } from "../../cinema/make.js";
 import { editView } from "./cinemaEdit.js";
+import { sceneView } from "../../cinema/scene/view.js";
+import { cardOf } from "../../bots/cards.js";
+import { talkStages } from "../../botsBots/talkStage.js";
+import { opensHere } from "../../experience/bots/inChat.js";
 import { PAGE_SCHEME } from "../../botsBots/needs.js";
 import type { BotsAreaDeps } from "./botsArea.js";
 import { computerTasks } from "../../computer/index.js";
@@ -104,6 +108,11 @@ const PICTURE_BY: TurnBy = { slug: "cinema", name: "Kutt", color: botLook("cinem
 /** Talk itself, for a job it took on (src/errands) and for what goes to the computer. */
 const OWN_BY: TurnBy = { slug: TALK_SLUG, name: "Talk", color: botLook(TALK_SLUG).color };
 
+/** The most an opened screen's own parameters may hold (a lesson's end carries what was learned; a site's job, its sealed task). */
+const STAGE_PARAMS_MOST = 12_000;
+/** The turns the thread may grow by while something is open in it, before it lets go of its oldest again. */
+const OPEN_ROOM = 40;
+
 /** How much of a turn the door is told: enough to know what was asked and answered, never the whole of a long answer. */
 const TOLD_CHARS = 500;
 /** The newest answer, whole or nearly: "tell me about the seventh one" is about the end of a list that 500 characters cut at six. */
@@ -127,7 +136,7 @@ function drew(t: ChatTurn | undefined): string {
   if (t?.did?.order) return cardTold(readOrderToken(t.did.order), t.did.orderAsk);
   if (t?.images?.length) return " (the picture is under it)";
   const made = readRef(t?.did?.make);
-  if (made && !("ask" in made)) return ` (the ${"film" in made ? "video" : made.kind} is under it)`;
+  if (made && !("ask" in made)) return ` (the ${"film" in made ? "video" : "idea" in made ? "picture of it" : "scene" in made ? "3D of it" : made.kind} is under it)`;
   // A run that waits for their area has nothing under it: its words are the question.
   return t?.did?.research && !t.text.includes("?") ? " (a card under it fills in with what the site shows)" : "";
 }
@@ -255,18 +264,22 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       const showing = asked || list[0]?.id || "";
       // `window=1` (Talk's own screen): as far back as this person has scrolled (botsBots/talkWindow.ts), the newest forty at first.
       if (q?.window === "1" || q?.window === "true") limit = Math.min(WINDOW_MOST, talkWindows().count(s.user.id, showing));
-      const turns = showing ? await s.chat.ofSession(s.user.id, showing, limit) : await s.chat.recent(s.user.id, TALK_SLUG, limit);
+      // With something open in the thread, a few more are read, so the thread can go on starting where it did (talkStage.ts firstTurn).
+      const own = q?.window === "1" || q?.window === "true", open = own && !!talkStages().at(s.user.id), ask = open ? Math.min(WINDOW_MOST, limit + OPEN_ROOM) : limit;
+      const read = showing ? await s.chat.ofSession(s.user.id, showing, ask) : await s.chat.recent(s.user.id, TALK_SLUG, ask);
+      const turns = open ? read.slice(read.length - talkStages().firstTurn(s.user.id, read, limit)) : read;
       const sessions = list.map((x) => ({ id: x.id, title: x.title, startedAt: x.startedAt, touchedAt: x.touchedAt }));
       // `start`: these go back to the chat's very first turn, so there is nothing earlier to scroll back to.
-      const start = turns.length < limit;
+      const start = read.length < ask && turns.length === read.length;
       // `in` is always null: Xobe's is the only chat here (kept in the reply for builds that read it).
       const jobs = turns.slice(-TURNS).flatMap((t) => (t.did?.errand ? [t.did.errand] : [])).slice(-8);
       const errands = jobs.length ? await parts.errands?.()?.views(s.user.id, jobs) : undefined;
       const sent = turns.slice(-TURNS).flatMap((t) => (t.did?.computer ? [t.did.computer] : [])).slice(-4);
       const computers = sent.length ? await computerTasks().cards(s.user.id, sent).catch(() => undefined) : undefined;
-      const refs = turns.flatMap((t) => (t.did?.make ? [t.did.make] : []));
+      // What is being made for a job is drawn on its card as it comes (errandCard.ts).
+      const refs = [...Object.values(errands ?? {}).flatMap((e) => (e.state === "working" ? e.steps.flatMap((x) => x.ref ?? []) : [])), ...turns.flatMap((t) => (t.did?.make ? [t.did.make] : []))];
       const seen = refs.length ? await parts.makes?.()?.views(s.user.id, refs).catch(() => undefined) : undefined;
-      const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v])) : undefined;
+      const makes = seen ? Object.fromEntries(Object.entries(seen).map(([ref, v]) => [ref, v.kind === "edit" ? { ...v, edit: editView(v.edit) } : v.kind === "scene" ? { ...v, scene: sceneView(v.scene) } : v])) : undefined;
       return reply.send({ ...(errands ? { errands } : {}), ...(computers ? { computers } : {}), ...(makes ? { makes } : {}), turns, start, session: showing || null, sessions, people, commands: TALK_COMMANDS, in: null });
     } catch (err) { return fail(req, reply, err); }
   });
@@ -284,6 +297,92 @@ export function registerTalkRoutes(app: FastifyInstance, deps: BotsAreaDeps, par
       try { livePublish(s.user.id, [botTopic(TALK_SLUG)]); } catch { /* the next look draws it */ }
       return reply.send({ count });
     } catch (err) { return fail(req, reply, err); }
+  });
+
+  /**
+   * A CARD PRESSED IN THE THREAD, MADE RIGHT THERE (docs/talk-door.md section 3d). { turn, do, words? } -> { make }
+   *
+   *   start    the turn's own card (bots/cards.ts make): a film begins its script; a thing in 3D begins with its picture
+   *   another  another picture of the same idea
+   *   build    that picture, built in 3D
+   *   change   the 3D again with `words` changed; with none, tried again
+   *
+   * What to make is read from the turn as it was kept, never from the app. It goes through the cinema's own doors, so its guards, its money
+   * and its refusals are the ones there are; what comes back is kept on the turn, which draws it from then on (makeCard.ts). A second press
+   * while the first is being begun, or after it, begins nothing.
+   */
+  const beginning = new Set<string>();
+  app.post("/v1/botsapp/talk/make", tight(40), async (req, reply) => {
+    const s = await who(req, reply);
+    if (!s) return reply;
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const id = typeof b.turn === "string" ? b.turn : "", key = `${s.user.id}:${id}`;
+    const words = typeof b.words === "string" ? b.words.trim().slice(0, 600) : "";
+    if (beginning.has(key)) return reply.send({ ok: true });
+    beginning.add(key);
+    try {
+      const turn = await s.chat.botTurn(s.user.id, TALK_SLUG, id);
+      const card = (turn?.opens ?? []).map((o) => cardOf(o.url)).find((c) => c?.k === "make");
+      const now = readRef(turn?.did?.make);
+      if (!turn || card?.k !== "make") return reply.code(404).send({ code: "not_found", message: "That card isn't there any more. Ask again and I'll make it." });
+      const gone = (): FastifyReply => reply.code(409).send({ code: "gone", message: "That can't be done from here any more. Ask again." });
+      const door = async (path: string, payload?: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> => {
+        const r = await app.inject({
+          method: payload ? "POST" : "GET", url: path, ...(payload ? { payload } : {}),
+          headers: { authorization: String(req.headers["authorization"] ?? ""), ...(payload ? { "content-type": "application/json" } : {}) },
+        });
+        let body: unknown;
+        try { body = JSON.parse(r.body); } catch { body = null; }
+        return { status: r.statusCode, body: (body && typeof body === "object" ? body : {}) as Record<string, unknown> };
+      };
+      const picture = (): ReturnType<typeof door> => door("/v1/cinema/pictures", { words: card.concept, aspect: card.aspect, for3d: true, later: true });
+      let did: Awaited<ReturnType<typeof door>>, ref: (r: Record<string, unknown>) => string;
+      const scene = (r: Record<string, unknown>): string => `scene:${String(r.id ?? "")}`, idea = (r: Record<string, unknown>): string => `idea:${String(r.id ?? "")}`;
+      if (b.do === "start") {
+        if (now) return reply.send({ ok: true, make: turn.did!.make });
+        if (card.kind === "film") {
+          did = await door("/v1/cinema/films", { idea: card.concept, length: card.seconds, aspect: card.aspect });
+          ref = (r) => `film:${String((r.film as { id?: unknown } | undefined)?.id ?? "")}`;
+        } else { did = await picture(); ref = idea; }
+      } else if (b.do === "another" && now && "idea" in now) { did = await picture(); ref = idea; }
+      else if (b.do === "build") {
+        if (now && "scene" in now) return reply.send({ ok: true, make: turn.did!.make });
+        if (!now || !("idea" in now)) return gone();
+        did = await door("/v1/cinema/scenes", { picture: now.idea });
+        ref = scene;
+      } else if (b.do === "change" && now && "scene" in now) {
+        const was = await door(`/v1/cinema/scenes/${now.scene}`);
+        if (was.status !== 200) return gone();
+        if (was.body.status === "working") return reply.send({ ok: true, make: turn.did!.make });
+        const ask = String(was.body.ask ?? "") || card.concept;
+        did = await door("/v1/cinema/scenes", { creation: String(was.body.creation ?? ""), ask: words ? `${ask}\n\nChange: ${words}` : ask });
+        ref = scene;
+      } else return gone();
+      if (did.status >= 400) return reply.code(did.status).send({ code: String(did.body.code ?? "not_started"), message: String(did.body.message ?? "That didn't start. Try again.") });
+      const make = ref(did.body);
+      if (!(await s.chat.setMake(s.user.id, TALK_SLUG, id, make))) return gone();
+      return reply.send({ ok: true, make });
+    } catch (err) { return fail(req, reply, err); } finally { beginning.delete(key); }
+  });
+
+  /**
+   * WHAT IS OPEN IN THE THREAD (botsBots/talkStage.ts): { turn, screen, params, instead? } opens a screen under that turn; { back }, { again } and
+   * { close } move in it. Only the screens that open in the chat (experience/bots/inChat.ts), and only for the person asking.
+   */
+  app.post("/v1/botsapp/talk/stage", RL, async (req, reply) => {
+    const s = await who(req, reply);
+    if (!s) return reply;
+    const b = (req.body ?? {}) as Record<string, unknown>, stages = talkStages(), me = s.user.id;
+    if (b.close === true) { stages.close(me); return reply.send({ open: false }); }
+    if (b.back === true) return reply.send({ open: !!stages.back(me) });
+    if (b.again === true) return reply.send({ open: !!stages.again(me) });
+    const screen = typeof b.screen === "string" ? b.screen : "", turn = typeof b.turn === "string" ? b.turn : "";
+    const params = b.params && typeof b.params === "object" && !Array.isArray(b.params) ? (b.params as Record<string, unknown>) : {};
+    if (!/^[A-Za-z0-9-]{1,64}$/.test(turn) || !opensHere(screen, params) || JSON.stringify(params).length > STAGE_PARAMS_MOST) {
+      return reply.code(400).send({ code: "bad_request", message: "That can't be opened here. Ask me for it instead." });
+    }
+    stages.open(me, turn, { screen, params }, { instead: b.instead === true });
+    return reply.send({ open: true });
   });
 
   app.delete("/v1/botsapp/talk", RL, async (req, reply) => {

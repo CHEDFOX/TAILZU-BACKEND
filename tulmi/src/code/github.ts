@@ -87,6 +87,8 @@ export const GITHUB_API = "https://api.github.com";
 export const GITHUB_TOKEN_URL = "https://github.com/login/oauth/access_token";
 /** Each request to GitHub gets this long. */
 const REQUEST_MS = 15_000;
+/** A heavy body is given the time a slow line needs for it, on top: 250 KB a second. */
+const bodyMs = (body: string | undefined): number => REQUEST_MS + (body && body.length > 1_000_000 ? Math.ceil(body.length / 250) : 0);
 /** The App JWT is reused this long (it is good for nine minutes). */
 const JWT_KEEP_MS = 8 * 60_000;
 /** An installation token this close to running out is not reused. */
@@ -103,6 +105,12 @@ export const COMMENT_CHARS = 2000;
 export const FILE_MAX_BYTES = 1024 * 1024;
 /** A catalog of translated texts (code/localize) may be this big: an Apple one holds every language in one file. Asked for by name (`large`), never the default. */
 export const LARGE_FILE_MAX_BYTES = 8 * 1024 * 1024;
+/**
+ * A file that is bytes and was made for the project (a 3D model: code/given.ts) may be this big, by the same name. It goes up by itself as a blob, in
+ * base64, a third heavier than it is; GitHub keeps files up to 100 MB and says no to an upload well before that.
+ */
+export const GIVEN_FILE_MAX_BYTES = 32 * 1024 * 1024;
+const mb = (n: number): number => n / (1024 * 1024);
 /** Most files one commit may carry. */
 export const COMMIT_FILES_MAX = 200;
 /** The installs a person's token is asked for: pages of 100. */
@@ -362,6 +370,7 @@ export async function githubFetch(
   fetchFn: typeof fetch | undefined, method: string, url: string, auth: string, body?: unknown, o: { manual?: boolean } = {},
 ): Promise<Reply> {
   let res: Response;
+  const sent = body !== undefined ? JSON.stringify(body) : undefined;
   try {
     res = await (fetchFn ?? fetch)(url, {
       method,
@@ -370,9 +379,9 @@ export async function githubFetch(
         ...(auth ? { Authorization: auth } : {}),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(sent !== undefined ? { body: sent } : {}),
       ...(o.manual ? { redirect: "manual" as const } : {}),
-      signal: AbortSignal.timeout(REQUEST_MS),
+      signal: AbortSignal.timeout(bodyMs(sent)),
     });
   } catch {
     throw new ConnectorError("failed", "GitHub didn't answer. Try again in a moment.");
@@ -521,7 +530,9 @@ export function commitTreeEntries(files: CommitFile[]): Array<Record<string, unk
     if (f.encoding === "base64") {
       if (!f.content || f.content.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(f.content)) throw new ConnectorError("bad_request", `${path} is not valid base64.`);
       const bytes = (f.content.length / 4) * 3 - (f.content.endsWith("==") ? 2 : f.content.endsWith("=") ? 1 : 0);
-      if (bytes > FILE_MAX_BYTES) throw new ConnectorError("too_large", `${path} is over 1 MB, which is more than I write.`);
+      // `large` is asked for by name here too: a 3D model made for the project (code/given.ts).
+      const most = f.large ? GIVEN_FILE_MAX_BYTES : FILE_MAX_BYTES;
+      if (bytes > most) throw new ConnectorError("too_large", `${path} is over ${mb(most)} MB, which is more than I write.`);
       // Not a tree entry yet: commitWith writes the blob and replaces this with its sha.
       return { path, mode: "100644", type: "blob", base64: f.content };
     }

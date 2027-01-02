@@ -69,6 +69,7 @@ const { BotBriefReply } = await import("../src/bots/brief.js");
 const { PagesReply } = await import("../src/bots/blueprint/pages.js");
 const { FlowReply, JudgeReply } = await import("../src/bots/blueprint/think.js");
 const { ErrandPlanReply } = await import("../src/errands/plan.js");
+const { LeadReply } = await import("../src/errands/lead.js");
 const { WallPersonaReply } = await import("../src/wall/persona.js");
 const { WallLearnReply } = await import("../src/wall/learn.js");
 const { WallMindReply } = await import("../src/wall/think.js");
@@ -422,6 +423,10 @@ describe("a known-good answer for each role", () => {
     },
     bot_judge: { text: '{"good":true,"faults":[]}', reads: (t) => JudgeReply.parse(JSON.parse(t)) },
     site_pages: { text: '{"pages":[1,7,3]}', reads: (t) => PagesReply.parse(JSON.parse(t)) },
+    errand_lead: {
+      text: '{"see":"The address is missing.","again":[{"id":"a","bot":"travel","how":"Look places up on the web.","after":["x"]}],"more":[{"id":"x","title":"The address","bot":"travel","ask":"Find the address of Dr Rao\'s clinic in Indiranagar.","after":[]}]}',
+      reads: (t) => LeadReply.parse(JSON.parse(t)),
+    },
     errand_plan: {
       text: '{"job":true,"title":"Dentist on Friday","steps":[{"id":"a","title":"Find a dentist","bot":"travel","ask":"Find a dentist near Indiranagar open on Friday.","after":[],"does":"look"},'
         + '{"id":"b","title":"Add it to the calendar","bot":"plan","ask":"Add a dentist visit on Friday at the time found.","after":["a"],"does":"change"}]}',

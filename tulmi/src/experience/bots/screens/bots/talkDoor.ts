@@ -33,7 +33,7 @@
 import { getConfig } from "../../../../config.js";
 import type { MadeCard } from "../../../../bots/types.js";
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
-import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT } from "../../../../../../shared/types/sdui.js";
+import { MENTION_ADD_CAPABILITY, MENTION_COMMANDS_CAPABILITY, MENTION_FIELD_COMPONENT, SITE_VIEW_COMPONENT } from "../../../../../../shared/types/sdui.js";
 import type { Card } from "../../../../everyday/index.js";
 import type { ChatTurn } from "../../../../botsBots/chat.js";
 import { TALK_COMMANDS, slashBots } from "../../../../botsBots/talkWords.js";
@@ -70,7 +70,9 @@ import type { ComputerTaskCard } from "../../../../computer/service.js";
 import type { ErrandView } from "../../../../errands/service.js";
 import { computerCard } from "./computerCard.js";
 import { errandCard } from "./errandCard.js";
-import { makeCard, type MakeShown, under } from "./makeCard.js";
+import { makeCard, type MakeShown, startCard, under } from "./makeCard.js";
+import { drawStage, type DrawnStage, GO, HOLD, MARK, markOf, once, pressed, stageNode, stays, workingLine } from "../../inChat.js";
+import { cardOf, type MakeCard } from "../../../../bots/cards.js";
 import { editThis } from "./cinemaEdit.js";
 import { reuse } from "./reuse.js";
 import { openMedia } from "../media.js";
@@ -170,6 +172,8 @@ export interface TalkData {
   research?: Record<string, ResearchShown>;
   /** What is being made or changed in these turns, by its mark (src/cinema/make.ts): drawn on the turn (makeCard.ts). */
   makes?: Record<string, MakeShown>;
+  /** What is open in the thread, under the turn it was pressed on (inChat.ts): a lesson, an order, a sign-in. */
+  stage?: DrawnStage;
   /** The jobs X0 took on in these turns, by id (src/errands). Each is drawn under its newest turn only. */
   errands?: Record<string, ErrandView>;
   /** The jobs that asked which computer, by id (src/computer). */
@@ -252,12 +256,13 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   // AN ORDER WAITING ON ITS READ: the plan again (the orders may have landed since), and the read still due, for the newest one.
   const waiting = [...(read.turns ?? [])].reverse().find((t) => t.role === "bot" && t.did?.orderWait);
   // The cards, the order's plan and the research each need only the thread just read, not one another: all three at once.
-  const [finds, orderWait, research] = await Promise.all([
+  const [finds, orderWait, research, stage] = await Promise.all([
     id
       ? deps.api<{ cards: Card[] }>("GET", `/v1/everyday/finds/${encodeURIComponent(id)}`).then((r: { cards: Card[] }) => r.cards).catch(() => undefined)
       : undefined,
     waiting ? loadOrderWait(ctx, deps, waiting).catch(() => undefined) : undefined,
     loadResearched(ctx, deps, read.turns ?? []),
+    drawStage(ctx, deps),
   ]);
   // An order waiting on its read draws its own reader; the rest are read here, unseen.
   const rest = readers.filter((r) => !orderWait?.readers.some((x) => x.site === r.site));
@@ -267,7 +272,7 @@ export async function loadTalk(ctx: BotsCtx, deps: BotsDeps): Promise<TalkData> 
   const wakeStart = ctx.client === "phone" && !!ctx.user?.id && (() => { try { return talkLive().claimWake(ctx.user!.id); } catch { return false; } })();
   return {
     ...thread, notices, ...(wakeStart ? { wakeStart: true } : {}), ...(finds?.length && newest ? { finds: { turn: newest.id, cards: finds } } : {}), ...(orderWait ? { orderWait } : {}),
-    ...(rest.length ? { readers: rest } : {}),
+    ...(rest.length ? { readers: rest } : {}), ...(stage ? { stage } : {}),
     ...(trace.length ? { trace } : {}), ...(Object.keys(research).length ? { research } : {}),
   };
 }
@@ -396,7 +401,7 @@ function byLine(ctx: BotsCtx, t: ChatTurn): Node {
  * above it says which bot answered (the thread holds every bot), and a drawing's taps go back through the DOOR rather
  * than to that bot's chat (`chat.say`, the box's own send), so what is picked is routed on its own merits.
  */
-function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; computer?: ComputerTaskCard | undefined; make?: ReturnType<typeof makeCard> | undefined; newestMade?: boolean }): Node {
+function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextOpts, "out" | "busy">; newest: string; drawsNext: boolean; next?: ChatTurn | undefined; budget: { left: number }; finds?: TalkData["finds"]; orderWait?: TalkData["orderWait"]; research?: TalkData["research"]; waitRoom: number; underlay?: boolean; errand?: ErrandView | undefined; computer?: ComputerTaskCard | undefined; make?: ReturnType<typeof makeCard> | undefined; makes?: TalkData["makes"]; newestMade?: boolean; stage?: DrawnStage | undefined; mark: string }): Node {
   if (t.role === "me") {
     // What was sent with the words, above them, as a chat shows it: a photo as itself, any other file as its name.
     const files = t.files?.length ? [sentFiles(ctx, t.files, o.underlay === true)] : [];
@@ -427,12 +432,17 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
   const words = answerWords(ctx, t, look.color, drawn.length > 0);
   // A routine is not an answer: it is a card to save, and it IS this turn (docs/front-door.md, src/routines).
   const token = t.did?.routine ? openRoutine(t.did.routine) : "";
-  const routine = isRoutineToken(token) ? routineCard(ctx, token, "") : [];
+  const routine = isRoutineToken(token) ? routineCard(ctx, token, "", { here: true }) : [];
   const finds = o.finds && o.finds.turn === t.id ? findsCards(ctx, o.finds.cards) : [];
-  return col([
+  // NOTHING HERE LEAVES THE CHAT, AND NOTHING IS PRESSED TWICE (inChat.ts): what a card opens, opens under this turn; what it sends, it sends once.
+  const at = { turn: t.id, mark: o.mark };
+  const here = { ...at, newest: o.live, keeps: TALK_STATE, say: (words: string, bot?: string) => free(o.out, sendWords(ctx, words, { newest: o.newest, ...(bot ? { bot } : {}) })) };
+  const begin = (c: MakeCard): Node[] => (t.did?.make ? [] : [startCard(ctx, c, { ...at, color: look.color })]);
+  const answer = [
     byLine(ctx, t),
     // A thing made or changed says what it is with itself: "On it." has done its work once it is there.
-    ...(o.make?.replaces ? [] : words),
+    // How a job went is said beside what it made (src/errands).
+    ...(o.make?.replaces && !t.did?.told ? [] : words),
     ...(o.make?.nodes ?? []),
     ...(t.images?.length ? [madePictures(ctx, t.images, o.newestMade === true)] : []),
     ...drawn,
@@ -447,12 +457,17 @@ function talkTurn(ctx: BotsCtx, t: ChatTurn, o: { live: boolean; out: Pick<NextO
     // What the answer left to do, IN PLACE, as the bot's own chat draws it: the yes and no of a change that is waiting,
     // and the links to finish in another app. A turn that kept its approvals draws them here, so the row that sends
     // the person to Activity to find them is left out; a turn from before they were kept still gets that row.
-    ...turnActions(ctx, t),
-    ...(o.errand ? [errandCard(ctx, o.errand)] : []),
+    // Once something is open under it, that stands for what was pressed to open it. A card just pressed gives way to one line at once.
+    ...pressed(t.id, o.mark, turnActions(ctx, o.stage ? { ...t, opens: [] } : t, { make: begin }), o.stage ? [] : [workingLine("Opening…")]),
+    ...(o.errand ? [errandCard(ctx, o.errand, o.makes)] : []),
     ...(o.computer ? computerCard(o.computer) : []),
     ...didCards(ctx, t.approvals?.length && t.did ? { ...t.did, needs: 0 } : t.did, slug),
-    answerShare(ctx, slug, t as Turn, t.by?.name ?? slug),
-  ], { gap: 10 });
+  ];
+  const share = answerShare(ctx, slug, t as Turn, t.by?.name ?? slug);
+  const mine = stays(once(answer, at), here), pass = stays(share, here);
+  // What is open always stands in the same place in its turn, whatever the turn gains or loses above it: a phone keeps a part of a page by
+  // its place, and a site X0 is working on would be opened again in another.
+  return o.stage ? col([col(mine, { gap: 10 }), stageNode(o.stage, here), pass], { gap: 10 }) : col([...mine, pass], { gap: 10 });
 }
 
 /** A turn's sealed routine draft, as the card reads it (the door kept it as JSON on the turn). */
@@ -480,10 +495,23 @@ function answerWords(ctx: BotsCtx, t: ChatTurn, color: string, drawnLists: boole
  * on; what is left goes to the rest, orders pages before pages of what is known of a site.
  */
 function unseenUsed(ctx: BotsCtx, d: TalkData): { used: number; waitRoom: number } {
-  const research = Object.values(d.research ?? {}).filter((s) => researchReader(ctx, s)).length;
+  // A site open in the thread is one of the phone's two, too.
+  const open = d.stage && JSON.stringify(d.stage.root).includes(`"type":"${SITE_VIEW_COMPONENT}"`) ? 1 : 0;
+  const research = open + Object.values(d.research ?? {}).filter((s) => researchReader(ctx, s)).length;
   const waitRoom = Math.max(0, UNSEEN_MOST - research);
   const wait = d.orderWait && !d.orderWait.options.length ? drawable(ctx, d.orderWait.readers, waitRoom).length : 0;
   return { used: research + wait, waitRoom };
+}
+
+/**
+ * WHAT A PRESS IN THE THREAD CHANGES, in a few letters (inChat.ts markOf): what is being made and how far it is, what waits on a yes, and what
+ * is open. A press shows until this is another, which is when what it did is on the page.
+ */
+function threadMark(ctx: BotsCtx, d: TalkData): string {
+  return markOf([
+    (d.turns ?? []).flatMap((t) => (t.did?.make ? [[t.id, t.did.make]] : [])), d.makes ?? {}, ctx.live.needs.map((n) => n.id), d.stage?.n ?? 0,
+    Object.values(d.errands ?? {}), Object.values(d.computers ?? {}),
+  ]);
 }
 
 /**
@@ -496,7 +524,7 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
   // The newest answer's pictures take the screen's dot budget first, and every copy of a dot counts (parts.ts).
   const budget = { left: SCREEN_DOTS };
   const { waitRoom } = unseenUsed(ctx, d);
-  const next = nextOf(ctx, d);
+  const next = nextOf(ctx, d), mark = threadMark(ctx, d);
   const lastBot = [...turns].reverse().find((t) => t.role === "bot");
   // The person's newest turn, on the phone: what they just sent, whose pictures this phone still has (sentFiles `underlay`).
   const lastMine = inThread(ctx) ? [...turns].reverse().find((t) => t.role === "me") : undefined;
@@ -508,11 +536,11 @@ function thread(ctx: BotsCtx, d: TalkData, cards: ReturnType<typeof madeCardsOf>
     const line = threadBreak(ctx, turns[i - 1], t, { days: true });
     if (line) out.push(line);
     out.push(talkTurn(ctx, t, {
-      out: outAt(ctx, d), newest: newestOf(d), drawsNext: next?.turn === t.id,
+      out: outAt(ctx, d), newest: newestOf(d), drawsNext: next?.turn === t.id, mark, ...(d.stage?.turn === t.id ? { stage: d.stage } : {}),
       ...(cards.has(t.id) ? { make: cards.get(t.id) } : {}), ...(t.id === lastMade ? { newestMade: true } : {}),
       live: t === lastBot, next: turns[i + 1], budget, ...(d.finds ? { finds: d.finds } : {}), ...(d.orderWait ? { orderWait: d.orderWait } : {}),
       ...(d.research ? { research: d.research } : {}), waitRoom, ...(t === lastMine ? { underlay: true } : {}),
-      ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand] } : {}),
+      ...(t.did?.errand && errandAt.get(t.did.errand) === t.id && d.errands?.[t.did.errand] ? { errand: d.errands[t.did.errand], ...(d.makes ? { makes: d.makes } : {}) } : {}),
       ...(t.did?.computer && d.computers?.[t.did.computer] ? { computer: d.computers[t.did.computer] } : {}),
     }));
   });
@@ -546,17 +574,22 @@ function nextOf(ctx: BotsCtx, d: TalkData): NextOpts | null {
  */
 function madeCardsOf(ctx: BotsCtx, d: TalkData): Map<string, ReturnType<typeof makeCard>> {
   const turns = d.turns ?? [];
-  const thing = (ref: string): string => { const r = readRef(ref); return !r ? "" : "ask" in r ? "ask" : "film" in r ? r.film : r.edit; };
+  const thing = (ref: string): string => { const r = readRef(ref); return !r ? "" : "ask" in r ? "ask" : "film" in r ? r.film : "idea" in r ? r.idea : "scene" in r ? r.scene : r.edit; };
   const newest = new Map(turns.flatMap((t) => (t.did?.make ? [[thing(t.did.make), t.id] as const] : [])));
-  const last = turns.at(-1)?.id;
+  const last = turns.at(-1)?.id, mark = threadMark(ctx, d);
   // The same version on two turns (undone, or a change that did not work and was asked again) is drawn on the later one only.
   const lastOf = new Map(turns.flatMap((t) => (t.did?.make ? [[t.did.make, t.id] as const] : [])));
   const say = (words: string): ActionRef => free(outAt(ctx, d), sendWords(ctx, words, { newest: newestOf(d) }));
   return new Map(turns.flatMap((t) => (t.did?.make && lastOf.get(t.did.make) === t.id ? [[t.id, makeCard(ctx, t.did.make, d.makes?.[t.did.make], {
     // A question is there to be tapped only while nothing has been said since.
-    newest: newest.get(thing(t.did.make)) === t.id && (thing(t.did.make) !== "ask" || t.id === last), color: t.by?.color ?? C.ink, say,
+    newest: newest.get(thing(t.did.make)) === t.id && (thing(t.did.make) !== "ask" || t.id === last), color: t.by?.color ?? C.ink, say, // Made by a job, it was begun from no card here: changing it is asked for in words.
+    ...(t.did.told ? {} : { at: { turn: t.id, mark } }),
+    ...(madeFrom(t) ? { from: madeFrom(t)! } : {}),
   })] as const] : [])));
 }
+
+/** The card a turn's making was begun from, which is still on it. */
+const madeFrom = (t: ChatTurn): MakeCard | undefined => (t.opens ?? []).map((o) => cardOf(o.url)).find((c): c is MakeCard => c?.k === "make");
 
 /**
  * AN EMPTY THREAD: the bot in his box with the line of the day (or, the first time, his welcome), then what you can say,
@@ -694,7 +727,7 @@ function threadMoment(ctx: BotsCtx, d: TalkData, up: boolean): Node[] {
 const newestOf = (d: TalkData): string => (d.turns ?? []).at(-1)?.id ?? "none";
 
 /** Anything with fixed words (a starter, a next question, a choice): sent as if typed. `newest`: "none" for a starter, whose thread is empty. */
-function sendWords(ctx: BotsCtx, words: string, o: { voice?: boolean; newest?: string; next?: string; picks?: string } = {}): ActionRef {
+function sendWords(ctx: BotsCtx, words: string, o: { voice?: boolean; newest?: string; next?: string; picks?: string; bot?: string } = {}): ActionRef {
   return seq(setState("fixed", words), send(ctx, { newest: "none", ...o, words: "$state.fixed", from: "fixed" }));
 }
 
@@ -898,6 +931,8 @@ export const TALK_STATE: Record<string, unknown> = {
   [DRAFT]: {}, [BOT]: "", [TO]: "", [ATTACH]: [] as unknown[], [SHOTS]: [] as unknown[], talk: "", fixed: "", asking: false, sent: null, reply: null, stopped: false,
   [ADDING]: false, [ADD_WHO]: "", [ADD_FOUND]: null,
   [SHOW_STATE]: {}, [NEXT_TAP]: "",
+  // A card pressed in the thread, and the page holding still while it opens (inChat.ts).
+  [GO]: "", [HOLD]: false,
 };
 
 export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<typeof page> {
@@ -922,15 +957,18 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
   const foot = moving ? bar(ctx, data, voice).map((x) => fadeInWithBox(x)) : bar(ctx, data, voice);
   const built = page(ctx, {
     tab: "talk", title: "Xobe", nav: "talk",
-    state: { ...TALK_STATE, ...(inThread(ctx) ? { [TALK_AT]: newestOf(data), [TALK_WAIT]: "" } : {}), ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}), ...(voice?.state ?? {}) },
-    ...(voice ? { actions: voice.actions } : {}),
+    state: { ...TALK_STATE, [MARK]: threadMark(ctx, data), ...(inThread(ctx) ? { [TALK_AT]: newestOf(data), [TALK_WAIT]: "" } : {}), ...n.state, ...(moving ? WELCOME_STATE : {}), ...(rt ? routineCardState(ctx, rt, newest?.by?.slug ?? "") : {}), ...(voice?.state ?? {}) },
+    ...(voice || data.stage?.actions ? { actions: { ...(data.stage?.actions ?? {}), ...(voice?.actions ?? {}) } } : {}),
+    // What is open in the thread is heard of as its own page would be: a lesson being written, a video being subtitled.
+    ...(data.stage?.live.length ? { live: data.stage.live } : {}),
     // Opens at the newest turn and stays there as answers come in, as a chat should (only for a build that keeps it).
     // Not while the welcome plays: its words change size, and a jump to the end would carry the head off the top. Nor, in the window,
     // with nothing said yet: what an empty chat shows is read from its top, however short the window is.
     startAtEnd: !moving && (!desk || turns.length > 0),
     // But an answer on its way does not drag it: the page holds still while it is written in, and then shows it from its start.
     // On the phone the answer is written in the thread itself, so the page follows it while it is at the end, as a chat does.
-    ...(inThread(ctx) ? {} : { holdEndWhile: "asking" }),
+    // What opens under the newest turn is shown from its top the same way.
+    holdEndWhile: inThread(ctx) ? HOLD : "asking",
     // Pull-a-bot at both ends; what is new is a turn, and new turns land at the bottom.
     pullBot: { top: true, bottom: true, newAt: "bottom", items: turns.map((t) => t.id) },
     // The topics are live/topics.ts's, where every screen's are: this thread, every bot, and Activity.
@@ -972,7 +1010,7 @@ export function talkPage(ctx: BotsCtx, d: TalkData | undefined): ReturnType<type
     gap: 18,
   });
   // A video that plays where it was made is a block of its own: said, so a build without it is never sent one (makeCard.ts asks first).
-  return [...cards.values()].some((c) => c.v2) ? vocab2(built) : built;
+  return data.stage?.needs?.length || [...cards.values()].some((c) => c.v2) ? vocab2(built) : built;
 }
 
 /** Thirty more of this chat's earlier turns, the page drawn again with them (POST /v1/botsapp/talk/earlier). */

@@ -98,6 +98,8 @@ export interface TurnDid {
   computer?: string;
   /** Something being made or changed (src/cinema/make.ts), as its mark (makeAsk.ts MAKE_REF): the thread draws it (screens/bots/makeCard.ts). */
   make?: string;
+  /** "1": its words say how a job went and stand beside what `make` draws, never in its place (src/errands). */
+  told?: string;
   /** A bot made from Talk (bots/types.ts MadeCard, as JSON): drawn as its card under the words (screens/bots/talkDoor.ts). */
   made?: string;
   /**
@@ -253,7 +255,7 @@ function didOf(v: unknown): TurnDid | null {
   const needs0 = needFromKey(o.need) ?? (o.connect === "github" ? { kind: "github" as const } : null);
   const need = needs0 ? needKey(needs0) : null;
   const make = readRef(o.make) ? String(o.make) : "";
-  const did: TurnDid = { ...(make ? { make } : {}), ...(errand ? { errand } : {}), ...(computer ? { computer } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(orderAsk ? { orderAsk } : {}), ...(made ? { made } : {}), ...(intent ? { intent } : {}) };
+  const did: TurnDid = { ...(make ? { make, ...(o.told === "1" ? { told: "1" } : {}) } : {}), ...(errand ? { errand } : {}), ...(computer ? { computer } : {}), ...(need ? { need } : {}), ...(job ? { job } : {}), ...(upi ? { upi } : {}), ...(finds ? { finds } : {}), ...(needs ? { needs } : {}), ...(routine ? { routine } : {}), ...(order ? { order } : {}), ...(orderWait ? { orderWait } : {}), ...(research ? { research } : {}), ...(orderAsk ? { orderAsk } : {}), ...(made ? { made } : {}), ...(intent ? { intent } : {}) };
   return Object.keys(did).length ? did : null;
 }
 
@@ -473,6 +475,21 @@ export class BotChat {
     const session = await this.sessionFor(userId, bot, role === "me" ? said : "", null);
     await this.turns.insert({ id: randomUUID(), user_id: userId, bot, session_id: session, role, text: said.slice(0, LIMITS.message), extra: {}, at_ms: this.now() });
     await this.sessions.touch(userId, session, role === "me" ? said : "");
+  }
+
+  /** One of a bot's own turns in this thread, as it is kept; null for one that is not theirs. */
+  async botTurn(userId: string, slug: string, id: string): Promise<ChatTurn | null> {
+    const row = UUID.test(id) ? (await this.turns.select({ id, user_id: userId, bot: slug.toLowerCase() }, { limit: 1 }))[0] : undefined;
+    return row?.role === "bot" ? turnOf(row) : null;
+  }
+
+  /** What a turn's card became once it was pressed: the thing being made, drawn on that same turn (makeAsk.ts readRef). */
+  async setMake(userId: string, slug: string, id: string, make: string): Promise<boolean> {
+    if (!UUID.test(id) || !readRef(make)) return false;
+    const match = { id, user_id: userId, bot: slug.toLowerCase() };
+    const row = (await this.turns.select(match, { limit: 1 }))[0];
+    if (row?.role !== "bot") return false;
+    return (await this.turns.update(match, { extra: { ...row.extra, did: { ...(row.extra?.did ?? {}), make } } })) > 0;
   }
 
   async clear(userId: string, slug: string): Promise<number> {

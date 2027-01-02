@@ -108,7 +108,7 @@ export interface CompareHookDeps {
   shoot: ShootDeps;
   shots: ShotStore;
   /** The approved artifact at its version, with the project's look (service.get). */
-  artifacts: Pick<ArtifactService, "get">;
+  artifacts: Pick<ArtifactService, "get"> & Partial<Pick<ArtifactService, "assets">>;
   call?: CallFn;
   gateway?: GatewayDeps;
   /** Tests: the two shots in place of Cloudflare's or Chrome's. */
@@ -128,7 +128,7 @@ export function createCompareHook(d: CompareHookDeps): CompareHook & { registere
   const specs = new Map<string, CompareInput["spec"]>();
   const shooter = d.shooter ?? { url: shootUrl, artifact: shootArtifact };
 
-  async function one(input: CompareInput, viewport: ViewportName, art: { id: string; type: "html" | "react" | "svg" | "mermaid" | "markdown"; title: string; content: string; kit?: Parameters<typeof shootArtifact>[2] }): Promise<ViewportResult> {
+  async function one(input: CompareInput, viewport: ViewportName, art: { id: string; type: "html" | "react" | "svg" | "mermaid" | "markdown"; title: string; content: string; assets?: Parameters<typeof shootArtifact>[0]["assets"]; kit?: Parameters<typeof shootArtifact>[2] }): Promise<ViewportResult> {
     const base = { viewport } as const;
     let built: Uint8Array;
     let approved: Uint8Array;
@@ -169,7 +169,9 @@ export function createCompareHook(d: CompareHookDeps): CompareHook & { registere
       let art;
       try {
         const view = await d.artifacts.get(input.job.userId, input.spec.artifactId, input.spec.version);
-        art = { id: view.artifact.id, type: view.artifact.type, title: view.artifact.title, content: view.content, ...(view.kit ? { kit: view.kit } : {}) };
+        // Shot without its 3D model, a design would be compared with a gap in it.
+        const assets = await d.artifacts.assets?.(view.artifact).catch(() => []) ?? [];
+        art = { id: view.artifact.id, type: view.artifact.type, title: view.artifact.title, content: view.content, ...(assets.length ? { assets } : {}), ...(view.kit ? { kit: view.kit } : {}) };
       } catch (err) {
         if (isArtifactError(err)) return { skipped: true, notes: ["The approved design could not be read, so it could not be compared."] };
         throw err;

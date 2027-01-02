@@ -1352,7 +1352,8 @@ describe("Talk's files", () => {
     const screen = await build(TALK_API as Record<string, unknown>);
     const scr = walk(screen.root!).find((n) => n.type === "Screen")!;
     expect(scr.props).toMatchObject({ startAtEnd: true });
-    expect(scr.props).not.toHaveProperty("holdEndWhile");
+    // Only while a step opens under the newest turn, so it is shown from its top (inChat.ts); never for an ask.
+    expect(scr.props).toMatchObject({ holdEndWhile: "stageHold" });
   });
 
   /** The callEndpoint inside an action, wherever it sits. */
@@ -1495,7 +1496,11 @@ describe("a picture the bot made, in the thread", () => {
     const all = walk(s.root!);
     const open = all.find((n) => n.props?.accessibilityLabel === "Open the picture");
     expect(open, "the picture, pressable").toBeTruthy();
-    expect(open!.on!.onPress).toMatchObject({ kind: "navigate", params: { from: "picture", of: "pic_1" } });
+    // The editor opens under the picture, in the chat (inChat.ts), and no page does.
+    const press = JSON.stringify(open!.on!.onPress);
+    expect(press).toContain('"path":"/v1/botsapp/talk/stage"');
+    expect(press).toContain(`"screen":"${SCREENS.cinemaEdit}","params":{"from":"picture","of":"pic_1"}`);
+    expect(press).not.toContain('"navigate"');
     const url = String((walk(open!).find((n) => n.type === "Image")!.props!.source as { url: string }).url);
     expect(url).toMatch(new RegExp(`/v1/cinema/media/u/${ME}/cinema/pictures/pic_1\\.png\\?exp=\\d+&sig=`));
     const said = all.filter((n) => n.type === "Text").map((n) => String(n.props?.content));
