@@ -81,7 +81,7 @@ const NAMES_A_LANGUAGE = /\b(?:hindi|english|angrezi|urdu|marathi|tamil|telugu|b
 export function slipIn(
   message: string,
   out: string,
-  o: { language?: boolean; instructed?: boolean; piece?: boolean; toAnAi?: boolean; field?: boolean; letters?: "latin" | "own" } = {},
+  o: { language?: boolean; instructed?: boolean; piece?: boolean; toAnAi?: boolean; allTheirs?: boolean; field?: boolean; letters?: "latin" | "own" } = {},
 ): Slip | null {
   const said = message.trim();
   const wrote = out.trim();
@@ -98,7 +98,7 @@ export function slipIn(
   }
   // Their words in another alphabet than they came in: rightly so when they chose each language's own (letters "own").
   const crossed = o.letters === "own" && OTHER_LETTERS.test(wrote);
-  if (!o.language && !crossed && !NAMES_A_LANGUAGE.test(said)) {
+  if (!o.language && !crossed && (o.allTheirs || !NAMES_A_LANGUAGE.test(said))) {
     if (o.letters !== "own" && OTHER_LETTERS.test(wrote)) return "alphabet";
     // A PIECE THEY ASKED FOR IS NOT THEIR WORDS, so it cannot have translated
     // them: an email asked for in Hinglish is rightly written in English.
@@ -109,6 +109,8 @@ export function slipIn(
     // Romanized Hindi in, none of it out: every one of those words was
     // replaced, which is what translating is.
     if (saidScript === "latin" && romanHindiHits(said) >= 2 && romanHindiHits(wrote) === 0) return "translated";
+    // English in, Hindi out: said to Xobe, "explain it in Hindi" is an ask in English, and stays one.
+    if (o.allTheirs && saidScript === "latin" && romanHindiHits(said) === 0 && romanHindiHits(wrote) >= 2) return "translated";
     // From another alphabet, their words spelled in English letters carry no
     // English grammar ("Naan konjam late-aa varuven"); a translation does.
     if (INDIC_SCRIPTS.has(saidScript) && wordCount(said) >= 4
@@ -157,7 +159,7 @@ export const MAYBE_A_PIECE: ReadonlySet<Slip> = new Set(["added", "question", "d
 export const REDO: Record<Slip, string> = {
   letters: "That is in English letters. Write the same words with each language in its own alphabet (Hindi in हिंदी), English words in English letters: never translate one.",
   alphabet: "That is in another alphabet. Write their same words in English letters, the way they would type them: spell each word, never translate it.",
-  translated: "That translated their words into English. Write their own words, in the language they spoke, only cleaned up, in English letters.",
+  translated: "That translated their words into another language. Write their own words, in the language they spoke, only cleaned up, in English letters.",
   added: "That added words they did not say. Write only what they said.",
   correction: "They corrected themselves there: what came after replaces what came before. Write the sentence once, with only the corrected version, and without the words that made the correction.",
   filler: "Words that mean nothing there, said only while thinking, went through. Leave them out.",

@@ -13,6 +13,7 @@ import { appendHistoryEntry } from "../../history/store.js";
 import { learnFromUsage } from "../../personality/learn.js";
 import { getPersonality } from "../../personality/store.js";
 import { fieldKindOf, cleanLabel } from "../../pipeline/field.js";
+import { CHAT_TAKE, forOwnChat, OWN_CHAT } from "../../pipeline/compose.js";
 import { runPipeline } from "../../pipeline/index.js";
 import { capSurroundings } from "../../pipeline/sensitive.js";
 import { recentDictations } from "../../pipeline/session.js";
@@ -129,6 +130,10 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
       return reply.send({ cleanedText: "·", transcript: "", usage: {} });
     }
 
+    // SAID INTO THE APP'S OWN CHAT (pipeline/compose.ts OWN_CHAT): not a language, and nothing below is to read it as one.
+    const toXobe = language === CHAT_TAKE;
+    if (toXobe) language = undefined;
+
     if (estimateDurationSeconds(audio, format) > MAX_CLIP_SECONDS) {
       return reply.code(413).send({
         code: "audio_too_long",
@@ -152,25 +157,26 @@ export function registerTranscribeRoutes(app: FastifyInstance, deps: TranscribeR
       // The session is read while everything else is: it waits on nothing.
       const recentRead = recentDictations(user);
       const personality = personalityOverride ?? await getPersonality(user);
-      const lang = await effectiveLanguage(user, language, personality);
+      const lang = toXobe ? "auto" : await effectiveLanguage(user, language, personality);
       const { alternative, ...result } = await runPipeline({
         audio,
         format,
-        targetApp,
+        targetApp: toXobe ? OWN_CHAT : targetApp,
         fieldKind,
         fieldLabel,
         surroundings,
         privateField,
         language: lang,
-        personality,
-        tone: tone ?? personality.activeTone,
+        personality: toXobe ? forOwnChat(personality) : personality,
+        tone: toXobe ? "none" : tone ?? personality.activeTone,
         tonePrompt,
         context,
         // Nothing off an off-limits screen is read, and the client sends no
         // selection from one; a stray one is not used either.
         selection: privateField ? undefined : selection,
         variables: { email: user.email, phone: user.phone },
-        recent: await recentRead,
+        // What they wrote to others a minute ago says nothing of the language this was said in; the chat has its own thread.
+        recent: toXobe ? [] : await recentRead,
         tzOffsetMinutes: myTz(),
         heldStop,
       });

@@ -1117,13 +1117,17 @@ Blender has no window in `--background`: no screen, no X, no desktop session. On
 ```bash
 apt-get install -y blender fonts-dejavu-core   # the fonts are for `text` objects, which are boxes without them
 blender --version                              # what the backend asks before it sends anything here
-# In tulmi/.env:  CINEMA=true  CINEMA_BLENDER=blender  CINEMA_WORK=/var/lib/tulmi/cinema  CINEMA_CAP_PAISE=400
+# In tulmi/.env:  CINEMA=true  CINEMA_BLENDER=blender  CINEMA_WORK=  CINEMA_CAP_PAISE=400
 ```
+
+Leave `CINEMA_WORK` empty when the server runs in Docker, as ours does: it is a path INSIDE the container, which may not make folders like
+`/var/lib/...`. Name one only if it is mounted there and the `node` user may write to it. One that cannot be used is said once in the log, and the
+render uses the temporary place. After a change, `./deploy/making-check.sh scene` builds one with the real models.
 
 What to expect of a box with no graphics card: Eevee cannot run (the script notices and falls to Cycles by itself), a
 480x360 preview takes seconds, and a 1600x1200 frame at 128 samples takes minutes on a few cores. Animation on CPU is
 rarely worth it: four seconds at 24fps is 96 of those frames. Renders run **one at a time** so they do not take the app
-down with them, and each gets a folder of its own under `CINEMA_WORK` that is removed when it ends.
+down with them, and each gets a folder of its own (under `CINEMA_WORK`, if it is set) that is removed when it ends.
 
 Give it room: a scene with subdivision wants a gigabyte or two, and `CINEMA_WORK` holds a .blend and its frames until the
 render ends. For anything heavier than previews, point the same setup at a machine with a card.
@@ -1253,8 +1257,19 @@ mailbox lives on the mail server Xooteq Mail already runs on this VPS (`/opt/pos
 5. **Add to the privacy policy.** For the mail bot: a business's mail is kept on our mail server in its own mailbox until the business or the
    account is deleted; what the AI reads of a message goes to the model provider to write the reply; nothing of it is logged; a push says
    the business and the kind of message, never its words.
+   For a personal address: the same, and that its name is kept as a hash after it is removed, so nobody else is ever given it.
 6. **Back out:** remove `MAIL_WORKER_URL` from `tulmi/.env` and `./deploy/ship.sh` (the mail bot leaves X0 Bot); then
    `docker compose --profile mail stop mail-worker`. The mailboxes and their mail stay on the mail server.
+7. **Personal mail** (optional; `docs/mail.md` section 2b). Off until a domain is chosen for it: one of ours with no mail on it yet, never
+   the company's own. Put `MAIL_PERSONAL_DOMAIN=<the domain>` in `tulmi/.env`, ship, then open it:
+
+   ```bash
+   ssh root@91.108.104.168 'cd ~/tulmi && ./deploy/ship.sh && docker compose --profile mail exec mail-worker node server/cli.ts personal'
+   ```
+
+   It puts the domain on the mail server and prints the records to add at its DNS, each with its live check. Add them, then run the
+   `docker compose ... personal` part again: with every record in place it says the domain is open, and X0 Bot offers Personal beside Business.
+   To stop offering it, empty the setting and ship: addresses already made keep working, and no new one is made.
 
 
 ### Calls: our own video and audio calls (`SFU_APP_ID`)

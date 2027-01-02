@@ -16,6 +16,7 @@
  *                  personality (read from its website, theirs to change), how it answers. Never a card over the page. A business not set
  *                  up yet, with the box not open, gets a "Finish setting up" card instead
  *   the search     one thin round field: what is typed is found in all mail (bots.mail.inbox with q)
+ *   a personal     an address of the person's own (mailPersonal.ts) is a mailbox like a business's, named by its address
  *   the switcher   one row under the head: the domain in an ink pill (a tap opens the domains and Add a domain), then All mail, each
  *                  address by its name, Sent and more (switcher, below)
  *   waiting        one line when replies wait for a person, opening the first
@@ -33,7 +34,8 @@ import {
   open, SCREENS, canMoments, botMoment, canBuddy, botBuddy, statusMark, canScrollX, scrollRow, when, mark, movingMark, canGlyphMotion,
 } from "../../kit.js";
 import { toast } from "./parts.js";
-import { addBusiness, mailCards, mailCardsDue, mailCardsState, mailStart, openSetup, unfinished } from "./mailCards.js";
+import { addBusiness, addPersonal, choiceRow, mailCards, mailCardsDue, mailCardsState, mailStart, openSetup, unfinished } from "./mailCards.js";
+import { copyAction } from "./keysDesk.js";
 import { callsSection, startCall } from "./mailCalls.js";
 import { sribbuOpen, sribbuParts } from "./sribbu.js";
 import { mailDays, mailSearch, openCompose, openInbox } from "./mailInbox.js";
@@ -69,7 +71,7 @@ const DOMAIN_MENU = "mdMenu";
  *
  * One line that swipes sideways where the build can; else it wraps.
  */
-function switcher(ctx: BotsCtx, b: MailBusinessView, list: MailBusinessView[], folders: FolderView[] | undefined): Node[] {
+function switcher(ctx: BotsCtx, b: MailBusinessView, list: MailBusinessView[], folders: FolderView[] | undefined, personal: boolean): Node[] {
   const handler = accessOf(b) === "handler";
   const all = folders?.find((f) => f.key === "inbox");
   const own = (folders ?? []).filter((f) => f.kind === "address");
@@ -97,18 +99,22 @@ function switcher(ctx: BotsCtx, b: MailBusinessView, list: MailBusinessView[], f
   const rowOf = (x: MailBusinessView): Node => {
     const main = x.addresses.find((a) => a.isPrimary) ?? x.addresses[0];
     return labelled(row([
-      col([text(businessChip(x), { size: 15, weight: 500, lineHeight: 20, lines: 1 }), ...(main ? [meta(main.email, { size: 12, lineHeight: 16 })] : [])], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+      col([text(businessChip(x), { size: 15, weight: 500, lineHeight: 20, lines: 1 }), ...(x.personal ? [meta("Personal", { size: 12, lineHeight: 16 })] : main ? [meta(main.email, { size: 12, lineHeight: 16 })] : [])], { gap: 2, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
       tick(x.id === b.id),
     ], { gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: 48, alignItems: "center" },
-    x.id === b.id ? set(false) : { kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, b: x.id }, replace: true }), `Show ${x.domain}`);
+    x.id === b.id ? set(false) : { kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, b: x.id }, replace: true }), `Show ${x.personal ? x.email : x.domain}`);
   };
   const adds = list.some((x) => accessOf(x) === "own") || !list.length;
-  const addRow: Node = labelled(row([
-    box([(canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 26, color: C.paper, ground: C.ink })], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
-    text("Add a domain", { size: 15, weight: 500, lineHeight: 20, style: { flexGrow: 1 } }),
+  const addRow = (glyph: Node, label: string, go: ActionSpec): Node => labelled(row([
+    box([glyph], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.ink, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    text(label, { size: 15, weight: 500, lineHeight: 20, style: { flexGrow: 1 } }),
     icon("chevron", { size: 16, color: C.meta }),
-  ], { gap: 12, paddingVertical: 10, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, { kind: "sequence", actions: [set(false), addBusiness()] }), "Add a domain");
-  const rows = [...list.map(rowOf), ...(adds ? [addRow] : [])];
+  ], { gap: 12, paddingVertical: 10, paddingHorizontal: 16, minHeight: 48, alignItems: "center" }, { kind: "sequence", actions: [set(false), go] }), label);
+  const rows = [
+    ...list.map(rowOf),
+    ...(personal ? [addRow(icon("person", { size: 20, color: C.paper }), "Add a personal address", addPersonal())] : []),
+    ...(adds ? [addRow((canGlyphMotion(ctx) ? movingMark : mark)("addDomain", { size: 26, color: C.paper, ground: C.ink }), "Add a domain", addBusiness())] : []),
+  ];
   const menu = when({ truthy: DOMAIN_MENU }, card(
     rows.flatMap((r, i) => [...(i ? [box([], { height: 1, alignSelf: "stretch", backgroundColor: C.divider })] : []), r]),
     { gap: 0, padding: 0 }));
@@ -151,15 +157,6 @@ export function mailSkeleton(): Node {
 /** Where Meetings' two choices are open: page state. */
 const MEET_MENU = "mtMenu";
 
-/** One of Meetings' two choices: what it is, in a line, and a chevron. */
-function meetChoice(glyph: Parameters<typeof icon>[0], title: string, line: string, onPress: Parameters<typeof box>[2]): Node {
-  return labelled(row([
-    box([icon(glyph, { size: 20, color: C.ink })], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
-    col([text(title, { size: 15, weight: 600, lineHeight: 20 }), meta(line, { size: 13, lineHeight: 18 })], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
-    icon("chevron", { size: 16, color: C.meta }),
-  ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }, onPress), title);
-}
-
 export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {}) {
   const bot = d.bot!;
   const look = lookOf(bot.slug, bot.colour);
@@ -169,7 +166,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const desk = isDesk(ctx);
 
   const primary = b?.addresses.find((a) => a.isPrimary) ?? b?.addresses[0];
-  const line = b && primary ? primary.email : "Your business's email, sorted and answered";
+  const line = b && primary ? primary.email : m.overview?.personalDomain ? "Your email, sorted and answered" : "Your business's email, sorted and answered";
   const name = col([
     text(bot.name, { size: desk ? 17 : 19, weight: 600, lineHeight: desk ? 22 : 24 }),
       meta(line, { size: 12, lines: 1 }),
@@ -200,7 +197,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   // window's own "notes.toggle", as Start notes on the Notes page). It needs no mail, so it works from the first day.
   const direct = desk && ctx.desk.notes && parts.includes("notes");
   const set = (value: boolean) => ({ kind: "setState", path: MEET_MENU, value }) as const;
-  const first = toast("Set up your business's email first. Meetings work once it is.");
+  const first = toast("Set up your email first. Meetings work once it is.");
   const alive = canGlyphMotion(ctx);
   const onInk = { size: 26, color: C.paper, ground: C.ink };
   const half = (glyph: Node, onPress: Parameters<typeof box>[2], label: string): Node =>
@@ -215,14 +212,14 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
     { height: 56, borderRadius: 28, backgroundColor: C.ink, alignItems: "center", paddingHorizontal: 4, flexShrink: 0 },
   )], {})] : [];
   const choices: Node[] = [
-    ...(ownCalls ? [meetChoice("video", "Start a meeting", "Your own call, with a link to send. Nobody needs an app to join.",
+    ...(ownCalls ? [choiceRow("video", "Start a meeting", "Your own call, with a link to send. Nobody needs an app to join.",
       { kind: "sequence", actions: [set(false), b ? startCall(b.id) : first] })] : []),
-    ...(toCalls ? [meetChoice("people", `Send ${bot.name} to a meeting`, "It joins your Meet, Zoom, Teams or Webex call and takes the notes.",
+    ...(toCalls ? [choiceRow("people", `Send ${bot.name} to a meeting`, "It joins your Meet, Zoom, Teams or Webex call and takes the notes.",
       { kind: "sequence", actions: [set(false), b ? sribbuOpen("meetings") : first] })] : []),
     // While one is being noted the choice leads to Notes, where Stop is (it names the note it stops); it never toggles one off here.
     ...(direct ? [m.noting
-      ? meetChoice("mic", "Taking notes now", "Open Notes to see it, or to stop.", { kind: "sequence", actions: [set(false), sribbuOpen("notes")] })
-      : meetChoice("mic", "Take notes on this computer", "It listens to your call here and writes it up. Nobody joins.",
+      ? choiceRow("mic", "Taking notes now", "Open Notes to see it, or to stop.", { kind: "sequence", actions: [set(false), sribbuOpen("notes")] })
+      : choiceRow("mic", "Take notes on this computer", "It listens to your call here and writes it up. Nobody joins.",
         { kind: "sequence", actions: [set(false), { kind: "notes.toggle" } as ActionSpec, sribbuOpen("notes")] })] : []),
   ];
   const meetMenu: Node[] = choices.length ? [when({ truthy: MEET_MENU }, card(
@@ -239,7 +236,7 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
   const who = b ? accessLine(b) : undefined;
   const postieAt = (moment: string, mode: "once" | "loop") => ({ color: look.color, ...(canMoments(ctx) ? { avatar: POSTIE, moment: botMoment(ctx, moment, mode) } : {}) });
   const cards = mailCards(ctx, m, postieAt("m.catch", "once"));
-  const body: Node[] = [head, ...(o.tabs ?? []), ...(b && !m.down ? switcher(ctx, b, list, m.folders) : []), ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
+  const body: Node[] = [head, ...(o.tabs ?? []), ...(b && !m.down ? switcher(ctx, b, list, m.folders, !!m.overview?.personalDomain) : []), ...(who ? [meta(who, { size: 13, lineHeight: 18 })] : []), ...cards];
 
   if (m.down) {
     body.push(notice("The mail service couldn't be reached just now. Pull to try again.", { mark: "close" }));
@@ -274,7 +271,10 @@ export function mailPage(ctx: BotsCtx, d: MailPageData, o: { tabs?: Node[] } = {
       body.push(...mailDays(ctx, b.id, folder, v.messages));
       if (v.more) body.push(quietButton("More mail", openInbox(b.id, folder, 1), { size: "md" }));
     } else if (v || (!(m.runs ?? []).length && !waiting.length)) {
-      body.push(col([
+      body.push(b.personal ? row([
+        notice(`Nothing has arrived yet. Mail to ${b.email} comes here.`, { mark: "mail" }),
+        quietButton("Copy it", copyAction(ctx, b.email), { size: "md" }),
+      ], { gap: 6, flexWrap: "wrap", alignItems: "center" }) : col([
         notice(`Nothing has arrived yet. Mail starts once ${b.domain} points here.`, { mark: "mail" }),
         ...(accessOf(b) === "handler" ? [] : [quietButton("Domain records", open(SCREENS.mailDns, { b: b.id }), { size: "md" })]),
       ], { gap: 6 }));

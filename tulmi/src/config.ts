@@ -1118,7 +1118,7 @@ const EnvSchema = z.object({
    * NOTHING yet: the loop is complete on its own, and the bot's own stages, progress and cards come after.
    *
    * CINEMA_BLENDER: the binary on this machine ("blender" on the path by default); none, and this machine renders nothing.
-   * CINEMA_WORK: where a render's folder goes (the system's temporary place by default; a disk with room is better).
+   * CINEMA_WORK: where a render's folder goes (the system's temporary place by default, and when this one cannot be used).
    * CINEMA_CAP_PAISE: the most the models may spend on one creation, over all its rounds.
    *
    * THE FILM HALF (src/cinema, docs/cinema.md): films made shot by shot — a director's script and shot list, a storyboard of stills, each
@@ -2090,6 +2090,12 @@ const EnvSchema = z.object({
   PERM_MOTION_DRIVE_ANDROID: bool(false),
   PERM_ARRIVAL_ANDROID: bool(false),
   PERM_ARRIVAL_ANDROID_USERS: orDefault(""),
+  /**
+   * QUIET PHONE (docs/quiet-phone.md): the row that opens it, on an Android phone whose build has it. Off until a release carrying
+   * TULMI_ANDROID_QUIET is out and its store page says X0 Bot can be the phone's home screen. Off again only takes the row away:
+   * a phone that already uses it goes on doing so, and its way back to the old home screen is on the phone.
+   */
+  PERM_QUIET_PHONE_ANDROID: bool(false),
   /**
    * REPLYING TO A BOT FROM ITS NOTIFICATION (src/bots/notifyReply.ts, docs/widgets.md §5). Launch dark: off, so no push carries the
    * new category and POST /v1/bots/:slug/notify-reply answers 404. Nothing on the phone changes either way.

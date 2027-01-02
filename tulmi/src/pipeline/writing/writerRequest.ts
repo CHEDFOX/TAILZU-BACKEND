@@ -9,7 +9,7 @@ import { stableBlock } from "../../principles/roles.js";
 import { resolveAppStyle } from "../../prompts.js";
 import { writerContext, stripFenceTags, tookBack } from "../assistPrompt.js";
 import { tappedCommand } from "../commands.js";
-import { promptsAnAi } from "../compose.js";
+import { OWN_CHAT, promptsAnAi } from "../compose.js";
 import { describeField, fieldKindOf, takesAValue, cleanLabel } from "../field.js";
 import { screenIsOffLimits } from "../sensitive.js";
 import { type RecentDictation, earlierBlock } from "../session.js";
@@ -39,6 +39,8 @@ interface WriterRequest {
   context?: string;
   /** The field is a prompt for another AI (compose.promptsAnAi). */
   toAnAi: boolean;
+  /** Said to Xobe (compose.OWN_CHAT): "make it shorter" and "in Hindi" are for it too, and none of it is for the writer. */
+  allTheirs: boolean;
   /** The field is not for sentences: a search box, a number (fieldShapesIt). */
   field: boolean;
   /** The letters it is to be written in: their choice, or this app's. */
@@ -165,7 +167,7 @@ export function writerRequest(input: string, opts: CleanupOptions & WriterExtras
     + `<said>\n${messageBlock}\n</said>`;
   const system = stableBlock("writer");
   return {
-    said: message, context, toAnAi, letters, field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
+    said: message, context, toAnAi, allTheirs: opts.targetApp === OWN_CHAT, letters, field: fieldShapesIt(opts.targetApp, opts.fieldKind, opts.fieldLabel), system, head, userContent,
     told: `${system}\n${head}`,
   };
 }

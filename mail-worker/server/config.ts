@@ -47,6 +47,12 @@ export const config = {
   models: env("MAIL_MODELS", "anthropic/claude-sonnet-5.5@low,google/gemini-3.8-flash@low").split(",").map((m) => m.trim()).filter(Boolean),
   /** What one business's AI may spend in a day, in US dollars, unless X0's server sets its own (the plan's). */
   dailyUsd: Number(env("MAIL_DAILY_USD", "1")),
+  /** The domain people's own addresses are on (personal.ts), one of its own and never the company's. Empty: there are none. */
+  personalDomain: env("MAIL_PERSONAL_DOMAIN", "").trim().toLowerCase().replace(/^@/, ""),
+  /** What one person's AI may spend in a day, in US dollars; how many people they may write to in one; and how much mail they may keep. */
+  personalDailyUsd: Number(env("MAIL_PERSONAL_DAILY_USD", "0.1")),
+  personalSends: Number(env("MAIL_PERSONAL_SENDS", "50")),
+  personalGb: Number(env("MAIL_PERSONAL_GB", "1")),
   /** Where the worker tells X0 Bot's server that mail needs a person (a push to the business's owner), signed like every call. Empty: no notices. */
   noticeUrl: env("MAIL_NOTIFY_URL", ""),
 };

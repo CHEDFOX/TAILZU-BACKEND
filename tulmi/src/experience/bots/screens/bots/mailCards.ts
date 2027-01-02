@@ -4,7 +4,11 @@
  * with what it asks. Each step is kept as soon as it is answered, so leaving halfway loses nothing:
  *
  *   the start         a person with no business yet (`mailStart`): two short lines and Set it up, in the middle. A tap opens the box
- *                     in place (the page's state, no new screen) onto step 1, the postie carrying on above; Cancel closes it again
+ *                     in place (the page's state, no new screen) onto step 1, the postie carrying on above; Cancel closes it again.
+ *                     Where people can have an address of their own (the overview's personalDomain), two choices in place of the
+ *                     button: Personal, or Business
+ *   personal          its one step (`personalStep`): their name and the part before the @, POST /v1/mail/personal. Made, it is set up:
+ *                     no records, no website. Also from the page's menu (params add=me)
  *   1. the business   its name and its domain: POST /v1/mail/businesses. The domain and its mailbox (hello@) are made on our mail server, and
  *                     the page comes back with the business, for the rest. Also "Add a domain", in its settings (params add=1)
  *   2. the records    what to add at the domain's DNS (MX, SPF, DKIM, DMARC), each with Copy and its live check; "Check again" reads them
@@ -25,7 +29,8 @@
  * without the living card gets the same steps in a plain box.
  */
 import type { ActionRef, ActionSpec, Condition, Node } from "../../../../../../shared/types/sdui.js";
-import { type BotsCtx, botCard, box, C, call, canMove, col, FACE, grow, icon, labelled, primaryButton, row, SCREENS, seq, statusMark, text, when } from "../../kit.js";
+import { type BotsCtx, botCard, box, C, call, canMove, col, FACE, grow, icon, labelled, primaryButton, row, SCREENS, seq, statusMark, text, when, type IconName } from "../../kit.js";
+import { said } from "../../said.js";
 import { line, permitStep, setState, toast } from "../firstRun/parts.js";
 import { copyAction } from "./keysDesk.js";
 import { type BriefView, type DnsView, MAIL, MAIL_SLUG, type MailData, type MailBusinessView, shownBusiness } from "./mailParts.js";
@@ -36,6 +41,8 @@ export const MC = {
   dns: "mc_dns", mode: "mc_mode", brief: "mc_brief", busy: "mc_busy", draft: "mc_draft", closed: "mc_closed",
   /** The start's box is open on step 1 (the name and the domain). */
   open: "mc_open",
+  /** A personal address: its step is open at the start, the name people see, and the part before the @. */
+  me: "mc_me", meName: "mc_me_name", local: "mc_local",
 } as const;
 /** The postie's stage across the top of the box. */
 const STAGE = 104;
@@ -51,9 +58,11 @@ export const unfinished = (ctx: BotsCtx, d: MailData): boolean => {
 /** The other steps are due: asked for (straight after the business is made, "Finish setting up", or "Set it up again" in its settings). */
 export const needsSetup = (ctx: BotsCtx, d: MailData): boolean => {
   const b = shownBusiness(ctx, d.overview);
-  return !!b && b.access !== "handler" && !needsBusiness(ctx, d) && ctx.params.setup === "1";
+  return !!b && !b.personal && b.access !== "handler" && !needsBusiness(ctx, d) && ctx.params.setup === "1";
 };
-export const mailCardsDue = (ctx: BotsCtx, d: MailData): boolean => needsBusiness(ctx, d) || needsSetup(ctx, d);
+/** A personal address was asked for ("Add a personal address"), and they can have one. */
+const needsPersonal = (ctx: BotsCtx, d: MailData): boolean => !d.down && !!d.overview?.personalDomain && ctx.params.add === "me";
+export const mailCardsDue = (ctx: BotsCtx, d: MailData): boolean => needsBusiness(ctx, d) || needsPersonal(ctx, d) || needsSetup(ctx, d);
 
 /** What the page starts with while the cards are due. Back from changing the personality (params step=mode), the records and the personality
  *  are already kept: the card opens at how it answers. */
@@ -63,6 +72,7 @@ export function mailCardsState(ctx: BotsCtx, d: MailData): Record<string, unknow
   return {
     // "Add a domain" (params add=1) opens the box on its first step at once.
     [MC.name]: "", [MC.domain]: "", [MC.made]: false, [MC.open]: ctx.params.add === "1",
+    [MC.me]: false, [MC.meName]: ctx.user?.name ?? "", [MC.local]: "",
     [MC.dns]: atMode, [MC.mode]: false, [MC.brief]: atMode, [MC.busy]: false, [MC.closed]: false,
     // The brief's fields, as "Fill from my website" answers them ({ draft, pages }), so its answer lands in the same places.
     [MC.draft]: { draft: { about: p.about ?? "", knowledge: p.knowledge ?? "", voice: p.voice ?? "", policies: p.policies ?? "" } },
@@ -79,9 +89,15 @@ export const openSetup = (business: string): ActionSpec => ({ kind: "navigate", 
 /** The set-up's last step (how it answers), after the personality was changed on its own page: that page is replaced, so nothing stale is behind. */
 export const toModeStep = (business: string): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, b: business, setup: "1", step: "mode" }, replace: true });
 export const addBusiness = (): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, add: "1" } });
+export const addPersonal = (): ActionSpec => ({ kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, add: "me" } });
+/** Made: the page on their own address. Nothing of it is read from the page's state: a write fetches the page again, which starts that over. */
+const toMine: ActionSpec = { kind: "navigate", screenId: SCREENS.bot, params: { slug: MAIL_SLUG, own: "1" }, replace: true };
 
-/** A one-line field in the cards' look (oracleCards.ts cardField's), or a taller one for the brief. */
-export function mailField(path: string, placeholder: string, desk: boolean, o: { label: string; onSubmit?: ActionRef; multiline?: boolean; minHeight?: number; keyboard?: "email" | "text" | "number"; capitalize?: boolean }): Node {
+/** Before an "@" that opens a text: a mark that takes no room, so the apps do not read the text as a label's key. */
+export const AT = "\u200B@";
+
+/** A one-line field in the cards' look (oracleCards.ts cardField's), or a taller one for the brief. `after`: fixed words at its end. */
+export function mailField(path: string, placeholder: string, desk: boolean, o: { label: string; onSubmit?: ActionRef; multiline?: boolean; minHeight?: number; keyboard?: "email" | "text" | "number"; capitalize?: boolean; after?: string }): Node {
   const tall = o.multiline ? (o.minHeight ?? 110) : 0;
   const input: Node = {
     type: "TextField", id: path, bind: { value: path },
@@ -101,7 +117,8 @@ export function mailField(path: string, placeholder: string, desk: boolean, o: {
   return row([
     input,
     // Only once there is something to clear: an x on an empty field does nothing, and on a card like this it reads as a way out.
-    ...(o.multiline ? [] : [when({ truthy: path }, labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+    ...(o.after ? [text(o.after, { size: 15, weight: 500, color: C.grey70, lineHeight: 20, lines: 1, style: { flexShrink: 0, paddingRight: 10 } })]
+      : o.multiline ? [] : [when({ truthy: path }, labelled(box([icon("close", { size: 18, color: C.meta })], { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
       setState(path, "")), `Clear ${o.label}`))]),
   ], {
     ...(o.multiline ? { minHeight: tall + 2, alignItems: "flex-start" } : { height: desk ? 54 : 56 }),
@@ -148,7 +165,7 @@ function businessStep(ctx: BotsCtx, d: MailData, o: { when: Condition; cancel: A
   } as ActionSpec;
   return permitStep({
     when: o.when,
-    title: d.overview?.businesses.length ? "Another domain" : "Your business's email",
+    title: d.overview?.businesses.some((x) => !x.personal) ? "Another domain" : "Your business's email",
     lines: [line("Its name, and the domain its email is on.")],
     extra: [
       mailField(MC.name, "Business name, like Leaf & Co", desk, { label: "the name", capitalize: true }),
@@ -160,19 +177,69 @@ function businessStep(ctx: BotsCtx, d: MailData, o: { when: Condition; cancel: A
   });
 }
 
+/** A person's own address: their name, and the part before the @. Made, there is nothing more to set up. */
+function personalStep(ctx: BotsCtx, domain: string, o: { when: Condition; cancel: ActionRef }): Node {
+  const desk = ctx.client === "desktop";
+  const make: ActionSpec = {
+    kind: "condition", if: { all: [{ truthy: MC.meName }, { truthy: MC.local }] },
+    then: seq(setState(MC.busy, true), call("POST", `${MAIL}/personal`, { name: `$state.${MC.meName}`, local: `$state.${MC.local}` }, {
+      ok: seq({ kind: "haptic", style: "success" } as ActionSpec, setState(MC.busy, false), setState(MC.made, true), ...(canMove(ctx) ? [] : [toMine])),
+      // Taken, or not a name one can have: the server says which.
+      fail: seq(setState(MC.busy, false), said("Couldn't make it just now. Try again.")),
+    })),
+    else: toast("Add your name, and the address you'd like."),
+  } as ActionSpec;
+  return permitStep({
+    when: o.when,
+    title: "Your own address",
+    lines: [line("Pick one you'll keep: it can't be renamed later.")],
+    extra: [
+      mailField(MC.meName, "Your name, as people see it", desk, { label: "your name", capitalize: true }),
+      mailField(MC.local, "name", desk, { label: "your address", keyboard: "email", after: `${AT}${domain}`, onSubmit: make }),
+      text("The AI reads what arrives, to sort it and draft replies. Nothing is sent until you send it.", { size: 12, color: C.meta, lineHeight: 16 }),
+      when({ truthy: MC.busy }, line("Making your mailbox…")),
+    ],
+    cta: { label: "Get it", onPress: make },
+    quiet: { label: "Cancel", onPress: o.cancel },
+  });
+}
+
+/** One of a few ways on, as a row: what it is, in a line, and a chevron. */
+export function choiceRow(glyph: IconName, title: string, sub: string, onPress: ActionRef): Node {
+  return labelled(row([
+    box([icon(glyph, { size: 20, color: C.ink })], { width: 40, height: 40, borderRadius: 20, backgroundColor: C.surface, alignItems: "center", justifyContent: "center", flexShrink: 0 }),
+    col([text(title, { size: 15, weight: 600, lineHeight: 20 }), text(sub, { size: 13, color: C.meta, lineHeight: 18 })], { gap: 1, flexGrow: 1, flexShrink: 1, minWidth: 0 }),
+    icon("chevron", { size: 16, color: C.meta }),
+  ], { gap: 12, alignItems: "center", paddingVertical: 12, paddingHorizontal: 14 }, onPress), title);
+}
+
 /**
  * THE START, for a person with no business yet: the postie at his work on the stage, two short lines and Set it up in the middle.
  * A tap opens the same box onto the name and the domain, in place (the page's state: no new screen, no card over the page), and
  * the postie carries on above; Cancel closes it again. Made: his happy moment, then the page with the business, for the rest.
  */
 export function mailStart(ctx: BotsCtx, d: MailData, look: Look): Node[] {
-  const start = when({ all: [{ falsy: MC.open }, { falsy: MC.made }] }, col([
+  const domain = d.overview?.personalDomain;
+  const shut: Condition = { all: [{ falsy: MC.open }, ...(domain ? [{ falsy: MC.me }] : []), { falsy: MC.made }] };
+  const start = domain ? when(shut, col([
+    col([
+      text("Your email, answered", { size: 18, weight: 600, tracking: -0.2, lineHeight: 23, align: "center" }),
+      text("Sorted as it comes, replies ready to send.", { size: 14, color: C.grey70, lineHeight: 20, align: "center" }),
+    ], { gap: 6, paddingHorizontal: 22 }),
+    col([
+      choiceRow("person", "Personal", `An address of your own, you@${domain}`, setState(MC.me, true)),
+      box([], { height: 1, alignSelf: "stretch", marginHorizontal: 14, backgroundColor: C.divider }),
+      choiceRow("bag", "Business", "On a domain you have, like leafandco.in", setState(MC.open, true)),
+    ], { gap: 0, paddingHorizontal: 8 }),
+  ], { gap: 10, paddingTop: 12, paddingBottom: 12 })) : when(shut, col([
     text("Your business's email, answered", { size: 18, weight: 600, tracking: -0.2, lineHeight: 23, align: "center" }),
     text("Replies written in its voice, ready to send.", { size: 14, color: C.grey70, lineHeight: 20, align: "center" }),
     row([primaryButton("Set it up", setState(MC.open, true), { size: "md" })], { justifyContent: "center", marginTop: 8 }),
   ], { gap: 6, paddingHorizontal: 22, paddingTop: 12, paddingBottom: 24 }));
   const form = businessStep(ctx, d, { when: { all: [{ truthy: MC.open }, { falsy: MC.made }] }, cancel: setState(MC.open, false) });
-  return frame(ctx, [start, form], { look, done: { truthy: MC.made }, next: onToSetup() });
+  const mine = domain ? [personalStep(ctx, domain, { when: { all: [{ truthy: MC.me }, { falsy: MC.made }] }, cancel: setState(MC.me, false) })] : [];
+  // Whichever was made is the only one they have: the page opens on it, with the steps a business still has and a person's own has not.
+  return frame(ctx, [start, form, ...mine], { look, done: { truthy: MC.made }, next: onToSetup() });
 }
 
 /**
@@ -180,6 +247,9 @@ export function mailStart(ctx: BotsCtx, d: MailData, look: Look): Node[] {
  */
 export function mailCards(ctx: BotsCtx, d: MailData, look: Look): Node[] {
   if (!mailCardsDue(ctx, d)) return [];
+  if (needsPersonal(ctx, d)) {
+    return frame(ctx, [personalStep(ctx, d.overview!.personalDomain!, { when: { falsy: MC.made }, cancel: again() })], { look, done: { truthy: MC.made }, next: toMine });
+  }
   const living = canMove(ctx);
   const first = needsBusiness(ctx, d);
   const b: MailBusinessView | undefined = first ? undefined : shownBusiness(ctx, d.overview);
@@ -277,7 +347,7 @@ function frame(ctx: BotsCtx, steps: Node[], o: { look: Look; done: Condition; bu
   const later = o.later ? [when({ not: o.done }, row([grow(), labelled(row([text("Later", { size: 14, weight: 500, color: C.meta, lineHeight: 19 })],
     { minHeight: 40, paddingHorizontal: 16, alignItems: "center" }, o.later), "Set this up later")], { marginBottom: -14, paddingTop: 2 }))] : [];
   // In the window the box is as wide as the page, and a form that wide is a phone's stretched: its steps keep to a column in the middle.
-  if (ctx.client === "desktop") steps = steps.map((st) => ({ ...st, style: { ...(st.style ?? {}), width: "100%", maxWidth: 460, alignSelf: "center" } }));
+  if (ctx.client === "desktop") steps = steps.map((st) => ({ ...st, style: { ...(st.style ?? {}), width: "100%", maxWidth: 460, marginHorizontal: "auto" } }));
   if (canMove(ctx)) {
     return [botCard([...later, ...steps, doneLine], {
       kind: "custom", color: o.look.color, stageHeight: STAGE, label: "The mail bot",

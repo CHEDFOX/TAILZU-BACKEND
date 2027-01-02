@@ -279,6 +279,11 @@ without one cannot have the permission merged in by any library:
 | `TULMI_ANDROID_CALENDAR` | `android.permission.READ_CALENDAR` (read only) | none | `PERM_CALENDAR_READ` **and** `PERM_CALENDAR_READ_ANDROID` |
 | `TULMI_ANDROID_MOTION` | `android.permission.ACTIVITY_RECOGNITION` (API 29+) and `com.google.android.gms.permission.ACTIVITY_RECOGNITION` (the install-time twin Play services checks on API 24-28) | none | `PERM_MOTION` **and** `PERM_MOTION_ANDROID`; the driving check also wants `PERM_MOTION_DRIVE` and `PERM_MOTION_DRIVE_ANDROID` |
 | `TULMI_ANDROID_ARRIVAL` | `android.permission.ACCESS_FINE_LOCATION` and `android.permission.ACCESS_BACKGROUND_LOCATION` | **YES: the background-location declaration, a demo video and a human review** (see `docs/owner-8.9.1.md`) | `PERM_ARRIVAL` **and** `PERM_ARRIVAL_ANDROID` (+ its account list) |
+| `TULMI_ANDROID_QUIET` (**off in `production`**) | `PACKAGE_USAGE_STATS`, `ACCESS_NOTIFICATION_POLICY`, `EXPAND_STATUS_BAR`, `REQUEST_DELETE_PACKAGES`, and a notification listener | no form; the card in the app before each Android page is the disclosure Play asks for, and the listing has to say X0 Bot can be the home screen | `PERM_QUIET_PHONE_ANDROID` |
+
+**Quiet phone collects nothing** (docs/quiet-phone.md). The list of apps, the time in each, the rules and the held notifications are read and kept on the
+phone and sent nowhere, so *Installed apps*, *App interactions* and *Messages* stay as they are on the Data safety form. One word is counted when its row is
+tapped: whether its screen opened.
 
 `RECEIVE_BOOT_COMPLETED` is NOT one of these and must not be added to the list or blocked: expo-notifications already declares
 it in every build, and blocking it would strip it out of the merged manifest and silently lose every scheduled local

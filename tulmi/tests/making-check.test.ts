@@ -55,6 +55,7 @@ function madeUp(over: Partial<Kit> = {}): { kit: Kit; saved: string[]; again: un
       recipe: async () => ({ id: "r1", name: "Festival offer", words: "", blanks: [{ key: "b1", ask: "Occasion", was: "a Diwali poster" }] }),
       again: async (_id, o) => { again.push(o); return { bytes: Buffer.from("2"), type: "image/png", note: "It may not show the date." }; },
       film: async (_o, on) => { on("writing"); on("rendering"); return { video: Buffer.from("f"), why: "", seconds: 10.4, width: 720, height: 1280, sound: true }; },
+      scene: async (_a, on) => { on("Laying it out"); return { picture: Buffer.from("s"), glb: Buffer.from("g"), why: "", rounds: 2 }; },
       clip: async () => CLIP,
       subtitles: async () => ({ srt: SRT, video: Buffer.from("v"), error: "", notes: [] }),
       dub: async () => ({ file: Buffer.from("d"), ext: "mp4", seconds: 20.1, heard: EN.join(" "), error: "", notes: [] }),
@@ -91,28 +92,29 @@ describe("a run", () => {
   it("makes each, saves what there is to look at, and says so", async () => {
     const k = madeUp(), out: string[] = [];
     expect(await runChecks(NAMES, k.kit, (l) => out.push(l))).toBe(0);
-    expect(k.saved).toEqual(["1-poster.jpg", "2-poster-again.png", "3-film.mp4", "4-subtitles.srt", "4-subtitled.mp4", "5-before.mp4", "5-dubbed.mp4", "6-meeting-notes.txt"]);
+    expect(k.saved).toEqual(["1-poster.jpg", "2-poster-again.png", "3-film.mp4", "7-scene.png", "7-scene.glb", "4-subtitles.srt", "4-subtitled.mp4", "5-before.mp4", "5-dubbed.mp4", "6-meeting-notes.txt"]);
     // The blank that holds the festival is filled in with another, the rest of it as it stood.
     expect(k.again).toEqual([{ values: { b1: "a Holi poster" }, say: "" }]);
     const text = out.join("\n");
     expect(text).toContain("8 of 8 words said are in it.");
     expect(text).toContain("It may not show the date.");
     expect(text).toMatch(/Now look for yourself:[\s\S]*film: Watch it with sound/);
-    expect(text).toContain("All 5 came out as they should.");
+    expect(text).toContain("All 6 came out as they should.");
   });
 
   it("says what is not right, and one that breaks does not stop the next", async () => {
     const k = madeUp({
       film: async () => ({ video: Buffer.from("f"), why: "", seconds: 4, width: 1280, height: 720, sound: false }),
       picture: async () => { throw new Error("Out of credit."); },
+      scene: async () => ({ picture: null, glb: null, why: "it stopped at \"model\", 4 paise spent", rounds: 0 }),
       subtitles: async () => ({ srt: SRT.replace(EN.join(" "), TALK.map((l) => l.text).join(" ")), video: null, error: "", notes: [] }),
       dub: async () => ({ file: Buffer.from("d"), ext: "mp4", seconds: 26, heard: "hello there", error: "", notes: [] }),
       meetingHears: async () => null,
     });
     const out: string[] = [];
-    expect(await runChecks(NAMES, k.kit, (l) => out.push(l))).toBe(4);
+    expect(await runChecks(NAMES, k.kit, (l) => out.push(l))).toBe(5);
     const text = out.join("\n");
-    for (const t of ["It stopped: Out of credit.", "NO SOUND", "NOT in English.", "26.0 seconds long and the clip is 20.0", "missing: rohan", "no DEEPGRAM_API_KEY", "4 of 5 not right."]) expect(text).toContain(t);
+    for (const t of ["It stopped: Out of credit.", "NO SOUND", "NOT in English.", "26.0 seconds long and the clip is 20.0", "missing: rohan", "no DEEPGRAM_API_KEY", "Nothing was built: it stopped at", "5 of 6 not right."]) expect(text).toContain(t);
     // Only what came out right is worth their time.
     expect(text.split("Now look for yourself:")[1]).not.toContain("film:");
   });

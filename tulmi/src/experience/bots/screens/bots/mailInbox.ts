@@ -21,6 +21,7 @@ import {
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
 import { toast } from "../firstRun/parts.js";
+import { said as failed } from "../../said.js";
 import { mailField } from "./mailCards.js";
 import {
   bizParam, folderName, MAIL, MAIL_SLUG, type MailBusinessView, type MessageRow, type MessagesView, openReply, type ThreadView,
@@ -186,7 +187,7 @@ export function inboxPage(ctx: BotsCtx, d: InboxData | undefined) {
   const f = v.folder;
   const q = qParam(ctx.params.q);
   const businesses = d?.businesses ?? [];
-  const domains: Node[] = businesses.length > 1 && !q ? [row(businesses.map((x) => chip(x.domain, { selected: x.id === b, onPress: openInbox(x.id, "inbox", 0, true) })), { gap: 8, flexWrap: "wrap" })] : [];
+  const domains: Node[] = businesses.length > 1 && !q ? [row(businesses.map((x) => chip(x.personal ? x.email : x.domain, { selected: x.id === b, onPress: openInbox(x.id, "inbox", 0, true) })), { gap: 8, flexWrap: "wrap" })] : [];
   const chipsOf = v.folders.map((x) => chip(`${folderName(x)}${x.unread ? ` · ${x.unread}` : ""}`, { selected: x.key === f.key, onPress: openInbox(b, x.key, 0, true, q) }));
   // One line that swipes sideways where the build can; else they wrap.
   const folders = canScrollX(ctx) ? scrollRow(chipsOf, { gap: 8, marginHorizontal: -20, paddingHorizontal: 20 }) : row(chipsOf, { gap: 8, flexWrap: "wrap" });
@@ -301,7 +302,7 @@ export function threadPage(ctx: BotsCtx, d: ThreadData | undefined) {
 
 export type ComposeData = { business?: MailBusinessView; thread?: ThreadView };
 
-const REPLY_ASKS = ["Answer it", "Say no, kindly", "Ask for their order number"];
+const REPLY_ASKS = ["Answer it", "Say no, kindly"];
 
 export function composePage(ctx: BotsCtx, d: ComposeData | undefined) {
   const b = bizParam(ctx.params.b), tid = tidParam(ctx.params.tid);
@@ -324,14 +325,14 @@ export function composePage(ctx: BotsCtx, d: ComposeData | undefined) {
   const busy = (on: boolean) => setState("cm_busy", on);
   const writeAI = (instruction: string): ActionRef => seq(busy(true), call("POST", `${MAIL}/businesses/${b}/write`, {
     instruction, from: "$state.cm_from", ...(mode === "reply" ? { replyTo: re } : {}), ...(mode !== "new" && tid ? { tid } : {}),
-  }, { assignTo: "cmw", ok: busy(false), fail: seq(busy(false), toast("The AI couldn't write it just now. Write it yourself, or try again.")) }));
+  }, { assignTo: "cmw", ok: busy(false), fail: seq(busy(false), failed("The AI couldn't write it just now. Write it yourself, or try again.")) }));
   const asked: ActionSpec = { kind: "condition", if: { truthy: "cm_ask" }, then: seq(writeAI("$state.cm_ask"), setState("cm_ask", "")), else: toast("Say what it should say.") } as ActionSpec;
   const done = tid ? { kind: "navigate", screenId: SCREENS.mailThread, params: { b, tid, folder: "inbox" }, replace: true } as ActionSpec : openInbox(b, "sent", 0, true);
   const send = call("POST", `${MAIL}/businesses/${b}/send`, {
     from: "$state.cm_from", to: "$state.cm_to", cc: "$state.cm_cc", subject: `$state.${subjectPath}`, text: "$state.cmw.text",
     ...(mode === "reply" ? { replyTo: re } : mode === "forward" ? { forward: fwd } : {}),
     ...(mode !== "new" && tid ? { tid } : {}),
-  }, { ok: seq(said("Sent."), done), fail: toast("Couldn't send it. Check the addresses and try again.") });
+  }, { ok: seq(said("Sent."), done), fail: failed("Couldn't send it. Check the addresses and try again.") });
 
   const label = (s: string) => text(s, { size: 12, weight: 600, tracking: 0.4, upper: true, color: C.meta, lineHeight: 15 });
   return page(ctx, {
@@ -345,7 +346,7 @@ export function composePage(ctx: BotsCtx, d: ComposeData | undefined) {
       col([label(mode === "forward" ? "Your note" : "Message"), mailField("cmw.text", mode === "forward" ? "Add a note above the forwarded message" : "Write your message", desk, { label: "the message", multiline: true, minHeight: 200 })], { gap: 8 }),
       ...(mode !== "forward" ? [col([
         row([icon("spark", { size: 16, color: C.ink }), text("Write with AI", { size: 14, weight: 600, lineHeight: 18 })], { gap: 6, alignItems: "center" }),
-        ...(mode === "reply" ? [row(REPLY_ASKS.map((x) => chip(x, { onPress: writeAI(x) })), { gap: 8, flexWrap: "wrap" })] : []),
+        ...(mode === "reply" ? [row([...REPLY_ASKS, biz.personal ? "Say I'll reply later" : "Ask for their order number"].map((x) => chip(x, { onPress: writeAI(x) })), { gap: 8, flexWrap: "wrap" })] : []),
         mailField("cm_ask", mode === "reply" ? "Or say what to answer" : "What should it say?", desk, { label: "what to write", onSubmit: asked }),
         when({ truthy: "cm_busy" }, meta("Writing…", { size: 13 })),
       ], { gap: 8 })] : []),

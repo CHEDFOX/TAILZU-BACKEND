@@ -30,6 +30,9 @@ import { readTranscript } from "../src/cinema/dub/script.js";
 import { soundOf, track } from "../src/cinema/dub/sound.js";
 import { COMMON, inFolder, probe, run, seconds } from "../src/cinema/ffmpeg.js";
 import { createRecipes } from "../src/cinema/recipes/index.js";
+import { renderHere } from "../src/cinema/scene/blender.js";
+import { make } from "../src/cinema/scene/make.js";
+import { stageLine } from "../src/cinema/scene/plan.js";
 import { cinemaStore } from "../src/cinema/store.js";
 import { createSubtitleService } from "../src/cinema/subs/index.js";
 import { getConfig } from "../src/config.js";
@@ -40,6 +43,7 @@ import { setCostSink } from "../src/usage/cost.js";
 export const CHECKS = {
   picture: { cost: "$0.20", what: "a poster is made, kept as a recipe, and made again for another festival" },
   film: { cost: "$1 to $3", what: "a 10 second vertical film, from one sentence" },
+  scene: { cost: "$0.05", what: "a mug on a table, built in 3D from one sentence" },
   subtitles: { cost: "$0.05", what: "two people speaking Hinglish, subtitled in English" },
   dub: { cost: "$0.30", what: "the same two, speaking English in their own voices (--lips moves the mouths too, for a clip where a face is seen)" },
   meeting: { cost: "$0.05", what: "the same two, heard the way a meeting's bot hears them, and the notes written" },
@@ -82,6 +86,8 @@ export interface Kit {
   recipe(pictureId: string): Promise<{ id: string; name: string; blanks: { key: string; ask: string; was: string }[]; words: string }>;
   again(recipeId: string, o: { values: Record<string, string>; say: string }): Promise<{ bytes: Buffer; type: string; note: string | null }>;
   film(o: { idea: string; length: number; aspect: string }, on: (where: string) => void): Promise<{ video: Buffer | null; why: string; seconds: number; width: number; height: number; sound: boolean }>;
+  /** Built in 3D: the finished picture and the model to take away, or why there is none. */
+  scene(ask: string, on: (where: string) => void): Promise<{ picture: Buffer | null; glb: Buffer | null; why: string; rounds: number }>;
   clip(): Promise<Clip>;
   subtitles(c: Clip, on: (where: string) => void): Promise<{ srt: string; video: Buffer | null; error: string; notes: string[] }>;
   dub(c: Clip, on: (where: string) => void): Promise<{ file: Buffer | null; ext: string; seconds: number; heard: string; error: string; notes: string[] }>;
@@ -115,6 +121,15 @@ export const RUN: Record<CheckName, (k: Kit, say: (line: string) => void) => Pro
     const good = Math.abs(f.seconds - 10) <= 3 && f.height > f.width && f.sound;
     if (!good) lines.push("It should be about 10 seconds, taller than wide, with sound.");
     return { ok: good, lines, look: "Watch it with sound: the same man in every shot, the pour, the rain heard, the hand-over." };
+  },
+
+  async scene(k, say) {
+    const s = await k.scene("A terracotta mug of chai on a wooden table by a window, morning light, steam left out", say);
+    if (!s.picture) return { ok: false, lines: [`Nothing was built: ${s.why}`] };
+    const lines = [`Made: ${await k.save("7-scene.png", s.picture)}`, `${s.rounds} round${s.rounds === 1 ? "" : "s"} of building and looking.`];
+    if (s.glb) lines.push(`The model: ${await k.save("7-scene.glb", s.glb)}`);
+    else lines.push("No model to take away came with it.");
+    return { ok: !!s.glb, lines, look: "Open the picture: a mug with a handle, standing on the table, lit from one side." };
   },
 
   async subtitles(k, say) {
@@ -297,6 +312,17 @@ export function realKit(o: { dir: string; file: string | null; lips: boolean; sp
         }
       }
       throw new Error("Not done after 30 minutes.");
+    },
+    async scene(ask, on) {
+      const c = getConfig(), here = renderHere({ bin: c.CINEMA_BLENDER, workDir: c.CINEMA_WORK }), none = (why: string) => ({ picture: null, glb: null, why, rounds: 0 });
+      if (!(await here.ready()).ok) return none("there is no Blender on this machine (WITH_BLENDER, CINEMA_BLENDER)");
+      const kept = new MemoryBlobStore();
+      const m = await make({ userId: ME, budget: { maxPaise: c.CINEMA_CAP_PAISE } }, {
+        ask, creation: "making-check", capPaise: c.CINEMA_CAP_PAISE, views: 0, render: here.render, store: kept, understand: { mode: c.CINEMA_TREATMENT }, onStage: (s) => on(stageLine(s)),
+      });
+      const at = m.rounds[m.rounds.length - 1]?.renderError;
+      if (!m.ok || !m.kept.final) return { ...none(`it stopped at "${m.why}"${at ? ` (${at})` : ""}, ${m.paise} paise spent`), rounds: m.rounds.length };
+      return { picture: await kept.get(m.kept.final.key), glb: m.kept.glb ? await kept.get(m.kept.glb.key) : null, why: "", rounds: m.rounds.length };
     },
     clip: () => (clip ??= o.file ? theirClip(o.file) : talkClip(o.spend)),
     async subtitles(c, on) {

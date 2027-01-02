@@ -575,6 +575,11 @@ for a bot's chat with "/" commands, and the plain box's own path otherwise.
   tap on the mic closes the card. Blocked in Settings, the line that opens Settings shows instead.
 * Gate: a phone that declares `VoiceRecord` (`media.ts canRecord`).
 
+**What it writes is what was said.** The recording goes up marked `language: "chat"` (`compose.ts` `CHAT_TAKE`), all an installed app sends
+with one. The server then writes it for Xobe (`OWN_CHAT`): in the language it was said in, cleaned up and no more. "Make it shorter" and "in
+Hindi" are for Xobe, so they stay in the words; the person's tone, voice and portrait are for messages to people, so they are left out; and
+the recogniser is given their own words alone, not a sentence in each language they ticked, which tipped it towards those.
+
 **Talking by voice happens in Talk itself.** Beside the mic in Talk's box (not in a bot's chat) is the voice key: a white bot
 wearing a headset on an ink circle (`glyphs.ts` `voiceChat`), the size of the box's other keys. A tap starts a hands-free conversation with Xobe, which routes
 what is said as it routes what is typed, and you stay where you are. The thread is still there and keeps up as the conversation is kept on

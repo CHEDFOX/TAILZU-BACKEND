@@ -29,6 +29,8 @@ export interface MailBusinessView {
    * records, personality or rules). Absent: their own.
    */
   access?: "own" | "admin" | "handler";
+  /** A person's own address on the shared domain (mail-worker personal.ts), not a business's: one address, and every reply waits for them. */
+  personal?: boolean;
   /** Whose it is, when it is not the person's own. */
   owner?: MailPerson;
   /** Its brief was kept once: the set-up is done. */
@@ -52,6 +54,8 @@ export interface MailOverview {
   businesses: MailBusinessView[]; waiting: MailRunView[]; today: MailCounts;
   /** Who the person can give an address to handle: the members of the spaces they are the admin of (empty while Spaces is off). */
   people?: MailPerson[];
+  /** The domain a personal address of theirs could be on, while they have none; absent when there is no such domain. */
+  personalDomain?: string;
 }
 
 /** Each status in the words the page uses. */
@@ -83,7 +87,7 @@ function line(r: MailRunView, tz: number): string {
 /** What the mail bot is told when there is no business yet; its answer then ends with Set up mail (bots/run.ts, botsBots/needs.ts). */
 /** And when their business is begun but its set-up is not finished. */
 export const SETUP_UNFINISHED = "Their mail set-up is not finished yet (the domain's records or the business's brief), so nothing is sent from it. Say so in a line when it matters to the ask, and that the button under your words finishes it.";
-export const NO_BUSINESS = "They have no business on the mail bot yet: nothing has arrived and nothing can be sent. Say so in a line, and that the button under your words sets one up (the business's name and its domain); once it is, the ask is picked up by itself.";
+export const NO_BUSINESS = "They have no mail set up on the mail bot yet: nothing has arrived and nothing can be sent. Say so in a line, and that the button under your words sets it up; once it is, the ask is picked up by itself.";
 
 /** The person's mail as the chat reads it, or null when they have no business here (or the worker is not set up or not answering). */
 export async function mailDigest(userId: string, o: { worker?: MailWorker | null; tzOffsetMinutes?: number; now?: number } = {}): Promise<string | null> {
@@ -105,10 +109,10 @@ export async function mailDigest(userId: string, o: { worker?: MailWorker | null
   // Begun and not finished (the domain's records, the brief): nothing goes out yet, and the answer ends with the way to finish.
   if (overview.businesses.every((b) => !b.ready && (b.access ?? "own") === "own")) out.push(SETUP_UNFINISHED);
   const t = overview.today;
-  out.push(`The last 24 hours, every business: ${t.received} received, ${t.answered} answered, ${t.drafted} waiting as drafts, ${t.needsPerson} needing a person, ${t.filed} filed without an answer.`);
+  out.push(`The last 24 hours, every mailbox: ${t.received} received, ${t.answered} answered, ${t.drafted} waiting as drafts, ${t.needsPerson} needing a person, ${t.filed} filed without an answer.`);
   overview.businesses.forEach((b, i) => {
     const modes = b.addresses.map((a) => `${a.email} (${a.aiMode === "send" ? "Send" : a.aiMode === "off" ? "Off" : "Draft"})`).join(", ");
-    out.push("", `Business: ${clip(b.name, 80)}, ${b.domain}. Addresses: ${modes}.`);
+    out.push("", b.personal ? `Their personal mail: ${modes}.` : `Business: ${clip(b.name, 80)}, ${b.domain}. Addresses: ${modes}.`);
     const waiting = overview.waiting.filter((w) => !w.companyId || w.companyId === b.id).slice(0, 20);
     out.push(waiting.length ? "Waiting for a person, most important first:" : "Nothing is waiting for a person.");
     for (const w of waiting) out.push(line(w, tz));
@@ -118,5 +122,5 @@ export async function mailDigest(userId: string, o: { worker?: MailWorker | null
   let body = out.join("\n");
   if (body.length > MAX_CHARS) body = `${body.slice(0, MAX_CHARS)}\n(more not shown)`;
   // A subject or a summary is a stranger's words: our fences' tags and the message fence are broken in it, so it cannot close one.
-  return asUntrustedFile({ name: "Their business mail, as sorted by the mail bot", kind: "mail", body: neutral(body) });
+  return asUntrustedFile({ name: "Their mail, as sorted by the mail bot", kind: "mail", body: neutral(body) });
 }

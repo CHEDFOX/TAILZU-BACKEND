@@ -40,6 +40,7 @@ import { normalizePlan, noteOf, planOf, planOnRow, SIMPLE, WEIGHTS, type Plan, t
 import { creationKey, keep, type Kept, type Library, type Render, type RenderJob, type RenderOut, type Shot } from "./ports.js";
 import { buildProp, moneyOut, propLines, shoot, timeOut, withProps, type Dropped, type Prop, type Rig, type Spend } from "./props.js";
 import { lookFrames } from "./motion.js";
+import { ROOM, roomy } from "./room.js";
 import { scriptFor } from "./script.js";
 import { CAPS, type Scene } from "./types.js";
 
@@ -168,10 +169,6 @@ export const GLB_MAX_BYTES = 40 * 1024 * 1024;
 
 const ASK_CHARS = 1_400;
 const NOTE_CHARS = 90;
-/** What one whole-scene call may write. A scene of eighty objects is a long answer. */
-const SCENE_TOKENS = 7_000;
-/** A layout of props is placements, not shapes: a far shorter answer. */
-const LAYOUT_TOKENS = 4_500;
 /** How many props are built at once. The renders queue on the runner's one lane anyway; it is the model calls that overlap. */
 const PROPS_AT_ONCE = 3;
 
@@ -416,19 +413,17 @@ export async function make(
   };
 
   /** A whole scene, as the model gives it. The only way round 1 goes, and the way back when a patch comes to nothing. */
-  const askWhole = async (n: number) => askJson<z.infer<typeof SceneReply>>(ctx, {
-    tier: "code",
-    purpose: "cinema.scene",
-    role: "cinema_scene",
-    user: sceneUser({
+  const askWhole = async (n: number) => {
+    const room = props.length ? ROOM.layout : ROOM.scene;
+    const user = sceneUser({
       ask: askAll, assets: assetNames, ...(library ? { library } : {}), round: n, scene: layout, notes, verdict, brief,
       ...(note ? { note } : {}), ...(read ? { treatment: read } : {}), ...(lines.length ? { props: lines } : {}), ...(renderError ? { renderError } : {}),
       ...(missed.length ? { retry: tellRetry(missed) } : {}),
-    }),
-    schema: SceneReply,
-    maxTokens: props.length ? LAYOUT_TOKENS : SCENE_TOKENS,
-    step: n,
-  });
+    });
+    return askJson<z.infer<typeof SceneReply>>(roomy(ctx, { role: "cinema_scene", user, maxTokens: room.maxTokens }), {
+      tier: "code", purpose: "cinema.scene", role: "cinema_scene", user, schema: SceneReply, step: n, ...room,
+    });
+  };
 
   // ---- the layout rounds, and the one look round that may follow them
   let lookUsed = false;
@@ -547,6 +542,10 @@ export async function make(
     }
   }
 
+  // What rendered is never thrown away: when the money, the model or a later round's script gives out, the last version that did render is
+  // the one they get. A render spends none of the models' money.
+  if (good && scene !== good.scene) { layout = good.layout; scene = good.scene; if (why === "render") why = "rounds"; }
+
   const script = scene ? scriptFor(scene) : "";
   const kept: Made["kept"] = {};
   if (preview) kept.preview = preview;
@@ -573,7 +572,7 @@ export async function make(
   let mime: string | undefined;
   let ok = false;
   const madeNotes: string[] = [];
-  if (scene && why !== "budget" && why !== "model") {
+  if (scene && (good || (why !== "budget" && why !== "model"))) {
     told({ stage: "final" });
     const moving = !!scene.move;
     // The passes are a still's: a move has none to give.

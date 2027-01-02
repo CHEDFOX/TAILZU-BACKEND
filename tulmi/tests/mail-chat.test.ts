@@ -65,9 +65,17 @@ describe("what the mail bot's chat knows", () => {
   });
 
   it("says so when there is no business yet, or the mail service is down, and nothing without a worker", async () => {
-    expect(await mailDigest(ALICE, { worker: worker({ businesses: [] }).w })).toMatch(/no business on the mail bot yet/);
+    expect(await mailDigest(ALICE, { worker: worker({ businesses: [] }).w })).toMatch(/no mail set up on the mail bot yet/);
     expect(await mailDigest(ALICE, { worker: worker({ fail: true }).w })).toMatch(/couldn't be reached/);
     expect(await mailDigest(ALICE, { worker: null })).toBeNull();
+  });
+
+  it("calls a personal address theirs, never a business, and asks for no set-up", async () => {
+    const own = { ...BIZ, id: "own-1", name: "Aanya Rao", domain: "people.test", email: "aanya@people.test", personal: true, addresses: [{ ...BIZ.addresses[0], email: "aanya@people.test" }] };
+    const d = (await mailDigest(ALICE, { worker: worker({ businesses: [own] }).w, now: NOW }))!;
+    expect(d).toContain("Their personal mail: aanya@people.test (Draft).");
+    expect(d).not.toMatch(/business/i);
+    expect(d).not.toContain("set-up is not finished");
   });
 
   it("goes to the model with the mail bot's turn, fenced as knowledge, in one call and no tools", async () => {

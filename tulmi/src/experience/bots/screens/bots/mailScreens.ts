@@ -19,9 +19,11 @@ import {
   call, seq, when, SCREENS, infoChip, meter, statusMark, divider,
 } from "../../kit.js";
 import { type BotsScreen, screen } from "../../registry.js";
+import { said as failed } from "../../said.js";
 import { toast } from "../firstRun/parts.js";
 import { addBusiness, mailField, needsBusiness, needsSetup, openSetup, recordRow, toModeStep } from "./mailCards.js";
 import { openAddresses, openRules } from "./mailAliases.js";
+import { personalSettings, personalVoice } from "./mailPersonal.js";
 import {
   bizParam, type BriefView, type DnsView, type FolderView, KIND_LABEL, MAIL, MAIL_SLUG, type MailBusinessView, type MailData, type MailOverview, type MailRunView, type MessagesView, accessOf,
   type ReplyView, senderOf, shownBusiness, answeringLine,
@@ -128,7 +130,7 @@ export function replyPage(ctx: BotsCtx, d: ReplyData | undefined) {
 
   const busy = (on: boolean) => setState("mr_busy", on);
   const rewrite = (instruction: string): ActionRef => seq(busy(true), call("POST", `${R}/rewrite`, { instruction }, {
-    assignTo: "mr", ok: busy(false), fail: seq(busy(false), toast("Couldn't write it again. Change it by hand, or try again.")),
+    assignTo: "mr", ok: busy(false), fail: seq(busy(false), failed("Couldn't write it again. Change it by hand, or try again.")),
   }));
   const asked: ActionSpec = { kind: "condition", if: { truthy: "mr_ask" }, then: seq(rewrite("$state.mr_ask"), setState("mr_ask", "")), else: toast("Say how to change it.") } as ActionSpec;
 
@@ -142,7 +144,7 @@ export function replyPage(ctx: BotsCtx, d: ReplyData | undefined) {
   ], { gap: 10 });
 
   // Their words first when they changed them (the AI learns from what they changed), then sent.
-  const send = call("POST", `${R}/send`, {}, { ok: seq(said("Sent."), toPage(b)), fail: toast("Couldn't send it. Try again.") });
+  const send = call("POST", `${R}/send`, {}, { ok: seq(said("Sent."), toPage(b)), fail: failed("Couldn't send it. Try again.") });
   const sendAction: ActionSpec = {
     kind: "condition", if: { eq: ["mr.text", r.text] }, then: send,
     else: call("PUT", R, { text: "$state.mr.text" }, { ok: send, fail: toast("Couldn't save your changes. Try again.") }),
@@ -197,6 +199,7 @@ export function briefPage(ctx: BotsCtx, d: BriefData | undefined) {
   const p = d?.brief?.profile;
   const biz = d?.business;
   if (!p || !biz) return page(ctx, { back: true, backTitle: "Company personality", title: "Company personality", body: [notice("This couldn't be read just now. Try again in a moment.")] });
+  if (biz.personal) return personalVoice(ctx, biz, p);
   const B = `${MAIL}/businesses/${b}/brief`;
   // From the set-up's card: kept or not, the set-up goes on to how it answers (the card's page was replaced by this one).
   const fromSetup = ctx.params.from === "setup";
@@ -241,6 +244,7 @@ export function settingsPage(ctx: BotsCtx, d: SettingsData | undefined) {
   const b = bizParam(ctx.params.b);
   const biz = d?.business;
   if (!biz) return page(ctx, { back: true, backTitle: "Business", title: "Business", body: [notice("This couldn't be read just now. Try again in a moment.")] });
+  if (biz.personal) return personalSettings(ctx, biz);
   const desk = isDesk(ctx);
   const BZ = `${MAIL}/businesses/${b}`;
   const used = biz.allowance.capUsd > 0 ? Math.min(1, biz.allowance.spentUsd / biz.allowance.capUsd) : 0;

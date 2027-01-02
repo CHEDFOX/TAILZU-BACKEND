@@ -4,7 +4,7 @@
  *   - the eye is what ends it: happy, and it goes straight to the full render
  *   - unhappy, and the NEXT build is told what was wrong, in the eye's own words
  *   - a script that will not run is handed back to the model as the thing to fix
- *   - the money runs out, and everything made up to then is still kept
+ *   - the money runs out, and everything made up to then is still kept, and the last version that rendered is the one they get
  *   - what is kept is kept under this person's own keys: the script, the preview, the final
  *   - no bucket at all, and the loop still runs
  *   - the REAL render asks for the model to take away (a GLB) and keeps it as scene.glb; a preview and the side views never do,
@@ -13,6 +13,7 @@
 import { describe, expect, it } from "vitest";
 
 const { make, sceneUser, resumeFrom } = await import("../src/cinema/scene/make.js");
+const { ROOM } = await import("../src/cinema/scene/room.js");
 const { MemoryBlobStore } = await import("../src/media/blob.js");
 const { checkScene } = await import("../src/cinema/scene/check.js");
 import type { Render, RenderJob } from "../src/cinema/scene/ports.js";
@@ -169,13 +170,31 @@ describe("what it does with what it sees", () => {
 });
 
 describe("the edges", () => {
-  it("stops when the money does, and keeps what it made", async () => {
+  it("stops when the money does, and renders the last version it made: a render costs no model anything", async () => {
     const b = brain({ verdicts: [{ ok: false, issues: ["too dark"] }] });
     const made = await make(ctxWith(b.call), { ask: "a speaker", creation: "s", rounds: 4, capPaise: 25, render: goodRender().render, store: new MemoryBlobStore() });
     expect(made.why).toBe("budget");
     expect(made.rounds.length).toBe(1);
     expect(made.kept.preview).toBeDefined();
-    expect(made.kept.final).toBeUndefined();
+    expect(made.ok).toBe(true);
+    expect(made.kept.final).toBeDefined();
+  });
+
+  it("no money before anything was built is nothing to render", async () => {
+    const r = goodRender();
+    const made = await make(ctxWith(brain({ verdicts: [{ ok: true }] }).call), { ask: "a speaker", creation: "s", capPaise: 0, render: r.render, store: new MemoryBlobStore() });
+    expect([made.ok, made.why, r.jobs.length]).toEqual([false, "budget", 0]);
+  });
+
+  it("a later round that will not render leaves the one before it, and that is what they get", async () => {
+    const b = brain({ verdicts: [{ ok: false, issues: ["too dark"] }], scenes: [SCENE("#aa0000"), SCENE("#00aa00")] });
+    let n = 0;
+    const jobs: RenderJob[] = [];
+    const render: Render = async (job) => { jobs.push(job); return ++n === 2 ? { ok: false, error: "it stopped with code 9", ms: 1, log: "" } : { ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ms: 1, log: "" }; };
+    const made = await make(ctxWith(b.call), { ask: "a speaker", creation: "s", rounds: 2, render, store: new MemoryBlobStore() });
+    expect([made.ok, made.why]).toEqual([true, "rounds"]);
+    expect(made.scene!.materials.shell!.colour).toBe("#aa0000");
+    expect(jobs[2]!.script).toContain("resolution_x = 1280");
   });
 
   it("runs with no bucket at all", async () => {
@@ -429,7 +448,7 @@ describe("a complex job builds each prop on its own, then lays them out by name"
     const asked = b.calls.find((c) => c.purpose === "cinema.scene")!;
     expect(asked.user).toMatch(/- chair: 0\.64 x 0\.64 x 0\.84 m/);
     expect(asked.user).toContain('"shape": "prop"');
-    expect(asked.maxTokens).toBe(4_500);
+    expect(asked.maxTokens).toBe(ROOM.layout.maxTokens);
 
     // what is kept is the expanded scene: no prop in it, every chair its own parts, still renderable on its own
     expect(made.layout!.objects.filter((o) => o.shape === ("prop" as never)).length).toBe(4);
@@ -500,7 +519,7 @@ describe("a complex job builds each prop on its own, then lays them out by name"
     // one whole layout, one patch: no second whole-scene call
     expect(b.purposes().filter((p) => p === "cinema.scene").length).toBe(1);
     const fix = b.calls.find((c) => c.purpose === "cinema.scene.fix")!;
-    expect(fix.maxTokens).toBe(1_800);
+    expect(fix.maxTokens).toBe(ROOM.fix.maxTokens);
     expect(fix.user).toContain("move chair-1 out to x = 1.6");
     expect(fix.user).toContain('"id":"chair-1"');
     expect(fix.user).toMatch(/ONLY what changes/);
@@ -551,7 +570,7 @@ describe("a complex job builds each prop on its own, then lays them out by name"
     expect(made.why).toBe("budget");
     expect(made.kept.preview).toBeDefined();
     expect(made.kept.script).toBeDefined();
-    expect(made.kept.final).toBeUndefined();
+    expect(made.kept.final).toBeDefined();
     expect(made.rounds.length).toBeLessThan(4);
     // a simple job is held to the cap itself, not to a multiple of it
     const simple = await make(ctxWith(studio({ plan: { weight: "simple" }, verdicts: [{ ok: false }] }).call), { ask: "x", creation: "s", rounds: 4, capPaise: 20, render: goodRender().render, store: null });

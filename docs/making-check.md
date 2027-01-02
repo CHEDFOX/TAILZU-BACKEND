@@ -34,6 +34,7 @@ nobody is told. A film can't cost more than `CINEMA_FILM_MAX_PAISE`.
 |---|---|---|---|
 | `picture` | a Diwali poster; kept as a recipe; made again for Holi | that the recipe found what changes | both have one look; the second says Holi and 30% off, and Diwali nowhere |
 | `film` | 10 seconds, vertical, a chai seller in the rain | its length, its shape, that it has sound | one man all through, the pour, the rain heard |
+| `scene` | a mug on a table, built in 3D | that it was built, and that the model to take away came with it | a mug with a handle, standing on the table, lit from one side |
 | `subtitles` | a clip of two people speaking Hinglish, subtitled in English | that eight things said are in them, and that they are in English | each line comes up as it is said |
 | `dub` | the same clip, in English | its length, that it is English, that those eight things are in it | the same two voices, the same feeling |
 | `meeting` | the same clip, heard as a meeting's bot hears it, and its notes | that those eight things were heard | the notes: Friday, the budget, who talks to finance |

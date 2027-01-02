@@ -9,7 +9,7 @@ needs a reason.
 Related docs, each the truth about its own catalog: `docs/bots-app.md` §3 (adding a screen), §5 (the kit),
 §10 (live updates), `docs/native-looks.md` (widgets, Live Activity, Android notice, key faces),
 `docs/bots-app.md` §13 (bot animation), `docs/launch.md` (the opening animation), `docs/perms.md` (location,
-contacts, workouts).
+contacts, workouts), `docs/quiet-phone.md` (`quiet.open`, the Android home screen).
 
 ---
 

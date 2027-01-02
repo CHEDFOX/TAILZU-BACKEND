@@ -24,7 +24,7 @@ export const firstName = (p: MailPerson | undefined): string => plainName(p?.nam
 /** How the person reaches a business: their own (absent), a member's as the space's admin, or addresses given to them to answer. */
 export const accessOf = (b: Pick<MailBusinessView, "access">): "own" | "admin" | "handler" => b.access ?? "own";
 
-/** A business's chip on the page: its domain; "Ravi · domain" for a member's, "Ravi · hello@domain +1" for addresses given to the person. */
+/** A business's chip on the page: its domain (a personal one's address: the domain is everybody's); "Ravi · domain" for a member's, "Ravi · hello@domain +1" for addresses given to the person. */
 export function businessChip(b: MailBusinessView): string {
   const a = accessOf(b);
   if (a === "admin") return `${firstName(b.owner)} · ${b.domain}`;
@@ -32,7 +32,7 @@ export function businessChip(b: MailBusinessView): string {
     const first = b.addresses[0]?.email ?? b.domain;
     return `${firstName(b.owner)} · ${first}${b.addresses.length > 1 ? ` +${b.addresses.length - 1}` : ""}`;
   }
-  return b.domain;
+  return b.personal ? b.email : b.domain;
 }
 
 /** "a, b and c". */
@@ -102,10 +102,12 @@ export interface MailData {
 /** A business id as it may stand in a path or a param. */
 export const bizParam = (v: unknown): string => String(v ?? "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 80);
 
-/** The business shown: the one asked for, else the first of their own still being set up, else their first, else the first. */
+/** The business shown: the one asked for (`own`: their personal address, asked for before its id is known), else the first of their own still being set up, else their first, else the first. */
 export function shownBusiness(ctx: BotsCtx, o: MailOverview | undefined): MailBusinessView | undefined {
   const list = o?.businesses ?? [];
   const asked = bizParam(ctx.params.b);
+  const mine = ctx.params.own === "1" ? list.find((b) => b.personal) : undefined;
+  if (mine) return mine;
   // Unasked, their own come first: a member's business (seen as their admin) or one they answer for never opens on its own.
   const own = list.filter((b) => !b.access || b.access === "own");
   return list.find((b) => b.id === asked) ?? own.find((b) => !b.ready) ?? own[0] ?? list[0];

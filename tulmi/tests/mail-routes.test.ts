@@ -360,6 +360,8 @@ const LEAF: View = {
 };
 /** Ravi's other business: its main address alone, so its mailbox has no folder of that address's own. */
 const SOLO: View = { ...LEAF, id: "solo-co", name: "Solo", domain: "solo.in", email: "hello@solo.in", addresses: [at("solo.in", 21, "hello", "", true)] };
+/** Ravi's own address, on the domain people share. */
+const OWN: View = { ...LEAF, id: "own-1", name: "Ravi Kumar", domain: "people.test", email: "ravi@people.test", personal: true, addresses: [at("people.test", 61, "ravi", "", true)] };
 const CHAI: View = { ...LEAF, id: "chai-co", name: "Chai", domain: "chai.in", email: "hi@chai.in", addresses: [at("chai.in", 31, "hi", "", true)] };
 
 const sys = (key: string, name: string) => ({ key, id: key, name, role: key, kind: "system", unread: 0, total: 0 });
@@ -413,8 +415,9 @@ function spaceWorker() {
         const b = body as { name: string; domain: string };
         return { business: { ...CHAI, id: b.name.toLowerCase(), name: b.name, domain: b.domain, email: `hello@${b.domain}`, addresses: [at(b.domain, 51, "hello", "", true)] } } as T;
       }
+      if (route === "/personal" && method === "POST") return { business: OWN } as T;
       const m = /^\/businesses\/([a-z0-9-]+)(\/.*)?$/.exec(route!);
-      const biz = m ? mine.find((b) => b.id === m[1]) : undefined;
+      const biz = m ? (m[1] === OWN.id && owner === ownerOf(RAVI) ? OWN : mine.find((b) => b.id === m[1])) : undefined;
       if (!m || !biz) throw new MailError(404, "bad_request", "No such business.");
       const sub = m[2] ?? "";
       if (sub === "" && method === "GET") return { business: biz } as T;
@@ -753,6 +756,40 @@ describe("in a space: the pushes", () => {
     // Nobody's member: nobody to tell.
     await call(AANYA, "POST", "/businesses", { name: "Lassi", domain: "lassi.in" });
     expect(pushes).toHaveLength(1);
+  });
+
+  it("a personal address is made in the person's own account, from a name and an address alone, and nobody is told", async () => {
+    const { call, calls, pushes, businesses } = await spaceApp();
+    const r = await call(RAVI, "POST", "/personal", { name: "Ravi Kumar", local: "ravi", domain: "leafandco.in", owner: "someone" });
+    expect(r.statusCode).toBe(201);
+    expect(r.json().business).toMatchObject({ id: "own-1", email: "ravi@people.test", personal: true, access: "own" });
+    expect(calls.at(-1)).toEqual({ owner: ownerOf(RAVI), method: "POST", path: "/personal", body: { name: "Ravi Kumar", local: "ravi" } });
+    expect(pushes).toEqual([]);
+    // Theirs from then on: nobody else finds it, the admin of their space included.
+    expect(await businesses.whose("own-1")).toBe(RAVI);
+    expect((await call(AANYA, "GET", "/businesses/own-1")).statusCode).toBe(404);
+    expect((await call(RAVI, "GET", "/businesses/own-1")).statusCode).toBe(200);
+  });
+
+  it("a person's name is never looked up on the web: that is for a business", async () => {
+    Object.assign(process.env, ON); resetConfigForTests();
+    const a = Fastify(), looked: unknown[] = [], businesses = new MemoryMailBusinesses();
+    registerMailRoutes(a, { rateLimit: {}, bots: {}, worker: spaceWorker().w, owners: new MemoryMailOwners(), businesses, handlers: new MemoryMailHandlers(), secret: SECRET, now: () => NOW,
+      companyWeb: async (_u, q) => { looked.push(q); return []; } });
+    await a.ready();
+    await businesses.keep("own-1", RAVI); await businesses.keep("leaf-co", RAVI);
+    for (const id of ["own-1", "leaf-co"]) await a.inject({ method: "POST", url: `/v1/mail/businesses/${id}/brief/draft`, headers: as(RAVI), payload: {} });
+    expect(looked).toEqual([{ name: "Leaf & Co", domain: "leafandco.in" }]);
+  });
+
+  it("a personal address is given to nobody to answer", async () => {
+    const { call, pushes, handlers } = await spaceApp();
+    await call(RAVI, "POST", "/personal", { name: "Ravi Kumar", local: "ravi" });
+    const r = await call(RAVI, "POST", "/businesses/own-1/addresses/61/handlers", { memberId: SAM });
+    expect(r.statusCode).toBe(400);
+    expect(r.json().message).toBe("A personal address is its owner's alone to answer.");
+    expect(await handlers.ofBusinesses(["own-1"])).toEqual([]);
+    expect(pushes).toEqual([]);
   });
 
   it("the worker's notice reaches each member who answers its address, while they are still in the owner's space; a paused day, the owner alone", async () => {

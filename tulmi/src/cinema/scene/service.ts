@@ -147,7 +147,6 @@ export class SceneService {
       );
     } catch (err) {
       failed = (err as Error)?.message ?? "the loop stopped";
-      this.d.log?.(`[cinema/scene] ${row.id} failed`);
     }
 
     for (const line of made?.notes ?? []) this.d.log?.(`[cinema/scene] ${row.id}: ${line}`);
@@ -174,6 +173,8 @@ export class SceneService {
       error: failed ?? (made && !made.ok ? (last?.renderError ?? `stopped: ${made.why}`) : null),
       updatedAt: this.now(),
     };
+    // Why, in the log too: the person is told only that it could not be finished.
+    if (done.status === "failed") this.d.log?.(`[cinema/scene] ${row.id} failed: ${done.why ?? "error"} after ${done.rounds} round(s), ${done.paise} paise: ${(done.error ?? "").replace(/\s+/g, " ").slice(0, 300)}`);
     await this.d.store.save(done).catch(() => this.d.log?.(`[cinema/scene] ${row.id} not written down`));
     this.d.live?.(row.ownerId);
     this.d.onDone?.(done);

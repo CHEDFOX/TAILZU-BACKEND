@@ -137,11 +137,12 @@ export const accounts = {
     properties: ["name", "domainId", "emailAddress", "aliases", "description", "usedDiskQuota"],
   }).then((r) => r.list as StalwartAccount[]),
   get: async (id: string) => (await accounts.list()).find((a) => a.id === id),
-  create: (v: { name: string; domainId: string; password: string; description?: string; aliases: StalwartAlias[] }) =>
+  create: (v: { name: string; domainId: string; password: string; description?: string; aliases: StalwartAlias[]; maxBytes?: number }) =>
     admin.create("Account", {
       "@type": "User", name: v.name, domainId: v.domainId, description: v.description ?? null,
       credentials: { "0": { "@type": "Password", secret: v.password } },
       aliases: Object.fromEntries(v.aliases.map((a, i) => [String(i), a])),
+      ...(v.maxBytes ? { quotas: { maxDiskQuota: v.maxBytes } } : {}),
     }),
   setAliases: (id: string, aliases: StalwartAlias[]) =>
     admin.update("Account", id, { aliases: Object.fromEntries(aliases.map((a, i) => [String(i), a])) }),

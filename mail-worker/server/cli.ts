@@ -2,9 +2,13 @@
 //
 //   node server/cli.ts webhook     the mail server tells this worker of new mail: a webhook of its own in Stalwart, beside Xooteq
 //                                  Mail's (which stays as it is), signed with MAIL_WEBHOOK_SECRET; made again if it is there already
+//   node server/cli.ts personal    people's own addresses (personal.ts): puts MAIL_PERSONAL_DOMAIN on the mail server, prints the records
+//                                  it needs, and opens it to people once they are all in place (run it again after adding them). A
+//                                  domain with mailboxes that are not people's own is refused: it is somebody's
 //
 // Prints what it did, never a secret.
 import { config } from "./config.ts";
+import { openPersonalDomain } from "./personalDomain.ts";
 import { admin } from "./stalwart.ts";
 
 /** Where Stalwart posts: this worker by its name on the mail server's network (docker-compose gives it that alias). */
@@ -24,10 +28,17 @@ async function webhook(): Promise<void> {
   console.log(`ok  new mail is posted to ${HOOK_URL}`);
 }
 
+async function personal(): Promise<void> {
+  const { domain, records, open } = await openPersonalDomain();
+  for (const r of records) console.log(`${(r.status ?? "unknown").padEnd(8)} ${r.type.padEnd(4)} ${r.host}  ${r.priority !== undefined ? `${r.priority} ` : ""}${r.value}`);
+  console.log(open ? `ok  people can take an address on ${domain}` : `Add what is not ok at ${domain}'s DNS, then run this again. Nobody can take an address yet.`);
+}
+
 const cmd = process.argv[2];
 try {
   if (cmd === "webhook") await webhook();
-  else { console.log("usage: node server/cli.ts webhook"); process.exit(2); }
+  else if (cmd === "personal") await personal();
+  else { console.log("usage: node server/cli.ts webhook | personal"); process.exit(2); }
 } catch (e) {
   console.error(`failed: ${(e as Error).message}`);
   process.exit(1);

@@ -6,6 +6,9 @@
  *                                                             and who in their spaces they can give an address to (people)
  *   GET    /v1/mail/businesses                                the businesses, their addresses and modes
  *   POST   /v1/mail/businesses                                { name, domain, local? }: the domain and its mailbox made on our mail server
+ *   POST   /v1/mail/personal                                  { name, local }: an address of their own on the shared domain (the overview's
+ *                                                             personalDomain, while they have none); then a business like the rest to every route
+ *                                                             here, marked `personal`. Nobody is told of it, and nobody else is given it to answer
  *   GET    /v1/mail/businesses/:id                            one
  *   PUT    /v1/mail/businesses/:id                            { name?, signature? } (the worker's PATCH: the app's calls have no PATCH)
  *   DELETE /v1/mail/businesses/:id                            the business and its mailbox (its mail goes with it)
@@ -169,6 +172,7 @@ const ROUTES: readonly RouteDef[] = [
   { method: "GET", path: `${BASE}/overview`, list: "overview" },
   { method: "GET", path: `${BASE}/businesses`, list: "businesses" },
   { method: "POST", path: `${BASE}/businesses`, body: ["name", "domain", "local"], keepOwner: true },
+  { method: "POST", path: `${BASE}/personal`, body: ["name", "local"], keepOwner: true },
   { method: "GET", path: B, handler: "business" },
   { method: "PUT", path: B, to: "PATCH", body: ["name", "signature"] },
   { method: "DELETE", path: B, forget: "business" },
@@ -566,7 +570,8 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
             // Each admin of a space they are a member of is told: their name as that space has it, and the domain. Never the mail.
             const domain = typeof made.domain === "string" && made.domain ? made.domain : made.name || "a business";
             let admins: Array<{ userId: string; memberName: string }> = [];
-            try { admins = await (deps.people ?? NO_PEOPLE).adminsOf(me); } catch (err) { kept("admins")(err); }
+            // A person's own address is their own affair.
+            if (!made.personal) try { admins = await (deps.people ?? NO_PEOPLE).adminsOf(me); } catch (err) { kept("admins")(err); }
             for (const a of admins) {
               if (a.userId === me) continue;
               await push(a.userId, { kind: "space_mail", key: made.id, vars: { name: a.memberName || "Someone", domain }, data: { slug: "mail", b: made.id } }).catch(() => undefined);
@@ -589,8 +594,8 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
           if (r.web) {
             // What the web says of it, by the name and the domain the worker has. Never in the way: none found is a draft from the site alone.
             const look = deps.companyWeb === undefined ? companyWeb() : deps.companyWeb;
-            const biz = look ? await got.w.call<{ business?: { name?: unknown; domain?: unknown } }>(ownerOf(reach.ownerId), "GET", `/businesses/${p.id}`).then((x) => x.business).catch(() => undefined) : undefined;
-            const web = look && typeof biz?.name === "string" && typeof biz.domain === "string"
+            const biz = look ? await got.w.call<{ business?: { name?: unknown; domain?: unknown; personal?: unknown } }>(ownerOf(reach.ownerId), "GET", `/businesses/${p.id}`).then((x) => x.business).catch(() => undefined) : undefined;
+            const web = look && !biz?.personal && typeof biz?.name === "string" && typeof biz.domain === "string"
               ? await look(me, { name: biz.name, domain: biz.domain }).catch(() => []) : [];
             if (web.length) sent = { ...(body ?? {}), web };
           }
@@ -680,6 +685,7 @@ export function registerMailRoutes(app: FastifyInstance, deps: MailRouteDeps): v
       const view = (await got.w.call<{ business?: unknown }>(ownerOf(reach.ownerId), "GET", `/businesses/${p.id}`)).business;
       const address = isBusiness(view) && Array.isArray(view.addresses) ? view.addresses.find((a) => a.id === Number(p.aid)) : undefined;
       if (!isBusiness(view) || !address) return reply.code(404).send({ code: "not_found", message: "No such address." });
+      if (view.personal) return reply.code(400).send({ code: "bad_request", message: "A personal address is its owner's alone to answer." });
       // The worker just said whose it is: the registry keeps it, so the member's calls go inside the owner's account.
       await businesses().keep(view.id, reach.ownerId).catch(kept("keep"));
       let added: boolean;

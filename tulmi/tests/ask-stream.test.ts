@@ -38,6 +38,8 @@ const { MemoryFrontStore } = await import("../src/front/store.js");
 const { AttachmentRegistry } = await import("../src/front/attachments.js");
 const { Guard } = await import("../src/guard/index.js");
 const { noModel, fakeHandlers } = await import("./front-rig.js");
+const { builtinBot } = await import("../src/bots/builtin.js");
+const { OWN_BY } = await import("../src/routes/bots/botsTalk.js");
 
 type Piece = { n: number; text?: string; step?: string; reset?: true; end?: true };
 
@@ -54,6 +56,18 @@ const ID = "s_0123456789abcdefXYZ";
 const words = (got: Array<{ data: Piece }>) => got.map((g) => g.data.text ?? "").join("");
 
 describe("the stream of one ask", () => {
+  it("says Xobe while Xobe's own bot answers, the name on its tab, and never \"Talk\"", () => {
+    const r = rig();
+    const s = openAskStream("asha", ID, r.opts)!;
+    const own = builtinBot(OWN_BY.slug)!;
+    s.step("thinking");
+    s.bot(own.slug, own.name);
+    s.step("working");
+    s.end();
+    expect(r.got.map((g) => g.data.step).filter(Boolean)).toEqual(["Thinking…", "Xobe · Thinking…", "Xobe · Working on it…"]);
+    expect(OWN_BY.name).toBe("Xobe");
+  });
+
   it("sends whole words, in order, numbered; never half of a Devanagari word or an emoji", () => {
     const r = rig();
     const s = openAskStream("asha", ID, r.opts)!;

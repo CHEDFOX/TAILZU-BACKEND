@@ -134,7 +134,7 @@ describe("mail is set up only when asked", () => {
     // Meetings' two choices are shown, and say what they wait for; Notes a tap away; and Set it up on the page
     expect(words(s)).toContain("Start a meeting");
     expect(words(s)).toContain("Send Sribbu to a meeting");
-    expect(words(s)).toContain("Set up your business's email first");
+    expect(words(s)).toContain("Set up your email first");
     expect(words(s)).not.toContain("\"part\":\"meetings\"");
     expect(words(s)).toContain("\"part\":\"notes\"");
     expect(words(s)).toContain("Set it up");

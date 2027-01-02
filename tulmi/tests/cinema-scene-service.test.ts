@@ -47,7 +47,7 @@ const brain = () => (async (input: unknown) => {
 const goodRender = (): Render => async () => ({ ok: true, shots: [{ frame: 1, bytes: PNG, mime: "image/png" }], ms: 10, log: "" });
 
 /** A service whose finished creations can be waited on instead of slept over. */
-function svcWith(o: { render?: Render; call?: never; ready?: boolean } = {}) {
+function svcWith(o: { render?: Render; call?: never; ready?: boolean; log?: (line: string) => void } = {}) {
   const store = new MemorySceneStore();
   const done: SceneRecord[] = [];
   const waiters: Array<() => void> = [];
@@ -58,6 +58,7 @@ function svcWith(o: { render?: Render; call?: never; ready?: boolean } = {}) {
     ready: async () => ({ ok: o.ready !== false, version: o.ready === false ? null : "4.0.2" }),
     capPaise: 400,
     call: o.call ?? brain(),
+    ...(o.log ? { log: o.log } : {}),
     onDone: (r) => { done.push(r); for (const w of waiters.splice(0)) w(); },
   });
   // Each call waits for the NEXT creation to finish, not the last one that did: a second version has its own wait.
@@ -93,6 +94,15 @@ describe("a creation, start to finish", () => {
     expect(r.mime).toBe("image/png");
     // And it is on the person's own list.
     expect((await s.list(ME)).map((x) => x.id)).toContain(started.id);
+  });
+
+  it("one that could not be finished says why in the log, and not a word of what they asked for", async () => {
+    const lines: string[] = [];
+    const { s, settled } = svcWith({ log: (l) => lines.push(l), render: async () => ({ ok: false, error: "it stopped with code 9: KeyError: 'Base Color'", ms: 1, log: "" }) });
+    const { id } = await s.start(ME, "a brass desk lamp for Asha");
+    expect((await settled()).status).toBe("failed");
+    expect(lines.join("\n")).toMatch(new RegExp(`${id} failed: render after 3 round\\(s\\), \\d+ paise: it stopped with code 9: KeyError: 'Base Color'`));
+    expect(lines.join("\n")).not.toMatch(/Asha|lamp/);
   });
 
   it("keeps every file under this person's own keys, and nobody can name another's", async () => {
